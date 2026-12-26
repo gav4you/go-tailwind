@@ -100,6 +100,47 @@ A text with `truncate` ends in three dots when it is too long, but only if nothi
 
 With a short name all looks well, so this shows with the first long one. The place is that of the element to change. Items of a flex row or a grid are like that, the columns of a table, and what is laid out as a part of a line, such as a `<span>`. The check only names what it is sure of: it says nothing when a component, a class that is put together or your own CSS has a say in how something around the text is laid out.
 
+With Tailwind 4 this button never shows on a phone:
+
+```templ
+<li class="group">
+	{ user.Name }
+	<button class="opacity-0 group-hover:opacity-100">Delete</button>
+</li>
+```
+
+    views/users.templ:6:28: "group-hover:opacity-100" needs a mouse, so nobody sees this <button> on a phone or with the keyboard; add "pointer-coarse:opacity-100 focus-visible:opacity-100"
+
+With Tailwind 3 a tap on the list item did what the mouse does. Tailwind 4 has `hover:` and `group-hover:` only for devices with a mouse or the like. The check looks for buttons, links, fields and menus that are hidden with `opacity-0`, `invisible` or `hidden` until the mouse gets there. It leaves out texts such as tooltips, and what a script, a component or your own CSS may show in another way. If your app is only for computers, use `-ignore "*hover*:opacity-*"`. To get back what a tap did, write this into the stylesheet:
+
+```css
+@custom-variant hover (&:hover);
+```
+
+Who works with the keyboard has to see where on the page it is. Browsers draw an outline for that, and `focus:outline-none` takes it away:
+
+```templ
+<button class="rounded bg-blue-600 px-4 text-white focus:outline-none">Save</button>
+```
+
+    views/form.templ:4:52: "focus:outline-none" hides the keyboard focus on this <button>; leave it out, since a click shows no outline anyway
+
+Many templates have this class, because browsers once drew the outline after a click on a button too. They [no longer do](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Selectors/:focus-visible). For an outline of your own write `focus-visible:outline-2 focus-visible:outline-blue-600`, with Tailwind 3 `focus-visible:outline` as well. But with Tailwind 4 this draws nothing next to `outline-none`, so the check reports that too. For a ring write `focus:outline-hidden focus-visible:ring-2`, with Tailwind 3 `focus:outline-none focus-visible:ring-2`. Then there is still an outline with the contrast themes of Windows, which show no rings.
+
+The check looks at buttons, links, checkboxes and the like, and not at text fields, because these show a caret. It says nothing when another class, a script or your own CSS may show where the keyboard is. By the [rules for accessible pages](https://www.w3.org/WAI/WCAG22/Techniques/failures/F78) something has to. If you want to leave it as it is, use `-ignore "*outline-none"`.
+
+The classes with `dark:` go by the setting of the system, not by the page. So this button for a dark theme changes nothing about them:
+
+```js
+button.onclick = () => document.documentElement.classList.toggle("dark")
+```
+
+    web/theme.js:1:67: "dark" doesn't switch the classes with dark:, because these go by the setting of the system; add "@custom-variant dark (&:where(.dark, .dark *));" to input.css
+
+With Tailwind 3 it is `darkMode` in the config, which Tailwind 4 only reads if the stylesheet names it with `@config`. The check finds such scripts, and pages with `class="dark"` or `data-theme="light"`. It says nothing about scripts that only do what the system says, nor when your config or your stylesheet has a line that asks for the system: `darkMode: "media"`, or `@custom-variant dark (@media (prefers-color-scheme: dark));`.
+
+It also reports `className="…"` in templ and HTML, which stays when you copy a component from React. Browsers know only `class`, so the element has none of these classes.
+
 It checks the files that a [build](command.md) scans, without tests and bundled scripts. With Tailwind 4 it also leaves out documents and data, such as Markdown and JSON. To check other files, name them after the options. `-c`, `-content`, `-cwd`, `-frontend`, `-i`, `-plugins` and `-tailwind` work as they do for a build. Without `-i` it uses the stylesheet in the project that has `@import "tailwindcss"`, if there is just one. The exit status is 1 when there are problems and 2 when it could not check, because the stylesheet doesn't build or [no classes are found](command.md#when-no-classes-are-found).
 
 Tailwind 4 takes class names from every text file of the project. When a file that is no page makes a large part of the stylesheet, such as a plugin or instructions for an AI assistant, there is a remark with the line that leaves it out:

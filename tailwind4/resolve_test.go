@@ -27,11 +27,11 @@ type project struct {
 // random projects. What the npm package finds is recorded by
 // reference/tailwind4/imports.mjs.
 func TestFindFiles(t *testing.T) {
-	if runtime.GOOS != "linux" {
-		t.Skip("some names are not possible, or the same as others")
-	}
 	path := os.Getenv("TAILWIND4_IMPORTS")
 	if path == "" {
+		if runtime.GOOS != "linux" {
+			t.Skip("some names are not possible, or the same as others")
+		}
 		path = "../testdata/tailwind4/imports.json.gz"
 	}
 	var data struct{ Projects []project }
@@ -46,7 +46,7 @@ func TestFindFiles(t *testing.T) {
 func (p *project) check(t *testing.T, folder string, i int) {
 	defer os.RemoveAll(folder)
 	root := filepath.Join(folder, "a", "b", "c", "d", "e") // for ids that start with `../`
-	real := func(text string) string { return strings.ReplaceAll(text, "/ROOT/", root+"/") }
+	real := func(text string) string { return strings.ReplaceAll(text, "/ROOT/", filepath.ToSlash(root)+"/") }
 	for name, content := range p.Files {
 		write(t, root, name, real(content))
 	}
@@ -63,7 +63,7 @@ func (p *project) check(t *testing.T, folder string, i int) {
 		got, want := "", r.Error
 		switch {
 		case err != nil:
-			got = strings.ReplaceAll(err.Error(), root, "/ROOT")
+			got = strings.ReplaceAll(filepath.ToSlash(err.Error()), filepath.ToSlash(root), "/ROOT")
 		default:
 			got = "read " + sheet.Content + " from " + strings.TrimPrefix(sheet.Path, root) + " in " + strings.TrimPrefix(sheet.Base, root)
 		}

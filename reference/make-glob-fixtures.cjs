@@ -21,14 +21,14 @@ function makeTree(root, { files, links }) {
 // find returns the files for a list of globs, which starts in dir. /ROOT is the folder of the tree.
 function find(root, dir, globs) {
   process.chdir(path.join(root, dir));
-  const files = globs.map((glob) => glob.replace(/^(!?)\/ROOT\//, `$1${root}/`));
+  const files = globs.map((glob) => glob.replace(/^(!?)\/ROOT\//, `$1${root.replaceAll(path.sep, '/')}/`));
   const patterns = parseCandidateFiles({ tailwindConfig: {} }, { content: { files } }).map((p) => p.pattern);
-  const real = (f) => path.relative(root, fs.realpathSync(f));
+  const real = (f) => path.relative(root, fs.realpathSync.native(f)).replaceAll(path.sep, '/');
   return [...new Set(fg.sync(patterns, { absolute: true }).map(real))].sort();
 }
 
 function record(tree) {
-  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'glob-fixtures-')));
+  const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'glob-fixtures-')));
   makeTree(root, tree);
   tree.cases = tree.cases.flatMap(([dir, ...content]) => {
     try {
@@ -103,6 +103,9 @@ const project = {
     ['web', './src/**/*.tsx', '!**/generated/**'],
     ['web', './src/**/*.tsx', '!./src/gen*'],
     ['web', './src/**/*.tsx', '!./src/App.tsx', '!**/*.stories.tsx'],
+    ['web', './src/**/*.tsx', '!./src/{generated/,.cache/}'],
+    ['web', './src/**/*.tsx', '!./src/{,generated}/', './src/App.tsx'],
+    ['web', './src/**/*.tsx', '!./**/{generated/,.cache/}'],
     ['web', './src/**/*.svelte', '!./src/routes/(app)'],
     ['web', './src/**/*.svelte', '!./src/routes/(app)/**'],
     ['web', './**/*.js'],
@@ -130,6 +133,11 @@ const project = {
     ['web', './src/routes/**/*.svelte'],
     ['web', './src/routes/(app)/**/*.svelte'],
     ['web', './src/**/(app)/*.svelte'],
+    ['web', './src/*/(app)/*.svelte'], // finds nothing, although the folder exists: (app) stands for app
+    ['web', './src/*/(s)/*.svelte'], // nor in the folder s
+    ['web', './src/*/(s)/*.svelte', './src/routes/*.svelte'],
+    ['web', './src/*/(s)/*.svelte', './src/*/*/*.vue'], // which this pattern opens
+    ['web', './src/*/(s)/*.svelte', './src/l*/**/*.vue'], // or this one
     ['web', './src/routes/[slug]/**/*.svelte'],
     ['web', './src/routes/[...rest]/*.svelte'],
     ['web', './app/routes/*.$id.tsx'],
@@ -153,6 +161,7 @@ const project = {
     ['web', './src/**/*.{tsx}'],
     ['web', './src/{,lib}/*.tsx'],
     ['web', './src/**/{,lib}'],
+    ['web', './src/{App.tsx/,*.jsx/,lib/}'], // the slash means nothing after a name without wildcards
     ['web', './{src,app}/**/*.tsx'],
     ['web', './src/{App,lib/Card}.{ts,tsx}'],
     ['web', './src/lib/Card.{vue,t?}'],

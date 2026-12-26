@@ -29,7 +29,7 @@ func TestBoxes(t *testing.T) {
 		{"a.templ", `<div>me@home.de <b></b> @big( <p></p>`, "div?, b in div"},
 		{"a.html", `<div>@big { <p></p> }</div>`, "div, p in div"},
 		{"a.templ", `<p { attrs... }></p><p class={ "a", b }></p><p data-x={ y }></p>`, "p?, p?, p"},
-		{"a.tsx", `const [a] = useState<string>(""); n<max && n > 1; return <><Card className="x"><p className="a"></p></Card><i {...props}/></>`, "Card?, p.a in Card, i?"},
+		{"a.tsx", `const [a] = useState<string>(""); n<max && n > 1; return <><Card className="x"><p className="a"></p></Card><i {...props}/></>`, "Card.x?, p.a in Card, i?"},
 		{"a.tsx", `<Button asChild><a className="b"><i/></a></Button><Menu.Item as={Fragment}><p></p></Menu.Item><Menu as="p"><p></p></Menu>`,
 			"Button?, a.b? in Button, i in a, Menu.Item?, p? in Menu.Item, Menu?, p in Menu"},
 		{"a.vue", `<Button as-child><a class="b"></a></Button>`, "Button?, a.b? in Button"},
@@ -80,7 +80,7 @@ func TestIsReached(t *testing.T) {
 		{`<div class="row">@card() { <p class="note">x</p> }</div>`, `.row p { display: grid } .row > .note { display: grid }`, "p"},
 		{`<div class="row">@card() { <p class="flex">x</p> }</div>`, `.row > p { display: grid }`, ""},
 	} {
-		l := &layout{names: map[string]bool{"flex": true}, own: map[string][]setting{}, rules: map[string][]otherRule{}, reached: map[*box]bool{}}
+		l := &layout{topic: widths, names: map[string]bool{"flex": true}, own: map[string][]setting{}, rules: map[string][]otherRule{}, reached: map[*box]bool{}}
 		if err := l.read(tt.css, at{to: math.Inf(1), depth: 1}); err != nil {
 			t.Fatal(err)
 		}
@@ -95,7 +95,7 @@ func TestIsReached(t *testing.T) {
 		}
 	}
 	// One that can fit in millions of ways
-	l := &layout{own: map[string][]setting{}, rules: map[string][]otherRule{}, reached: map[*box]bool{}}
+	l := &layout{topic: widths, own: map[string][]setting{}, rules: map[string][]otherRule{}, reached: map[*box]bool{}}
 	l.readRoughly("", "i"+strings.Repeat(" div", 12)+"{ display: grid }")
 	all := boxes("a.html", strings.Repeat("<div>", 60)+strings.Repeat("</div>", 60))
 	if l.isReached(all[5]) || !l.isReached(all[59]) {
@@ -107,7 +107,7 @@ func TestIsReached(t *testing.T) {
 // have it, for some of them, and for those in a certain place.
 func TestLayoutOwn(t *testing.T) {
 	const css = `.badge { width: fit-content } .badge:first-child { width: 1px } .menu .badge { width: 2px } .group:hover .group-hover\:flex { display: flex }`
-	l := &layout{names: map[string]bool{"badge": true, "group-hover:flex": true}, own: map[string][]setting{}, rules: map[string][]otherRule{}, reached: map[*box]bool{}}
+	l := &layout{topic: widths, names: map[string]bool{"badge": true, "group-hover:flex": true}, own: map[string][]setting{}, rules: map[string][]otherRule{}, reached: map[*box]bool{}}
 	if err := l.read(css, at{to: math.Inf(1), depth: 1, isTailwinds: true}); err != nil {
 		t.Fatal(err)
 	}
@@ -170,12 +170,15 @@ func TestSelectors(t *testing.T) {
 		`UL>li.on , .a+.b ~ i`:              "ul >li.on, .a +.b ~i",
 		`.md\:flex .\32xl\:w-1`:             ".md:flex  .2xl:w-1",
 		`:is(.a, .b) > p`:                   ".a >p, .b >p",
-		`.x :where(.a li, ul:is(.b, .c)) i`: ".x  .a  li  i, .x  ul…  i",
+		`.x :where(.a li, ul:is(.b, .c)) i`: ".x  .a  li  i, .x  ul:is…  i",
 		`.x > :is(.a li, .b)`:               ".x >li, .x >.b",
 		`p::before, .a:after, p`:            "p",
-		`a:hover:not(.b, i) :root`:          "a…  html…",
-		`#top [data-x="y z"] p[title]`:      "#top…  [data-x|y z]…  p[title]…",
+		`a:hover:not(.b, i) :root`:          "a:hover:not…  html:root…",
+		`#top [data-x="y z"] p[title]`:      "#top…  @data-x[y z]…  p@title…",
 		`.a, `:                              ".a",
+		`>, a > , :is(>)`:                   "a",
+		`p[type='text' i]:focus`:            "p@type=text:focus…",
+		`p:has(> a:focus):not(b) i`:         "p:has(> a:focus):not…  i",
 	} {
 		var got []string
 		for _, parts := range selectors(list) {
@@ -191,8 +194,17 @@ func TestSelectors(t *testing.T) {
 				if p.id != "" {
 					out += "#" + p.id
 				}
+				for _, name := range p.attrs {
+					out += "@" + name
+				}
+				if p.typeIs != "" {
+					out += "=" + p.typeIs
+				}
 				if p.words != nil {
 					out += "[" + strings.Join(p.words, "|") + "]"
+				}
+				for _, name := range p.states {
+					out += ":" + name
 				}
 				if !p.isPlain {
 					out += "…"

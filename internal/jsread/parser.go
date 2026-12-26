@@ -8,25 +8,26 @@ import (
 
 type parser struct {
 	lexer
-	noReturnType int       // > 0: arrow functions have no return type
-	ambient      bool      // in a `declare`, which gives no values
-	layout       *Layout   // nil: nobody asked for it
-	vars         *[]string // Vars of the function or file
-	inner        int       // how many statements of the function or file are around this place
-	labels       []label   // those around this place in the function or file
-	before       int       // how many of them are directly before this statement
-	numbered     int       // how many labels got a number
-	hoists       bool      // there was a function in one of them
-	super        Node      // the first super() in this part of a class
-	generator    bool      // in a generator function, where yield is an operator
-	async        bool      // in an async function, where await is one
-	types        bool      // there is syntax of TypeScript
-	modules      bool      // there is syntax of ES modules
-	accessible   bool      // a parameter with a word like private came, which makes it a property
-	numbers      int32     // the last one that a name got
-	calls        int32     // and that a Call got
-	closures     int       // how many functions and classes there were
-	ownArguments bool      // the word arguments was in this function, or in an arrow function in it
+	noReturnType int             // > 0: arrow functions have no return type
+	ambient      bool            // in a `declare`, which gives no values
+	layout       *Layout         // nil: nobody asked for it
+	vars         *[]string       // Vars of the function or file
+	inner        int             // how many statements of the function or file are around this place
+	labels       []label         // those around this place in the function or file
+	before       int             // how many of them are directly before this statement
+	numbered     int             // how many labels got a number
+	hoists       bool            // there was a function in one of them
+	super        Node            // the first super() in this part of a class
+	generator    bool            // in a generator function, where yield is an operator
+	async        bool            // in an async function, where await is one
+	types        bool            // there is syntax of TypeScript
+	modules      bool            // there is syntax of ES modules
+	accessible   bool            // a parameter with a word like private came, which makes it a property
+	numbers      int32           // the last one that a name got
+	calls        int32           // and that a Call got
+	closures     int             // how many functions and classes there were
+	ownArguments bool            // the word arguments was in this function, or in an arrow function in it
+	used         map[string]bool // the variables that the code uses, from the first import on
 
 	depth  int              // of what is around the current token
 	height int              // of the tree that was read last, in this place of its parent
@@ -118,7 +119,7 @@ func parse(name, src string, layout *Layout) (f *File, err error) {
 			f, err = nil, &Error{name, line, col, e.msg}
 		}
 	}()
-	p := &parser{lexer: lexer{src: src}, layout: layout, failed: map[attempt]bool{}}
+	p := &parser{lexer: lexer{src: src}, layout: layout, failed: map[attempt]bool{}, used: map[string]bool{}}
 	if layout != nil {
 		p.names = layout.Names
 	}
@@ -134,6 +135,7 @@ func parse(name, src string, layout *Layout) (f *File, err error) {
 		}
 	}
 	p.declaredOnce(nil, f.Body)
+	p.markUsed(f.Body)
 	if p.hoists {
 		f.Hoisted = hoisted(f.Body, "exports", "require", "module", "__filename", "__dirname")
 	}
@@ -141,6 +143,25 @@ func parse(name, src string, layout *Layout) (f *File, err error) {
 	f.Calls = int(p.calls)
 	f.Types, f.Modules, f.Strict = p.types, p.modules, p.strict(f.Body)
 	return f, nil
+}
+
+// markUsed sets Used of the import statements in a file.
+func (p *parser) markUsed(body []Stmt) {
+	if !p.modules {
+		return
+	}
+	for _, s := range body {
+		if d, ok := s.(*ExportNames); ok && d.From == "" {
+			for _, n := range d.Names {
+				p.used[n.Name] = true
+			}
+		}
+	}
+	for _, s := range body {
+		if d, ok := s.(*Import); ok {
+			d.Used = p.used[d.Default] || p.used[d.Namespace] || slices.ContainsFunc(d.Names, func(n ImportName) bool { return p.used[n.Local] })
+		}
+	}
 }
 
 // strict reports whether the body of a file or function begins with the directive
@@ -247,15 +268,25 @@ func (p *parser) peek() token {
 // skipBalanced moves over a bracket and everything up to its partner.
 func (p *parser) skipBalanced() {
 	open := p.tok
-	closer := map[string]string{"(": ")", "[": "]", "{": "}"}
-	want := []string{}
+	p.next()
+	p.skipTo(open)
+	p.next()
+}
+
+var closers = map[string]string{"(": ")", "[": "]", "{": "}"}
+
+// skipTo moves to the partner of a bracket, which was before the current token.
+func (p *parser) skipTo(open token) {
+	want := []string{closers[open.text]}
+	defer p.leave(p.enter(4))
 	operand := false // a "/" after an operand divides
 	for {
 		if p.tok.kind == tokEOF {
 			p.fail(open.start, `this "`+open.text+`" is not closed`)
 		}
-		if p.tok.is("`") {
-			p.template()
+		if p.tok.is("`") { // with values or types
+			inside := token{kind: tokPunct, text: "{", start: p.tok.start}
+			p.templateParts(false, func() { p.skipTo(inside) })
 			operand = true
 			continue
 		}
@@ -267,20 +298,19 @@ func (p *parser) skipBalanced() {
 		operand = p.tok.kind == tokNumber || p.tok.kind == tokString || p.tok.is(")") || p.tok.is("]") || p.tok.is("}") ||
 			p.tok.kind == tokName && (!slices.Contains(reserved, p.tok.text) || slices.Contains([]string{"false", "null", "super", "this", "true"}, p.tok.text))
 		if p.tok.kind == tokPunct {
-			if c, ok := closer[p.tok.text]; ok {
+			if c, ok := closers[p.tok.text]; ok {
 				want = append(want, c)
 				if p.depth += 4; p.depth > maxDepth {
 					p.tooDeep()
 				}
 			} else if p.tok.text == want[len(want)-1] {
-				want = want[:len(want)-1]
+				if want = want[:len(want)-1]; len(want) == 0 {
+					return
+				}
 				p.depth -= 4
 			}
 		}
 		p.next()
-		if len(want) == 0 {
-			return
-		}
 	}
 }
 
@@ -617,6 +647,10 @@ func (p *parser) statement() []Stmt {
 		if p.atFunction() {
 			return p.functionDeclaration()
 		}
+	case "debugger": // nothing listens to it here
+		p.next()
+		p.semicolon()
+		return nil
 	case "return":
 		p.next()
 		r := &Return{At: at}
@@ -1233,6 +1267,9 @@ func (p *parser) defaultValue(pt *Pattern) {
 func (p *parser) ident(at At, name string) *Ident {
 	p.numbers++
 	p.ownArguments = p.ownArguments || name == "arguments"
+	if p.modules {
+		p.used[name] = true
+	}
 	return &Ident{at, name, p.numbers}
 }
 
@@ -1635,10 +1672,10 @@ func (p *parser) postfix(x Node) Node {
 		case p.tok.is("!") && !p.tok.newline: // x!: TypeScript's non-null
 			p.types = true
 			p.next()
-		case p.tok.is("<"): // f<T>(...)
+		case p.atAngle(): // f<T>(...)
 			if !p.try("type arguments", func() {
 				p.skipTypeBrackets()
-				if !p.tok.is("(") {
+				if !p.afterTypes() {
 					p.unexpected()
 				}
 			}) {
@@ -1742,7 +1779,7 @@ func (p *parser) primary() Node {
 				p.link()
 				n.Fn = p.member(n.Fn)
 			}
-			if p.tok.is("<") {
+			if p.atAngle() {
 				p.skipTypeBrackets()
 			}
 			if p.tok.is("(") {
@@ -1756,8 +1793,12 @@ func (p *parser) primary() Node {
 				p.name()
 				return p.ident(at, "import.meta")
 			}
-			p.arguments()
-			return &Unsupported{at, "a dynamic import"}
+			args := p.arguments()
+			if p.tok.is(".") || p.tok.is("?.") || p.tok.is("[") { // it wants more than to begin it
+				return &Unsupported{at, "a dynamic import"}
+			}
+			p.calls++
+			return &Call{At: at, Fn: p.ident(at, "import"), Args: args, No: p.calls}
 		case "this":
 			p.next()
 			return &This{at}
@@ -1885,7 +1926,8 @@ const halfCharacter = "half of a character"
 
 // template parses a template literal; the current token is its first "`".
 func (p *parser) template() Node {
-	t, exprs, half := p.templateParts(false)
+	var exprs []Node
+	t, half := p.templateParts(false, func() { exprs = append(exprs, p.expression()) })
 	if half {
 		return &Unsupported{t.At, halfCharacter}
 	}
@@ -1894,14 +1936,17 @@ func (p *parser) template() Node {
 
 // tagged is template for one after a function. It returns the arguments for that.
 func (p *parser) tagged() []Node {
-	t, exprs, half := p.templateParts(true)
+	var exprs []Node
+	t, half := p.templateParts(true, func() { exprs = append(exprs, p.expression()) })
 	if half {
 		return []Node{&Unsupported{t.At, halfCharacter}}
 	}
 	return append([]Node{t}, exprs...)
 }
 
-func (p *parser) templateParts(tagged bool) (t *TemplateStrings, exprs []Node, half bool) {
+// templateParts parses a template with fn for what is inside each ${...}. It also returns
+// whether there is half of a character in it.
+func (p *parser) templateParts(tagged bool, fn func()) (t *TemplateStrings, half bool) {
 	t = &TemplateStrings{At: p.at()}
 	open := p.tok.start
 	p.pos = p.tok.end
@@ -1925,7 +1970,7 @@ func (p *parser) templateParts(tagged bool) (t *TemplateStrings, exprs []Node, h
 			end()
 			p.pos++
 			p.next()
-			return t, exprs, half
+			return t, half
 		case c == '\\':
 			p.half = false
 			if !tagged {
@@ -1939,7 +1984,7 @@ func (p *parser) templateParts(tagged bool) (t *TemplateStrings, exprs []Node, h
 			end()
 			p.pos += 2
 			p.next()
-			exprs = append(exprs, p.expression())
+			fn()
 			if !p.tok.is("}") {
 				p.expect("}")
 			}
@@ -2009,7 +2054,7 @@ func (p *parser) classHead() (name string, extends Node) {
 	}
 	if p.eat("extends") {
 		extends = p.postfix(p.primary())
-		if p.tok.is("<") {
+		if p.atAngle() {
 			p.skipTypeBrackets()
 		}
 	}
@@ -2243,6 +2288,10 @@ func (p *parser) typeDeclaration() bool {
 	return true
 }
 
+// atAngle reports whether type arguments start here. Those that start with a function
+// type, as in Array<<T>(x: T) => T>, have the token "<<" there.
+func (p *parser) atAngle() bool { return p.tok.is("<") || p.tok.is("<<") }
+
 // closeAngle moves over one ">", splitting tokens such as ">>" and ">=".
 func (p *parser) closeAngle() bool {
 	if p.tok.kind != tokPunct || p.tok.text[0] != '>' {
@@ -2253,10 +2302,39 @@ func (p *parser) closeAngle() bool {
 	return true
 }
 
+// afterTypes reports whether type arguments in an expression can end in front of the
+// current token, by TypeScript's rule. If they can't, "<" and ">" compare.
+func (p *parser) afterTypes() bool {
+	if p.tok.kind == tokPunct && p.tok.start == p.last && (p.tok.text[0] == '>' || p.tok.text[0] == '=') {
+		return false // it was ">>" or ">="
+	}
+	switch p.tok.kind {
+	case tokPunct:
+		switch p.tok.text {
+		case "(", "`": // f<T>(x) and f<T>`x`
+			return true
+		case "<", ">", "+", "-":
+			return false
+		case "[", "{", "!", "~", "++", "--", "#", "@":
+			return p.tok.newline
+		}
+		return true // as in [f<T>, f<U>] and f<T> || g
+	case tokName:
+		starts := !slices.Contains(reserved, p.tok.text) && precedence[p.tok.text] == 0 ||
+			slices.Contains([]string{"class", "delete", "false", "function", "import", "new", "null", "super", "this", "true", "typeof", "void"}, p.tok.text)
+		return p.tok.newline || !starts
+	}
+	return p.tok.newline || p.tok.kind == tokEOF
+}
+
 // skipTypeBrackets moves over <T, U extends V = W>.
 func (p *parser) skipTypeBrackets() {
 	p.types = true
-	p.expect("<")
+	if !p.atAngle() {
+		p.expect("<")
+	}
+	p.pos = p.tok.start + 1
+	p.next()
 	for !p.closeAngle() {
 		for (p.tok.is("const") || p.tok.is("in") || p.tok.is("out")) && p.peek().kind == tokName {
 			p.next()
@@ -2302,16 +2380,15 @@ func (p *parser) skipType() {
 // functionType reports whether the "(" that comes next starts the parameters
 // of a function type, by TypeScript's rule for it.
 func (p *parser) functionType() bool {
-	saved := p.lexer
-	defer func() { p.lexer = saved }()
+	saved := *p
+	defer func() { *p = saved }()
 	p.next()
 	switch {
 	case p.tok.is(")") || p.tok.is("..."):
 		return true
-	case p.tok.kind == tokName:
+	case p.tok.kind == tokName && (p.tok.text == "this" || !slices.Contains(reserved, p.tok.text)):
 		p.next()
-	case p.tok.is("{") || p.tok.is("["):
-		p.skipBalanced()
+	case (p.tok.is("{") || p.tok.is("[")) && p.try("a pattern", func() { p.pattern() }):
 	default:
 		return false
 	}
@@ -2329,6 +2406,9 @@ func (p *parser) skipTypeList() {
 	}
 }
 
+// plainTypes take no type arguments: in `x as number < 6` the "<" compares.
+var plainTypes = []string{"any", "bigint", "boolean", "false", "never", "null", "number", "object", "string", "symbol", "this", "true", "undefined", "unknown", "void"}
+
 func (p *parser) skipTypeOperand() {
 	defer p.leave(p.enter(1))
 	switch {
@@ -2336,8 +2416,8 @@ func (p *parser) skipTypeOperand() {
 		p.next()
 	case p.eat("-"):
 		p.next()
-	case p.tok.is("`"):
-		p.template()
+	case p.tok.is("`"): // `a-${type}`
+		p.templateParts(false, p.skipType)
 	case p.tok.is("("): // (type), or (a: type) => type
 		function := p.functionType()
 		p.skipBalanced()
@@ -2365,10 +2445,12 @@ func (p *parser) skipTypeOperand() {
 		if word == "import" {
 			p.skipBalancedAt("(")
 		}
+		plain := slices.Contains(plainTypes, word)
 		for p.eat(".") {
 			p.name()
+			plain = false
 		}
-		if p.tok.is("<") && !p.tok.newline {
+		if p.atAngle() && !p.tok.newline && !plain {
 			p.skipTypeBrackets()
 		}
 	default:

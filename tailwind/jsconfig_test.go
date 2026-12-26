@@ -67,7 +67,7 @@ func TestConfigFiles(t *testing.T) {
 // write them, and expects Node's values (reference/make-config-fixtures.cjs).
 func TestConfigValues(t *testing.T) {
 	t.Setenv("NODE_ENV", "set")
-	for _, file := range []string{"values.ts", "library.js", "modules.ts", "files.js", "lodash.js", "nodes.js", "postcss.js", "bundled.js"} {
+	for _, file := range []string{"values.ts", "library.js", "modules.ts", "files.js", "lodash.js", "nodes.js", "postcss.js", "bundled.js", "types.ts"} {
 		name, _, _ := strings.Cut(file, ".")
 		t.Run(name, func(t *testing.T) {
 			got, err := ReadConfigFile("../testdata/config-values/"+file, nil)
@@ -371,7 +371,7 @@ func TestConfigErrors(t *testing.T) {
 		{"module.exports = { x: { §'\\ud83d': 1 } }", "half of a character" + engine},
 		{"module.exports = { x: §`${1}\\u{d83d}` }", "half of a character" + engine},
 		{"module.exports = { x: String.raw§`\\ud83d` }", "half of a character" + engine},
-		{"module.exports = { x: 'ab'§.match(/b/y) }", "using the regular expression /b/y" + engine},
+		{"module.exports = { x: 'ab'§.match(/b/d) }", "using the regular expression /b/d" + engine},
 		{"module.exports = { x: 'aab'§.replace(/(?<=(a+))b/, '$1') }", "using the regular expression /(?<=(a+))b/" + engine},
 		// as deep as this it would need more than the stack that Go has
 		{"module.exports = { x: ('ab'.repeat(2e6) + 'c')§.replace(/(?:(?:ab){1,900}){1,900}d/, '') }", "a config that computes for so long" + engine},
@@ -406,7 +406,8 @@ func TestConfigErrors(t *testing.T) {
 		{"module.exports = { x: new Error('a')§.stack }", "the stack of an error" + engine},
 		{"Error.prepareStackTrace = (_, calls) => calls\nfor (const call of new Error()§.stack) {}", "all of the calls in a stack" + engine},
 		{"const §[a] = require('lodash')([1])", "all of lodash()" + engine},
-		{"module.exports = { x: §import('x') }", "a dynamic import" + engine},
+		{"module.exports = { x: §import('x').then((m) => m) }", "a dynamic import" + engine},
+		{"const { a } = §import('x')['a']", "a dynamic import" + engine},
 		{"const f = () => §f()\nmodule.exports = { x: f() }", "a function that keeps calling itself" + engine},
 		{"const f = () => { try { §f() } catch { f() } }\nf()", "a function that keeps calling itself" + engine},
 		{"const f = async () => { if (1) §await 1 }\nf()", "await" + engine},
@@ -467,6 +468,8 @@ func TestConfigErrors(t *testing.T) {
 		{"module.exports = { x: §require('./missing') }", `cannot find "./missing"`},
 		{"\n§import x from './missing'\nexport default { x }", `cannot find "./missing"`},
 		{"module.exports = { plugins: [§require('left-pad')] }", `cannot find "left-pad": it is not installed, and not one of the plugins that go4wind has (`},
+		{"try { §import('left-pad') } catch {}", `cannot find "left-pad": it is not installed, and not one of the plugins that go4wind has (`}, // Node ends a bit later
+		{"module.exports = { plugins: [§import('./missing.js')] }", `cannot find "./missing.js"`},
 		{"module.exports = { plugins: [§require('tailwindcss-rtl')({ a: true })] }", "require() is not a function"},
 		{"const forms = require('@tailwindcss/forms')(), rtl = require('tailwindcss-rtl')\nmodule.exports = { content: [], plugins: [(api) => forms.handler(api), (api) => rtl§.handler({ ...api })] }", "calling tailwindcss-rtl with other functions than Tailwind's" + engine},
 		{"module.exports = { plugins: [§require('tailwind-scrollbar')({ preferredStrategy: 'x' })] }", "tailwind-scrollbar: preferredStrategy should be 'standard' or 'pseudoelements'"},

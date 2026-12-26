@@ -391,7 +391,7 @@ func (r *jsRun) config(o *Obj) *Obj {
 		}
 		if r.containsItself(v, map[any]bool{identity(o): true}) {
 			if configKeys[k] {
-				fail("config: %s contains itself, which Tailwind can't read either (an object that a file exports by name and also as its default gets a property with that name: itself)", k)
+				fail("config: %s contains itself, which Tailwind can't read either", k)
 			}
 			// So does the config itself in `export const config = {...};
 			// export default config`, where nothing reads it.
@@ -621,6 +621,12 @@ func (r *jsRun) toPlugin(v any) any {
 				return r.withPort(p, h.m, r.pluginDef(h.m, h.at, h, own("config")))
 			}
 		}
+	}
+	if p, ok := v.(*jsHost); ok && p.name == promiseName {
+		if r.reader != nil {
+			fail("config: %s", jsread.PluginPromise)
+		}
+		return &PluginDef{Warning: jsread.PluginPromise}
 	}
 	if r.reader != nil {
 		v = r.value(v)

@@ -499,8 +499,13 @@ func (paths *packagePaths) fill(value any, key, rest string) (targets []string) 
 		targets = append(targets, value)
 	case []any:
 		for _, item := range value {
-			if _, isList := item.([]any); !isList {
-				targets = append(targets, paths.fill(paths.pick(item), key, rest)...)
+			switch item := item.(type) {
+			case string:
+				targets = append(targets, paths.fill(item, key, rest)...)
+			case *jsonObject:
+				if picked := paths.pick(item); picked != "" { // as if no condition was met
+					targets = append(targets, paths.fill(picked, key, rest)...)
+				}
 			}
 		}
 	}

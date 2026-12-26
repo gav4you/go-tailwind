@@ -39,6 +39,11 @@ type BigInt string
 // passes over it. In a JSON config, a string there is the name of a Go plugin.
 type PluginName string
 
+// PluginPromise is what to say about an entry of plugins that is a promise. Tailwind 3 passes
+// over it, and for Tailwind 4 it is a mistake.
+const PluginPromise = "One of the plugins in your Tailwind CSS configuration is a promise, for which Tailwind doesn't wait. " +
+	"If it comes from import(), use require() in its place."
+
 // Scope has the names that a piece of code declares for itself, each of them once.
 type Scope struct {
 	Names []string
@@ -524,6 +529,7 @@ type (
 		Default   string
 		Namespace string
 		Names     []ImportName
+		Used      bool // the code uses one of these names, and not only as a type
 	}
 	// ExportDefault is `export default X` or `export = X`.
 	ExportDefault struct {

@@ -154,12 +154,17 @@ func FindSign(css string) (best Sign, imports []string) {
 }
 
 // HasRules3 reports whether a stylesheet has a rule `@tailwind …`, or an `@import` that
-// Tailwind 3 turns into one. A comment or a string that names such a rule is none.
+// Tailwind 3 turns into one. A comment or a string that names such a rule is none. PostCSS
+// has read the stylesheet, so a string ends at its quote, also in another line.
 func HasRules3(css string) bool {
 	if !strings.Contains(css, "@tailwind") && !strings.Contains(css, "tailwindcss/") {
 		return false
 	}
 	for at, end := 0, 0; at < len(css); at = end {
+		if css[at] == '"' || css[at] == '\'' {
+			end = quoteEnd(css, at)
+			continue
+		}
 		end = tokenEnd(css, at)
 		switch css[at:end] {
 		case "@tailwind":
@@ -250,6 +255,19 @@ func tokenEnd(css string, i int) int {
 		}
 	}
 	return i + n
+}
+
+// quoteEnd returns the end of the string at css[i:], which can have line breaks.
+func quoteEnd(css string, i int) int {
+	for n := i + 1; n < len(css); n++ {
+		switch css[n] {
+		case css[i]:
+			return n + 1
+		case '\\':
+			n++
+		}
+	}
+	return len(css)
 }
 
 func isNameByte(c byte) bool {

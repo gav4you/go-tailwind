@@ -147,7 +147,8 @@ const siteFunc = "__go4windjs_site"
 
 // run runs the config and keeps what its expressions gave.
 func (g *migration) run() error {
-	if _, err := ReadConfig(g.name, g.read); err != nil {
+	_, newer, err := readConfig(g.name, g.read)
+	if err != nil {
 		return err // with the places of the file as it is
 	}
 	src := g.src
@@ -161,7 +162,7 @@ func (g *migration) run() error {
 		src = g.instrumented(0, len(g.src), top)
 	}
 	g.e = newEngine(g.read)
-	g.e.ownPlugins, g.e.watch = true, ignoreCalls
+	g.e.ownPlugins, g.e.watch, g.e.newer = true, ignoreCalls, newer
 	set(g.e.vm.GlobalObject(), siteFunc, func(c goja.FunctionCall) goja.Value {
 		s := g.sites[c.Argument(0).ToInteger()]
 		s.value = c.Argument(1)
@@ -172,13 +173,13 @@ func (g *migration) run() error {
 	})
 	return catch(func() {
 		g.e.run(func() {
-			m := g.e.load(g.file, []byte(src), jiti)
+			exports := g.e.main(g.file, []byte(src))
 			for _, s := range g.sites {
 				if s.first != nil && !equalValues(s.first, s.value) {
 					s.value = s.first // later statements change it again
 				}
 			}
-			g.config = g.e.defaultExport(g.e.interop(m.exports())).(*goja.Object)
+			g.config = exports.(*goja.Object)
 			g.place(g.config, inConfig)
 		})
 		// A section of the theme that keeps what Tailwind calls it with.

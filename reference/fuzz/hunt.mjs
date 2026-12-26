@@ -6,9 +6,10 @@
 //
 // <what> is one or more of the names below, with commas between them. The
 // folder gets result.json, which report.mjs reads, and for each round with a
-// difference what the test printed and the recording. It needs Linux, for
-// prlimit, and glibc 2.41 or newer (Ubuntu 25.04, Debian 13): with an older one
-// the real minifier has another last digit in 1 of 1,000 calculated colours.
+// difference what the test printed and the recording. On Linux it needs glibc 2.41
+// or newer (Ubuntu 25.04, Debian 13): with an older one the real minifier has another
+// last digit in 1 of 1,000 calculated colours. On Windows and macOS there is no limit
+// for the memory.
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
@@ -30,16 +31,19 @@ const HUNTS = {
   extractor: { title: 'Tailwind 3: class names in texts', script: 'extractor.mjs', count: 60000, cases: 'texts', pkg: 'tailwind', test: 'TestExtractorRandom', variable: 'EXTRACTOR_CASES' },
   globs: { title: 'Tailwind 3: file patterns', script: 'globs.mjs', count: 2000, cases: 'trees', pkg: 'tailwind', test: 'TestGlobFilesRandom', variable: 'GLOB_CASES' },
   imports: { title: 'Tailwind 3: stylesheets that import others', script: 'imports.mjs', count: 4000, cases: 'projects', pkg: 'tailwind', test: 'TestImportRandom', variable: 'IMPORT_CASES' },
+  loading3: { title: 'Tailwind 3: imports of plugins and configs', script: 'loading3.mjs', count: 1500, cases: 'projects', pkg: ['tailwind', 'go4windjs'], test: 'TestLoadingRandom', variable: 'TAILWIND3_LOADING' },
   minified: { title: 'Tailwind 3: minified stylesheets', script: 'cssnano.mjs', count: 30000, cases: 'cases', pkg: 'tailwind', test: 'TestRandomMinify', variable: 'CSSNANO_CASES' },
   images: { title: 'Tailwind 3: images in minified stylesheets', script: 'images.mjs', count: 10000, cases: 'cases', pkg: 'internal/svgo', test: 'TestRandomImages', variable: 'IMAGE_CASES' },
   prefixes: { title: 'Tailwind 3: prefixes for the browsers of a project', script: 'autoprefixer.mjs', count: 20000, cases: 'cases', pkg: 'tailwind', test: 'TestRandomPrefixes', variable: 'AUTOPREFIXER_CASES' },
   classes: { title: 'Tailwind 4: class names', script: 'tailwind4.mjs', count: 3000, cases: 'cases', pkg: 'tailwind4', test: 'TestStylesheets', variable: 'TAILWIND4_STYLESHEETS' },
   stylesheets: { title: 'Tailwind 4: stylesheets', script: '../tailwind4/stylesheets.mjs', count: 6000, cases: 'cases', pkg: 'tailwind4', test: 'TestStylesheets', variable: 'TAILWIND4_STYLESHEETS' },
+  daisyui: { title: 'Tailwind 4: options and themes of daisyUI', script: '../tailwind4/daisyui-options.mjs', count: 1500, cases: 'cases', pkg: 'tailwind4', test: 'TestStylesheets', variable: 'TAILWIND4_STYLESHEETS' },
   optimize: { title: 'Tailwind 4: minified', script: '../tailwind4/optimize.mjs', count: 3000, cases: 'cases', pkg: 'internal/lightningcss', test: 'TestOptimize', variable: 'TAILWIND4_OPTIMIZE' },
   css: { title: 'Minifier: any CSS, for old browsers too', script: '../tailwind4/any-css.mjs', count: 30000, cases: 'cases', pkg: 'internal/lightningcss', test: 'TestOptimize', variable: 'TAILWIND4_OPTIMIZE' },
   texts: { title: 'Tailwind 4: scanned texts', script: '../tailwind4/texts.mjs', count: 60000, cases: 'texts', pkg: 'tailwind4/scanner', test: 'TestTexts', variable: 'TAILWIND4_TEXTS' },
   trees: { title: 'Tailwind 4: scanned folders', script: '../tailwind4/trees.mjs', count: 3000, cases: 'trees', pkg: 'tailwind4/scanner', test: 'TestTrees', variable: 'TAILWIND4_TREES' },
   patterns: { title: 'Tailwind 4: file patterns', script: '../tailwind4/patterns.mjs', count: 5000, cases: 'cases', pkg: 'tailwind4/scanner', test: 'TestPatterns', variable: 'TAILWIND4_PATTERNS' },
+  imports4: { title: 'Tailwind 4: what @import and @plugin find', script: '../tailwind4/imports.mjs', count: 1000, cases: 'projects', pkg: 'tailwind4', test: 'TestFindFiles', variable: 'TAILWIND4_IMPORTS' },
   configs: { title: 'Tailwind 4: configs and plugins', script: '../tailwind4/configs.mjs', count: 3000, cases: 'cases', pkg: ['tailwind4', 'go4windjs'], test: 'TestConfigs', variable: 'TAILWIND4_CONFIGS' },
   loading: { title: 'Tailwind 4: imports of plugins and configs', script: '../tailwind4/loading.mjs', count: 1500, cases: 'projects', pkg: 'go4windjs', test: 'TestLoading', variable: 'TAILWIND4_LOADING' },
   reading: { title: 'Tailwind 4: imports of plugins and configs, without an engine', script: '../tailwind4/loading.mjs', count: 1500, cases: 'projects', pkg: 'tailwind4', test: 'TestLoading', variable: 'TAILWIND4_LOADING' },
@@ -74,7 +78,8 @@ fs.mkdirSync(folder, { recursive: true })
  */
 function run(program, args, { memory = 1, env, cwd = root } = {}) {
   const limit = Math.floor(os.totalmem() * 0.8 * memory)
-  const { status, error, stdout, stderr } = spawnSync('prlimit', [`--as=${limit}`, program, ...args],
+  if (process.platform === 'linux') [program, args] = ['prlimit', [`--as=${limit}`, program, ...args]]
+  const { status, error, stdout, stderr } = spawnSync(program, args,
     { cwd, env: { ...process.env, ...env }, encoding: 'utf8', maxBuffer: 1 << 30 })
   if (error) throw error
   return { ok: status === 0, output: stdout + stderr }
@@ -90,7 +95,7 @@ const binaries = {}
 /** Returns the test program of a package, which is built once. */
 function binary(pkg) {
   if (!binaries[pkg]) {
-    binaries[pkg] = path.join(temp, pkg.replaceAll('/', '-') + '.test')
+    binaries[pkg] = path.join(temp, pkg.replaceAll('/', '-') + '.test.exe') // Windows wants the .exe
     must('go', ['test', '-c', '-o', binaries[pkg], '.'], { cwd: path.join(root, pkg) }) // go4windjs is a module of its own
   }
   return binaries[pkg]
@@ -100,7 +105,7 @@ function binary(pkg) {
 function compare(result, seed) {
   const { script, count, cases, pkg, test, builders, variable } = HUNTS[result.name]
   const recording = path.resolve(folder, `${result.name}-${seed}.json.gz`)
-  const recorder = path.relative(root, path.join(here, script))
+  const recorder = path.relative(root, path.join(here, script)).replaceAll(path.sep, '/')
   const attempt = () => {
     // Node reads TypeScript with WebAssembly, for which it takes more addresses than
     // the limit allows, unless it has the first option. The second is for the few

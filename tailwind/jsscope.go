@@ -54,6 +54,9 @@ const (
 	// The value is a func() any that makes the value of an import when it is first used: imports of
 	// types have no value and are never used. The code can't change it.
 	isImport
+	// The same, but it makes the value each time: Tailwind 3's loader looks for what the other file
+	// exports wherever the code uses it, and that may have changed.
+	isLive
 )
 
 // newScope makes a scope in another one.
@@ -193,6 +196,8 @@ func (m *jsModule) readVar(at jsread.Stmt, name string, v *jsVar) any {
 		m.fail(at, "%s is used before its declaration", name)
 	case isImport:
 		*v = jsVar{v.value.(func() any)(), isConst}
+	case isLive:
+		return v.value.(func() any)()
 	}
 	return v.value
 }

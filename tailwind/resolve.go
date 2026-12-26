@@ -481,10 +481,7 @@ func colorFuncs(v any, copied func(from, to any)) (out any, changed bool) {
 		}
 		return o, changed
 	case ConfigFunc:
-		return ColorFunc(func(o ColorOptions) (c any, err error) {
-			defer catchBuildError(&err)
-			return x(&FuncArgs{ColorOptions: o}), nil
-		}), true
+		return colorFunc(x)
 	}
 	return v, false
 }
@@ -756,7 +753,10 @@ func getAllConfigs(config *Obj, depth int) []*Obj {
 		}
 		o, ok := preset.(*Obj)
 		if !ok {
-			fail("config: presets[%d] is not a config", i)
+			if isNullish(preset) {
+				fail("config: presets[%d] is not a config", i)
+			}
+			o = NewObj() // such as the false in [isProduction && preset]
 		}
 		out = append(out, getAllConfigs(o, depth+1)...)
 	}
@@ -799,7 +799,7 @@ func (r *configResolver) pluginsOf(c *Obj) []*PluginDef {
 				entries = append(entries, v)
 				continue
 			}
-			if d.Handler == nil && d.Config == nil {
+			if d.Handler == nil && d.Config == nil && d.Warning == "" {
 				r.warn("plugins[%d] in your Tailwind CSS configuration has neither a function nor a config, so it adds nothing.", i)
 			}
 			defs, entries = append(defs, d), append(entries, d)

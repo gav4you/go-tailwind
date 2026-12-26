@@ -723,9 +723,24 @@ func parseColorFormat(v any) any {
 	return v
 }
 
+// colorFunc returns the function that a colour is, if it is one: a [ColorFunc] in the theme, and a
+// [ConfigFunc] in the values that a plugin in a config gives its utilities.
+func colorFunc(v any) (ColorFunc, bool) {
+	switch f := v.(type) {
+	case ColorFunc:
+		return f, true
+	case ConfigFunc:
+		return func(o ColorOptions) (c any, err error) {
+			defer catchBuildError(&err)
+			return f(&FuncArgs{ColorOptions: o}), nil
+		}, true
+	}
+	return nil, false
+}
+
 // toColorValue calls a color function with no options.
 func toColorValue(v any) any {
-	if f, ok := v.(ColorFunc); ok {
+	if f, ok := colorFunc(v); ok {
 		return f.call(ColorOptions{})
 	}
 	return v
@@ -734,7 +749,7 @@ func toColorValue(v any) any {
 // withAlphaValue returns color with alpha applied, or def when it isn't a
 // colour it can parse. nil is undefined.
 func withAlphaValue(color, alpha, def any) any {
-	if f, ok := color.(ColorFunc); ok {
+	if f, ok := colorFunc(color); ok {
 		return f.call(ColorOptions{OpacityValue: alpha})
 	}
 	s, ok := color.(string)
@@ -753,7 +768,7 @@ func withAlphaValue(color, alpha, def any) any {
 // withAlphaVariable builds the declarations for a color utility.
 func withAlphaVariable(color any, properties []string, variable string) *Obj {
 	o := &Obj{}
-	if f, ok := color.(ColorFunc); ok {
+	if f, ok := colorFunc(color); ok {
 		o.Set(variable, "1")
 		for _, p := range properties {
 			o.Set(p, f.call(ColorOptions{OpacityVariable: variable, OpacityValue: "var(" + variable + ", 1)"}))
@@ -801,7 +816,7 @@ var negNumRe = lazyregexp.New(`^[+-]?(\d+|\d*\.\d+)(e[+-]?\d+)?(%|\w+)?$`)
 
 // negateValue returns the negated value, ok=false for undefined.
 func negateValue(v any) (string, bool) {
-	if _, ok := v.(ColorFunc); ok {
+	if _, ok := colorFunc(v); ok {
 		return "", false
 	}
 	s := jsString(v)

@@ -187,7 +187,7 @@ func stringMethod(name string) func(c *jsCall) any {
 				}
 				return -1.0
 			case !s.global:
-				return s.result(s.from(0))
+				return s.result(s.next(re))
 			}
 			if name == "matchAll" {
 				var all [][]int
@@ -338,7 +338,8 @@ func (c *jsCall) split() any {
 	case c.arg(0) == nil:
 		add(c.this)
 	case isRE:
-		s := c.m.search(c.at, re, in.s)
+		// it looks at every place, also with the flag y
+		s := c.m.search(c.at, &RegExp{re.Source, strings.ReplaceAll(re.Flags, "y", "")}, in.s)
 		state := s.begin()
 		defer s.end(state)
 		if in.len() == 0 {
@@ -403,9 +404,16 @@ func (c *jsCall) replace(all bool) any {
 	var found iter.Seq[[]int]
 	if isRE {
 		s := c.m.search(c.at, re, out.of.s)
-		if names, found = s.re.names, s.all(0); s.global {
+		switch names = s.re.names; {
+		case s.global:
 			delete(c.m.run.lastIndex, re)
-			all = true
+			found, all = s.all(0), true
+		default:
+			found = func(yield func([]int) bool) {
+				if match := s.next(re); match != nil {
+					yield(match)
+				}
+			}
 		}
 	} else {
 		found = c.places(out.of, c.m.units(c.at, sub))
@@ -483,7 +491,8 @@ type jsSearch struct {
 	at     jsread.Stmt
 	re     *jsRegex
 	in     jsText
-	global bool
+	global bool // the flag g
+	goesOn bool // the flag g or y: exec() begins where its last match ended
 }
 
 func (m *jsModule) search(at jsread.Stmt, r *RegExp, text string) *jsSearch {
@@ -497,11 +506,11 @@ func (m *jsModule) search(at jsread.Stmt, r *RegExp, text string) *jsSearch {
 		m.run.regexps[*r] = re
 	}
 	in := m.units(at, text)
-	if re == nil || re.inexact || strings.ContainsAny(r.Flags, "dy") ||
+	if re == nil || re.inexact || strings.Contains(r.Flags, "d") ||
 		re.flags.unicode && slices.ContainsFunc(in.units, func(u uint16) bool { return utf16.IsSurrogate(rune(u)) }) {
 		m.unsupported(at, "using the regular expression "+r.String())
 	}
-	return &jsSearch{m, at, re, in, strings.Contains(r.Flags, "g")}
+	return &jsSearch{m, at, re, in, strings.Contains(r.Flags, "g"), strings.ContainsAny(r.Flags, "gy")}
 }
 
 // begin makes a state to look at the text with. That of the last search is used again, except in
@@ -593,25 +602,28 @@ func regexpMethod(name string) func(c *jsCall) any {
 		return func(c *jsCall) any {
 			re := c.this.(*RegExp)
 			s := c.m.search(c.at, re, c.str(0))
-			start := 0
-			if s.global {
-				start = c.m.run.lastIndex[re]
-			}
-			m := s.from(start)
-			if s.global { // it goes on from there the next time
-				next := 0
-				if m != nil {
-					next = m[1]
-				}
-				c.m.run.goOnFrom(re, next)
-			}
+			found := s.next(re)
 			if name == "test" {
-				return m != nil
+				return found != nil
 			}
-			return s.result(m)
+			return s.result(found)
 		}
 	}
 	return nil
+}
+
+// next finds the match that re.exec() finds.
+func (s *jsSearch) next(re *RegExp) (found []int) {
+	if !s.goesOn {
+		return s.from(0)
+	}
+	found = s.from(s.m.run.lastIndex[re])
+	next := 0
+	if found != nil {
+		next = found[1]
+	}
+	s.m.run.goOnFrom(re, next)
+	return found
 }
 
 // goOnFrom sets the lastIndex of a regular expression.

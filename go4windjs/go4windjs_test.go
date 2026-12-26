@@ -215,7 +215,7 @@ func checkTheme(t *testing.T, file string, want, defaults *tailwind.Obj) {
 func TestValues(t *testing.T) {
 	t.Setenv("GO4WIND_TEST", "set")
 	t.Setenv("NODE_ENV", "set")
-	for _, file := range []string{"testdata/values/node.js", "testdata/values/language.js", "testdata/values/edits.js", "testdata/values/imports.ts", "../testdata/config-values/values.ts", "../testdata/config-values/library.js", "../testdata/config-values/files.js", "../testdata/config-values/modules.ts"} {
+	for _, file := range []string{"testdata/values/node.js", "testdata/values/language.js", "testdata/values/edits.js", "testdata/values/imports.ts", "../testdata/config-values/values.ts", "../testdata/config-values/library.js", "../testdata/config-values/files.js", "../testdata/config-values/modules.ts", "../testdata/config-values/types.ts"} {
 		name := strings.TrimSuffix(filepath.Base(file), filepath.Ext(file))
 		t.Run(name, func(t *testing.T) {
 			abs, err := filepath.Abs(file)
@@ -235,7 +235,7 @@ func TestValues(t *testing.T) {
 			e := newEngine(jsmodule.FromDisk)
 			e.run(func() {
 				stringify, _ := goja.AssertFunction(e.vm.Get("JSON").ToObject(e.vm).Get("stringify"))
-				exports := e.defaultExport(e.interop(e.load(abs, src, jiti).exports())).(*goja.Object)
+				exports := e.main(abs, src).(*goja.Object)
 				for _, k := range exports.Keys() {
 					if v := exports.Get(k); !isFunction(v) {
 						got[k] = e.call(stringify, v).String()
@@ -563,7 +563,7 @@ a.html:1:64: unknown class "hover:tiel-2"; did you mean "hover:tile-2"?
 // PostCSS.
 func TestPluginWithoutFunction(t *testing.T) {
 	inProject(t, map[string]string{
-		"tailwind.config.js": "module.exports = { content: [{ raw: 'p-1' }], plugins: [{ handler: () => {} }, { default: () => {} }, 'a', require('tailwindcss'), require('autoprefixer'), require('cssnano')] }",
+		"tailwind.config.js": "module.exports = { content: [{ raw: 'p-1' }], plugins: [{ handler: () => {} }, { default: () => {} }, 'a', require('tailwindcss'), require('autoprefixer'), require('cssnano'), import('tailwindcss-animate')] }",
 		// The package that is installed is used.
 		"node_modules/cssnano/index.js": "module.exports = ({ addUtilities }) => addUtilities({ '.p-1': { color: 'red' } })",
 	})
@@ -574,6 +574,7 @@ func TestPluginWithoutFunction(t *testing.T) {
 	want := []string{
 		"plugins[1] in your Tailwind CSS configuration has neither a function nor a config, so it adds nothing.",
 		`plugins[2] in your Tailwind CSS configuration is the text "a" and not a plugin, so it adds nothing.`,
+		"One of the plugins in your Tailwind CSS configuration is a promise, for which Tailwind doesn't wait. If it comes from import(), use require() in its place.",
 	}
 	if !slices.Equal(res.Warnings, want) || !strings.Contains(res.CSS, ".p-1") || !strings.Contains(res.CSS, "color: red") {
 		t.Errorf("warnings %q, CSS:\n%s", res.Warnings, res.CSS)

@@ -16,8 +16,8 @@ import { createRequire } from 'node:module'
 import os from 'node:os'
 import path from 'node:path'
 import { gzipSync } from 'node:zlib'
-import { compile } from '@tailwindcss/node'
-import { VERSION, random } from './lib.mjs'
+import { numbers, random } from '../fuzz/random.mjs'
+import { typescript } from '../fuzz/typescript.mjs'
 
 const NAMES = ['zeta', 'alpha', 'mid', 'Beta', '_x']
 
@@ -728,7 +728,7 @@ export const TABLE = [...REQUIRED, ...IMPORTED, ...INSIDE]
 
 /** Returns count random projects, the same ones each time. */
 export function randomProjects(count, seed) {
-  const next = random(seed)
+  const next = numbers(seed)
   const chance = (p) => next() < p
   const upTo = (max) => Math.floor(next() * (max + 1))
   const pick = (list) => list[upTo(list.length - 1)]
@@ -856,8 +856,17 @@ export function randomProjects(count, seed) {
     if (texts.includes('export * from') && Object.values(files).some((text) => text.startsWith(`module.exports = '`))) return project()
     return (isPlugin ? plugin : config)(chance(0.9) ? 'main' + extension : 'main', files)
   }
-  return Array.from({ length: count }, project)
+
+  // One in eight is a single file with types in all the places where they can be
+  function typed(i) {
+    const type = pick(['module', 'commonjs', undefined])
+    return config('typed.ts', { 'package.json': JSON.stringify({ name: 'me', type }), 'typed.ts': typescript(random(seed, i)) })
+  }
+  return Array.from({ length: count }, (_, i) => (i % 8 === 7 ? typed(i) : project()))
 }
+
+/** Reports whether a project has a mistake in its types, or a form of them that Tailwind can't read. */
+export const isMistyped = ({ files, error }) => error !== undefined && 'typed.ts' in files
 
 // npm's Tailwind takes all exports of a CommonJS module. Its standalone program
 // takes the default export where a file was compiled to CommonJS, because its
@@ -875,6 +884,8 @@ const CRASHES = ['Cannot convert a Symbol value to a string', 'Maximum call stac
 
 /** Adds what Tailwind makes of a project: the CSS, or an error. */
 async function build(project, folder) {
+  // Not at the start, because ../fuzz/loading3.mjs needs the projects where only Tailwind 3 is installed
+  const { compile } = await import('@tailwindcss/node')
   for (const [file, text] of Object.entries(project.files)) {
     fs.mkdirSync(path.dirname(path.join(folder, file)), { recursive: true })
     fs.writeFileSync(path.join(folder, file), text)
@@ -896,13 +907,13 @@ export async function record(projects) {
   // seems to work, and then the mistake ends the program
   let hasCrashed = false
   process.on('unhandledRejection', () => (hasCrashed = true))
-  const root = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'tw4-loading-'))
+  const root = fs.mkdtempSync(path.join(fs.realpathSync.native(os.tmpdir()), 'tw4-loading-'))
   const recorded = []
   for (const [i, project] of projects.entries()) {
     hasCrashed = false
     const result = await build(project, path.join(root, String(i)))
     await new Promise(setImmediate)
-    if (!hasCrashed && !CRASHES.includes(result.error)) recorded.push(result)
+    if (!hasCrashed && !CRASHES.includes(result.error) && !isMistyped(result)) recorded.push(result)
   }
   fs.rmSync(root, { recursive: true })
   return { candidates: CANDIDATES, projects: recorded }
@@ -911,5 +922,6 @@ export async function record(projects) {
 if (process.argv[1]?.endsWith('loading.mjs')) {
   const [, , count, seed, out] = process.argv
   const recorded = await record(randomProjects(+count, +seed))
+  const { VERSION } = await import('./lib.mjs')
   fs.writeFileSync(out, gzipSync(JSON.stringify({ version: VERSION, ...recorded })))
 }
