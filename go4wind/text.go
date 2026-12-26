@@ -137,7 +137,7 @@ func (o TextOptions) build(res *Result) error {
 		CSS:        styleEnd.ReplaceAllString(out.CSS, `<\/$1`),
 		Candidates: len(names),
 		Version:    4,
-		Warnings:   slices.Concat(c.Warnings(), unclosed(c), openImports(c), lateImports(c), withoutEffect(c, css, classes), unusedSources(c), last.withoutLayers(), leftOut(out.Skipped, places4(c, starts(out.Skipped)))),
+		Warnings:   slices.Concat(c.Warnings(), unclosed(c), openImports(c), lateImports(c), withoutEffect(c, css, classes, map[string]*use{}), unusedSources(c), last.withoutLayers(), leftOut(out.Skipped, places4(c, starts(out.Skipped)))),
 	}
 	return nil
 }

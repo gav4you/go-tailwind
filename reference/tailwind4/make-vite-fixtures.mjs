@@ -158,6 +158,13 @@ if (parts) {
       fs.rmSync(folder, { recursive: true })
     }
   }
+  // Up to version 6, Vite itself tells no stylesheet that a file has changed which the page has not loaded yet
+  const importers = new Set([{ id: '/src/app.js' }, { id: '/src/app.css' }, { id: null }])
+  for (const [isSelfAccepting, ...want] of [[undefined, '/src/page.js', '/src/app.css'], [false, '/src/page.js']]) {
+    const modules = [{ id: '/src/page.js', isSelfAccepting, importers }]
+    const got = go4wind().handleHotUpdate({ modules }) ?? modules
+    check(`a changed file with isSelfAccepting: ${isSelfAccepting}`, want, got.map(({ id }) => id))
+  }
   ok = await runParts(import.meta.url, [program])
 }
 finish(ok)

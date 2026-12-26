@@ -454,6 +454,7 @@ type tailwind4Engine struct {
 
 	words   map[string]bool     // names that are no class names, so that a build only has to look at new ones
 	wordsOf *tailwind4.Compiler // for which they are that
+	lost    map[string]*use     // what withoutEffect found out about the classes
 
 	// Of the last build
 	classes   []string
@@ -486,7 +487,10 @@ func (e *tailwind4Engine) Build(names []string) (css string, err error) {
 		return "", err
 	}
 	e.classes, e.css, e.last = classes, css, c
-	e.said = slices.Concat(c.Warnings(), unclosed(c), openImports(c), withoutEffect(c, css, classes))
+	if e.lost == nil || !e.isFixed {
+		e.lost = map[string]*use{}
+	}
+	e.said = slices.Concat(c.Warnings(), unclosed(c), openImports(c), withoutEffect(c, css, classes, e.lost))
 	if !e.forNode {
 		e.said = append(e.said, lateImports(c)...)
 	}
