@@ -139,28 +139,41 @@ async function visit(plugin, folder, { config, ask }, command) {
 async function addFiles(plugin) {
   const css = '@import "tailwindcss" source("..");'
   const folder = write({ 'web/main.js': 'import "./app.css"', 'web/app.css': css, 'web/unused.css': css, 'views/home.templ': '' })
+  const save = (name, text) => fs.writeFileSync(path.join(folder, name), text)
   const out = [], customLogger = { ...vite.createLogger('silent'), warn: (text) => out.push(...(text.match(/packages that templates import/g) ?? [])) }
-  const server = await vite.createServer(settings(path.join(folder, 'web'), {}, { customLogger, plugins: [plugin], server: { middlewareMode: true, watch: null, ws: false }, optimizeDeps: { noDiscovery: true }, appType: 'custom' }))
+  const start = () => vite.createServer(settings(path.join(folder, 'web'), {}, { customLogger, plugins: [plugin], server: { middlewareMode: true, watch: null, ws: false }, optimizeDeps: { noDiscovery: true }, appType: 'custom' }))
+  const [server, second] = [await start(), await start()] // as in Nuxt, which gives both the same plugin
+  const { client, ssr } = server.environments
   const site = http.createServer(server.middlewares).listen(0)
   await once(site, 'listening')
   const load = async (name = 'app.css') => (await (await fetch(`http://localhost:${site.address().port}/${name}`)).text()).match(/\.m-\d/g)
   for (const name of ['main.js', 'app.css', 'unused.css']) await load(name)
+  for (const url of ['/main.js', '/app.css']) await second.transformRequest(url)
+  await ssr.transformRequest('/app.css')
   const told = []
-  server.environments.client.hot.send = ({ updates }) => told.push(...updates.map(({ path }) => path))
-  const save = (name, text) => fs.writeFileSync(path.join(folder, name), text)
-  save('views/new.templ', 'package views\nimport "example.com/icons"\n// m-1') // Vite does not watch this folder
+  client.hot.send = ({ updates }) => told.push(...updates.map(({ path }) => path))
+  second.environments.client.hot.send = ({ updates }) => told.push(...updates.map(({ path }) => `${path} in the second`))
+
+  // Vite does not watch this folder
+  save('views/new.templ', 'package views\nimport "example.com/icons"\n// m-1')
   out.push(`views/new.templ: ${await load()}`)
-  server.environments.client.moduleGraph.invalidateAll() // as after an update that the page did not need
-  for (const [event, name, text] of [['add', 'web/new.vue', 'm-2'], ['add', 'web/empty.vue', ''], ['change', 'web/empty.vue', 'm-3']]) {
+  save('views/newer.templ', '// m-2')
+  ssr.moduleGraph.invalidateAll()
+  await ssr.transformRequest('/app.css')
+  out.push(`views/newer.templ after the server has seen it: ${await load()}`)
+
+  client.moduleGraph.invalidateAll() // as after an update that the page did not need
+  for (const [event, name, text] of [['add', 'web/new.vue', 'm-3'], ['add', 'web/plain.vue', ''], ['add', 'web/empty.vue', ''], ['change', 'web/empty.vue', 'm-4']]) {
     save(name, text)
     server.watcher.emit(event, path.join(folder, name))
     for (const end = Date.now() + (text ? 5000 : 500); !told.length && Date.now() < end; ) await sleep(20)
-    out.push(`${name} ${told.splice(0)}: ${await load()}`)
+    out.push(`${name} ${told.splice(0)}`)
+    if (name !== 'web/new.vue') out.push(`then ${await load()}`)
   }
   const modules = plugin.handleHotUpdate.handler({ file: vite.normalizePath(path.join(folder, 'views/home.templ')), modules: [], server })
   out.push(`in Vite 5: ${modules.map(({ file }) => path.basename(file))}`)
   site.close()
-  await server.close()
+  await Promise.all([server.close(), second.close()])
   fs.rmSync(folder, { recursive: true })
   return out
 }
@@ -191,7 +204,19 @@ if (parts) {
       fs.rmSync(folder, { recursive: true })
     }
   }
-  const wanted = ['packages that templates import', 'views/new.templ: .m-1', 'web/new.vue /app.css: .m-1,.m-2', 'web/empty.vue : .m-1,.m-2', 'web/empty.vue /app.css: .m-1,.m-2,.m-3', 'in Vite 5: app.css']
+  const wanted = [
+    'packages that templates import',
+    'views/new.templ: .m-1',
+    'views/newer.templ after the server has seen it: .m-1,.m-2',
+    'web/new.vue /app.css,/app.css in the second',
+    'web/plain.vue ',
+    'then .m-1,.m-2,.m-3',
+    'web/empty.vue ',
+    'then .m-1,.m-2,.m-3',
+    'web/empty.vue /app.css',
+    'then .m-1,.m-2,.m-3,.m-4',
+    'in Vite 5: app.css',
+  ]
   check('new files in the dev server', wanted, await addFiles(go4wind()))
   ok = await runParts(import.meta.url, [program])
 }

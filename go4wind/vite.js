@@ -35,7 +35,10 @@ export default (options = {}) => {
   const { command = go4wind, optimize = true } = options
   let config
   const finders = new Map() // by environment
-  const sheets = new Map() // the last answer for each stylesheet
+  const said = new Map() // the warnings of the last answer, by stylesheet
+  const sheets = new Map() // the last answer for each stylesheet in each environment
+  const servers = new Set() // Nuxt has two with the same plugin
+  let timer
   return plugin({
     name: 'go4wind',
     enforce: 'pre',
@@ -46,10 +49,11 @@ export default (options = {}) => {
     // find them here, and make CSS for them in every project with this file.
     ['trans' + 'form']: {
       ['fil' + 'ter']: { id: { include, exclude } },
-      async handler(css, id) {
+      async handler(css, id, { ssr } = {}) {
         if (!isStylesheet(id)) return // Vite 6.2 and older ask for all files
         const isOptimized = config.command === 'build' && optimize !== false
-        const environment = this.environment?.name ?? (config.build.ssr ? 'ssr' : 'client') // Vite 5 has none
+        const { name } = this.environment ?? {} // Vite 5 has no environments
+        const environment = name ?? (config.build.ssr ? 'ssr' : 'client')
         if (!finders.has(environment)) {
           finders.set(environment, createFinder(this.environment?.config ?? config, environment === 'ssr'))
         }
@@ -68,11 +72,11 @@ export default (options = {}) => {
         for (const { dir, glob } of answer.globs) {
           this.addWatchFile(path.posix.join(relativeTo(config.root, dir), glob))
         }
-        const said = sheets.get(id)?.warnings ?? []
-        for (const warning of answer.warnings) if (!said.includes(warning)) this.warn(warning)
+        for (const warning of answer.warnings) if (!said.get(id)?.includes(warning)) this.warn(warning)
         if (answer.error) throw mistake(answer.error, id, config)
+        said.set(id, answer.warnings)
         const scans = answer.globs.length > 0 || css.includes('@source') // a source that is not there yet has no glob
-        sheets.set(id, { ...answer, scans, build })
+        sheets.set(`${name ?? ssr} ${id}`, { ...answer, id, environment: name, scans, build })
         if (!answer.unchanged) return { code: answer.css, map: answer.map ?? null }
       },
     },
@@ -84,20 +88,7 @@ export default (options = {}) => {
     // page loads it, because the file can also be where Vite does not look, such as in a
     // folder with the templates of a Go program
     configureServer(server) {
-      const environments = Object.values(server.environments ?? { server }) // Vite 5 has only one
-      const lookAgain = async (isWanted, update) => {
-        for (const [id, sheet] of sheets) {
-          const modules = environments.map(({ moduleGraph }) => moduleGraph.getModuleById(id))
-          if (!sheet.scans || !modules.some(isWanted)) continue
-          const { css, files, warnings } = await sheet.build().catch(() => sheet)
-          for (const warning of warnings) {
-            if (!sheet.warnings.includes(warning)) config.logger.warn(`warning: ${warning}\n  Plugin: go4wind\n  File: ${id}`, { timestamp: true })
-          }
-          if (css !== sheet.css) environments.forEach((environment, i) => modules[i] && update(environment, modules[i]))
-          Object.assign(sheet, { css, files, warnings })
-        }
-      }
-      let timer
+      servers.add(server)
       server.watcher.on('add', () => {
         clearTimeout(timer) // often many come at once
         timer = setTimeout(lookAgain, 50, isUsed, (environment, module) => environment.reloadModule(module))
@@ -109,14 +100,43 @@ export default (options = {}) => {
     },
   })
 
+  // lookAgain builds the wanted stylesheets again, and calls update where the CSS has changed
+  async function lookAgain(isWanted, update) {
+    const found = [...sheets.values()].filter(({ scans }) => scans).map((sheet) => [sheet, modulesOf(sheet)])
+    const wanted = found.filter(([, modules]) => [...modules.keys()].some(isWanted))
+    const answers = await Promise.all(wanted.map(([sheet]) => sheet.build().catch(() => sheet)))
+    const changed = new Map()
+    for (const [i, [sheet, modules]] of wanted.entries()) {
+      const { css, files, warnings } = answers[i]
+      for (const warning of warnings) {
+        if (!said.get(sheet.id)?.includes(warning)) config.logger.warn(`warning: ${warning}\n  Plugin: go4wind\n  File: ${sheet.id}`, { timestamp: true })
+      }
+      said.set(sheet.id, warnings)
+      if (css !== sheet.css) for (const [module, environment] of modules) changed.set(module, environment)
+      Object.assign(sheet, { css, files })
+    }
+    for (const [module, environment] of changed) update(environment, module)
+  }
+
+  // modulesOf returns the modules that Vite has for a stylesheet, with their environments
+  function modulesOf({ id, environment: name }) {
+    const modules = new Map()
+    for (const server of servers) {
+      const environment = server.environments ? server.environments[name] : server
+      const module = environment?.moduleGraph.getModuleById(id)
+      if (module) modules.set(module, environment)
+    }
+    return modules
+  }
+
   // addStylesheets adds the stylesheets with classes of a changed file. Vite knows none for
   // a new file. And up to version 6 it forgets them when the page could load the file, but
   // has not yet, as with import(). For HTML it loads the page again.
   function addStylesheets({ file, modules, server }) {
     if (file.endsWith('.html')) return
     const { moduleGraph } = this?.environment ?? server
-    const ids = [...sheets.keys()].filter((id) => sheets.get(id).files.includes(file))
-    if (ids.length) return [...modules, ...ids.map((id) => moduleGraph.getModuleById(id)).filter(isUsed)]
+    const found = [...sheets.values()].filter(({ files }) => files.includes(file))
+    if (found.length) return [...new Set([...modules, ...found.map(({ id }) => moduleGraph.getModuleById(id)).filter(isUsed)])]
   }
 }
 
