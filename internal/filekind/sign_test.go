@@ -101,3 +101,28 @@ func TestFindSign(t *testing.T) {
 		t.Errorf("imports %q, want %q", imports, want)
 	}
 }
+
+// TestHasRules3: a stylesheet that is not for Tailwind can say so in a comment.
+func TestHasRules3(t *testing.T) {
+	for css, want := range map[string]bool{
+		"@tailwind utilities;":                           true,
+		"@media print { @tailwind/**/base }":             true,
+		`a { content: "/*" } @tailwind utilities; /* */`: true,
+		"a { b: url(//c/*.png) } @tailwind utilities;":   true,
+		"@import 'tailwindcss/base';":                    true,
+		`@import/* a */"tailwindcss/utilities"`:          true,
+		`@import "tailwindcss/screens"; a {}`:            true,
+		"/* no @tailwind utilities; */ a {}":             false,
+		`a { content: "@tailwind utilities;" }`:          false,
+		`/* @import "tailwindcss/base"; */`:              false,
+		`@import "./tailwindcss/base";`:                  false,
+		`@import "tailwindcss/preflight";`:               false,
+		"@tailwinds utilities;":                          false,
+		"a {}":                                           false,
+		"":                                               false,
+	} {
+		if got := HasRules3(css); got != want {
+			t.Errorf("%q: %v", css, got)
+		}
+	}
+}

@@ -153,6 +153,27 @@ func FindSign(css string) (best Sign, imports []string) {
 	return best, imports
 }
 
+// HasRules3 reports whether a stylesheet has a rule `@tailwind …`, or an `@import` that
+// Tailwind 3 turns into one. A comment or a string that names such a rule is none.
+func HasRules3(css string) bool {
+	if !strings.Contains(css, "@tailwind") && !strings.Contains(css, "tailwindcss/") {
+		return false
+	}
+	for at, end := 0, 0; at < len(css); at = end {
+		end = tokenEnd(css, at)
+		switch css[at:end] {
+		case "@tailwind":
+			return true
+		case "@import":
+			name, _ := nextToken(css, end)
+			if kind := signs[`@import "`+strings.Trim(name, `"'`)+`"`]; kind == Loads3 || kind == Either {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // layerOf3 returns the name of the layer at css[i:] if Tailwind 3 takes it for its
 // own. One of the characters in next has to follow: Tailwind 3 leaves lists of
 // layers alone, and layers in a layer.

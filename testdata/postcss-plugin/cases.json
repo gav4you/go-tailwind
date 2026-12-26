@@ -330,6 +330,10 @@
    "name": "unknown value of an empty theme",
    "config": "./empty.config.js",
    "css": "@tailwind utilities;\n.a { top: theme('nope.x') }\n"
+  },
+  {
+   "name": "only a comment and a string name Tailwind's rules",
+   "css": "/* for a page with @tailwind utilities */\n.a { content: '@tailwind base'; color: theme('colors.brand') }\n"
   }
  ]
 }

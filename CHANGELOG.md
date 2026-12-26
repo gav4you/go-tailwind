@@ -43,6 +43,7 @@
 - A warning from `go4wind` stopped a build with Angular.
 - With Vite, a mistake such as a missing `}` stops the build also in a stylesheet that has nothing of Tailwind, as with `@tailwindcss/vite`.
 - With Tailwind 3 in a Node build, the styles of a component, such as the `<style>` in a Vue file, can `@apply` the classes in the `@layer` rules of the main stylesheet, as with `tailwindcss`. Before, the build stopped and said that the class does not exist.
+- With Tailwind 3 in Vite, a stylesheet that has `@tailwind` only in a comment went to the browser again after each save of a page. Now it stays as it is, as with `tailwindcss`.
 - A front end that asks for Tailwind 4 in its `package.json` now gets that from the PostCSS plugin also when its stylesheet still has `@tailwind base`, a rule of Tailwind 3. So the CSS is the same as from `@tailwindcss/postcss`. To build such a stylesheet with Tailwind 3, name the config [in the plugin's options](docs/front-ends.md#in-a-node-build).
 - With Tailwind 4 in a Node build, a word in the plugin's file could count as a class, such as `running` for `tailwindcss-animate` and `tw-animate-css`. The files that `go4wind` writes for these builds are left out of the search now.
 - With Tailwind 3 in a Node build, the comment with Tailwind's licence had other spaces than from `tailwindcss` if the first comment in the stylesheet has no text. Then a tool that minifies the CSS after it, such as esbuild, could keep the comment.
@@ -71,6 +72,8 @@
 - With Tailwind 4, watch mode and Node builds notice when a name in the stylesheet leads to another file, such as after an update of a package with pnpm. Until now they used the old file until the next edit of the stylesheet. And `go4wind -watch` says when the folder in `source(…)` is gone.
 - In development with htmx 1 or 2 and `hx-boost` or `hx-push-url`, a page showed its old text after someone went back to it, if its template had changed. And with htmx and Turbo, the message about a mistake in the stylesheet went away with the next link.
 - In watch mode, the reason why a stylesheet has no classes no longer counts pages that are gone.
+- When the messages of `go4wind -watch` go into a file of the project, as with `nohup`, each message was a change to that file and led to the next message, without end, as with Tailwind's own command. Only a name with `.log` at its end prevented it. Now `go4wind` sees that the change is its own message.
+- With Tailwind 4, an app that writes to its SQLite database in the project no longer makes watch mode build the stylesheet each time, nor Vite update the page. Tailwind ignores `app.db`, but it scans `app.db-wal`, `app.db-shm` and `app.db-journal`, which SQLite keeps beside it, and takes words of the data for class names.
 
 ## v1.1.0 (2026-12-25)
 
