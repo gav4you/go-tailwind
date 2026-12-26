@@ -873,6 +873,15 @@ func (m *jsModule) changes(at jsread.Stmt, v any, name string) {
 		if x.bound != nil {
 			return
 		}
+	case *jsHost:
+		if x == globalThis {
+			if _, ok := m.run.made.prop(name); !ok {
+				if _, ok := m.global(&jsread.Ident{At: jsread.At(at.Offset()), Name: name}); ok {
+					m.unsupported(at, "changing the global "+name)
+				}
+			}
+			return
+		}
 	}
 	m.unsupported(at, "changing this object (it is Tailwind's own, or frozen)")
 }

@@ -260,6 +260,12 @@ func (e *engine) toPlugin(v goja.Value) any {
 	if d, ok := e.goValueOf(o).(*tailwind.PluginDef); ok {
 		return d
 	}
+	if _, ok := o.Export().(*goja.Promise); ok {
+		if e.v4 {
+			e.throw("%s", jsread.PluginPromise)
+		}
+		return &tailwind.PluginDef{Warning: jsread.PluginPromise}
+	}
 	if f, ok := goja.AssertFunction(o); ok {
 		if isTrue(o.Get("__isOptionsFunction")) {
 			if o, ok = e.call(f).(*goja.Object); !ok {

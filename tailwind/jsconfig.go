@@ -263,7 +263,7 @@ type jsRun struct {
 
 	globals   map[string]any  // see global
 	fixed     []any           // those of them that names in the files mean, see jsWhere
-	made      map[string]any  // the global variables that the config made
+	made      *Obj            // the global variables that the config made
 	builtins  map[string]any  // see tailwindModule
 	colors    *Obj            // tailwindcss/colors, which functions in the theme get too
 	lastIndex map[*RegExp]int // where exec() and test() go on with the flag g, if that is not 0

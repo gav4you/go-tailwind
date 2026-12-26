@@ -1559,6 +1559,37 @@ const s = 'a12b'
 while ((m = re.exec(s))) { if (m.index === re.lastIndex) re.lastIndex++; r.push(m[0]) }
 return r
 
+// ---- the flag y: it matches only there
+const re = /a/y; re.lastIndex = 2; return [re.exec('abcd'), re.lastIndex, re.test('abc'), re.lastIndex, re.test('abc'), re.lastIndex]
+
+const re = new RegExp('^r', 'gy'); re.lastIndex = 2; return [re.exec('str'), re.lastIndex, re.test('ra'), re.lastIndex, re.sticky, re.flags]
+
+const re = /[a-z]/y; log('ab1'.match(re)); log(re.lastIndex); log('ab1'.match(re)); log(re.lastIndex); log('ab1'.match(re)); return re.lastIndex
+
+const re = /[a-z]/gy; re.lastIndex = 2; log('ab1c'.match(re)); log(re.lastIndex); return [...'ab1c'.matchAll(re)].map((m) => [m[0], m.index])
+
+const re = /[a-z]/gy; re.lastIndex = 1; log([...'ab1c'.matchAll(re)].map((m) => [m[0], m.index])); return re.lastIndex
+
+const re = /\d/y; log('a1b2'.replace(re, 'x')); re.lastIndex = 1; log('a1b2'.replace(re, 'x')); log(re.lastIndex); log('a1b2'.replace(re, 'x')); return re.lastIndex
+
+const re = /\d/gy; re.lastIndex = 3; log('12a3'.replace(re, (d) => d * 2)); log(re.lastIndex); return '12a3'.replaceAll(re, '$&$&')
+
+const re = /,/y; re.lastIndex = 3; log('a,b,c'.split(re)); log(re.lastIndex); return 'a,b,c'.split(/(,)/gy, 3)
+
+const re = /b/y; re.lastIndex = 1; log('ab'.search(re)); log(re.lastIndex); log('ba'.search(re)); return re.lastIndex
+
+const re = /(?:)/gy; re.lastIndex = 1; log('ab'.match(re)); return 'ab'.replace(re, '-')
+
+const re = /x*/y; re.lastIndex = 5; log(re.exec('ab')); log(re.lastIndex); re.lastIndex = 2; log(re.exec('ab').index); return re.lastIndex
+
+const re = /(?<n>\w)\s*/y, out = []; let m; while ((m = re.exec('a b  c.d'))) out.push(m.groups.n + m.index); return out
+
+const re = /^a/my; re.lastIndex = 2; log(re.test('b\na')); return [re.lastIndex, re.test('ba'), String(re)]
+
+const tokens = [/\s+/y, /\d+/y, /[a-z]+/y], text = 'ab 12 c'; let at = 0; const found = []
+while (at < text.length) { const t = tokens.findIndex((r) => { r.lastIndex = at; const m = r.exec(text); if (m) at = r.lastIndex; return m }); if (t < 0) break; found.push(t + ':' + at) }
+return found
+
 # A Proxy
 
 const p = new Proxy({ a: 1 }, { get(t, k) { return k in t ? t[k] * 2 : 'no ' + k } })
@@ -2069,6 +2100,64 @@ const t = Date.now(), r = Math.random(); log([typeof t, t > 1.6e12, Number.isInt
 log([Date.now === Date.now, Math.random === Math.random, Date.now.name, Math.random.length, typeof Date.now(), Date.now().toString().length, Math.floor(Math.random() * 1)])
 let count = 0; const once = (f) => { let last = 0; return () => { const now = Date.now(); if (now - last > 16) { last = now; return f() } return 'waits' } }; const f = once(() => ++count); log(f())
 return [Array.from({ length: 50 }, () => Math.random()).every((x) => x >= 0 && x < 1), new Set(Array.from({ length: 50 }, Math.random)).size > 1]
+
+# Properties of the global object
+
+Object.defineProperty(globalThis, 'zzA', { value: 1, writable: true, configurable: true });
+return [zzA, globalThis.zzA, 'zzA' in globalThis, Object.getOwnPropertyDescriptor(globalThis, 'zzA')]
+
+Object.defineProperty(globalThis, 'zzB', { value: 1, configurable: true }); zzB = 2;
+return [zzB]
+
+return (() => { 'use strict'; Object.defineProperty(globalThis, 'zzC', { value: 1, configurable: true }); try { zzC = 2 } catch (e) { return ['stopped', zzC] } return zzC })()
+
+return (() => { 'use strict'; Object.defineProperty(globalThis, 'zzD', { value: 1, configurable: true }); try { globalThis.zzD = 2 } catch (e) { return ['stopped', zzD] } return zzD })()
+
+return (() => { let n = 5; Object.defineProperty(globalThis, 'zzE', { get() { return n++ }, set(v) { n = v * 2 }, configurable: true }); const a = [zzE, zzE, globalThis.zzE]; zzE = 10; a.push(zzE); globalThis.zzE = 1; a.push(zzE, typeof zzE); return a })()
+
+return Object.getOwnPropertyDescriptor(globalThis, 'Math') && [Object.getOwnPropertyDescriptor(globalThis, 'Math').enumerable, Object.getOwnPropertyDescriptor(globalThis, 'Promise').writable, Object.getOwnPropertyDescriptor(globalThis, 'Array').configurable, Object.getOwnPropertyDescriptor(globalThis, 'Array').value === Array]
+
+return [Object.getOwnPropertyDescriptor(globalThis, 'NaN'), Object.getOwnPropertyDescriptor(globalThis, 'undefined'), Object.getOwnPropertyDescriptor(globalThis, 'Infinity')].map((d) => [String(d.value), d.writable, d.enumerable, d.configurable])
+
+return [Object.getOwnPropertyDescriptor(globalThis, 'nothingHere'), Object.getOwnPropertyDescriptor(globalThis, 'toString'), Object.getOwnPropertyDescriptor(globalThis, 'constructor')]
+
+return [globalThis.hasOwnProperty('Array'), Object.prototype.hasOwnProperty.call(globalThis, 'zzz'), Object.hasOwn(globalThis, 'toString')]
+
+return (() => { globalThis.zzF = 3; const d = Object.getOwnPropertyDescriptor(globalThis, 'zzF'); return [d, Object.hasOwn(globalThis, 'zzF'), 'zzF' in globalThis] })()
+
+return (() => { zzG = 4; return [Object.getOwnPropertyDescriptor(globalThis, 'zzG'), zzG++, zzG, globalThis.zzG] })()
+
+return (() => { const s = Symbol.for('zz.shared'); globalThis[s] = { a: 1 }; return [globalThis[s], globalThis[Symbol.for('zz.shared')].a, Object.getOwnPropertyDescriptor(globalThis, s)] })()
+
+return (() => { Object.defineProperty(globalThis, 'zzH', { value: 1 }); try { Object.defineProperty(globalThis, 'zzH', { value: 2 }) } catch (e) { return ['stopped', zzH] } return zzH })()
+
+return (() => { Object.defineProperties(globalThis, { zzI: { value: 1, writable: true, configurable: true }, zzJ: { value: 2, writable: true, configurable: true } }); zzI += zzJ; return [zzI, zzJ] })()
+
+return (() => { Object.assign(globalThis, { zzK: 1, zzL: 2 }); return [zzK, zzL, globalThis.zzK] })()
+
+return (() => { globalThis.zzM = () => 7; class A { constructor() { this.x = zzM() } } return [new A().x, typeof zzM, typeof zzNope] })()
+
+return (() => { globalThis.zzN = class { constructor(a) { this.a = a } }; return [new zzN(1).a, new globalThis.zzN(2).a] })()
+
+return (() => { Reflect.defineProperty(globalThis, 'zzO', { value: 8, configurable: true }); return [Reflect.set(globalThis, 'zzO', 9), zzO, Reflect.has(globalThis, 'zzO'), Reflect.getOwnPropertyDescriptor(globalThis, 'zzO')] })()
+
+# The texts that lodash makes of objects
+
+return [_.startsWith({}, '[object'), _.toString({ a: 1 }), _.toString([{}, null, undefined, [1, null], -0]), _.trimStart({ toString: () => '  x ' }), _.toString({ valueOf: () => 7, toString: () => 'x' })]
+
+const f = (a) => a + 1; return [_.startsWith(f, 'rgba'), _.startsWith(f, '(a) =>'), _.trimEnd(f, '1'), _.toString(Math.max), _.kebabCase(function namedOne() {})]
+
+return [_.toString({ valueOf: () => -0 }), _.toString({ valueOf: () => 0 }), _.toString(new Map()), _.toString(/a\/b/g), _.toString(new Set([1])), _.camelCase({}), _.upperFirst([['a', 'b'], 'c'])]
+
+class P { constructor(x) { this.x = x } toString() { return 'p-' + this.x } } const p = new P(3); return [_.toString(p), _.toString([p, p]), _.replace(p, '3', '4'), _.split(p, '-'), _.endsWith(p, '3'), _.padEnd(p, 6, p), _.repeat(p, 2)]
+
+return [_.toString({ [Symbol.toPrimitive]: (hint) => hint }), _.startsWith({ [Symbol.toPrimitive]: () => 0 }, '0'), _.words({}), _.toUpper({ toString: () => 'ab' }), _.capitalize([1, 'B'])]
+
+try { return _.toString({ toString: () => ({}), valueOf: () => ({}) }) } catch { return 'no text' }
+
+try { return _.toString(Object.create(null)) } catch { return 'no text' }
+
+const o = { calls: 0, toString() { this.calls++; return 'a b' } }; return [_.words(o), _.trim(o), _.startCase(o), _.snakeCase([o, o]), _.lowerFirst(o), o.calls]
 
 # lodash's own code
 

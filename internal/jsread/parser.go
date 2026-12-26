@@ -1780,8 +1780,12 @@ func (p *parser) primary() Node {
 				p.name()
 				return p.ident(at, "import.meta")
 			}
-			p.arguments()
-			return &Unsupported{at, "a dynamic import"}
+			args := p.arguments()
+			if p.tok.is(".") || p.tok.is("?.") || p.tok.is("[") { // it wants more than to begin it
+				return &Unsupported{at, "a dynamic import"}
+			}
+			p.calls++
+			return &Call{At: at, Fn: p.ident(at, "import"), Args: args, No: p.calls}
 		case "this":
 			p.next()
 			return &This{at}

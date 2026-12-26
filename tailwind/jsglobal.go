@@ -19,8 +19,8 @@ import (
 
 // global returns the names a config file can use without declaring them.
 func (m *jsModule) global(id *jsread.Ident) (any, bool) {
-	if v, ok := m.run.made[id.Name]; ok {
-		return v, true
+	if v, ok := m.run.made.prop(id.Name); ok {
+		return m.read(id, globalThis, v), true
 	}
 	switch id.Name {
 	case "require", "__filename", "__dirname":
@@ -48,6 +48,8 @@ func (m *jsModule) global(id *jsread.Ident) (any, bool) {
 		return filepath.ToSlash(m.path), true
 	case "__dirname":
 		return filepath.ToSlash(filepath.Dir(m.path)), true
+	case "import":
+		return &jsNative{name: "import", partly: true, call: m.importLater}, true
 	case "import.meta":
 		return m.importMeta(), true
 	case "process":
@@ -100,7 +102,7 @@ func (m *jsModule) maybeES() bool {
 func (m *jsModule) ofCommonJS(name string, v *jsVar) bool {
 	switch name {
 	case "require", "__filename", "__dirname":
-		_, ok := m.run.made[name]
+		_, ok := m.run.made.prop(name)
 		return v == nil && !ok
 	case "module", "exports":
 		return v != nil && (v.value == any(m.module) || v.value == any(m.exports))
@@ -111,8 +113,8 @@ func (m *jsModule) ofCommonJS(name string, v *jsVar) bool {
 // isGlobal reports whether globalThis has a property.
 func (m *jsModule) isGlobal(at jsread.Stmt, name string) bool {
 	switch name {
-	case "require", "__filename", "__dirname", "import.meta":
-		_, ok := m.run.made[name]
+	case "require", "__filename", "__dirname", "import", "import.meta":
+		_, ok := m.run.made.prop(name)
 		return ok
 	case "__proto__", "constructor":
 		return true
@@ -137,24 +139,45 @@ func (m *jsModule) importMeta() *jsHost {
 	)}
 }
 
-// setGlobal is global.x = v, which is also what x = v does if no x is declared.
-func (m *jsModule) setGlobal(at jsread.Stmt, name string, v any) {
-	if _, ok := m.run.made[name]; !ok {
-		if _, ok := m.global(&jsread.Ident{At: jsread.At(at.Offset()), Name: name}); ok {
-			m.unsupported(at, "changing the global "+name)
+// importLater is import(name), which gives a promise. The module would run after this file, and
+// nothing here waits for it. But without such a module Node ends, although not at once.
+func (m *jsModule) importLater(c *jsCall) (result any) {
+	defer func() { result = promise(recover()) }()
+	name, at := c.str(0), &jsread.Ident{At: jsread.At(c.at.Offset()), Name: "import"}
+	if _, ok := m.builtin(name); ok || jsmodule.IsNode(name) {
+		return nil
+	}
+	if _, src := m.findIn(filepath.Dir(m.path), name, at, false); src == nil {
+		m.notFound(name, at)
+	}
+	return nil
+}
+
+// ownGlobal is own for a property of globalThis that the config did not make.
+func (m *jsModule) ownGlobal(at jsread.Stmt, name string) (value any, attrs jsAttrs, ok bool) {
+	if isSymbol(name) || name == "constructor" || name == "__proto__" || objectPrototypeMethod(name) != nil || !m.isGlobal(at, name) {
+		return nil, 0, false
+	}
+	value = m.globalProperty(name, at)
+	switch x := value.(type) {
+	case nil, float64: // undefined, NaN and Infinity
+		return value, hidden | readOnly | permanent, true
+	case *jsNative:
+		if x.library && x.v8 {
+			return value, hidden, true
 		}
-		if m.run.made == nil {
-			m.run.made = map[string]any{}
+	case *jsHost:
+		if x.library {
+			return value, hidden, true
 		}
 	}
-	m.run.made[name] = v
+	return &jsGetter{m: m, of: func() any { return value }}, 0, true // Node has made it, in one way or another
 }
 
 // globalProperty is a property of globalThis.
 func (m *jsModule) globalProperty(name string, at jsread.Stmt) any {
-	switch name {
-	case "require", "__filename", "__dirname":
-		return nil // only a file has them
+	if !m.isGlobal(at, name) { // only a file has names such as require
+		return nil
 	}
 	v, _ := m.global(&jsread.Ident{At: jsread.At(at.Offset()), Name: name})
 	return v

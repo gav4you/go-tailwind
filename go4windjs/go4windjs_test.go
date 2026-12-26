@@ -563,7 +563,7 @@ a.html:1:64: unknown class "hover:tiel-2"; did you mean "hover:tile-2"?
 // PostCSS.
 func TestPluginWithoutFunction(t *testing.T) {
 	inProject(t, map[string]string{
-		"tailwind.config.js": "module.exports = { content: [{ raw: 'p-1' }], plugins: [{ handler: () => {} }, { default: () => {} }, 'a', require('tailwindcss'), require('autoprefixer'), require('cssnano')] }",
+		"tailwind.config.js": "module.exports = { content: [{ raw: 'p-1' }], plugins: [{ handler: () => {} }, { default: () => {} }, 'a', require('tailwindcss'), require('autoprefixer'), require('cssnano'), import('tailwindcss-animate')] }",
 		// The package that is installed is used.
 		"node_modules/cssnano/index.js": "module.exports = ({ addUtilities }) => addUtilities({ '.p-1': { color: 'red' } })",
 	})
@@ -574,6 +574,7 @@ func TestPluginWithoutFunction(t *testing.T) {
 	want := []string{
 		"plugins[1] in your Tailwind CSS configuration has neither a function nor a config, so it adds nothing.",
 		`plugins[2] in your Tailwind CSS configuration is the text "a" and not a plugin, so it adds nothing.`,
+		"One of the plugins in your Tailwind CSS configuration is a promise, for which Tailwind doesn't wait. If it comes from import(), use require() in its place.",
 	}
 	if !slices.Equal(res.Warnings, want) || !strings.Contains(res.CSS, ".p-1") || !strings.Contains(res.CSS, "color: red") {
 		t.Errorf("warnings %q, CSS:\n%s", res.Warnings, res.CSS)

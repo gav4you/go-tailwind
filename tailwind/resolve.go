@@ -802,7 +802,7 @@ func (r *configResolver) pluginsOf(c *Obj) []*PluginDef {
 				entries = append(entries, v)
 				continue
 			}
-			if d.Handler == nil && d.Config == nil {
+			if d.Handler == nil && d.Config == nil && d.Warning == "" {
 				r.warn("plugins[%d] in your Tailwind CSS configuration has neither a function nor a config, so it adds nothing.", i)
 			}
 			defs, entries = append(defs, d), append(entries, d)

@@ -7,15 +7,18 @@
 // stylesheets that harvest-tests.mjs and make-fixtures.mjs recorded with both
 // plugins, and prints where the CSS, its source map, a file to watch or an error is
 // not the same. Then it builds whole sites, and asks the dev server for their
-// files. A difference is a failure. Needs Go.
+// files, also after new ones have come. A difference is a failure. Needs Go.
 //
 // Run: cd reference/tailwind4 && npm ci && node make-vite-fixtures.mjs
 //
 // To build other random stylesheets with both plugins, and only these:
 //   node stylesheets.mjs 6000 7 /tmp/stylesheets.json.gz
 //   TAILWIND4_STYLESHEETS=/tmp/stylesheets.json.gz node make-vite-fixtures.mjs
+import { once } from 'node:events'
 import fs from 'node:fs'
+import http from 'node:http'
 import path from 'node:path'
+import { setTimeout as sleep } from 'node:timers/promises'
 import { pathToFileURL } from 'node:url'
 import tailwindcss from '@tailwindcss/vite'
 import * as vite from 'vite'
@@ -132,6 +135,58 @@ async function visit(plugin, folder, { config, ask }, command) {
   return out
 }
 
+/** Adds files while a page is open, and returns what Vite tells that and which classes it then gets. */
+async function addFiles(plugin) {
+  const css = '@import "tailwindcss" source("..");'
+  const folder = write({ 'web/main.js': 'import "./app.css"', 'web/app.css': css, 'web/unused.css': css, 'views/home.templ': '' })
+  const save = (name, text) => fs.writeFileSync(path.join(folder, name), text)
+  const out = [], customLogger = { ...vite.createLogger('silent'), warn: (text) => out.push(...(text.match(/packages that templates import/g) ?? [])) }
+  const start = () => vite.createServer(settings(path.join(folder, 'web'), {}, { customLogger, plugins: [plugin], server: { middlewareMode: true, watch: null, ws: false }, optimizeDeps: { noDiscovery: true }, appType: 'custom' }))
+  const [server, second] = [await start(), await start()] // as in Nuxt, which gives both the same plugin
+  const { client, ssr } = server.environments
+  const site = http.createServer(server.middlewares).listen(0)
+  await once(site, 'listening')
+  const load = async (name = 'app.css') => (await (await fetch(`http://localhost:${site.address().port}/${name}`)).text()).match(/\.m-\d/g)
+  for (const name of ['main.js', 'app.css', 'unused.css']) await load(name)
+  for (const url of ['/main.js', '/app.css']) await second.transformRequest(url)
+  await ssr.transformRequest('/app.css')
+  const told = []
+  client.hot.send = ({ updates }) => told.push(...updates.map(({ path }) => path))
+  second.environments.client.hot.send = ({ updates }) => told.push(...updates.map(({ path }) => `${path} in the second`))
+
+  // Vite does not watch this folder
+  save('views/new.templ', 'package views\nimport "example.com/icons"\n// m-1')
+  out.push(`views/new.templ: ${await load()}`)
+  save('views/newer.templ', '// m-2')
+  ssr.moduleGraph.invalidateAll()
+  await ssr.transformRequest('/app.css')
+  out.push(`views/newer.templ after the server has seen it: ${await load()}`)
+
+  const events = [
+    ['add', 'web/first.vue', ''], // from now on an open page knows of the files in views/
+    ['add', 'web/new.vue', 'm-3'],
+    ['add', 'web/plain.vue', ''],
+    ['add', 'web/empty.vue', ''],
+    ['change', 'web/empty.vue', 'm-4'],
+    ['add', 'web/last.vue', 'm-5'],
+  ]
+  for (const [event, name, text] of events) {
+    if (name === 'web/new.vue') client.moduleGraph.invalidateAll() // as after an update that the page did not need
+    save(name, text)
+    server.watcher.emit(event, path.join(folder, name))
+    if (name === 'web/last.vue') out.push(`a page that loads right then: ${await load()}`)
+    for (const end = Date.now() + (text ? 5000 : 500); !told.length && Date.now() < end; ) await sleep(20)
+    out.push(`${name} ${told.splice(0)}`)
+    if (name !== 'web/new.vue') out.push(`then ${await load()}`)
+  }
+  const modules = plugin.handleHotUpdate.handler({ file: vite.normalizePath(path.join(folder, 'views/home.templ')), modules: [], server })
+  out.push(`in Vite 5: ${modules.map(({ file }) => path.basename(file))}`)
+  site.close()
+  await Promise.all([server.close(), second.close()])
+  fs.rmSync(folder, { recursive: true })
+  return out
+}
+
 const [program = buildProgram('-vite-plugin', 'go4wind.mjs'), part, parts] = process.argv.slice(2)
 const { default: plugin } = await import(pathToFileURL(path.join(path.dirname(program), 'go4wind.mjs')))
 const go4wind = (options) => plugin({ ...options, command: program })
@@ -158,13 +213,25 @@ if (parts) {
       fs.rmSync(folder, { recursive: true })
     }
   }
-  // Up to version 6, Vite itself tells no stylesheet that a file has changed which the page has not loaded yet
-  const importers = new Set([{ id: '/src/app.js' }, { id: '/src/app.css' }, { id: null }])
-  for (const [isSelfAccepting, ...want] of [[undefined, '/src/page.js', '/src/app.css'], [false, '/src/page.js']]) {
-    const modules = [{ id: '/src/page.js', isSelfAccepting, importers }]
-    const got = go4wind().handleHotUpdate({ modules }) ?? modules
-    check(`a changed file with isSelfAccepting: ${isSelfAccepting}`, want, got.map(({ id }) => id))
-  }
+  const wanted = [
+    'packages that templates import',
+    'views/new.templ: .m-1',
+    'views/newer.templ after the server has seen it: .m-1,.m-2',
+    'web/first.vue /app.css,/app.css in the second,/unused.css',
+    'then .m-1,.m-2',
+    'web/new.vue /app.css,/app.css in the second',
+    'web/plain.vue ',
+    'then .m-1,.m-2,.m-3',
+    'web/empty.vue ',
+    'then .m-1,.m-2,.m-3',
+    'web/empty.vue /app.css',
+    'then .m-1,.m-2,.m-3,.m-4',
+    'a page that loads right then: .m-1,.m-2,.m-3,.m-4,.m-5',
+    'web/last.vue /app.css,/app.css in the second',
+    'then .m-1,.m-2,.m-3,.m-4,.m-5',
+    'in Vite 5: app.css',
+  ]
+  check('new files in the dev server', wanted, await addFiles(go4wind()))
   ok = await runParts(import.meta.url, [program])
 }
 finish(ok)
