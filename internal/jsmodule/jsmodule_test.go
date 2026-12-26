@@ -192,3 +192,13 @@ func TestText(t *testing.T) {
 		}
 	}
 }
+
+// TestMissing: there are no files with these names. Windows has another error for them,
+// because it could not have such files.
+func TestMissing(t *testing.T) {
+	for _, name := range []string{"what?", "a*b.css", "line\nbreak", "a|b", `"a"`} {
+		if _, err := FromDisk(filepath.Join(t.TempDir(), name)); !errors.Is(err, fs.ErrNotExist) {
+			t.Errorf("%q: %v", name, err)
+		}
+	}
+}

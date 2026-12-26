@@ -41,6 +41,7 @@ type module struct {
 	// compiled is set when esbuild compiled the file: what it imports, and
 	// what it exports, then goes through interop.
 	compiled   bool
+	saysES     bool                // see jsmodule.SaysES
 	loader     loader              // node: then compiled says that it is an ES module
 	forRequire *goja.Object        // what require() gives for an ES module in Node
 	imports    map[string][]string // the names that such a module imports, by module
@@ -127,7 +128,7 @@ func (e *engine) notFound(from *module, name string) {
 
 // load runs a file, or reads it when it is JSON.
 func (e *engine) load(file string, src []byte, by loader) *module {
-	m := &module{file: file, name: jsmodule.RelPath(file), object: e.vm.NewObject(), loader: by}
+	m := &module{file: file, name: jsmodule.RelPath(file), object: e.vm.NewObject(), loader: by, saysES: e.v4 && jsmodule.SaysES(src)}
 	modules := e.modules
 	if by == node {
 		modules = e.natives
@@ -257,6 +258,9 @@ func (e *engine) compileES(m *module, id, src string) goja.Value {
 		}
 	}
 	if m.compiled && m.loader == node {
+		if !esModule.MatchString(src) {
+			src += "\nexport {}" // esbuild takes it for CommonJS otherwise
+		}
 		for _, name := range []string{"module", "exports", "__filename", "__dirname"} {
 			define[name] = "__no_" + name // an ES module does not have it
 		}
@@ -266,7 +270,7 @@ func (e *engine) compileES(m *module, id, src string) goja.Value {
 		loader = api.LoaderTS
 	}
 	if m.loader == node {
-		tsconfig = `{"compilerOptions": {"verbatimModuleSyntax": true}}` // it only removes the types
+		tsconfig = onlyTypes
 	}
 	r := api.Transform(src, api.TransformOptions{
 		Loader:         loader,
@@ -302,6 +306,7 @@ func (e *engine) compileES(m *module, id, src string) goja.Value {
 			m.order = exportOrder(src)
 		}
 		if m.loader == node {
+			code = strings.Replace(code, `__copyProps(__defProp({}, "__esModule", { value: true }), mod)`, "__copyProps({}, mod)", 1) // see all
 			m.imports, m.own = importedNames(src), ownExports(code)
 			if strings.Count(code, "\n__reExport(") > 1 { // of export * from
 				m.order = exportOrder(src)
@@ -357,7 +362,8 @@ var moduleFuncs = strings.NewReplacer(
 )
 
 // all is what `import * as` gives in the file from of a module with these
-// exports. esbuild has made object for it.
+// exports. esbuild has made object for it, for which it needs the name __esModule. In Node no
+// ES module has that, except for a require() of one that has a default.
 func (e *engine) all(from *module, exports, object goja.Value) goja.Value {
 	o, ok := exports.(*goja.Object)
 	isES := ok && isTrue(o.Get("__esModule"))
@@ -400,6 +406,7 @@ func (e *engine) sortExports(m *module) {
 			e.dropConflicts(m)
 		}
 		e.sort(o) // Node has them in this order
+		e.tagModule(o)
 		return
 	}
 	if !ok || m.order == nil {

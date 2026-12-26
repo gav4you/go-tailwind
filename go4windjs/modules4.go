@@ -13,6 +13,7 @@ import (
 
 	"github.com/dop251/goja"
 	"github.com/dop251/goja/parser"
+	"github.com/evanw/esbuild/pkg/api"
 
 	"github.com/gav4you/go4wind/internal/jsmodule"
 )
@@ -61,7 +62,7 @@ func (e *engine) require4(from *module, name string, statement bool) goja.Value 
 		if m := e.byNode(file, src); !statement {
 			return e.required(m)
 		} else {
-			return e.imported(from, name, m.exports())
+			return e.imported(from, name, e.namespaceOf(m))
 		}
 	}
 
@@ -83,7 +84,7 @@ func (e *engine) require4(from *module, name string, statement bool) goja.Value 
 	if forNode {
 		if m := e.tryNode(file, src); m != nil {
 			if statement {
-				return e.interop4(e.namespace(m.exports()))
+				return e.interop4(e.namespaceOf(m))
 			}
 			return e.interop4(e.required(m))
 		}
@@ -176,18 +177,31 @@ func (e *engine) isNodeES(m *module, src string) bool {
 	if isTypeScript(m.file) && (strings.Contains(filepath.ToSlash(m.file), "/node_modules/") || enum.MatchString(src)) {
 		e.throw("Node does not run TypeScript in a package, or more than types")
 	}
+	t := e.packageType(m.file)
 	switch filepath.Ext(m.file) {
 	case ".mjs", ".mts":
 		return true
 	case ".cjs", ".cts":
-		return false
+		t = "commonjs"
 	}
-	if t := e.packageType(m.file); t != "" || !esModule.MatchString(src) {
+	if t != "" || !esModule.MatchString(src) {
+		if t == "commonjs" && isTypeScript(m.file) && esModule.MatchString(withoutTypes(src)) {
+			e.throw("Cannot use import statement outside a module")
+		}
 		return t == "module"
 	}
 	_, err := goja.Parse("", wrapper+src+"\n})", parser.WithDisableSourceMaps)
 	return err != nil // the pattern is not only in a comment or a text
 }
+
+// withoutTypes is what Node runs of a file in TypeScript, without its comments.
+func withoutTypes(src string) string {
+	r := api.Transform(src, api.TransformOptions{Loader: api.LoaderTS, Target: api.ES2022, TsconfigRaw: onlyTypes, LogLevel: api.LogLevelSilent})
+	return string(r.Code)
+}
+
+// onlyTypes has esbuild take nothing but the types out of a file, as Node does.
+const onlyTypes = `{"compilerOptions": {"verbatimModuleSyntax": true}}`
 
 // namespace is what `import * as` gives in Node: of a CommonJS module the
 // exports, and all of them together as default and as module.exports.
@@ -219,6 +233,17 @@ func (e *engine) namespace(exports goja.Value) *goja.Object {
 	return all
 }
 
+// namespaceOf is namespace for a file. Of one in CommonJS Node finds the name __esModule
+// only in the text.
+func (e *engine) namespaceOf(m *module) *goja.Object {
+	exports := m.exports()
+	all := e.namespace(exports)
+	if !m.compiled && !m.saysES && exports != goja.Value(all) {
+		_ = all.Delete("__esModule")
+	}
+	return all
+}
+
 // isNamespace reports whether o has the exports of a module in the way that an
 // import statement sees them in Node.
 func (e *engine) isNamespace(o *goja.Object) bool {
@@ -233,10 +258,16 @@ func (e *engine) isNamespace(o *goja.Object) bool {
 	return false
 }
 
+// tagModule makes o what the exports of an ES module are in a text: [object Module].
+func (e *engine) tagModule(o *goja.Object) {
+	_ = o.DefineDataPropertySymbol(goja.SymToStringTag, e.vm.ToValue("Module"), goja.FLAG_FALSE, goja.FLAG_FALSE, goja.FLAG_FALSE)
+}
+
 // listExports returns an object with the exports in o by these names and some
 // more, in the order that Node has them in.
 func (e *engine) listExports(o *goja.Object, keys []string, more map[string]goja.Value) *goja.Object {
 	list := e.vm.NewObject()
+	e.tagModule(list)
 	keys = slices.AppendSeq(keys, maps.Keys(more))
 	slices.Sort(keys)
 	for _, k := range slices.Compact(keys) {

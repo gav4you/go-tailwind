@@ -342,6 +342,7 @@ func (e *engine) fsModule() goja.Value {
 		return v.String()
 	}
 	fsError := func(err error, call, file string) {
+		err = jsmodule.Missing(err)
 		code, text := "EIO", err.Error()
 		switch {
 		case err != syscall.ENOTDIR && errors.Is(err, os.ErrNotExist): // on Windows, that is one of these too
@@ -360,7 +361,7 @@ func (e *engine) fsModule() goja.Value {
 	stat := func(call string, f func(string) (os.FileInfo, error)) func(c goja.FunctionCall) goja.Value {
 		return func(c goja.FunctionCall) goja.Value {
 			i, err := f(name(c))
-			if err != nil {
+			if err = jsmodule.Missing(err); err != nil {
 				if o, ok := c.Argument(1).(*goja.Object); ok && os.IsNotExist(err) {
 					if v := o.Get("throwIfNoEntry"); v != nil && !v.ToBoolean() {
 						return goja.Undefined()

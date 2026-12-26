@@ -11,7 +11,6 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strings"
 	"syscall"
@@ -584,9 +583,6 @@ func (r cssResolver) resolve(id, base string) (file, css string, ok bool) {
 
 // file reads the file at path, if there is one.
 func (r cssResolver) file(path string) (string, bool) {
-	if runtime.GOOS == "windows" && strings.ContainsAny(path[len(filepath.VolumeName(path)):], `<>:"|?*`) {
-		return "", false // Windows refuses the name instead of finding no file
-	}
 	if st, err := os.Stat(path); err == nil && st.Mode()&(fs.ModeDevice|fs.ModeSocket) != 0 {
 		return "", false
 	}

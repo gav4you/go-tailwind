@@ -33,7 +33,7 @@ module.exports = {
   list: [fs.readdirSync(files), fs.readdirSync(files, { withFileTypes: true }).map((d) => [d.name, d.isDirectory(), d.isFile(), d.isSymbolicLink(), d.isFIFO()]), fs.readdirSync(files, { recursive: true }), fs.readdirSync(files + '/', { recursive: true, withFileTypes: true }).map((d) => [d.name, relative(d.parentPath)])],
   stat: [fs.statSync(files).isDirectory(), fs.statSync(path.join(files, 'text.txt')).size, fs.lstatSync(__filename).isFile(), fs.statSync(__filename).mtime instanceof Date, fs.statSync('no such file', { throwIfNoEntry: false }) === undefined],
   exists: [fs.existsSync(files), fs.existsSync(path.join(files, 'nothing')), fs.existsSync(undefined), fs.existsSync(url.pathToFileURL(files))],
-  missing: ['readFileSync', 'statSync', 'readdirSync', 'realpathSync'].map((name) => attempt(() => fs[name]('no such file'))),
+  missing: ['no such file', 'what?'].flatMap((file) => ['readFileSync', 'statSync', 'readdirSync', 'realpathSync'].map((name) => attempt(() => fs[name](file)))), // Windows refuses the second name
   real: relative(fs.realpathSync(path.join(files, 'sub', '..', 'text.txt'))),
   path: [path.basename(__filename), path.extname('a.config.ts'), relative(path.resolve(__dirname, 'files', '../x')), path.posix.join('a', '..', '..', 'b'), path.parse('/a/b.c').name, path.isAbsolute(__dirname)],
   url: [url.fileURLToPath(url.pathToFileURL(__filename)) === __filename, new URL('../b?c=1#d', 'https://user:pw@example.com:8080/x/y/z').href, new URL('https://example.com').pathname, JSON.stringify({ u: new URL('https://example.com/a b') }), attempt(() => new URL('nothing'))],

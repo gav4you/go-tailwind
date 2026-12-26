@@ -35,6 +35,11 @@ func TestLoadModule(t *testing.T) {
 		"part.js": "export const brand = '#123'\nexport const DEFAULT = '#456'",
 		// Only jiti finds colors.red, but Node ends before it runs the file
 		"async-red.mjs": "import * as colors from 'tailwindcss/colors'\nconst f = async () => colors.red[500]\nf()\nexport default {}",
+		"name.js":       "module.exports = { plugins: ['@tailwindcss/forms'] }",
+		"options.js":    "module.exports = { plugins: [['preline', {}]] }",
+		"presets.js":    "module.exports = { presets: [require('./empty.js'), undefined] }",
+		"preset.js":     "module.exports = { presets: require('./empty.js') }",
+		"files.js":      "module.exports = { content: ['a.html', 5] }",
 		"empty.js":      "",
 		"number.js":     "module.exports = 1",
 	} {
@@ -55,6 +60,11 @@ func TestLoadModule(t *testing.T) {
 		`@config "./promise.mjs";`:                   "error: a plugin has a promise where Tailwind needs a plain value",
 		`@config "./all.ts";`:                        ".bg-brand {\n  background-color: #123;",
 		`@config "./async-red.mjs";`:                 "error: async-red.mjs:2:33: tailwindcss/colors.red can't be read",
+		`@config "./name.js";`:                       "error: Error in the config file/plugin/preset. The `plugins` key contains the text \"@tailwindcss/forms\" and not a plugin. The plugin itself is require(\"@tailwindcss/forms\").",
+		`@config "./options.js";`:                    "error: Error in the config file/plugin/preset. The `plugins` key contains the text \"preline\" and not a plugin.",
+		`@config "./presets.js";`:                    "error: Error in the config file/plugin/preset. The `presets` key contains something that is not a config: undefined",
+		`@config "./preset.js";`:                     "error: Error in the config file/plugin/preset. The `presets` key must be a list.",
+		`@config "./files.js";`:                      "error: Error in the config file/plugin/preset. The `content` key must be a list of files.",
 		`@config "./number.js";`:                     "error: number.js: the file exports no config",
 		`@plugin "./number.js";`:                     "error: number.js: the file exports no plugin",
 		`@plugin "./named.json";`:                    "error: named.json: the file exports no plugin",

@@ -28,7 +28,10 @@ func (m *jsModule) global(id *jsread.Ident) (any, bool) {
 			return nil, false
 		}
 		if m.maybeES() && !m.run.loaded {
-			m.stopNode(id, id.Name)
+			if m.run.tries > 0 {
+				m.unsupported(id, id.Name+", for which the versions of Node differ,")
+			}
+			m.failedInNode()
 		}
 	}
 	switch id.Name {
@@ -89,7 +92,9 @@ func (m *jsModule) global(id *jsread.Ident) (any, bool) {
 // maybeES reports whether some versions of Node run this file as an ES module. jiti runs
 // it in the others, and gives it require, module, exports, __filename and __dirname, for
 // which Node stops. That is so in all of them if Node has stopped before.
-func (m *jsModule) maybeES() bool { return m.run.withJiti() && !m.run.failed && m.file.Modules }
+func (m *jsModule) maybeES() bool {
+	return m.withJiti() && !m.byJiti() && (m.file.Modules || m.run.isESFile(m.path))
+}
 
 // ofCommonJS reports whether a name is one of these, and not a variable v of the file.
 func (m *jsModule) ofCommonJS(name string, v *jsVar) bool {
