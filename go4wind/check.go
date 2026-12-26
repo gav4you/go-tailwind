@@ -145,6 +145,11 @@ type CheckResult struct {
 // Classes of form fields are often written for the plugin @tailwindcss/forms, as in
 // <input class="border-gray-300">. If the project does not load it, those that then have
 // no effect are reported as well: here the field has no border that could be gray.
+//
+// A long text with truncate is reported if it is not cut off, because something around it
+// gets as wide as the text: in <div class="flex"><div><p class="truncate"> the inner div
+// lacks min-w-0. Such a problem is at the place of the element to change, and Class is the
+// class of the text.
 func Check(o Options, co CheckOptions) (res CheckResult, err error) {
 	defer func() {
 		if r := recover(); r != nil {
@@ -181,6 +186,7 @@ func Check(o Options, co CheckOptions) (res CheckResult, err error) {
 	c.others = &others{missing: c.missing}
 	c.contrary = contrary{files: map[string][]string{}, names: map[string]bool{}}
 	c.fields = fields{names: map[string]bool{}}
+	c.cuts = cuts{names: map[string]bool{}}
 	c.forbid, c.allow = c.rules(co.Forbid), c.rules(co.Ignore)
 	var found [][]Problem // in each of the files
 	for _, file := range files {
@@ -209,8 +215,12 @@ func Check(o Options, co CheckOptions) (res CheckResult, err error) {
 	if err != nil {
 		return res, err
 	}
+	uncut, err := c.cuts.problems(c)
+	if err != nil {
+		return res, err
+	}
 	for i, file := range res.Files {
-		if more := slices.Concat(lost[file], bare[file]); more != nil {
+		if more := slices.Concat(lost[file], bare[file], uncut[file]); more != nil {
 			found[i] = append(found[i], more...)
 			slices.SortStableFunc(found[i], byPlace)
 		}
@@ -443,6 +453,7 @@ type checker struct {
 	unlayered *unlayered // with Tailwind 4
 	contrary  contrary
 	fields    fields
+	cuts      cuts
 	sheet     string // the stylesheet without the classes of the pages
 
 	forbid, allow []rule
@@ -537,6 +548,7 @@ func (c *checker) check(file, src string) (problems []Problem, classes int) {
 	c.unlayered.look(c, file, src, lists)
 	c.contrary.look(c, file, src, lists)
 	c.fields.look(c, file, src, lists)
+	c.cuts.look(c, file, src)
 	exist, utilities := 0, 0
 	for _, l := range lists {
 		classes += len(l.Words)

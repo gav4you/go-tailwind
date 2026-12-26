@@ -86,6 +86,20 @@ Classes for form fields are often written for Tailwind's plugin `@tailwindcss/fo
 
 The plugin is part of go4wind and takes [one line](config.md#plugins). It changes the look of every field in the app, so look at them all afterwards.
 
+A text with `truncate` ends in three dots when it is too long, but only if nothing around it gets as wide as the text:
+
+```templ
+<div class="flex">
+	<div class="flex-1">
+		<p class="truncate">{ user.Name }</p>
+	</div>
+</div>
+```
+
+    views/user.templ:5:3: "truncate" in line 6 cuts nothing off, because this <div> is never narrower than the text in it; add "min-w-0"
+
+With a short name all looks well, so this shows with the first long one. The place is that of the element to change. Items of a flex row or a grid are like that, the columns of a table, and what is laid out as a part of a line, such as a `<span>`. The check only names what it is sure of: it says nothing when a component, a class that is put together or your own CSS has a say in how something around the text is laid out.
+
 It checks the files that a [build](command.md) scans, without tests and bundled scripts. With Tailwind 4 it also leaves out documents and data, such as Markdown and JSON. To check other files, name them after the options. `-c`, `-content`, `-cwd`, `-frontend`, `-i`, `-plugins` and `-tailwind` work as they do for a build. Without `-i` it uses the stylesheet in the project that has `@import "tailwindcss"`, if there is just one. The exit status is 1 when there are problems and 2 when it could not check, because the stylesheet doesn't build or [no classes are found](command.md#when-no-classes-are-found).
 
 Tailwind 4 takes class names from every text file of the project. When a file that is no page makes a large part of the stylesheet, such as a plugin or instructions for an AI assistant, there is a remark with the line that leaves it out:

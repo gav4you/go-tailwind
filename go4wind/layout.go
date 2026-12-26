@@ -1,0 +1,736 @@
+package go4wind
+
+import (
+	"maps"
+	"math"
+	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/gav4you/go4wind/internal/classfind"
+	"github.com/gav4you/go4wind/internal/filekind"
+	"github.com/gav4you/go4wind/internal/lazyregexp"
+	"github.com/gav4you/go4wind/tailwind4"
+)
+
+// This file reads from stylesheets what they say about the layout of an element, as far
+// as it decides how wide the element gets with a long text in it.
+
+type layout struct {
+	names   map[string]bool        // the classes of Tailwind that this is about
+	own     map[string][]setting   // what they set
+	rules   map[string][]otherRule // those that go by something else, by what the element has: ".card", "li" or "*"
+	reached map[*box]bool          // what isReached found out
+	count   int                    // of the settings
+	tries   int                    // to fit a rule to an element
+}
+
+// setting is a declaration for the elements that have a class.
+type setting struct {
+	prop, value string
+	from, to    float64 // the widths of the screens that it is for, in pixels
+	isUnsure    bool    // it goes by something else as well, such as hover
+	rank        int     // of two for the same the higher one wins
+}
+
+// otherRule is one that classes of Tailwind don't tell about. With one an element can be
+// laid out in any way.
+type otherRule struct {
+	parts       []compound
+	isElsewhere bool   // it is in a stylesheet that a page need not load
+	page        string // if it is in a <style> element there
+}
+
+// layoutProps are the properties that say how wide an element gets with a long text.
+var layoutProps = func() map[string]bool {
+	all := map[string]bool{}
+	for _, prop := range strings.Fields(`display position float inset inset-inline inset-inline-start inset-inline-end left right
+		width min-width max-width inline-size min-inline-size max-inline-size overflow overflow-x overflow-inline
+		margin margin-inline margin-inline-start margin-inline-end margin-left margin-right
+		flex flex-shrink flex-basis flex-flow flex-direction flex-wrap align-items align-self justify-items justify-self place-items place-self
+		grid grid-template grid-template-columns grid-auto-columns grid-auto-flow table-layout columns column-count
+		white-space text-wrap text-wrap-mode text-overflow container container-type contain writing-mode zoom`) {
+		all[prop] = true
+	}
+	return all
+}()
+
+// layout reads what the CSS of these classes says about the layout, and the project's own
+// rules in the stylesheet.
+func (c *checker) layout(names map[string]bool) (*layout, error) {
+	css, err := c.build(slices.Sorted(maps.Keys(names)))
+	if err != nil {
+		return nil, err
+	}
+	l := &layout{names: names, own: map[string][]setting{}, rules: map[string][]otherRule{}, reached: map[*box]bool{}}
+	in := at{to: math.Inf(1), isTailwinds: true}
+	if c.missing.version == 3 {
+		in.depth = 1 // it has no layers
+	}
+	if err := l.read(css, in); err != nil {
+		return nil, err
+	}
+	return l, l.read(c.sheet, at{to: math.Inf(1), depth: 1})
+}
+
+// addAll adds what there is to know about the layout in the whole project: the rules for
+// the classes of all pages, and other stylesheets. It isn't known which of these a page
+// loads.
+func (l *layout) addAll(c *checker) error {
+	if c.missing.build() {
+		if err := l.read(c.missing.sheet, at{to: math.Inf(1), depth: 1}); err != nil {
+			return err
+		}
+	}
+	clear(l.reached)
+	visit := func(file string, _ bool) {
+		isSheet := filekind.IsStylesheet(file)
+		if !isSheet && !filekind.IsCode(file) {
+			return
+		}
+		text, err := os.ReadFile(file)
+		switch {
+		case err != nil:
+		case filepath.Ext(file) == ".css":
+			l.readRoughly("", string(text))
+		case isSheet:
+			l.readRoughly("", lineCommentRe.ReplaceAllString(string(text), ""))
+		default:
+			for _, m := range styleRe.FindAllStringSubmatch(string(text), -1) {
+				l.readRoughly(file, m[1])
+			}
+		}
+	}
+	for _, file := range c.missing.scanned {
+		if _, ok := c.missing.rel(realSlashPath(file)); !ok {
+			visit(file, false)
+		}
+	}
+	return c.missing.o.walk(visit)
+}
+
+// ---- reading rules ----
+
+// at is where a rule is in a stylesheet.
+type at struct {
+	selector    string
+	from, to    float64
+	isUnsure    bool
+	depth       int  // of the layers in the one for utilities
+	isTailwinds bool // the stylesheet is for the classes in names
+	isElsewhere bool
+	page        string
+}
+
+func (l *layout) read(css string, in at) error {
+	sheet, err := tailwind4.Compile("@theme{}"+css, tailwind4.Options{}) // without a theme it has no tree
+	if err != nil {
+		return err
+	}
+	if _, err := sheet.Build(nil); err != nil {
+		return err
+	}
+	l.readNodes(sheet.Tree().Nodes, in)
+	return nil
+}
+
+func (l *layout) readNodes(nodes []*tailwind4.TreeNode, in at) {
+	var sets []setting
+	for _, n := range nodes {
+		now := in
+		switch {
+		case n.Type == "decl" && in.depth > 0 && in.from < in.to && layoutProps[n.Prop]: // else it is for printing
+			l.count++
+			s := setting{n.Prop, n.Value, in.from, in.to, in.isUnsure, l.count}
+			if n.Important {
+				s.rank += 1 << 30
+			}
+			if in.depth > 1 {
+				s.rank -= 1 << 29 // rules in no layer of their own win
+			}
+			sets = append(sets, s)
+		case n.Type == "atrule" && n.Name == "layer":
+			if in.depth == 0 && n.Params != "utilities" {
+				continue
+			}
+			now.depth++
+		case n.Type == "atrule" && n.Name == "media":
+			from, to, ok := screens(n.Params)
+			now.from, now.to, now.isUnsure = max(in.from, from), min(in.to, to), in.isUnsure || !ok
+		case n.Type == "atrule" && (n.Name == "supports" || n.Name == "container" || n.Name == "starting-style"):
+			now.isUnsure = true
+		case n.Type == "atrule":
+			continue
+		case n.Type == "rule":
+			now.selector = nested(in.selector, n.Selector)
+		}
+		l.readNodes(n.Nodes, now)
+	}
+	l.add(sets, in)
+}
+
+// add notes what a rule sets.
+func (l *layout) add(sets []setting, in at) {
+	if len(sets) == 0 {
+		return
+	}
+	for _, parts := range selectors(in.selector) {
+		last := parts[len(parts)-1]
+		isPlain := len(parts) == 1 && last.isPlain && last.tag == "" && len(last.classes) == 1
+		class := ""
+		if i := slices.IndexFunc(last.classes, func(name string) bool { return l.names[name] }); i >= 0 {
+			class = last.classes[i]
+		}
+		isNew := false
+		for _, s := range sets {
+			s.isUnsure = s.isUnsure || !isPlain
+			switch {
+			case class != "" && in.isTailwinds && (len(parts) == 1 || strings.Contains(class, ":")):
+				l.own[class] = append(l.own[class], s)
+			case class != "" && (in.isElsewhere || slices.ContainsFunc(l.own[class], s.isLike)): // the same again
+			case s.matters():
+				isNew = true
+			}
+		}
+		if !isNew {
+			continue
+		}
+		key := "*"
+		if len(last.classes) > 0 {
+			key = "." + last.classes[0]
+		} else if last.tag != "" {
+			key = last.tag
+		}
+		l.rules[key] = append(l.rules[key], otherRule{parts, in.isElsewhere, in.page})
+	}
+}
+
+// isLike reports whether two settings say the same.
+func (s setting) isLike(other setting) bool {
+	s.rank = other.rank
+	return s == other
+}
+
+// matters reports whether a rule that is not for a class of Tailwind can change with this
+// how wide something gets.
+func (s setting) matters() bool {
+	if strings.HasPrefix(s.value, "-moz-") {
+		return false // the same follows for the other browsers
+	}
+	switch s.prop {
+	case "position":
+		return s.value == "absolute" || s.value == "fixed"
+	case "display":
+		return s.value != "none" && s.value != "list-item"
+	case "overflow", "overflow-x", "white-space", "text-wrap", "text-wrap-mode", "table-layout":
+		return s.value != "visible" && s.value != "nowrap" && s.value != "auto"
+	case "left", "right":
+		return false
+	}
+	return !strings.HasPrefix(s.prop, "inset") && (!strings.HasPrefix(s.prop, "margin") || strings.Contains(s.value, "auto"))
+}
+
+// lineCommentRe matches the comments that Sass and Less have as well.
+var lineCommentRe = lazyregexp.New(`(?m)(?:^|\s)//.*$`)
+
+// readRoughly notes the rules of a stylesheet that a page need not load, and that can be
+// one for Sass or for another version of Tailwind.
+func (l *layout) readRoughly(page, css string) {
+	css = cssCommentRe.ReplaceAllString(css, "")
+	type block struct {
+		selector string
+		sets     []setting
+	}
+	open := []block{{}}
+	start := 0
+	for i := 0; i < len(css); i++ {
+		if css[i] != ';' && css[i] != '{' && css[i] != '}' {
+			continue
+		}
+		text, in := strings.TrimSpace(css[start:i]), &open[len(open)-1]
+		start = i + 1
+		if css[i] == '{' {
+			b := block{selector: in.selector}
+			name, isUtility := strings.CutPrefix(text, "@utility ")
+			switch {
+			case isUtility:
+				b.selector = "." + name
+			case strings.HasPrefix(text, "@media print") || strings.HasPrefix(text, "@") && strings.Contains(text, "keyframes"):
+				b.selector = "::" // it is for no element on a screen
+			case !strings.HasPrefix(text, "@"):
+				b.selector = nested(in.selector, text)
+			}
+			open = append(open, b)
+			continue
+		}
+		prop, value, _ := strings.Cut(text, ":")
+		switch prop = strings.ToLower(strings.TrimSpace(prop)); {
+		case strings.HasPrefix(prop, "@apply") && applyRe.MatchString(text):
+			in.sets = append(in.sets, setting{prop: "display"})
+		case layoutProps[prop]:
+			value, _, _ = strings.Cut(strings.ToLower(value), "!")
+			in.sets = append(in.sets, setting{prop: prop, value: strings.TrimSpace(value)})
+		}
+		if css[i] == '}' && len(open) > 1 {
+			l.add(in.sets, at{selector: in.selector, isElsewhere: true, page: page})
+			open = open[:len(open)-1]
+		}
+	}
+}
+
+// applyRe matches the utilities that can change how wide something gets.
+var applyRe = lazyregexp.New(`[\s:!](?:block|contents|flow-root|truncate|absolute|fixed|(?:inline|flex|grid|table|float|w|min-w|max-w|size|basis|shrink|grow|overflow|items|justify-items|self|justify-self|place|auto-cols|columns|m[xselr]?-auto)(?:-[^\s;]*)?)(?:[\s!]|$)`)
+
+// screens returns the widths of the screens that a media query is for, from the first up
+// to the last. ok is false if it is also about something else.
+func screens(query string) (from, to float64, ok bool) {
+	to = math.Inf(1)
+	query, isNot := strings.CutPrefix(strings.TrimSpace(query), "not all and ")
+	for _, part := range strings.Split(query, " and ") {
+		switch part = strings.TrimSpace(part); part {
+		case "all", "screen", "only screen":
+			continue
+		case "print":
+			return 0, 0, true
+		}
+		m := screenRe.FindStringSubmatch(part)
+		if m == nil {
+			return 0, math.Inf(1), false
+		}
+		width, _ := strconv.ParseFloat(m[3], 64)
+		if m[4] != "px" {
+			width *= 16
+		}
+		switch m[1] + m[2] {
+		case "min", ">=":
+			from = max(from, width)
+		case ">":
+			from = max(from, math.Floor(width)+1)
+		case "<":
+			to = min(to, width)
+		default:
+			to = min(to, math.Floor(width)+1)
+		}
+	}
+	if isNot {
+		return 0, from, math.IsInf(to, 1)
+	}
+	return from, to, true
+}
+
+var screenRe = lazyregexp.New(`^\(\s*(?:(min|max)-width\s*:|width\s*(>=|>|<=|<))\s*(\d*\.?\d+)(px|r?em)\s*\)$`)
+
+// ---- which elements a rule is for ----
+
+// compound is the part of a selector that is about one element. "ul > li.on" has two.
+type compound struct {
+	by      byte // how the element is placed to the one before: ' ', '>', '+' or '~'
+	tag     string
+	classes []string
+	id      string
+	words   []string // these are in its start tag: names and values of attributes
+	isPlain bool     // there is nothing more to it
+}
+
+// nested returns the selector of a rule in another one.
+func nested(parent, selector string) string {
+	switch {
+	case parent == "":
+		return selector
+	case strings.Contains(parent, ","):
+		parent = ":is(" + parent + ")"
+	}
+	var all []string
+	for _, one := range splitOutside(selector, ",") {
+		if strings.Contains(one, "&") {
+			one = strings.ReplaceAll(one, "&", parent)
+		} else {
+			one = parent + " " + one
+		}
+		all = append(all, one)
+	}
+	return strings.Join(all, ",")
+}
+
+var (
+	listRe   = lazyregexp.New(`(?:^|[\s>+~]):(?:is|where)\(`)
+	pseudoRe = lazyregexp.New(`::|:(?:before|after|first-l)`)
+	nameRe   = lazyregexp.New(`^(?:` + escape + `|[\w-]|[^\x00-\x7f])+`)
+)
+
+// maxSelectors is how many selectors a list can stand for. The lists in later ones are not
+// taken apart.
+const maxSelectors = 1 << 9
+
+// selectors takes the selectors in a list apart. Those for pseudo-elements are left out.
+func selectors(list string) (all [][]compound) {
+	var add func(list string)
+	add = func(list string) {
+		for _, one := range splitOutside(list, ",") {
+			if one = strings.TrimSpace(one); one == "" || pseudoRe.MatchString(one) {
+				continue
+			}
+			at := listRe.FindStringIndex(one)
+			if at == nil || len(all) >= maxSelectors {
+				all = append(all, compounds(one))
+				continue
+			}
+			before := one[:at[0]+strings.IndexByte(one[at[0]:], ':')] // :is(.a, .b) > p
+			end := closing(one, at[1]-1, true)
+			for _, inner := range splitOutside(one[at[1]:end], ",") {
+				inner = strings.TrimSpace(inner)
+				if strings.HasSuffix(strings.TrimSpace(before), ">") { // of a longer one only the last part is surely in it
+					words := splitOutside(inner, " >+~")
+					inner = words[len(words)-1]
+				}
+				add(before + inner + one[min(end+1, len(one)):])
+			}
+		}
+	}
+	add(list)
+	return all
+}
+
+// compounds returns the parts of a selector.
+func compounds(selector string) (parts []compound) {
+	by, start, depth := byte(' '), 0, 0
+	for i := 0; i <= len(selector); i++ {
+		switch {
+		case i < len(selector) && selector[i] == '\\':
+			i += max(1, len(escapeRe.FindString(selector[i:min(i+8, len(selector))]))-1)
+		case i < len(selector) && (selector[i] == '(' || selector[i] == '['):
+			depth++
+		case i < len(selector) && (selector[i] == ')' || selector[i] == ']'):
+			depth--
+		case i == len(selector) || depth == 0 && strings.IndexByte(" \n\t>+~", selector[i]) >= 0:
+			if start < i {
+				p := compoundOf(selector[start:i])
+				p.by, by = by, ' '
+				parts = append(parts, p)
+			}
+			if i < len(selector) && strings.IndexByte(">+~", selector[i]) >= 0 {
+				by = selector[i]
+			}
+			start = i + 1
+		}
+	}
+	return parts
+}
+
+func compoundOf(text string) compound {
+	p := compound{isPlain: true}
+	for i := 0; i < len(text); {
+		c, name := text[i], ""
+		if c == '.' || c == '#' || c == ':' {
+			i++
+		}
+		if i < len(text) {
+			name = nameRe.FindString(text[i:])
+		}
+		switch {
+		case c == '.':
+			p.classes = append(p.classes, classfind.Unescape(name))
+		case c == '[' || c == '(':
+			end := closing(text, i, true)
+			if p.isPlain = false; c == '[' {
+				p.words = append(p.words, strings.FieldsFunc(text[i:end], func(r rune) bool { return strings.ContainsRune(`[]="'~|^$*`, r) })...)
+			}
+			i = end + 1
+			continue
+		case c == '#':
+			p.id, p.isPlain = name, false
+		case c == ':':
+			if p.isPlain = false; name == "root" {
+				p.tag = "html"
+			}
+		case i == 0 && name != "":
+			p.tag = strings.ToLower(name)
+		}
+		i += max(1, len(name))
+	}
+	return p
+}
+
+var (
+	elementRe = lazyregexp.New(`^[a-z][a-z0-9]*$`)
+	idRe      = lazyregexp.New(`\sid\s*=[\s{]*["'` + "`" + `]([\w-]+)["'` + "`" + `]`)
+)
+
+// fits reports whether an element can be the one that a part of a selector is about. If
+// isSure is set, it has to be known.
+func (p compound) fits(b *box, isSure bool) bool {
+	if p.tag != "" && p.tag != b.tag && (isSure || elementRe.MatchString(b.tag)) {
+		return false
+	}
+	if p.id != "" {
+		if is := idRe.FindStringSubmatch(b.text); is == nil || is[1] != p.id {
+			return false
+		}
+	}
+	return !slices.ContainsFunc(p.classes, func(name string) bool {
+		if b.isUnsure {
+			return isSure || !strings.Contains(b.text, name)
+		}
+		return !slices.ContainsFunc(b.classes, func(w classfind.Word) bool { return w.Text == name })
+	}) && !slices.ContainsFunc(p.words, func(word string) bool { return !strings.Contains(b.text, word) })
+}
+
+// maxTries is how often to try to fit a rule to an element. One such as "div div div div"
+// can fit in very many ways.
+const maxTries = 1 << 12
+
+// isFor reports whether a rule can be for an element, by the parts up to i of its selector.
+func (l *layout) isFor(b *box, r otherRule, i int) bool {
+	if !r.parts[i].fits(b, r.isElsewhere) {
+		return false
+	}
+	if l.tries++; l.tries > maxTries {
+		return true
+	}
+	by := r.parts[i].by
+	for i > 0 && (r.parts[i].by == '+' || r.parts[i].by == '~') {
+		i-- // it isn't known what is next to an element
+	}
+	if i == 0 {
+		return true
+	}
+	outer := b
+	for up := b.around; up != nil; up = up.around {
+		if up.text == "" { // a component has more in it
+			if by == '>' {
+				break
+			}
+			continue
+		}
+		if l.isFor(up, r, i-1) {
+			return true
+		}
+		if by == '>' {
+			return false
+		}
+		outer = up
+	}
+	if outer.tag == "html" || outer.tag == "body" {
+		return false
+	}
+	// The rest can be in another file. That is likely if more than a tag speaks for it.
+	last := r.parts[len(r.parts)-1]
+	if last.id != "" || len(last.words) > 0 || slices.ContainsFunc(last.classes, func(name string) bool { return !l.names[name] }) {
+		return true
+	}
+	return !r.isElsewhere && (b.isStray() ||
+		i < len(r.parts)-1 && !slices.ContainsFunc(r.parts[i-1].classes, func(name string) bool { return strings.Contains(name, ":") }))
+}
+
+// isStray reports whether an element is a part of a list or a table that is not in the
+// same file.
+func (b *box) isStray() bool {
+	lists := "ul ol menu"
+	if b.tag != "li" {
+		if lists = "table"; displayOf[b.tag] == "" || !strings.HasPrefix(displayOf[b.tag], "table-") {
+			return false
+		}
+	}
+	for up := b.around; up != nil; up = up.around {
+		if slices.Contains(strings.Fields(lists), up.tag) {
+			return false
+		}
+	}
+	return true
+}
+
+// isReached reports whether a rule can be for an element that its classes don't tell of.
+func (l *layout) isReached(b *box) bool {
+	is, ok := l.reached[b]
+	if ok {
+		return is
+	}
+	keys := []string{"*", b.tag}
+	for _, w := range b.classes {
+		keys = append(keys, "."+w.Text)
+	}
+	is = slices.ContainsFunc(keys, func(key string) bool {
+		return slices.ContainsFunc(l.rules[key], func(r otherRule) bool {
+			last := len(r.parts) - 1
+			if r.page != "" && r.page != b.page && len(r.parts[last].classes) == 0 {
+				return false // that page has its own look
+			}
+			l.tries = 0
+			return l.isFor(b, r, last)
+		})
+	})
+	l.reached[b] = is
+	return is
+}
+
+// ---- how an element is laid out ----
+
+// shape is how an element is laid out on a screen: the values of layoutProps, and which
+// class each is from as "display by".
+type shape map[string]string
+
+// set sets a property. One for several sets those that matter here.
+func (s shape) set(prop, value, class string) {
+	words := splitOutside(value, " ")
+	switch prop {
+	case "inline-size", "min-inline-size", "max-inline-size":
+		prop = strings.Replace(prop, "inline-size", "width", 1)
+	case "overflow", "overflow-inline":
+		prop, value = "overflow-x", words[0]
+	case "inset":
+		s["right"] = words[min(1, len(words)-1)]
+		prop, value = "left", words[len(words)-1]
+	case "inset-inline":
+		s["right"] = words[len(words)-1]
+		prop, value = "left", words[0]
+	case "inset-inline-start":
+		prop = "left"
+	case "inset-inline-end":
+		prop = "right"
+	case "margin": // of up to four values the second and the last are for the sides
+		s["margin-right"] = words[min(1, len(words)-1)]
+		prop, value = "margin-left", words[len(words)-1]
+		if len(words) == 3 {
+			value = words[1]
+		}
+	case "margin-inline":
+		s["margin-left"] = words[0]
+		prop, value = "margin-right", words[len(words)-1]
+	case "margin-inline-start":
+		prop = "margin-left"
+	case "margin-inline-end":
+		prop = "margin-right"
+	case "place-items":
+		s["align-items"] = words[0]
+		prop, value = "justify-items", words[len(words)-1]
+	case "place-self":
+		s["align-self"] = words[0]
+		prop, value = "justify-self", words[len(words)-1]
+	case "flex-flow":
+		s["flex-direction"], s["flex-wrap"] = "row", "nowrap"
+		for _, word := range words {
+			if strings.Contains(word, "wrap") {
+				s["flex-wrap"] = word
+			} else {
+				s["flex-direction"] = word
+			}
+		}
+		return
+	case "flex": // none, 1, auto, 1 1 0%, 0 auto
+		s["flex-shrink"], s["flex-basis"], s["flex-shrink by"] = "1", "auto", class
+		numbers := 0
+		for _, word := range words {
+			if _, err := strconv.ParseFloat(word, 64); err != nil {
+				s["flex-basis"] = word
+				continue
+			}
+			if numbers++; numbers == 1 {
+				s["flex-basis"] = "0"
+			} else {
+				s["flex-shrink"] = word
+			}
+		}
+		if words[0] == "none" {
+			s["flex-shrink"], s["flex-basis"] = "0", "auto"
+		}
+		return
+	case "text-wrap", "text-wrap-mode":
+		if value != "nowrap" {
+			value = "normal"
+		}
+		prop = "white-space"
+	}
+	s[prop], s[prop+" by"] = value, class
+}
+
+// The kinds of widths
+const (
+	widthAuto    = iota // nothing says it
+	widthContent        // it goes by what is in the element
+	widthPart           // it goes by the element around it
+	widthFixed          // it is the same with any text
+)
+
+func widthKind(value string) int {
+	switch value = strings.TrimSpace(value); {
+	case value == "" || value == "auto" || value == "none" || value == "initial" || value == "unset":
+		return widthAuto
+	case strings.HasSuffix(value, "-content") || strings.HasPrefix(value, "fit-content"):
+		return widthContent
+	case strings.Contains(value, "%") || strings.HasSuffix(value, "stretch") || strings.HasSuffix(value, "available"):
+		return widthPart
+	}
+	return widthFixed
+}
+
+// shape returns how an element is laid out on a screen of this width. ok is false if that
+// also goes by something else, such as hover.
+func (l *layout) shape(b *box, width float64) (s shape, ok bool) {
+	if b.isUnsure || l.isReached(b) {
+		return nil, false
+	}
+	type wordSetting struct {
+		setting
+		class string
+	}
+	var all []wordSetting
+	for _, w := range b.classes {
+		for _, one := range l.own[w.Text] {
+			switch {
+			case width < one.from || width >= one.to:
+			case !one.isUnsure:
+				all = append(all, wordSetting{one, w.Text})
+			case one.prop != "display" || one.value != "none":
+				return nil, false
+			}
+		}
+	}
+	slices.SortStableFunc(all, func(a, b wordSetting) int { return a.rank - b.rank })
+	s = shape{"display": displayOf[b.tag]}
+	if b.tag == "fieldset" {
+		s["min-width"] = "min-content"
+	}
+	for _, one := range all {
+		s.set(one.prop, one.value, one.class)
+	}
+	return s, s["writing-mode"] == "" && s["zoom"] == "" && s["columns"] == "" && s["column-count"] == ""
+}
+
+func (s shape) is(prop string, values ...string) bool { return slices.Contains(values, s[prop]) }
+
+func (s shape) isFlex() bool { return s.is("display", "flex", "inline-flex") }
+func (s shape) isGrid() bool { return s.is("display", "grid", "inline-grid") }
+
+// cuts reports whether an element has what truncate sets.
+func (s shape) cuts() bool {
+	return s.is("text-overflow", "ellipsis") && s.is("overflow-x", "hidden", "clip") && s.is("white-space", "nowrap", "pre")
+}
+
+// canShrink reports whether an element in a flex row or a grid can be narrower than what is
+// in it.
+func (s shape) canShrink() bool {
+	least := widthKind(s["min-width"])
+	return least == widthFixed || least == widthPart || !s.is("overflow-x", "", "visible", "clip")
+}
+
+// isContained reports whether nothing around an element goes by what is in it.
+func (s shape) isContained() bool {
+	return !s.is("container-type", "", "normal") || strings.Contains(s["contain"], "size") || s.is("contain", "strict")
+}
+
+// plainColumnRe matches the columns that are at least as wide as what is in them.
+var plainColumnRe = lazyregexp.New(`^(?:auto|\d*\.?\d+fr|repeat\(\s*\d+\s*,\s*(?:auto|\d*\.?\d+fr)\s*\))$`)
+
+// columns reports whether each column of a grid is at least as wide as what is in it, as
+// those are that a grid makes on its own. isGiven is false for these.
+func (s shape) columns() (isPlain, isGiven bool) {
+	given := s["grid-template-columns"]
+	if isGiven = given != "" && given != "none"; isGiven {
+		isPlain = !slices.ContainsFunc(splitOutside(given, " "), func(column string) bool { return !plainColumnRe.MatchString(column) })
+	} else {
+		isPlain = s.is("grid-auto-columns", "", "auto")
+	}
+	return isPlain && s["grid"] == "" && s["grid-template"] == "", isGiven
+}
