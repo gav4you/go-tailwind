@@ -24,6 +24,12 @@ reopen: A front end gets other CSS from go4wind's plugin than from Tailwind's ow
 - **Time:** 4,014 s and not 4,206 s for all builds together. Tailwind is a small part of most of them.
 - **77 build with neither,** mostly because files or packages are missing.
 
+[data/front-ends-2026-12-26.md](../data/front-ends-2026-12-26.md) (S366), one day later:
+
+- **In development too:** 261 of 277 have the same styles after each of eleven steps, such as a new class, a mistake in the stylesheet and a new start of the server. Two have better ones with `go4wind`, and none of the other 14 shows a fault in it.
+- **Three more mistakes are corrected** (PRs 204, 208 and 211), and seven front ends less need `go4windjs`.
+- **An edit of the stylesheet shows up in half the time,** 71 ms and not 152. A new class takes as long as with Tailwind's plugin.
+
 ## Opinion
 
 **Build:** what these front ends showed is built already: the comment with the licence in PR 167, and what `go4wind init` says for `react-scripts` in PR 172.
