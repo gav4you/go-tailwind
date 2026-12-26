@@ -62,7 +62,8 @@ func (g *migration) plugin(o *goja.Object) any {
 		}
 		return object{{str("config"), config}}
 	}
-	calls := g.record(def.Handler)
+	calls, changes := g.record(def)
+	defer func() { g.before = 0 }()
 	var body []any
 	for _, c := range calls {
 		if x := g.apiCall(c); x != nil {
@@ -87,7 +88,10 @@ func (g *migration) plugin(o *goja.Object) any {
 		x = commented{about, x}
 	}
 	if len(others) > 0 {
-		return noted{what + " " + differ(others), x}
+		x = noted{what + " " + differ(others), x}
+	}
+	if changes {
+		x = noted{what + " changes the theme or something else in the config, which the new one doesn't do", x}
 	}
 	return x
 }
@@ -220,27 +224,100 @@ func (g *migration) pluginFunc(o *goja.Object, calls []any) function {
 	return function{args + " =>", body}
 }
 
-// record runs a plugin and returns its calls.
-func (g *migration) record(h tailwind.Plugin) (calls []*apiCall) {
+// ranPlugin is one that has run with all the others.
+type ranPlugin struct {
+	handler goja.Value
+	changes bool // it changed the config
+}
+
+// neededBefore returns how many plugins have to run before this one for it to see the config as in
+// the project: all that come before it, or none if they don't change anything.
+func (g *migration) neededBefore(def *tailwind.PluginDef) int {
+	if g.ran == nil {
+		g.ran = make([]ranPlugin, len(g.cfg.Plugins))
+		plugins := make([]tailwind.Plugin, len(g.cfg.Plugins))
+		for i, h := range g.cfg.Plugins {
+			plugins[i] = func(api *tailwind.PluginAPI) {
+				before := g.e.twins.Changes()
+				g.e.handler = nil
+				h(api)
+				g.ran[i] = ranPlugin{g.e.handler, g.e.twins.Changes() > before}
+			}
+		}
+		_, _ = g.buildCSS("", plugins, nil) // the project has this error too
+	}
+	change := false
+	for i, p := range g.ran {
+		if p.handler != nil && p.handler == g.e.handlers[def] {
+			if change {
+				return i
+			}
+			break
+		}
+		change = change || p.changes
+	}
+	return 0
+}
+
+// record runs a plugin and returns its calls, and whether it changes the config too. It sets
+// g.before, which is for what comes next.
+func (g *migration) record(def *tailwind.PluginDef) (calls []*apiCall, changes bool) {
+	g.before = g.neededBefore(def)
 	g.themes = nil
-	g.e.watch = func(name string, args []goja.Value, result goja.Value) {
-		if name == "theme" {
-			g.keepTheme(args, result)
+	watch := func(name string, args []goja.Value, result goja.Value) {
+		if name == "theme" || name == "config" {
+			g.keepTheme(name, args, result)
 		}
 		if !strings.HasPrefix(name, "add") && !strings.HasPrefix(name, "match") {
 			return
 		}
 		c := &apiCall{name: name, args: slices.Clone(args)} // the engine reuses args
-		for _, a := range args {
+		for i, a := range args {
+			if o, ok := a.(*goja.Object); ok && i == 1 && looksLater(name) {
+				c.args[i] = g.shallow(o)
+			}
 			c.x = append(c.x, g.value(a, inCall, 0))
 		}
 		calls = append(calls, c)
 	}
 	defer func() { g.e.watch = ignoreCalls }()
-	if _, err := g.buildCSS("", []tailwind.Plugin{h}, nil); err != nil {
+	run := func(api *tailwind.PluginAPI) {
+		before := g.e.twins.Changes()
+		g.e.watch = watch
+		def.Handler(api)
+		g.e.watch = ignoreCalls
+		changes = g.e.twins.Changes() > before
+		g.e.run(func() {
+			for _, c := range calls {
+				if len(c.args) < 2 || !looksLater(c.name) {
+					continue
+				}
+				c.x[1] = g.value(c.args[1], inCall, 0)
+				if options, ok := c.args[1].(*goja.Object); ok {
+					if values, ok := options.Get("values").(*goja.Object); ok {
+						set(options, "values", g.shallow(values)) // as they are now
+					}
+				}
+			}
+		})
+	}
+	if _, err := g.buildCSS("", g.with(g.before, run), nil); err != nil {
 		panic(err)
 	}
-	return calls
+	return calls, changes
+}
+
+// looksLater reports whether Tailwind looks at the values in the options of this call for each
+// class, so that a plugin can still change them after the call. It copies the options themselves.
+func looksLater(call string) bool { return call == "matchComponents" || call == "matchUtilities" }
+
+// shallow is another object with the properties of o.
+func (g *migration) shallow(o *goja.Object) *goja.Object {
+	to := g.e.vm.NewObject()
+	for _, k := range o.Keys() {
+		set(to, k, o.Get(k))
+	}
+	return to
 }
 
 func ignoreCalls(string, []goja.Value, goja.Value) {}
@@ -253,17 +330,21 @@ type themeValue struct {
 	values []goja.Value
 }
 
-// keepTheme notes what theme() returned, to write the call for it instead.
-func (g *migration) keepTheme(args []goja.Value, result goja.Value) {
+// keepTheme notes what theme() returned, or config('theme.…'), to write the call for it instead.
+func (g *migration) keepTheme(name string, args []goja.Value, result goja.Value) {
 	o, ok := result.(*goja.Object)
 	if !ok || isFunction(o) || o.ClassName() != "Object" || len(args) == 0 || !goja.IsString(args[0]) {
 		return
 	}
 	path := args[0].String()
-	if def, ok := g.theme(path, nil).(*tailwind.Obj); !ok || def.Len() == 0 {
+	section, inTheme := path, true
+	if name == "config" {
+		section, inTheme = strings.CutPrefix(path, "theme.")
+	}
+	if def, ok := g.theme(section, nil).(*tailwind.Obj); !inTheme || !ok || def.Len() == 0 {
 		return // the default that the plugin has
 	}
-	t := themeValue{x: call{"theme", list{str(path)}}, object: o}
+	t := themeValue{x: call{name, list{str(path)}}, object: o}
 	flat := themeValue{x: call{"flattenColorPalette", list{t.x}}}
 	var flatten func(prefix string, o *goja.Object)
 	flatten = func(prefix string, o *goja.Object) {
@@ -371,6 +452,9 @@ func (g *migration) matchUtilities(c *apiCall, args []any) any {
 	}
 	fns = slices.Clone(fns)
 	values := valuesOf(c, 1)
+	for i, x := range args[1:] {
+		args[i+1] = g.withColors(x)
+	}
 	if needNames(values) {
 		names := object{}
 		for _, v := range values {
@@ -404,6 +488,21 @@ func (g *migration) matchUtilities(c *apiCall, args []any) any {
 	}
 	args[0] = fns
 	return call{c.name, args}
+}
+
+// withColors are the options of a call with the functions in their values as colours.
+func (g *migration) withColors(x any) any {
+	switch x := x.(type) {
+	case *goja.Object:
+		return g.function(x, inColors)
+	case object:
+		x = slices.Clone(x)
+		for i, p := range x {
+			x[i].value = g.withColors(p.value)
+		}
+		return x
+	}
+	return x
 }
 
 func (g *migration) matchVariant(c *apiCall, args []any) any {

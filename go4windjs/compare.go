@@ -288,44 +288,43 @@ func (g *migration) samePlugin(got, want any) bool {
 	if w.Config != nil && !g.sameConfig(v.Config, w.Config) {
 		return false
 	}
-	return g.sameHandler(v.Handler, w.Handler)
-}
-
-func (g *migration) sameHandler(got, want tailwind.Plugin) bool {
-	if got == nil || want == nil {
-		return want == nil
+	if v.Handler == nil || w.Handler == nil {
+		return w.Handler == nil
 	}
-	r := g.reference(want, g.record(want)...)
+	calls, _ := g.record(w)
+	defer func() { g.before = 0 }()
+	r := g.reference(w.Handler, calls...)
 	if g.asRead != nil { // for a plugin that asks for the other ones
 		defer func(cfg *tailwind.Config) { g.cfg = cfg }(g.cfg)
 		g.cfg = g.asRead
 	}
-	return g.build(r.with(got), r.classes) == r.css
+	return g.build(g.with(r.before, v.Handler), r.classes) == r.css
+}
+
+// with is the first plugins of the config, as many as this one needs, and this one.
+func (g *migration) with(before int, plugin tailwind.Plugin) []tailwind.Plugin {
+	return append(slices.Clone(g.cfg.Plugins[:min(before, len(g.cfg.Plugins))]), plugin)
 }
 
 // reference is the CSS of a plugin for some classes.
 type reference struct {
 	classes []string
-	others  []tailwind.Plugin // that it needs to have
+	before  int // how many plugins of the config it needs before it
 	css     string
-}
-
-func (r *reference) with(plugin tailwind.Plugin) []tailwind.Plugin {
-	return append(slices.Clone(r.others), plugin)
 }
 
 // reference tries the classes of these calls with a plugin. A plugin can fail
 // for some value in brackets, and it can need classes of the other plugins. The
 // CSS says so when it fails in the project itself too.
 func (g *migration) reference(h tailwind.Plugin, calls ...*apiCall) *reference {
-	r := &reference{classes: g.names(calls)}
-	if r.css = g.build(r.with(h), r.classes); !strings.HasPrefix(r.css, failed) {
+	r := &reference{classes: g.names(calls), before: g.before}
+	if r.css = g.build(g.with(r.before, h), r.classes); !strings.HasPrefix(r.css, failed) {
 		return r
 	}
 	r.classes = slices.DeleteFunc(r.classes, func(c string) bool { return strings.Contains(strings.ReplaceAll(c, "[--a:b]", ""), "[") })
-	if r.css = g.build(r.with(h), r.classes); strings.HasPrefix(r.css, failed) {
-		r.others = g.cfg.Plugins
-		r.css = g.build(r.with(h), r.classes)
+	if r.css = g.build(g.with(r.before, h), r.classes); strings.HasPrefix(r.css, failed) {
+		r.before = len(g.cfg.Plugins)
+		r.css = g.build(g.with(r.before, h), r.classes)
 	}
 	return r
 }
@@ -341,7 +340,7 @@ func (g *migration) others(x any, r *reference) (classes []string, ok bool) {
 		}
 		list, _ := config.Get("plugins")
 		plugins, _ := list.([]any)
-		css = g.build(r.with(plugins[0].(*tailwind.PluginDef).Handler), r.classes)
+		css = g.build(g.with(r.before, plugins[0].(*tailwind.PluginDef).Handler), r.classes)
 	})
 	if err != nil || css != r.css && (strings.HasPrefix(css, failed) || strings.HasPrefix(r.css, failed)) {
 		return nil, false
@@ -403,6 +402,7 @@ func (g *migration) build(plugins []tailwind.Plugin, classes []string) string {
 }
 
 func (g *migration) buildCSS(css string, plugins []tailwind.Plugin, classes []string) (string, error) {
+	defer g.e.run(g.e.twins.Restore) // the config is read after it
 	cfg := *g.cfg
 	cfg.Plugins = plugins
 	cfg.Safelist, cfg.SafelistPatterns = nil, nil

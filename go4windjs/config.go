@@ -312,7 +312,11 @@ func (e *engine) toPlugin(v goja.Value) any {
 	}
 	if f, ok := goja.AssertFunction(handler); ok {
 		d.Handler = func(api *tailwind.PluginAPI) {
+			e.handler = handler
 			e.run(func() { e.twins.Handle(api, func() { e.call(f, e.pluginAPI(api)) }) })
+		}
+		if e.handlers != nil {
+			e.handlers[d] = handler
 		}
 	} else if e.v4 {
 		e.throw("a plugin is not a function, and not what plugin() returns")

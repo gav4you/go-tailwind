@@ -449,12 +449,13 @@ The module `go4windjs/` runs a config in a JavaScript engine. `go4windjs.ReadCon
 **How it works**
 - The file runs in the engine with a call around each expression that runs just once, which keeps its value as it is at that moment (`migrate.go`).
 - Each statement is tried with the plain reader, first as a whole and then its parts, as if `node_modules` were empty. What the reader makes of it is compared with what the engine had (`compare.go`): values by themselves, functions of the theme by their results, colours with the opacities that Tailwind asks for, plugins by the CSS of the classes that they add. Only the smallest parts that are not the same get replaced.
-- Values are written as data (`write.go`), plugins as the calls that they make to the plugin API (`writeplugin.go`). A function in such a call can't be copied when it uses what is around it. It is called with marks, with a colour and with the values of the theme, and where these come out shows what it does (`derive.go`). There are up to eight ways to write it, from ``(value) => ({ width: `calc(${value} * 2)` })`` to a table of all results. The one with the fewest classes that get other CSS is taken, and a note names those classes.
+- Values are written as data (`write.go`), plugins as the calls that they make to the plugin API (`writeplugin.go`). If the ones before a plugin change the theme, they run before it here too. A function in such a call can't be copied when it uses what is around it. It is called with marks, with a colour and with the values of the theme, and where these come out shows what it does (`derive.go`). There are up to eight ways to write it, from ``(value) => ({ width: `calc(${value} * 2)` })`` to a table of all results. The one with the fewest classes that get other CSS is taken, and a note names those classes.
 - Where a statement can't be read at all, such as a loop over the files in a folder, the whole config is written anew as data, below the comment that the file starts with.
 - The new text has the layout of Prettier with the quotes, indentation and semicolons of the file (`layout.go`). Imports, variables and functions that nothing uses any more are removed.
 
 **What it can't write**, always with a note:
 - Functions for the content that the plain reader can't read. They are left out.
+- What a plugin changes in the theme or in the settings, if the plugin itself can't stay.
 - Variants that change what a rule sets instead of its selector, and plugins that keep one rule inside another.
 - Functions that treat a value in brackets in a way of their own, such as turning a hex colour into `rgb()`. The values of the theme are right, from the table.
 - Sorting that is neither by number nor by text.
@@ -463,7 +464,7 @@ Comments inside replaced code are lost, without a note.
 
 **Checks that stay** (no Node needed to run them):
 - `TestMigrate`: the 50 sample projects. The core's 43 have to stay as they are, except for one with a plugin in a package. The new configs of the 7 that need an engine are in `go4windjs/testdata/migrated/`, and have to give the CSS of the real Tailwind CLI with the plain reader. One of them differs in two rules, because of a function for the content that can't be written. Migrating a new config again has to change nothing.
-- `TestMigrateCases`: 16 small configs with the new one next to them, in `go4windjs/testdata/migrate/`. `go test -run TestMigrate -update` writes these and the ones above anew.
+- `TestMigrateCases`: 17 small configs with the new one next to them, in `go4windjs/testdata/migrate/`. `go test -run TestMigrate -update` writes these and the ones above anew.
 - `TestRandomMigrate` and `TestLoadingMigrate`: [random configs](#random-input-every-night), some with other files that they import, with one to four expressions in each that only an engine can run. The CSS has to be the one of the real Tailwind. `hunt.mjs projects,loading3` does this with new ones. Of the first 3,500 (2026-12-26), one new config stopped the build, because of a function in `darkMode`. In one of 50 a note says that a variant gives other CSS, which changes rules by hand and needs the engine for that.
 - `TestMigrateErrors`, and the command itself in `go4windjs/cmd/go4windjs`.
 

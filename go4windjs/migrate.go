@@ -86,6 +86,8 @@ type migration struct {
 	theme  func(path string, def any) any // theme() in a section of it
 	places map[*goja.Object]place         // of the objects in the config
 	themes []themeValue                   // what theme() gave the plugin that is being written
+	ran    []ranPlugin                    // the plugins of the config, in their order
+	before int                            // how many of them the plugin that is being written needs
 	about  string                         // the comment about the package that this is from
 	files  map[string]fileRead
 
@@ -163,6 +165,7 @@ func (g *migration) run() error {
 	}
 	g.e = newEngine(g.read)
 	g.e.ownPlugins, g.e.watch, g.e.newer = true, ignoreCalls, newer
+	g.e.handlers = map[*tailwind.PluginDef]goja.Value{}
 	set(g.e.vm.GlobalObject(), siteFunc, func(c goja.FunctionCall) goja.Value {
 		s := g.sites[c.Argument(0).ToInteger()]
 		s.value = c.Argument(1)

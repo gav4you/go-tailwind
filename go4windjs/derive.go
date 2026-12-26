@@ -335,12 +335,16 @@ func (g *migration) table(f *goja.Object, values []namedValue, ofMark any) any {
 	}
 	results := object{}
 	functions := false
+	var ofFunction any = code("null") // if that is the same for all of them
 	for _, v := range values {
+		x := g.result(f, v.value, nil)
 		if isFunction(v.value) {
-			functions = true
+			if x == nil || functions && !reflect.DeepEqual(x, ofFunction) {
+				x = code("null")
+			}
+			functions, ofFunction = true, x
 			continue
 		}
-		x := g.result(f, v.value, nil)
 		as := mapped(ofMark, func(s string, isKey bool) any {
 			if s == valueMark && !isKey {
 				return g.value(v.value, inCall, 0)
@@ -352,12 +356,15 @@ func (g *migration) table(f *goja.Object, values []namedValue, ofMark any) any {
 			results = append(results, property{key, x})
 		}
 	}
-	if len(results) == 0 {
+	if len(results) == 0 && isNothing(ofFunction) {
 		return nil
 	}
-	var x any = lookup{results, code("value"), ofMark}
+	x := ofMark
+	if len(results) > 0 {
+		x = lookup{results, code("value"), ofMark}
+	}
 	if functions {
-		x = choice{code("typeof value === 'function'"), code("null"), x}
+		x = choice{code("typeof value === 'function'"), ofFunction, x}
 	}
 	return x
 }

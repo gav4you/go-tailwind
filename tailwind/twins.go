@@ -51,6 +51,7 @@ type Twins struct {
 	loose   map[any]bool
 	loading bool // not a plugin made what is converted now, but the config
 	running bool // a plugin runs
+	changes int
 }
 
 // NewTwins makes them for one engine, which runs configs for Tailwind 3 or 4.
@@ -240,11 +241,20 @@ func (t *Twins) check(c any) (changed bool) {
 				t.refuse("changing the setting " + name + " of the config while the plugins run")
 			}
 		}
+		if t.running && !t.loose[c] {
+			t.changes++
+		}
 		t.run.changing(nil, nil, c)
 	}
 	fill(c, names, values)
 	return true
 }
+
+// Changes returns how often plugins have changed the config so far, or its theme.
+func (t *Twins) Changes() int { return t.changes }
+
+// Restore gives the config what it had before plugins changed it. The next build does that too.
+func (t *Twins) Restore() { t.run.restore() }
 
 // refuse stops the config, which does something that can't be done here.
 func (t *Twins) refuse(what string) { t.values.Fail(what + " can't be done in go4windjs") }

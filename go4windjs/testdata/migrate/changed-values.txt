@@ -1,0 +1,95 @@
+A plugin can change its values after the call, and other plugins those of the theme. A value can be a function.
+-- tailwind.config.js --
+const width = (value) => ({ width: (0, eval)('(v) => v')(value) })
+
+module.exports = {
+  content: [{ raw: 'a-1 a-2 a-3 b-1 b-2 z-9 c-50 c-9 d-x d-y e-x e-[red] f' }],
+  plugins: [
+    ({ matchUtilities }) => {
+      const options = { values: { 1: '1px', 2: '2px' } }
+      matchUtilities({ a: (value) => width(value) }, options)
+      delete options.values[1]
+      options.values[3] = '3px'
+      options.values = { 1: '4px' }
+      matchUtilities({ b: (value) => width(value) }, options)
+    },
+    ({ config, matchUtilities }) => {
+      matchUtilities({ c: (value) => width(value) }, { values: config('theme.zIndex') })
+    },
+    ({ theme }) => {
+      theme('zIndex')[9] = '9'
+    },
+    ({ theme, addUtilities }) => {
+      addUtilities({ '.f': width(theme('zIndex.9')) })
+    },
+    ({ matchUtilities }) => {
+      const values = { x: ({ opacityValue = 1 }) => `rgb(1 2 3 / ${opacityValue})`, y: '#123456' }
+      matchUtilities({ d: (value) => width(typeof value === 'function' ? value({}) : value) }, { values, type: 'color' })
+      matchUtilities({ e: (value) => width(typeof value) }, { values, type: 'length' })
+    },
+    ({ theme }) => {
+      Object.assign(theme('zIndex'), width('1px'))
+    },
+  ],
+}
+-- new --
+// tailwind.config.js:28: the plugin changes the theme or something else in the config, which the new one doesn't do
+module.exports = {
+  content: [{ raw: 'a-1 a-2 a-3 b-1 b-2 z-9 c-50 c-9 d-x d-y e-x e-[red] f' }],
+  plugins: [
+    ({ matchUtilities }) => {
+      matchUtilities(
+        { a: (value) => ({ width: value }) },
+        { values: { 2: '2px', 3: '3px' } },
+      )
+      matchUtilities(
+        { b: (value) => ({ width: value }) },
+        { values: { 1: '4px' } },
+      )
+    },
+    ({ matchUtilities, config }) => {
+      matchUtilities(
+        { c: (value) => ({ width: value }) },
+        { values: config('theme.zIndex') },
+      )
+    },
+    ({ theme }) => {
+      theme('zIndex')[9] = '9'
+    },
+    ({ addUtilities }) => {
+      addUtilities({ '.f': { width: '9' } })
+    },
+    ({ matchUtilities }) => {
+      const toColorValue = require('tailwindcss/lib/util/toColorValue').default
+      matchUtilities(
+        { d: (value) => ({ width: toColorValue(value) }) },
+        {
+          values: {
+            x: ({ opacityValue }) => opacityValue === undefined
+              ? 'rgb(1 2 3 / 1)'
+              : `rgb(1 2 3 / ${opacityValue})`,
+            y: '#123456',
+          },
+          type: 'color',
+        },
+      )
+      matchUtilities(
+        {
+          e: (value) => typeof value === 'function'
+            ? { width: 'function' }
+            : { width: 'string' },
+        },
+        {
+          values: {
+            x: ({ opacityValue }) => opacityValue === undefined
+              ? 'rgb(1 2 3 / 1)'
+              : `rgb(1 2 3 / ${opacityValue})`,
+            y: '#123456',
+          },
+          type: 'length',
+        },
+      )
+    },
+    () => {},
+  ],
+}

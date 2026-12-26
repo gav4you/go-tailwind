@@ -166,6 +166,9 @@ type engine struct {
 	made       map[*goja.Object]*goja.Object // plugins, by which function of options
 	// watch gets each call that plugins make to the plugin API.
 	watch func(name string, args []goja.Value, result goja.Value)
+	// handler is the function of the plugin that ran last, and handlers has the one of each.
+	handler  goja.Value
+	handlers map[*tailwind.PluginDef]goja.Value
 
 	natives map[string]*module // that Node runs, by absolute path; for Tailwind 3 the same as modules
 	trying  int                // how many files Node tries to run, see tryNode
