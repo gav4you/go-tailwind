@@ -76,7 +76,7 @@ In `web/postcss.config.cjs` it takes the place of `tailwindcss` or `@tailwindcss
       },
     }
 
-Angular and Parcel read a JSON file in its place, `web/.postcssrc.json` and `web/.postcssrc`. There the plugin is `{ "plugins": { "./go4wind.cjs": {} } }`.
+Angular and Parcel read a JSON file in its place, `web/.postcssrc.json` and `web/.postcssrc`. There the plugin is `{ "plugins": { "./go4wind.cjs": {} } }`. Where a function or a list in a script has the plugins, it is `require('./go4wind.cjs')`, as in `configurePostCss` for Docusaurus and in `webpack.mix.js` for Laravel Mix.
 
 **With webpack, Rspack and Turbopack,** a loader can do it for Tailwind 4 without PostCSS, from version 1.2 on. It takes the place of `@tailwindcss/webpack` and `@tailwindcss/turbopack`:
 
@@ -90,9 +90,18 @@ In `next.config.js` it replaces the config for PostCSS:
 
     turbopack: { rules: { '*.css': { loaders: ['./go4wind-loader.cjs'] } } }
 
+For Rsbuild, the same file has a plugin in place of `@rsbuild/plugin-tailwindcss`:
+
+```diff
+-import { pluginTailwindcss } from '@rsbuild/plugin-tailwindcss'
++import { pluginTailwindcss } from './go4wind-loader.cjs'
+```
+
 Nothing else changes, neither the config nor the CSS files and components. The CSS is the same, byte for byte, as from `tailwindcss` 3.4.19, and from version 4.3.5 of `@tailwindcss/vite`, `@tailwindcss/postcss` and `@tailwindcss/webpack`, and the dev server still updates the page when you save a file with classes in it. From version 1.2 on, the plugin for Vite also finds the classes of a new file, in the dev server and in `vite build --watch`. Tailwind's own does not until you save another one.
 
 - **Classes in Go files:** with Tailwind 4, name their folder in the stylesheet, for example `@source "../../views";`, which starts from the stylesheet. With Tailwind 3, add the files to the config's `content`, for example `'../**/*.{templ,go,gohtml,tmpl}', '!../**/node_modules'`, which start in the folder where the Node tool runs. The [component libraries](go.md#component-libraries) that the files import are scanned as well. For files outside its own folder, Next.js also needs `turbopack: { root: path.join(__dirname, '..') }` in `next.config.js`. Parcel notices an edit only in the folder with the lock file, such as `package-lock.json`, and below it, also between two builds, unless you add `--watch-dir ..` to its command.
+- **Several packages in one repository,** such as apps that share the package `packages/ui`: the plugin goes to the config that names it. In a config for PostCSS, its path starts in the folder where the build runs. So if `apps/web` loads `packages/ui/postcss.config.mjs`, the plugin there is `[process.cwd() + '/../../packages/ui/go4wind.cjs']`. `go4wind init` finds this out, at the top of the repository and in the folder of an app.
+- **TypeScript** finds no types in the files that end with `.cjs`. If it checks your `vite.config.ts` or `rsbuild.config.ts`, put `// @ts-expect-error` above the import.
 - **Another config file:** name it in the CSS with `@config`. With Tailwind 3 you can also do it in the plugin's options, `{ config: '../tailwind.config.js' }`.
 - **The options of Tailwind's own plugins** for version 4 are the same here: `optimize`, `base` except with Vite, and with PostCSS also `transformAssetUrls`. So the CSS is minified in production, unless you set `{ optimize: false }`.
 - **The version of Tailwind** in a PostCSS build is 4 if the front end's `package.json` asks for that. Otherwise it is the version of the [stylesheet](config.md#tailwind-3-or-4). Many stylesheets of components don't tell it, and get the one of `package.json` or of the Tailwind in `node_modules`. `{ command: ['go4wind', '-tailwind', '4'] }` sets it.
@@ -107,7 +116,27 @@ Nothing else changes, neither the config nor the CSS files and components. The C
 - **Tests with Vitest:** Vitest 5 keeps a stylesheet on the disk until the file itself changes. So a test that looks at the CSS can get the classes of an earlier run. From version 1.2 on, the plugin for Vite prevents that. With PostCSS, set `test: { fsModuleCache: false }` in the config.
 - **A file from `go4wind` 1.0** builds only with Tailwind 3. Write it again for Tailwind 4.
 
-It is checked with Vite 5.2 to 8, Next.js 16, webpack 5, Rspack 2, Rsbuild 2, Angular 22, Parcel 2 and postcss-cli 12. From version 1.2 on, Bun or Deno can run the build in place of Node. [NOTES.md](../NOTES.md#in-a-node-build) says how it works and what differs.
+It is checked with Vite 5.2 to 8, Next.js 16, webpack 5, Rspack 2, Rsbuild 2, Angular 22, Parcel 2 and postcss-cli 12. Apps with about 30 other tools and frameworks got the same CSS too, among them TanStack Start, React Router, SolidStart, Qwik, Laravel, Docusaurus, VitePress, Expo for the web, Quasar and WordPress. From version 1.2 on, Bun or Deno can run the build in place of Node. [NOTES.md](../NOTES.md#in-a-node-build) says how it works and what differs.
+
+### In place of Nuxt's module
+
+The module `@nuxtjs/tailwindcss` has Tailwind's plugin for PostCSS inside. Take it out of `nuxt.config.ts`, and put in what it did:
+
+```diff
+ export default defineNuxtConfig({
+-  modules: ['@nuxtjs/tailwindcss', '@pinia/nuxt'],
+-  tailwindcss: { cssPath: '~/assets/css/main.css' },
++  modules: ['@pinia/nuxt'],
++  css: ['~/assets/css/main.css'],
++  postcss: { plugins: { [process.cwd() + '/go4wind.cjs']: {} } },
+ })
+```
+
+Without `cssPath`, the stylesheet is `assets/css/tailwind.css`. The module also told Tailwind where to look for classes. That is now for `tailwind.config.js` to say:
+
+    content: ['./{app,components,composables,layouts,pages,plugins,utils}/**/*.{vue,js,ts}', './*.vue'],
+
+If you write rules inside of rules, add `'tailwindcss/nesting': {}` before the plugin, as the module did. With Tailwind 4, take the plugin for Vite instead, `vite: { plugins: [tailwindcss()] }`.
 
 ### In a Dockerfile
 

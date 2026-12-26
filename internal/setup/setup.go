@@ -64,6 +64,11 @@ func Init(o Options) (*Result, error) {
 		return nil, err
 	}
 	p.findNodeBuilds()
+	if o.Input == "" {
+		if err := p.lookAbove(); err != nil {
+			return nil, err
+		}
+	}
 	r := &Result{Dir: o.Dir, Version: o.Version, Config: o.Config, Input: o.Input, Classes: p.classes, Dockerfiles: p.dockerfiles}
 	if r.Version == 0 {
 		r.Version, r.Reason = p.version(o)
@@ -234,6 +239,11 @@ type project struct {
 
 	templates   []string // those for Go that have classes
 	dockerfiles []string // those with a stage for Node, but not this command
+
+	packages map[string]*packageJSON    // by folder
+	named    map[string][]string        // their folders by name
+	reached  map[string]map[string]bool // what reach returned for a folder
+	postCSS  map[string]string          // the configs for PostCSS by folder
 }
 
 var (
@@ -246,7 +256,7 @@ var (
 // look reads the files of a project that Tailwind 4 would look for classes in, and the
 // Dockerfiles.
 func look(dir string) (*project, error) {
-	p := &project{dir: dir, inputs: map[int][]string{}}
+	p := &project{dir: dir, inputs: map[int][]string{}, packages: map[string]*packageJSON{}, reached: map[string]map[string]bool{}, postCSS: map[string]string{}}
 	for _, name := range tailwind.ConfigFiles {
 		if file := filepath.Join(dir, name); p.config == "" && exists(file) {
 			p.config = file
@@ -285,7 +295,12 @@ func look(dir string) (*project, error) {
 		if filekind.IsTest(path) || slices.ContainsFunc(strings.Split(path, "/"), filekind.IsOthers) {
 			continue
 		}
-		if b := readNodeBuild(filepath.Join(dir, rel)); b != nil && b.isUsed() {
+		if name := filepath.Base(file); name == "package.json" {
+			p.packageIn(filepath.Dir(filepath.Join(dir, rel)))
+		} else if postCSSRe.MatchString(name) {
+			p.postCSS[filepath.Dir(filepath.Join(dir, rel))] = filepath.Join(dir, rel)
+		}
+		if b := readNodeBuild(filepath.Join(dir, rel), ""); b != nil {
 			p.builds = append(p.builds, b)
 		}
 		if strings.Contains("/"+path, "/.") {
@@ -320,13 +335,16 @@ func look(dir string) (*project, error) {
 		} else if name := filepath.Base(file); name != path && slices.Contains(tailwind.ConfigFiles, name) {
 			p.below = append(p.below, file)
 		}
-		if ext := filepath.Ext(file); ext != "" && ext != ".svg" && ext != ".xml" && classRe.Match(text) {
+		ext := filepath.Ext(file)
+		isNew, isTemplate := ext != "" && ext != ".svg" && ext != ".xml" && !exts[ext[1:]], isTemplate(ext, text)
+		if (isNew || isTemplate) && bytes.Contains(text, []byte("class")) && classRe.Match(text) {
 			exts[ext[1:]] = true
-			if isTemplate(ext, text) {
+			if isTemplate {
 				p.templates = append(p.templates, file)
 			}
 		}
 	}
+	p.findUsers()
 	p.classes = len(exts) > 0
 	p.exts = []string{"html", "templ", "go"} // it can get some
 	for _, ext := range slices.Sorted(maps.Keys(exts)) {

@@ -9,15 +9,25 @@
 //     },
 //   }
 //
+// It also has the plugin for Rsbuild that takes the place of @rsbuild/plugin-tailwindcss:
+//
+//   // rsbuild.config.js, next to this file
+//   import { pluginTailwindcss } from './go4wind-loader.cjs'
+//
+//   export default {
+//     plugins: [pluginTailwindcss()],
+//   }
+//
 // The CSS is built by go4wind, a program written in Go. This file only takes the
 // stylesheets there and back. `go4wind -webpack-loader` prints it.
 //
-// Options:
+// Options, for both:
 //   command   the program, or a list of the program and its arguments (default: the one
 //             that wrote this file)
 //   base      the folder of the project, if it isn't the working directory
 //   optimize  whether to optimize and minify the CSS, or { minify: false } to only
-//             optimize it (default: when NODE_ENV is 'production')
+//             optimize it (default: when NODE_ENV is 'production', and in Rsbuild
+//             for a production build, minified if its option output.minify says so)
 
 /* eslint-disable */
 // @ts-nocheck
@@ -30,6 +40,24 @@ module.exports = function (css) {
   const done = this.async()
   build(this, css).then(({ css, map }) => done(null, css, map), done)
 }
+
+module.exports.pluginTailwindcss = (options = {}) => ({
+  name: 'go4wind',
+  setup(api) {
+    api.modifyBundlerChain({ order: 'pre', handler: addLoader })
+
+    function addLoader({ module: { rules } }, { CHAIN_ID: { RULE, USE }, environment, isProd }) {
+      const { minify } = environment.config.output
+      const optimize = options.optimize ?? (isProd && { minify: Boolean(minify?.css ?? minify ?? true) })
+      for (const rule of rules.get(RULE.CSS)?.oneOfs.values() ?? []) {
+        if (!rule.uses.has(USE.CSS) || rule.uses.has(USE.IGNORE_CSS)) continue
+        // So many loaders also get the files that a CSS module has names from
+        rule.use(USE.CSS).tap((css) => ({ ...css, importLoaders: (css.importLoaders ?? 0) + 1 }))
+        rule.use('go4wind').loader(__filename).options({ base: api.context.rootPath, ...options, optimize })
+      }
+    }
+  },
+})
 
 async function build(loader, css) {
   const options = loader.getOptions() ?? {}
