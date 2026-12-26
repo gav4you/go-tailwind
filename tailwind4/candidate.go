@@ -150,6 +150,11 @@ func (ds *designSystem) parseCandidate(input string) []*candidate {
 		if len(base) < 3 || base[len(base)-1] != ']' || base[1] != '-' && !isLower(base[1]) {
 			return found
 		}
+		// And what is behind the `-` has to be the start of a name: `[-:T]` comes
+		// from code such as `new RegExp('[-:T]')`
+		if c := base[2]; base[1] == '-' && c != '\\' && (!isIdentByte(c) || isDigit(c)) {
+			return found
+		}
 		property, value, ok := strings.Cut(base[1:len(base)-1], ":")
 		if !ok || property == "" || value == "" {
 			return found
