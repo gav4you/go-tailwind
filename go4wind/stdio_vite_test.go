@@ -274,6 +274,41 @@ func TestStdioViteQuestions(t *testing.T) {
 	}
 }
 
+// TestStdioViteBuild: in one build of Vite, the stylesheets for the browser and for the
+// server have the same classes, also when the first ones are written into the project.
+func TestStdioViteBuild(t *testing.T) {
+	t.Parallel()
+	p := newProject(t, map[string]string{"a.html": "flex", "ui/a.html": "block", "a.css": ""})
+	b := startStdio(t, Options{})
+	classes := func(build, environment, css string) string {
+		t.Helper()
+		got := b.ask(stdioRequest{CSS: css, From: p.path("a.css"), Dir: p.dir, Vite: &viteRequest{File: p.path("a.css"), Environment: environment, Build: build}})
+		if got.Error != nil {
+			t.Fatal(asJSON(got))
+		}
+		return strings.Join(regexp.MustCompile(`(?m)^\.\S+`).FindAllString(got.CSS, -1), " ")
+	}
+	const app, ui = "@tailwind utilities;", "@import 'tailwindcss/utilities' source('./ui');"
+	for _, step := range []struct{ write, build, environment, css, want string }{
+		{"", "1", "client", app, ".block .flex"},
+		{"underline", "1", "ssr", app, ".block .flex"},
+		{"", "1", "ssr", ui, ".block"}, // other folders
+		{"", "1", "ssr", app, ".block .flex"},
+		{"", "2", "client", app, ".block .flex .underline"},
+		{"italic", "2", "ssr", app, ".block .flex .underline"},
+		{"", "", "client", app, ".block .flex .italic"}, // the dev server, and older plugins
+		{"underline", "", "client", app, ".block .flex .underline"},
+		{"", "", "ssr", app, ".block .flex .underline"},
+	} {
+		if step.write != "" {
+			p.write("out/a.js", step.write)
+		}
+		if got := classes(step.build, step.environment, step.css); got != step.want {
+			t.Errorf("%+v: got %s", step, got)
+		}
+	}
+}
+
 // TestStdioAtOnce: a Node build can ask for many stylesheets at once, and gets the
 // same as one after the other. A plugin that needs a JavaScript engine is loaded
 // once, and only one build at a time uses it.

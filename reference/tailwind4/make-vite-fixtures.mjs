@@ -107,6 +107,7 @@ async function compare(go4wind, { name, files, dir = '.', at = UNKNOWN, options,
   }
   process.chdir(top)
   fs.rmSync(folder, { recursive: true })
+  for (const { vite } of talk) delete vite?.build // which is random
   const lines = withoutFolders(talk, folder).map(({ id, ...line }) => line)
   return { name, files, ...(c.edits && { edits: c.edits }), talk: lines, want }
 }
@@ -290,6 +291,23 @@ async function buildBothAndWatch(plugin, isSvelteKit) {
   return out
 }
 
+/** Builds a site for the browser and then for the server, in a folder that git does not ignore, and does it again. */
+async function buildBoth(plugin) {
+  const folder = write({ 'src/app.css': '@import "tailwindcss/utilities";', 'src/client.js': 'import "./app.css"\ndocument.title = "fl" + "ex block"', 'src/server.js': 'import "./app.css"\nexport default "grid"' })
+  const to = (name, more) => ({ build: { outDir: `build/${name}`, emitAssets: true, rollupOptions: { input: `src/${name}.js` }, ...more } })
+  const environments = { client: to('client'), ssr: to('server', { ssr: true }) }
+  const builder = await vite.createBuilder(settings(folder, {}, { plugins: [plugin], environments, builder: { sharedConfigBuild: true, sharedPlugins: true } }))
+  const out = []
+  for (const name of ['client', 'ssr', 'client', 'ssr']) {
+    const { output } = [await builder.build(builder.environments[name])].flat()[0]
+    const css = output.filter(({ fileName }) => fileName.endsWith('.css')).map(({ source }) => source.match(/\.[\w-]+(?=\{)/g))
+    out.push(`${name}: ${css}`)
+    if (out.length === 2) fs.writeFileSync(path.join(folder, 'src/server.js'), 'import "./app.css"\nexport default "table"')
+  }
+  fs.rmSync(folder, { recursive: true })
+  return out
+}
+
 const [program = buildProgram('-vite-plugin', 'go4wind.mjs'), part, parts] = process.argv.slice(2)
 const { default: plugin } = await import(pathToFileURL(path.join(path.dirname(program), 'go4wind.mjs')))
 const go4wind = (options) => plugin({ ...options, command: program })
@@ -359,6 +377,7 @@ if (parts) {
   check('new files in the dev server', wanted, added)
   check('vite build --watch', built, watched)
   check('vite build --watch with two builds', [builtBoth, builtBoth], watchedBoth)
+  check('a build for the browser and the server', await buildBoth(tailwindcss()), await buildBoth(go4wind()))
   // The watcher of Vite 5 to 7 ignores what matches a pattern that it no longer gets
   const folder = write({ 'src/app.css': '@import "tailwindcss";' })
   const [{ globs }] = await run(go4wind(), folder, { command: 'build', meta: { watchMode: true } })

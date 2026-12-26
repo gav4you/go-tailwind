@@ -107,6 +107,9 @@ func (b *Builder) compile() error {
 		return err
 	}
 	b.loaded, b.names, b.scan = nil, nil, nil
+	if b.sheet != nil && b.sheet.isScanned {
+		b.o.Candidates, b.sheet.isScanned = nil, false
+	}
 	type name struct{ id, base string }
 	imported := map[name]tailwind4.Stylesheet{}
 	options.LoadStylesheet = func(id, base string) (tailwind4.Stylesheet, error) {
@@ -190,6 +193,7 @@ func (b *Builder) compile() error {
 	if b.o.Input != "" && b.o.InputCSS == "" && b.o.scansInput() {
 		sources = append(sources, tailwind4.Source{Base: options.Base, Pattern: filepath.Base(b.o.Input)})
 	}
+	b.takeScan(sources)
 	b.find = b.findIn(sources)
 	return nil
 }

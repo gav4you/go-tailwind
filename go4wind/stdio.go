@@ -247,6 +247,9 @@ type viteRequest struct {
 	File        string `json:"file"`        // from which the paths in it start
 	Environment string `json:"environment"` // "client", "ssr" or another one
 	SourceMap   bool   `json:"sourceMap"`
+	// Build is the same for all environments of a build that nobody watches, and
+	// another one for each build.
+	Build string `json:"build,omitempty"`
 }
 
 // webpackRequest is the same for webpack. From is the name of the module, which can
@@ -322,6 +325,7 @@ type stdio struct {
 	sheets    []sheetBuilder            // for Tailwind 4, those that no build uses, the one that was used last at the end
 	said      map[string]bool           // the warnings about libraries that an answer for Tailwind 4 had
 	modules   sharedModules             // for Tailwind 4
+	scans     sharedScans               // for Vite
 
 	// For Tailwind 3, which builds one stylesheet after the other:
 	last     chan bool // closed after the answer to the last request that can be for it

@@ -46,6 +46,12 @@ type nodeSheet struct {
 	shared  *sharedModules
 	hasLock bool                         // of these, during a build
 	modules map[moduleFile]*loadedModule // those of this stylesheet
+
+	// For Vite, if the environments of its build share what is found:
+	build     string
+	scans     *sharedScans
+	sources   string // where to look, as text
+	isScanned bool   // whether the class names come from there
 }
 
 func (s *nodeSheet) compile(o tailwind4.Options) (*tailwind4.Compiler, error) {
@@ -111,6 +117,7 @@ func (s *stdio) builderFor(req stdioRequest) (b *Builder, done func()) {
 		switch {
 		case req.Vite != nil:
 			b.sheet.tool, b.sheet.file, b.sheet.rebaseURLs = vite, filepath.FromSlash(req.Vite.File), true
+			b.sheet.build, b.sheet.scans = req.Vite.Build, &s.scans
 		case req.Webpack != nil:
 			b.sheet.tool, b.sheet.file, b.sheet.rebaseURLs = webpack, req.Webpack.File, true
 		}
@@ -122,7 +129,12 @@ func (s *stdio) builderFor(req stdioRequest) (b *Builder, done func()) {
 		b.sheet.unlockModules()
 		s.mu.Lock()
 		defer s.mu.Unlock()
-		s.sheets = append(slices.DeleteFunc(s.sheets, isSame), sheetBuilder{key, b}) // there can be one from a build at the same time
+		// There can be one from a build at the same time, or from the last build of Vite
+		s.sheets = slices.DeleteFunc(s.sheets, func(b sheetBuilder) bool {
+			b.vite.Build = key.vite.Build
+			return isSame(b)
+		})
+		s.sheets = append(s.sheets, sheetBuilder{key, b})
 		if len(s.sheets) > maxSheets {
 			s.sheets = slices.Delete(s.sheets, 0, 1)
 		}
@@ -148,6 +160,63 @@ func (s *nodeSheet) unlockModules() {
 	if s.hasLock {
 		s.hasLock = false
 		s.shared.Unlock()
+	}
+}
+
+// sharedScans are the class names that were found in the last builds of Vite. All
+// environments of a build get the ones that the first of them has found, as with npm
+// @tailwindcss/vite. Or the CSS for the server would also have those in what was
+// written for the browser, when git does not ignore that.
+type sharedScans struct {
+	sync.Mutex
+	builds []viteScans // the newest at the end
+}
+
+type viteScans struct {
+	build string
+	names map[string][]string // by where they were looked for
+}
+
+// maxViteBuilds is for how many builds there are class names. Several can run at the
+// same time.
+const maxViteBuilds = 8
+
+// of returns the class names for a build, which can be changed until the end of
+// the lock.
+func (s *sharedScans) of(build string) map[string][]string {
+	i := slices.IndexFunc(s.builds, func(b viteScans) bool { return b.build == build })
+	if i < 0 {
+		i, s.builds = len(s.builds), append(s.builds, viteScans{build, map[string][]string{}})
+		if i == maxViteBuilds {
+			i, s.builds = i-1, slices.Delete(s.builds, 0, 1)
+		}
+	}
+	return s.builds[i].names
+}
+
+// takeScan is for a stylesheet that was just compiled. If its class names were looked for
+// already in this build, it gets those.
+func (b *Builder) takeScan(sources []tailwind4.Source) {
+	s := b.sheet
+	if s == nil || s.build == "" || b.o.Candidates != nil {
+		return
+	}
+	s.sources = fmt.Sprintf("%+v", sources)
+	s.scans.Lock()
+	defer s.scans.Unlock()
+	b.o.Candidates, s.isScanned = s.scans.of(s.build)[s.sources]
+}
+
+// shareScan has the others in the build take the class names that were found.
+func (b *Builder) shareScan(names []string) {
+	s := b.sheet
+	if s == nil || s.build == "" || s.sources == "" {
+		return
+	}
+	s.scans.Lock()
+	defer s.scans.Unlock()
+	if scans := s.scans.of(s.build); scans[s.sources] == nil {
+		scans[s.sources] = append([]string{}, names...) // which is not nil
 	}
 }
 

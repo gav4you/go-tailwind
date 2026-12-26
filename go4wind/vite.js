@@ -22,6 +22,7 @@
 /* eslint-disable */
 // @ts-nocheck
 import { spawn } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -43,6 +44,7 @@ export default (options = {}) => {
   const servers = new Set() // Nuxt has two with the same plugin
   const untold = new Map() // the modules with new CSS that open pages don't know of, with their environments
   let timer
+  let buildId, built // the environments that were built since there is this id
   // For `vite build --watch`
   const isBuilding = new Map() // for each environment with an open watcher, whether it builds right now
   let builtAt, nextLook, signal, outputs
@@ -53,6 +55,7 @@ export default (options = {}) => {
     enforce: 'pre',
     configResolved(resolved) {
       config = resolved
+      startBuild()
     },
     // Vitest 5 keeps what plugins return for a file until that file changes, and version 4
     // does if it is told to. But a stylesheet comes from other files too
@@ -80,6 +83,7 @@ export default (options = {}) => {
           minify: isOptimized && (typeof optimize === 'object' ? optimize.minify !== false : config.build.cssMinify !== false),
           vite: { file: fileOf(id), environment, sourceMap: Boolean(config.css.devSourcemap) },
         }
+        if (config.command === 'build' && !config.build.watch && !this.meta?.watchMode) request.vite.build = buildId
         const build = () => ask(command, request, finders.get(environment))
         const start = Date.now()
         const answer = await build()
@@ -124,7 +128,10 @@ export default (options = {}) => {
     // `vite build --watch` builds again only when a file changes that it knows. So between
     // two builds this looks for other classes itself
     buildStart() {
-      if (isWatched(this)) isBuilding.set(this.environment?.name, true)
+      const { name } = this.environment ?? {}
+      if (built.has(name)) startBuild()
+      built.add(name)
+      if (isWatched(this)) isBuilding.set(name, true)
       stopLooking()
     },
     buildEnd() {
@@ -144,6 +151,14 @@ export default (options = {}) => {
       lookLater(1000) // in SvelteKit it is the one for the browser, and that for the server stays open
     },
   })
+
+  // startBuild has the program look for classes again. All environments of a build get the
+  // ones that it finds for the first, as in @tailwindcss/vite. Or the server's CSS would
+  // also have those in what was written for the browser, if git does not ignore that
+  function startBuild() {
+    buildId = randomUUID()
+    built = new Set()
+  }
 
   function lookLater(ms) {
     stopLooking()
