@@ -22,7 +22,10 @@
 /* eslint-disable */
 // @ts-nocheck
 import { spawn } from 'node:child_process'
+import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
+import { setTimeout as sleep } from 'node:timers/promises'
 
 // The ids that Vite has for stylesheets, some of which are in other files. The
 // last ones are style blocks in HTML.
@@ -40,11 +43,19 @@ export default (options = {}) => {
   const servers = new Set() // Nuxt has two with the same plugin
   const untold = new Map() // the modules with new CSS that open pages don't know of, with their environments
   let timer
+  let builtAt, nextLook, signal, outputs // for `vite build --watch`
+  const isWatched = ({ meta }) => config.command === 'build' && meta?.watchMode
   return plugin({
     name: 'go4wind',
     enforce: 'pre',
     configResolved(resolved) {
       config = resolved
+    },
+    // Vitest 5 keeps what plugins return for a file until that file changes, and version 4
+    // does if it is told to. But a stylesheet comes from other files too
+    configureVitest({ defineCacheKeyGenerator, experimental_defineCacheKeyGenerator }) {
+      const define = defineCacheKeyGenerator ?? experimental_defineCacheKeyGenerator
+      define?.(({ id }) => (isStylesheet(id) ? false : undefined))
     },
     // These two names are in pieces because they are class names too. Tailwind would
     // find them here, and make CSS for them in every project with this file.
@@ -67,17 +78,21 @@ export default (options = {}) => {
           vite: { file: fileOf(id), environment, sourceMap: Boolean(config.css.devSourcemap) },
         }
         const build = () => ask(command, request, finders.get(environment))
+        const start = Date.now()
         const answer = await build()
 
-        for (const file of answer.files) this.addWatchFile(file)
-        for (const { dir, glob } of answer.globs) {
+        const watched = isWatched(this)
+        for (const file of answer.files) if (!watched || !isOutput(file)) this.addWatchFile(file)
+        // In such a build, the watcher of Vite 5 to 7 ignores what matches a pattern that is gone
+        for (const { dir, glob } of watched ? [] : answer.globs) {
           this.addWatchFile(path.posix.join(relativeTo(config.root, dir), glob))
         }
         for (const warning of answer.warnings) if (!said.get(id)?.includes(warning)) this.warn(warning)
         if (answer.error) throw mistake(answer.error, id, config)
         said.set(id, answer.warnings)
         const scans = answer.globs.length > 0 || css.includes('@source') // a source that is not there yet has no glob
-        sheets.set(`${name ?? ssr} ${id}`, { ...answer, id, environment: name, scans, build })
+        sheets.set(`${name ?? ssr} ${id}`, { ...answer, id, environment: name, scans, build, start })
+        if (scans && watched) this.addWatchFile((signal ??= createSignal(config.root)))
         if (!answer.unchanged) return { code: answer.css, map: answer.map ?? null }
       },
     },
@@ -103,27 +118,91 @@ export default (options = {}) => {
         lookAgain(isWanted).then(() => next(), next)
       })
     },
+    // `vite build --watch` builds again only when a file changes that it knows. So between
+    // two builds this looks for other classes itself
+    buildStart: stopLooking,
+    closeBundle: {
+      order: 'post', // others can write files here
+      sequential: true,
+      handler() {
+        builtAt = Date.now() + 100 // on Windows, the date of a file can be ahead of this clock
+        if (isWatched(this)) lookLater(1000)
+      },
+    },
+    closeWatcher: stopLooking,
   })
+
+  function lookLater(ms) {
+    stopLooking()
+    const look = setTimeout(async () => {
+      const start = Date.now()
+      const answers = await buildAgain([...sheets.values()].filter(({ scans, isTold }) => scans && !isTold))
+      const isNew = answers.some(hasNews)
+      const took = Date.now() - start // which is a long time if the computer slept
+      if (isNew) await sleep(200) // Vite can have noticed it as well
+      if (nextLook !== look) return
+      if (isNew) {
+        change(signal)
+        for (const [sheet] of answers) sheet.isTold = true // the build replaces it, if it is still in use
+      }
+      lookLater(Math.min(Math.max(1000, 100 * took), 10000))
+    }, ms)
+    look.unref?.() // Deno has none
+    nextLook = look
+  }
+
+  function stopLooking() {
+    clearTimeout(nextLook)
+    nextLook = undefined
+  }
+
+  // hasNews tells whether a stylesheet has other CSS than in the last build because of a save.
+  // It can also come from what the build has written, and then Vite would build for ever
+  function hasNews([sheet, { css, files, error }]) {
+    if (error || css === sheet.css) return false
+    if (!files.some(isOutput)) return true
+    const known = new Set(sheet.files)
+    return files.some((file) => {
+      const isOwn = isOutput(file)
+      return (!isOwn && !known.has(file)) || fs.statSync(file, { throwIfNoEntry: false })?.mtimeMs > (isOwn ? builtAt : sheet.start)
+    })
+  }
+
+  // isOutput tells whether a file is where the build writes. Tailwind finds classes there if
+  // git does not ignore the folder, as when a Go program embeds it
+  function isOutput(file) {
+    outputs ??= [config, ...Object.values(config.environments ?? {})]
+      .map(({ build }) => path.resolve(config.root, build.outDir).replaceAll(path.sep, '/') + '/')
+      .filter((folder) => !`${config.root}/`.startsWith(folder))
+    return outputs.some((folder) => file.startsWith(folder))
+  }
 
   // lookAgain builds the wanted stylesheets again, and has Vite forget those with other CSS
   async function lookAgain(isWanted) {
-    const found = [...sheets.values()].filter(({ scans }) => scans).map((sheet) => [sheet, modulesOf(sheet)])
-    const wanted = found.filter(([, modules]) => [...modules.keys()].some(isWanted))
-    const answers = await Promise.all(wanted.map(([sheet]) => sheet.build().catch(() => sheet)))
-    for (const [i, [sheet, modules]] of wanted.entries()) {
-      const { css, files, warnings } = answers[i]
-      for (const warning of warnings) {
-        if (!said.get(sheet.id)?.includes(warning)) config.logger.warn(`warning: ${warning}\n  Plugin: go4wind\n  File: ${sheet.id}`, { timestamp: true })
-      }
-      said.set(sheet.id, warnings)
-      if (css !== sheet.css) {
-        for (const [module, environment] of modules) {
-          environment.moduleGraph.invalidateModule(module)
-          untold.set(module, environment)
-        }
-      }
+    const wanted = [...sheets.values()].filter((sheet) => sheet.scans && [...modulesOf(sheet).keys()].some(isWanted))
+    for (const [sheet, { css, files }] of await buildAgain(wanted)) {
+      const isOther = css !== sheet.css
       Object.assign(sheet, { css, files })
+      if (!isOther) continue
+      for (const [module, environment] of modulesOf(sheet)) {
+        environment.moduleGraph.invalidateModule(module)
+        untold.set(module, environment)
+      }
     }
+  }
+
+  // buildAgain builds stylesheets again, and returns each one with the new answer
+  function buildAgain(wanted) {
+    return Promise.all(
+      wanted.map(async (sheet) => {
+        const answer = await sheet.build().catch(() => sheet)
+        for (const warning of answer.warnings) {
+          if (!said.get(sheet.id)?.includes(warning)) config.logger.warn(`warning: ${warning}\n  Plugin: go4wind\n  File: ${sheet.id}`, { timestamp: true })
+        }
+        said.set(sheet.id, answer.warnings)
+        return [sheet, answer]
+      }),
+    )
   }
 
   // modulesOf returns the modules that Vite has for a stylesheet, with their environments
@@ -154,6 +233,25 @@ const isUsed = (module) => Boolean(isBuilt(module) ?? module?.importers.size)
 const isBuilt = (module) => module?.transformResult ?? module?.ssrTransformResult // in Vite 5, the latter is the server's
 
 const fileOf = (id) => path.resolve(id.replace(/\?.*$/, ''))
+
+// createSignal makes a file that a build watches only to be told something. Nobody takes it
+// away when the build is stopped, so it has the same name each time
+function createSignal(root) {
+  let folder = os.tmpdir()
+  try {
+    folder = fs.realpathSync(folder) // on a Mac it is a link, and changes are reported for where it leads
+  } catch {}
+  const file = path.join(folder, 'go4wind-' + Buffer.from(root).toString('base64url').slice(-100))
+  change(file)
+  return file
+}
+
+function change(file) {
+  const { O_WRONLY, O_CREAT, O_TRUNC, O_NOFOLLOW } = fs.constants
+  try {
+    fs.writeFileSync(file, String(Date.now()), { flag: O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW }) // others can put a link there
+  } catch {} // without a folder for it, the next save has to do
+}
 
 // TypeScript would compare the plugin with the types of the project's version of
 // Vite.
