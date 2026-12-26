@@ -40,7 +40,10 @@ func isValidArbitrary(input string, isDeclarationValue bool) bool {
 		c := input[i]
 		switch c {
 		case '\\':
-			next := at(i + 1)
+			if i+1 == len(input) {
+				return false // it would escape what comes after the value, such as the `;`
+			}
+			next := input[i+1]
 			if startsComment(i + 1) {
 				return false // one for PostCSS, though not for CSS
 			}

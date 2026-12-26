@@ -106,10 +106,6 @@ func parseValue(input string) []*valueNode {
 			if start < 0 {
 				start = i
 			}
-			if i+1 == len(input) {
-				input += "undefined" // as Tailwind does for a missing character
-				i = len(input)
-			}
 			i++
 
 		// A `/` is a word of its own, also without spaces around it:

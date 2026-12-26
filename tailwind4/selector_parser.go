@@ -300,10 +300,6 @@ func parseSelector(input string) []*selectorNode {
 			if start < 0 {
 				start = i
 			}
-			if i+1 == len(input) {
-				input += "undefined" // as Tailwind does for a missing character
-				i = len(input)
-			}
 			i++
 
 		default:
