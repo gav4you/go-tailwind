@@ -1093,7 +1093,7 @@ Whole runs of `go4wind` on published Go projects, with their modules in the modu
 
 **What differs from @tailwindcss/postcss 4.3.5**
 - A build gives the same CSS as a clean one here too, and the component libraries of Go files are scanned.
-- A mistake has the place where it is, also in an imported stylesheet. npm's plugin reports all of them for the first character of the stylesheet that is built. So webpack also watches the file that has to be mended.
+- A mistake has the place where it is, also in an imported stylesheet. npm's plugin reports all of them for the first character of the stylesheet that is built. When an edit makes the mistake, it is a warning and the CSS stays as it was, in both. So webpack goes on to watch all files, also the one that has to be mended.
 - Tailwind's own stylesheets are in `go4wind`. In a source map they are `tailwindcss/index.css`, wherever the npm package is, and they are not among the files to watch.
 - The place where a declaration ends is right if its address was rewritten. npm's plugin counts in the rewritten text there, so its source map is off in the rest of such a line.
 - In CSS without a file, paths start from the folder of the project. In npm's plugin they start from the folder above it.
