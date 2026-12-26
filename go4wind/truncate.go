@@ -256,7 +256,7 @@ func (t *cuts) problems(c *checker) (map[string][]Problem, error) {
 	if len(t.all) == 0 {
 		return nil, nil
 	}
-	l, err := c.layout(t.names)
+	l, err := c.layout(t.names, widths)
 	if err != nil {
 		return nil, err
 	}

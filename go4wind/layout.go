@@ -15,10 +15,11 @@ import (
 	"github.com/gav4you/go4wind/tailwind4"
 )
 
-// This file reads from stylesheets what they say about the layout of an element, as far
-// as it decides how wide the element gets with a long text in it.
+// This file reads from stylesheets what they say about an element, as far as it decides
+// about one topic, such as how wide the element gets with a long text in it.
 
 type layout struct {
+	topic
 	names   map[string]bool        // the classes of Tailwind that this is about
 	own     map[string][]setting   // what they set
 	rules   map[string][]otherRule // those that go by something else, by what the element has: ".card", "li" or "*"
@@ -27,11 +28,20 @@ type layout struct {
 	tries   int                    // to fit a rule to an element
 }
 
+// topic is what a layout is read for.
+type topic struct {
+	props   map[string]bool              // the properties that decide about it
+	matters func(setting, compound) bool // whether a rule for this that isn't for a class of Tailwind can change it
+	applied func(text string) []setting  // what "@apply flex hidden" sets, roughly
+}
+
 // setting is a declaration for the elements that have a class.
 type setting struct {
 	prop, value string
 	from, to    float64 // the widths of the screens that it is for, in pixels
 	isUnsure    bool    // it goes by something else as well, such as hover
+	needsMouse  bool    // it is in @media (hover: hover)
+	isWeak      bool    // it is in a layer that loses against Tailwind's classes
 	rank        int     // of two for the same the higher one wins
 }
 
@@ -39,32 +49,44 @@ type setting struct {
 // laid out in any way.
 type otherRule struct {
 	parts       []compound
+	sets        []setting
 	isElsewhere bool   // it is in a stylesheet that a page need not load
 	page        string // if it is in a <style> element there
 }
 
-// layoutProps are the properties that say how wide an element gets with a long text.
-var layoutProps = func() map[string]bool {
-	all := map[string]bool{}
-	for _, prop := range strings.Fields(`display position float inset inset-inline inset-inline-start inset-inline-end left right
+// widths is about how wide an element gets with a long text.
+var widths = topic{
+	props: setOf(`display position float inset inset-inline inset-inline-start inset-inline-end left right
 		width min-width max-width inline-size min-inline-size max-inline-size overflow overflow-x overflow-inline
 		margin margin-inline margin-inline-start margin-inline-end margin-left margin-right
 		flex flex-shrink flex-basis flex-flow flex-direction flex-wrap align-items align-self justify-items justify-self place-items place-self
 		grid grid-template grid-template-columns grid-auto-columns grid-auto-flow table-layout columns column-count
-		white-space text-wrap text-wrap-mode text-overflow container container-type contain writing-mode zoom`) {
-		all[prop] = true
+		white-space text-wrap text-wrap-mode text-overflow container container-type contain writing-mode zoom`),
+	matters: func(s setting, _ compound) bool { return s.isWide() },
+	applied: func(text string) []setting {
+		if applyRe.MatchString(text) {
+			return []setting{{prop: "display"}}
+		}
+		return nil
+	},
+}
+
+func setOf(words string) map[string]bool {
+	all := map[string]bool{}
+	for _, word := range strings.Fields(words) {
+		all[word] = true
 	}
 	return all
-}()
+}
 
-// layout reads what the CSS of these classes says about the layout, and the project's own
+// layout reads what the CSS of these classes says about a topic, and the project's own
 // rules in the stylesheet.
-func (c *checker) layout(names map[string]bool) (*layout, error) {
+func (c *checker) layout(names map[string]bool, about topic) (*layout, error) {
 	css, err := c.build(slices.Sorted(maps.Keys(names)))
 	if err != nil {
 		return nil, err
 	}
-	l := &layout{names: names, own: map[string][]setting{}, rules: map[string][]otherRule{}, reached: map[*box]bool{}}
+	l := &layout{topic: about, names: names, own: map[string][]setting{}, rules: map[string][]otherRule{}, reached: map[*box]bool{}}
 	in := at{to: math.Inf(1), isTailwinds: true}
 	if c.missing.version == 3 {
 		in.depth = 1 // it has no layers
@@ -118,10 +140,18 @@ type at struct {
 	selector    string
 	from, to    float64
 	isUnsure    bool
+	needsMouse  bool
+	isWeak      bool
 	depth       int  // of the layers in the one for utilities
 	isTailwinds bool // the stylesheet is for the classes in names
 	isElsewhere bool
 	page        string
+}
+
+// with returns a setting with what it takes from the place.
+func (in at) with(s setting) setting {
+	s.from, s.to, s.isUnsure, s.needsMouse, s.isWeak = in.from, in.to, in.isUnsure, in.needsMouse, in.isWeak
+	return s
 }
 
 func (l *layout) read(css string, in at) error {
@@ -141,11 +171,11 @@ func (l *layout) readNodes(nodes []*tailwind4.TreeNode, in at) {
 	for _, n := range nodes {
 		now := in
 		switch {
-		case n.Type == "decl" && in.depth > 0 && in.from < in.to && layoutProps[n.Prop]: // else it is for printing
+		case n.Type == "decl" && in.depth > 0 && in.from < in.to && l.props[n.Prop]: // else it is for printing
 			l.count++
-			s := setting{n.Prop, n.Value, in.from, in.to, in.isUnsure, l.count}
+			s := in.with(setting{prop: n.Prop, value: n.Value, rank: l.count})
 			if n.Important {
-				s.rank += 1 << 30
+				s.rank, s.isWeak = s.rank+1<<30, false
 			}
 			if in.depth > 1 {
 				s.rank -= 1 << 29 // rules in no layer of their own win
@@ -156,9 +186,11 @@ func (l *layout) readNodes(nodes []*tailwind4.TreeNode, in at) {
 				continue
 			}
 			now.depth++
+			now.isWeak = in.isWeak || n.Params != "utilities"
 		case n.Type == "atrule" && n.Name == "media":
 			from, to, ok := screens(n.Params)
 			now.from, now.to, now.isUnsure = max(in.from, from), min(in.to, to), in.isUnsure || !ok
+			now.needsMouse = in.needsMouse || mouseRe.MatchString(n.Params)
 		case n.Type == "atrule" && (n.Name == "supports" || n.Name == "container" || n.Name == "starting-style"):
 			now.isUnsure = true
 		case n.Type == "atrule":
@@ -183,18 +215,18 @@ func (l *layout) add(sets []setting, in at) {
 		if i := slices.IndexFunc(last.classes, func(name string) bool { return l.names[name] }); i >= 0 {
 			class = last.classes[i]
 		}
-		isNew := false
+		var others []setting
 		for _, s := range sets {
 			s.isUnsure = s.isUnsure || !isPlain
 			switch {
 			case class != "" && in.isTailwinds && (len(parts) == 1 || strings.Contains(class, ":")):
 				l.own[class] = append(l.own[class], s)
 			case class != "" && (in.isElsewhere || slices.ContainsFunc(l.own[class], s.isLike)): // the same again
-			case s.matters():
-				isNew = true
+			case l.matters(s, last):
+				others = append(others, s)
 			}
 		}
-		if !isNew {
+		if len(others) == 0 {
 			continue
 		}
 		key := "*"
@@ -203,7 +235,7 @@ func (l *layout) add(sets []setting, in at) {
 		} else if last.tag != "" {
 			key = last.tag
 		}
-		l.rules[key] = append(l.rules[key], otherRule{parts, in.isElsewhere, in.page})
+		l.rules[key] = append(l.rules[key], otherRule{parts, others, in.isElsewhere, in.page})
 	}
 }
 
@@ -213,9 +245,9 @@ func (s setting) isLike(other setting) bool {
 	return s == other
 }
 
-// matters reports whether a rule that is not for a class of Tailwind can change with this
+// isWide reports whether a rule that is not for a class of Tailwind can change with this
 // how wide something gets.
-func (s setting) matters() bool {
+func (s setting) isWide() bool {
 	if strings.HasPrefix(s.value, "-moz-") {
 		return false // the same follows for the other browsers
 	}
@@ -240,10 +272,10 @@ var lineCommentRe = lazyregexp.New(`(?m)(?:^|\s)//.*$`)
 func (l *layout) readRoughly(page, css string) {
 	css = cssCommentRe.ReplaceAllString(css, "")
 	type block struct {
-		selector string
-		sets     []setting
+		at
+		sets []setting
 	}
-	open := []block{{}}
+	open := []block{{at: at{to: math.Inf(1), isElsewhere: true, page: page}}}
 	start := 0
 	for i := 0; i < len(css); i++ {
 		if css[i] != ';' && css[i] != '{' && css[i] != '}' {
@@ -252,14 +284,22 @@ func (l *layout) readRoughly(page, css string) {
 		text, in := strings.TrimSpace(css[start:i]), &open[len(open)-1]
 		start = i + 1
 		if css[i] == '{' {
-			b := block{selector: in.selector}
-			name, isUtility := strings.CutPrefix(text, "@utility ")
+			b := block{at: in.at}
+			name, params, _ := strings.Cut(text, " ")
 			switch {
-			case isUtility:
-				b.selector = "." + name
-			case strings.HasPrefix(text, "@media print") || strings.HasPrefix(text, "@") && strings.Contains(text, "keyframes"):
+			case name == "@utility":
+				b.selector = "." + params
+			case strings.HasPrefix(text, "@media print") || strings.HasPrefix(name, "@") && strings.Contains(name, "keyframes"):
 				b.selector = "::" // it is for no element on a screen
-			case !strings.HasPrefix(text, "@"):
+			case name == "@media":
+				from, to, ok := screens(params)
+				if !ok && strings.ContainsAny(params, "$@") {
+					to = phone + 1 // a variable of Sass or Less, which can be the width of a phone
+				}
+				b.from, b.to, b.needsMouse = max(in.from, from), min(in.to, to), in.needsMouse || mouseRe.MatchString(params)
+			case name == "@layer":
+				b.isWeak = in.isWeak || params != "utilities"
+			case !strings.HasPrefix(name, "@"):
 				b.selector = nested(in.selector, text)
 			}
 			open = append(open, b)
@@ -267,14 +307,18 @@ func (l *layout) readRoughly(page, css string) {
 		}
 		prop, value, _ := strings.Cut(text, ":")
 		switch prop = strings.ToLower(strings.TrimSpace(prop)); {
-		case strings.HasPrefix(prop, "@apply") && applyRe.MatchString(text):
-			in.sets = append(in.sets, setting{prop: "display"})
-		case layoutProps[prop]:
-			value, _, _ = strings.Cut(strings.ToLower(value), "!")
-			in.sets = append(in.sets, setting{prop: prop, value: strings.TrimSpace(value)})
+		case strings.HasPrefix(prop, "@apply"):
+			for _, s := range l.applied(text) {
+				in.sets = append(in.sets, in.at.with(s))
+			}
+		case l.props[prop]:
+			value, _, isImportant := strings.Cut(strings.ToLower(value), "!")
+			s := in.at.with(setting{prop: prop, value: strings.TrimSpace(value)})
+			s.isWeak = s.isWeak && !isImportant
+			in.sets = append(in.sets, s)
 		}
 		if css[i] == '}' && len(open) > 1 {
-			l.add(in.sets, at{selector: in.selector, isElsewhere: true, page: page})
+			l.add(in.sets, in.at)
 			open = open[:len(open)-1]
 		}
 	}
@@ -320,6 +364,9 @@ func screens(query string) (from, to float64, ok bool) {
 	return from, to, true
 }
 
+// mouseRe matches the media query that Tailwind 4 has for hover. No phone matches it.
+var mouseRe = lazyregexp.New(`\(\s*hover\s*:\s*hover\s*\)`)
+
 var screenRe = lazyregexp.New(`^\(\s*(?:(min|max)-width\s*:|width\s*(>=|>|<=|<))\s*(\d*\.?\d+)(px|r?em)\s*\)$`)
 
 // ---- which elements a rule is for ----
@@ -330,7 +377,9 @@ type compound struct {
 	tag     string
 	classes []string
 	id      string
-	words   []string // these are in its start tag: names and values of attributes
+	attrs   []string // the names of attributes
+	words   []string // these are in its start tag as well, such as their values
+	states  []string // hover, disabled
 	isPlain bool     // there is nothing more to it
 }
 
@@ -435,14 +484,16 @@ func compoundOf(text string) compound {
 		case c == '[' || c == '(':
 			end := closing(text, i, true)
 			if p.isPlain = false; c == '[' {
-				p.words = append(p.words, strings.FieldsFunc(text[i:end], func(r rune) bool { return strings.ContainsRune(`[]="'~|^$*`, r) })...)
+				words := strings.FieldsFunc(text[i:end], func(r rune) bool { return strings.ContainsRune(`[]="'~|^$*`, r) })
+				p.attrs, p.words = append(p.attrs, words[:min(1, len(words))]...), append(p.words, words[min(1, len(words)):]...)
 			}
 			i = end + 1
 			continue
 		case c == '#':
 			p.id, p.isPlain = name, false
 		case c == ':':
-			if p.isPlain = false; name == "root" {
+			p.isPlain, p.states = false, append(p.states, name)
+			if name == "root" {
 				p.tag = "html"
 			}
 		case i == 0 && name != "":
@@ -474,7 +525,26 @@ func (p compound) fits(b *box, isSure bool) bool {
 			return isSure || !strings.Contains(b.text, name)
 		}
 		return !slices.ContainsFunc(b.classes, func(w classfind.Word) bool { return w.Text == name })
-	}) && !slices.ContainsFunc(p.words, func(word string) bool { return !strings.Contains(b.text, word) })
+	}) && !slices.ContainsFunc(p.words, func(word string) bool { return !strings.Contains(b.text, word) }) &&
+		!slices.ContainsFunc(p.attrs, func(name string) bool { return !b.hasAttr(name) })
+}
+
+// hasAttr reports whether an element has an attribute, or one like :hidden that can set it.
+func (b *box) hasAttr(name string) bool {
+	if !strings.Contains(b.text, name) {
+		return false
+	}
+	isPart := func(text string) bool { return nameRe.MatchString(text) }
+	text := quotesRe.ReplaceAllString(b.text, `""`) // hidden is a class as well
+	for at := 0; ; at += len(name) {
+		i := strings.Index(text[at:], name)
+		if i < 0 {
+			return false
+		}
+		if at += i; at > 0 && !isPart(text[at-1:]) && !isPart(text[at+len(name):]) {
+			return true
+		}
+	}
 }
 
 // maxTries is how often to try to fit a rule to an element. One such as "div div div div"
@@ -544,30 +614,34 @@ func (b *box) isStray() bool {
 // isReached reports whether a rule can be for an element that its classes don't tell of.
 func (l *layout) isReached(b *box) bool {
 	is, ok := l.reached[b]
-	if ok {
-		return is
+	if !ok {
+		is = l.canSet(b, func(setting) bool { return true })
+		l.reached[b] = is
 	}
+	return is
+}
+
+// canSet reports whether such a rule can set something of this kind.
+func (l *layout) canSet(b *box, isOne func(setting) bool) bool {
 	keys := []string{"*", b.tag}
 	for _, w := range b.classes {
 		keys = append(keys, "."+w.Text)
 	}
-	is = slices.ContainsFunc(keys, func(key string) bool {
+	return slices.ContainsFunc(keys, func(key string) bool {
 		return slices.ContainsFunc(l.rules[key], func(r otherRule) bool {
 			last := len(r.parts) - 1
 			if r.page != "" && r.page != b.page && len(r.parts[last].classes) == 0 {
 				return false // that page has its own look
 			}
 			l.tries = 0
-			return l.isFor(b, r, last)
+			return slices.ContainsFunc(r.sets, isOne) && l.isFor(b, r, last)
 		})
 	})
-	l.reached[b] = is
-	return is
 }
 
 // ---- how an element is laid out ----
 
-// shape is how an element is laid out on a screen: the values of layoutProps, and which
+// shape is how an element is laid out on a screen: the values of the properties, and which
 // class each is from as "display by".
 type shape map[string]string
 
