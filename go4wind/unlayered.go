@@ -203,7 +203,7 @@ func (u *unlayered) rulesFor(kind classfind.Kind, src string, words []classfind.
 
 const maxTag = 1 << 12 // how much of a tag can come before its class attribute
 
-var tagRe = lazyregexp.New(`<([a-zA-Z][\w.:-]*)`)
+var tagRe = lazyregexp.New(`^<([a-zA-Z][\w.:-]*)`)
 
 // elementAt returns the name of the element whose tag pos is in, or "" when that is not
 // certain.
@@ -218,12 +218,15 @@ func elementAt(src string, pos int) string {
 func tagAt(src string, pos int) (start int, name string, depth int) {
 	start = max(0, pos-maxTag)
 	src = src[start:pos]
-	tags := tagRe.FindAllStringSubmatchIndex(src, -1)
-	if tags == nil {
-		return 0, "", 0
+	open := len(src)
+	var tag []string
+	for tag == nil {
+		if open = strings.LastIndexByte(src[:open], '<'); open < 0 {
+			return 0, "", 0
+		}
+		tag = tagRe.FindStringSubmatch(src[open:])
 	}
-	last := tags[len(tags)-1]
-	for i := last[1]; i < len(src); i++ {
+	for i := open + len(tag[0]); i < len(src); i++ {
 		switch src[i] {
 		case '{':
 			depth++
@@ -239,7 +242,7 @@ func tagAt(src string, pos int) (start int, name string, depth int) {
 			}
 		}
 	}
-	return start + last[0], src[last[2]:last[3]], depth
+	return start + open, tag[1], depth
 }
 
 // problems returns one problem for each rule in no layer that wins against a class

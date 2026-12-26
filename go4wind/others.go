@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/gav4you/go4wind/internal/classcheck"
+	"github.com/gav4you/go4wind/internal/classfind"
 	"github.com/gav4you/go4wind/internal/filekind"
 	"github.com/gav4you/go4wind/internal/lazyregexp"
 	"github.com/gav4you/go4wind/tailwind"
@@ -106,6 +107,7 @@ func (ot *others) find() {
 			case filekind.Loads4:
 				ot.add(func() (*classcheck.Checker, error) { return ot.checker4(string(text), filepath.Dir(file)) })
 			}
+		case !mayLoad(string(text)):
 		case isAlone(name, string(text)):
 			ot.isFor = func(file string) bool { return filepath.ToSlash(file) == name }
 			ot.page(name, string(text), map[string]bool{})
@@ -238,6 +240,12 @@ var (
 	scriptSrcRe = lazyregexp.New(`(?i)<script\b[^>]*\ssrc\s*=\s*["']?([^\s"'>]*)`)
 )
 
+// mayLoad reports whether page can find something in a text. It takes less time than the
+// expressions.
+func mayLoad(text string) bool {
+	return strings.Contains(text, "tailwind") || slices.ContainsFunc(frameworks, func(name string) bool { return strings.Contains(text, "/"+name) })
+}
+
 // isAlone reports whether a page is a whole document that gets nothing from the other files
 // of the project, as a mock-up is: it is no template, and no script adds something to it.
 func isAlone(name, text string) bool {
@@ -247,6 +255,7 @@ func isAlone(name, text string) bool {
 
 // page adds what a page loads. seen has what others load.
 func (ot *others) page(name, text string, seen map[string]bool) {
+	text = classfind.WithoutComments(text)
 	isNew := func(what string) bool {
 		if seen[what] {
 			return false
@@ -272,9 +281,6 @@ func (ot *others) page(name, text string, seen map[string]bool) {
 		if isNew(css) {
 			ot.add(func() (*classcheck.Checker, error) { return ot.checker4(css, ot.o.Dir) })
 		}
-	}
-	if !slices.ContainsFunc(frameworks, func(name string) bool { return strings.Contains(text, "/"+name) }) {
-		return // without the time that the expression takes
 	}
 	for _, m := range frameworkRe.FindAllStringSubmatch(text, -1) {
 		framework, version, sheet := m[1], m[2], m[3]
