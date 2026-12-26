@@ -100,6 +100,23 @@ A text with `truncate` ends in three dots when it is too long, but only if nothi
 
 With a short name all looks well, so this shows with the first long one. The place is that of the element to change. Items of a flex row or a grid are like that, the columns of a table, and what is laid out as a part of a line, such as a `<span>`. The check only names what it is sure of: it says nothing when a component, a class that is put together or your own CSS has a say in how something around the text is laid out.
 
+With Tailwind 4 this button never shows on a phone:
+
+```templ
+<li class="group">
+	{ user.Name }
+	<button class="opacity-0 group-hover:opacity-100">Delete</button>
+</li>
+```
+
+    views/users.templ:6:28: "group-hover:opacity-100" needs a mouse, so nobody sees this <button> on a phone or with the keyboard; add "pointer-coarse:opacity-100 focus-visible:opacity-100"
+
+With Tailwind 3 a tap on the list item did what the mouse does. Tailwind 4 has `hover:` and `group-hover:` only for devices with a mouse or the like. The check looks for buttons, links, fields and menus that are hidden with `opacity-0`, `invisible` or `hidden` until the mouse gets there. It leaves out texts such as tooltips, and what a script, a component or your own CSS may show in another way. If your app is only for computers, use `-ignore "*hover*:opacity-*"`. To get back what a tap did, write this into the stylesheet:
+
+```css
+@custom-variant hover (&:hover);
+```
+
 It checks the files that a [build](command.md) scans, without tests and bundled scripts. With Tailwind 4 it also leaves out documents and data, such as Markdown and JSON. To check other files, name them after the options. `-c`, `-content`, `-cwd`, `-frontend`, `-i`, `-plugins` and `-tailwind` work as they do for a build. Without `-i` it uses the stylesheet in the project that has `@import "tailwindcss"`, if there is just one. The exit status is 1 when there are problems and 2 when it could not check, because the stylesheet doesn't build or [no classes are found](command.md#when-no-classes-are-found).
 
 Tailwind 4 takes class names from every text file of the project. When a file that is no page makes a large part of the stylesheet, such as a plugin or instructions for an AI assistant, there is a remark with the line that leaves it out:
