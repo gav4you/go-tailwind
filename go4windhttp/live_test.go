@@ -225,6 +225,23 @@ func TestLiveScript(t *testing.T) {
 	}
 }
 
+// Browsers keep the script. So a page has it also when the app ends as the page loads.
+func TestLiveScriptAddress(t *testing.T) {
+	s, _, _ := liveServer(t, nil)
+	_, address, _ := strings.Cut(string(s.Tags()), `<script src="`)
+	address, _, _ = strings.Cut(address, `"`)
+	for address, want := range map[string]string{
+		address:                   "max-age=31536000, immutable",
+		"/styles/live.js":         "no-cache",
+		"/styles/live.0123456.js": "no-cache", // a page of another version of go4windhttp
+	} {
+		res := get(s, "GET", address)
+		if got := res.Header.Get("Cache-Control"); res.StatusCode != 200 || got != want || body(t, res) != liveJS {
+			t.Errorf("GET %s = %d, Cache-Control = %q, want %q and the script", address, res.StatusCode, got, want)
+		}
+	}
+}
+
 func TestLiveWithoutStylesheet(t *testing.T) {
 	_, src, url := liveServer(t, nil)
 	src.set("", errors.New("no such file"), false)
