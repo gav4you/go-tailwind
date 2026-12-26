@@ -1,0 +1,362 @@
+package templpages
+
+import (
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"os"
+	"path"
+	"path/filepath"
+	"strconv"
+	"strings"
+
+	"github.com/gav4you/go4wind/internal/lazyregexp"
+)
+
+// This file finds what the Go of a project says without running it: its constants, types
+// and functions.
+
+// folder is a package.
+type folder struct {
+	name   string
+	views  map[string]*view // a method as ".Name"
+	values map[string]declared
+	known  map[string]value     // those of them that something has asked for
+	funcs  map[string]*function // a method as "Type.Name" and ".Name"
+	kinds  map[string]typeKind
+	isRead bool // the files without components too
+}
+
+// file is one of Go or of templ.
+type file struct {
+	name    string
+	src     string // without comments
+	folder  *folder
+	imports map[string]string // the paths of packages by their names here
+	views   []*view
+}
+
+// view is a component.
+type view struct {
+	file   *file
+	name   string
+	recv   string // the name of what a method is on
+	params []param
+	body   []node
+	start  int // in the file
+	end    int
+	isPart bool // of another one
+	isDone bool
+}
+
+type param struct {
+	name   string
+	isRest bool // it stands for any number of them
+}
+
+type declared struct {
+	ast.Expr
+	file *file
+}
+
+type function struct {
+	name    string
+	file    *file
+	recv    string
+	params  []param
+	results []string // their names, if they have some
+	body    []ast.Stmt
+}
+
+type typeKind int
+
+const (
+	otherType typeKind = iota + 1
+	mapType
+	listType
+	structType
+)
+
+func (p *Project) folder(name string) *folder {
+	f := p.folders[name]
+	if f == nil {
+		f = &folder{name: name, views: map[string]*view{}, values: map[string]declared{}, known: map[string]value{}, funcs: map[string]*function{}, kinds: map[string]typeKind{}}
+		p.folders[name] = f
+	}
+	return f
+}
+
+// add reads a file of templ, or one of Go.
+func (p *Project) add(name, src string) {
+	f := &file{name: name, src: src, folder: p.folder(filepath.Dir(name)), imports: map[string]string{}}
+	if strings.HasSuffix(name, ".templ") {
+		src = p.addViews(f)
+	}
+	parsed, _ := parser.ParseFile(token.NewFileSet(), "", src, parser.SkipObjectResolution)
+	if parsed == nil {
+		return
+	}
+	p.names[f.folder.name] = parsed.Name.Name
+	for _, d := range parsed.Decls {
+		switch d := d.(type) {
+		case *ast.FuncDecl:
+			f.addFunction(d)
+		case *ast.GenDecl:
+			f.addValues(d)
+		}
+	}
+}
+
+// addViews reads the components in a file of templ, and returns what is Go in it.
+func (p *Project) addViews(f *file) string {
+	rest := []byte(f.src)
+	for r := (&reader{src: f.src}); r.pos < len(f.src); {
+		start := r.pos
+		isView := r.has("templ ")
+		if start > 0 && f.src[start-1] != '\n' || !isView && !r.has("css ") && !r.has("script ") {
+			r.pos = r.behind()
+			continue
+		}
+		var sign code
+		v := &view{file: f}
+		ok := false
+		if isView {
+			sign, v.body, ok = r.component()
+		}
+		if !ok { // up to a bracket at the start of a line
+			r.pos = start
+			if n := strings.Index(f.src[start:], "\n}"); n >= 0 {
+				r.pos += n
+			}
+			r.pos += len("\n}")
+		}
+		for i := start; i < min(r.pos, len(rest)); i++ {
+			if rest[i] != '\n' {
+				rest[i] = ' '
+			}
+		}
+		if !ok || !v.sign(sign.text) {
+			continue
+		}
+		v.start, v.end = start, r.pos
+		f.views = append(f.views, v)
+		key := v.name
+		if v.recv != "" {
+			key = "." + key
+		}
+		if f.folder.views[key] == nil {
+			f.folder.views[key] = v
+			p.views = append(p.views, v)
+		}
+	}
+	return string(rest)
+}
+
+// sign reads what is between the word templ and the bracket: Card(title string), or
+// (c Card) Body().
+func (v *view) sign(text string) bool {
+	parsed, _ := parser.ParseFile(token.NewFileSet(), "", "package p\nfunc "+text+"{}", parser.SkipObjectResolution)
+	if parsed == nil || len(parsed.Decls) == 0 {
+		return false
+	}
+	fn, ok := parsed.Decls[0].(*ast.FuncDecl)
+	if !ok {
+		return false
+	}
+	v.name, v.recv = fn.Name.Name, recvOf(fn)
+	v.params = paramsOf(fn)
+	return true
+}
+
+// recvOf returns the name of what a method is on, "_" if that has none, or "".
+func recvOf(fn *ast.FuncDecl) string {
+	switch {
+	case fn.Recv == nil || len(fn.Recv.List) == 0:
+		return ""
+	case len(fn.Recv.List[0].Names) == 0:
+		return "_"
+	}
+	return fn.Recv.List[0].Names[0].Name
+}
+
+func paramsOf(fn *ast.FuncDecl) (all []param) {
+	for _, one := range fn.Type.Params.List {
+		_, isRest := one.Type.(*ast.Ellipsis)
+		if len(one.Names) == 0 {
+			all = append(all, param{"_", isRest})
+		}
+		for _, n := range one.Names {
+			all = append(all, param{n.Name, isRest})
+		}
+	}
+	return all
+}
+
+func (f *file) addFunction(d *ast.FuncDecl) {
+	if d.Body == nil {
+		return
+	}
+	fn := &function{name: d.Name.Name, file: f, recv: recvOf(d), params: paramsOf(d), body: d.Body.List}
+	if d.Type.Results != nil {
+		for _, one := range d.Type.Results.List {
+			for _, n := range one.Names {
+				fn.results = append(fn.results, n.Name)
+			}
+		}
+	}
+	if d.Recv == nil || len(d.Recv.List) == 0 {
+		f.folder.funcs[d.Name.Name] = fn
+		return
+	}
+	t := d.Recv.List[0].Type
+	if p, ok := t.(*ast.StarExpr); ok {
+		t = p.X
+	}
+	if name, ok := t.(*ast.Ident); ok {
+		f.folder.funcs[name.Name+"."+d.Name.Name] = fn
+	}
+	if _, ok := f.folder.funcs["."+d.Name.Name]; ok {
+		fn = nil // there are several
+	}
+	f.folder.funcs["."+d.Name.Name] = fn
+}
+
+var versionRe = lazyregexp.New(`^v\d+$`)
+
+func (f *file) addValues(d *ast.GenDecl) {
+	var last ast.Expr // that constants without a value of their own repeat
+	for n, s := range d.Specs {
+		switch s := s.(type) {
+		case *ast.ImportSpec:
+			at, _ := strconv.Unquote(s.Path.Value)
+			name := path.Base(at)
+			if versionRe.MatchString(name) {
+				name = path.Base(path.Dir(at))
+			}
+			if s.Name != nil {
+				name = s.Name.Name
+			}
+			f.imports[name] = at
+		case *ast.TypeSpec:
+			kind := otherType
+			switch s.Type.(type) {
+			case *ast.MapType:
+				kind = mapType
+			case *ast.ArrayType:
+				kind = listType
+			case *ast.StructType:
+				kind = structType
+			}
+			f.folder.kinds[s.Name.Name] = kind
+		case *ast.ValueSpec:
+			if len(s.Values) > 0 {
+				last = s.Values[0]
+			}
+			for i, name := range s.Names {
+				var x ast.Expr
+				if i < len(s.Values) {
+					x = s.Values[i]
+				} else if len(s.Values) == 0 && d.Tok == token.CONST {
+					x = last
+				}
+				if d.Tok == token.CONST {
+					x = counted(x, n)
+				}
+				if x != nil {
+					f.folder.values[name.Name] = declared{x, f}
+				}
+			}
+		}
+	}
+}
+
+// counted returns the value of a constant with its number in the place of iota.
+func counted(x ast.Expr, n int) ast.Expr {
+	switch x := x.(type) {
+	case *ast.Ident:
+		if x.Name == "iota" {
+			return &ast.BasicLit{Kind: token.INT, Value: strconv.Itoa(n)}
+		}
+	case *ast.BinaryExpr:
+		return &ast.BinaryExpr{X: counted(x.X, n), Op: x.Op, Y: counted(x.Y, n)}
+	case *ast.CallExpr:
+		if len(x.Args) == 1 {
+			return &ast.CallExpr{Fun: x.Fun, Args: []ast.Expr{counted(x.Args[0], n)}}
+		}
+	}
+	return x
+}
+
+// readAll reads the files of a package that have no components in them.
+func (f *folder) readAll(p *Project) {
+	if f.isRead {
+		return
+	}
+	f.isRead = true
+	all, _ := os.ReadDir(f.name)
+	for _, d := range all {
+		name := d.Name()
+		if !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_templ.go") || strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		if src, err := p.read(filepath.Join(f.name, name)); err == nil && len(src) < maxFile {
+			p.add(filepath.Join(f.name, name), string(src))
+		}
+	}
+}
+
+const maxFile = 1 << 20 // larger ones are data
+
+// imported returns the package that a name stands for in a file, or nil if it isn't one of
+// the project.
+func (p *Project) imported(f *file, name string) *folder {
+	if at, ok := f.imports[name]; ok {
+		return p.at(at)
+	}
+	for _, at := range f.imports { // a package can have another name than its folder
+		if to := p.at(at); to != nil && p.names[to.name] == name {
+			return to
+		}
+	}
+	return nil
+}
+
+// at returns the package with an import path.
+func (p *Project) at(imported string) *folder {
+	if f, ok := p.byPath[imported]; ok {
+		return f
+	}
+	var found *folder
+	for _, m := range p.modules {
+		rest, ok := strings.CutPrefix(imported, m.path)
+		if !ok || rest != "" && rest[0] != '/' {
+			continue
+		}
+		name := filepath.Join(m.folder, filepath.FromSlash(rest))
+		if s, err := os.Stat(name); err == nil && s.IsDir() {
+			found = p.folder(name)
+			break
+		}
+	}
+	p.byPath[imported] = found
+	return found
+}
+
+// module is one of Go.
+type module struct{ path, folder string }
+
+var moduleRe = lazyregexp.New(`(?m)^module\s+"?([^\s"]+)`)
+
+// findModule notes the module that a folder is in.
+func (p *Project) findModule(name string) {
+	for !p.searched[name] {
+		p.searched[name] = true
+		if src, err := p.read(filepath.Join(name, "go.mod")); err == nil {
+			if m := moduleRe.FindStringSubmatch(string(src)); m != nil {
+				p.modules = append(p.modules, module{m[1], name})
+			}
+			return
+		}
+		name = filepath.Dir(name)
+	}
+}

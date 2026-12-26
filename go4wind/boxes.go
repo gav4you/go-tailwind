@@ -12,15 +12,17 @@ import (
 
 // box is an element of a page.
 type box struct {
-	page       string // the file
+	*doc
 	tag, text  string // text is the whole start tag
 	start, end int    // of the start tag
 	inside     int    // where what is in it ends
 	classes    []classfind.Word
-	around     *box // the element that it is in, or nil
-	isUnsure   bool // it isn't known how it is laid out
-	isBound    bool // nor whether it has other classes than these
-	isOpen     bool // nor where it ends
+	perhaps    []classfind.Word // those that it has under a condition, as far as a page says so
+	around     *box             // the element that it is in, or nil
+	isUnsure   bool             // it isn't known how it is laid out
+	isBound    bool             // nor whether it has other classes than these
+	isOpen     bool             // nor where it ends
+	hash       uint64
 }
 
 var (
@@ -89,22 +91,26 @@ func wordEnd(src string, pos int, others string) int {
 	return pos
 }
 
-// boxes returns the elements of a file, and its text without the comments. It is asked for
-// the same file several times in a row.
-func (c *checker) boxes(file, src string) (plain string, all []*box) {
-	if c.boxed.file != file || c.boxed.all == nil {
-		c.boxed.file, c.boxed.plain = file, classfind.WithoutComments(src)
-		c.boxed.all = boxes(file, c.boxed.plain)
+// boxes returns the elements of a text, and that without the comments. It is asked for the
+// same one several times in a row.
+func (c *checker) boxes(d *doc) (plain string, all []*box) {
+	if c.boxed.doc != d {
+		if c.boxed.doc, c.boxed.plain = d, d.src; d.page != nil {
+			c.boxed.all = c.elements(d)
+		} else {
+			c.boxed.plain = classfind.WithoutComments(d.src)
+			c.boxed.all = boxes(d, c.boxed.plain)
+		}
 	}
 	return c.boxed.plain, c.boxed.all
 }
 
-// boxes returns the elements of a page.
-func boxes(page, src string) (all []*box) {
-	ext := filepath.Ext(page)
+// boxes returns the elements of a file. src is its text without the comments.
+func boxes(d *doc, src string) (all []*box) {
+	ext := filepath.Ext(d.file)
 	var open []*box
 	add := func(b *box) {
-		b.page = page
+		b.doc = d
 		if len(open) > 0 {
 			b.around = open[len(open)-1]
 		}
@@ -161,7 +167,7 @@ func boxes(page, src string) (all []*box) {
 				at = m.end // a comparison, or a type as in useState<string>
 				continue
 			}
-			b := &box{page: page, tag: tag, text: src[m.start:at], start: m.start, end: at, inside: at}
+			b := &box{doc: d, tag: tag, text: src[m.start:at], start: m.start, end: at, inside: at}
 			b.read(text)
 			add(b)
 			b.isUnsure = b.isUnsure || b.around != nil && asChildRe.MatchString(b.around.text)
@@ -228,12 +234,10 @@ func (b *box) read(tag string) {
 	}
 	b.isBound = len(attr) > 1 || len(anyClassRe.FindAllStringIndex(tag, 2)) != len(attr) || boundRe.MatchString(tag) ||
 		len(attr) == 0 && isPartly(tag) ||
-		len(attr) == 1 && isPartly(tag[:attr[0][0]]) && !wholeRe.MatchString(b.page) // of two attributes a browser takes the first
+		len(attr) == 1 && isPartly(tag[:attr[0][0]]) && !wholeRe.MatchString(b.file) // of two attributes a browser takes the first
 	_, isKnown := displayOf[b.tag]
 	b.isUnsure = !isKnown || b.isBound || isPartly(tag) || strings.HasPrefix(b.tag, "t") && widthIs.MatchString(tag)
-	if style := styleIsRe.FindStringSubmatch(tag); style != nil && (!strings.Contains(style[1], ":") || wideRe.MatchString(style[1])) {
-		b.isUnsure = true
-	}
+	b.isUnsure = b.isUnsure || hasWideStyle(tag)
 	if b.isBound || len(attr) == 0 {
 		return
 	}
@@ -243,6 +247,26 @@ func (b *box) read(tag string) {
 		b.classes = append(b.classes, classfind.Word{Text: name, Pos: b.start + start})
 		start += len(name)
 	}
+}
+
+// addNames adds those of an element's classes that Tailwind has.
+func (c *checker) addNames(names map[string]bool, b *box) {
+	for _, words := range [][]classfind.Word{b.classes, b.perhaps} {
+		for _, w := range words {
+			if c.Has(w.Text) && c.Exists(w.Text) {
+				names[w.Text] = true
+			}
+		}
+	}
+}
+
+// hasWideStyle reports whether the style attribute of an element can say how wide it gets.
+func hasWideStyle(tag string) bool {
+	if !strings.Contains(tag, "style") {
+		return false
+	}
+	style := styleIsRe.FindStringSubmatch(tag)
+	return style != nil && (!strings.Contains(style[1], ":") || wideRe.MatchString(style[1]))
 }
 
 var (

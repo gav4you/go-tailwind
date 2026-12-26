@@ -36,9 +36,9 @@ type themes struct {
 
 // choice is where a page or a script sets the class dark or the attribute data-theme.
 type choice struct {
-	file, src string
-	pos       int
-	name      string
+	*doc
+	pos  int
+	name string
 }
 
 var (
@@ -60,22 +60,23 @@ var (
 )
 
 // look notes what a file has of this.
-func (t *themes) look(c *checker, file, src string, lists []list) {
+func (t *themes) look(c *checker, d *doc, lists []list) {
+	src := d.src
 	hasDark := strings.Contains(src, "dark")
 	t.isUsed = t.isUsed || hasDark && slices.ContainsFunc(lists, func(l list) bool {
 		return slices.ContainsFunc(l.Words, func(w classfind.Word) bool {
 			return darkRe.MatchString(w.Text) && c.Exists(w.Text) && !c.isIgnored(w.Text)
 		})
 	})
-	if t.class != nil || !hasDark && !strings.Contains(src, "theme") || c.missing.isApart(file) {
+	if t.class != nil || !hasDark && !strings.Contains(src, "theme") || d.isApart {
 		return
 	}
-	isPage := filepath.Ext(file) != ".go"
+	isPage := filepath.Ext(d.file) != ".go"
 	if isPage {
 		for _, l := range lists {
 			for _, w := range l.Words {
-				if l.Kind == classfind.Attr && w.Text == "dark" && c.isAround(file, src, w.Pos) {
-					t.class = &choice{file, src, w.Pos, "dark"}
+				if l.Kind == classfind.Attr && w.Text == "dark" && c.isAround(d, w.Pos) {
+					t.class = &choice{d, w.Pos, "dark"}
 					return
 				}
 			}
@@ -84,24 +85,24 @@ func (t *themes) look(c *checker, file, src string, lists []list) {
 	if !isPage && !strings.Contains(src, "dark:") || !themeRe.MatchString(src) { // without dark: it can be for a page without Tailwind
 		return
 	}
-	src, _ = c.boxes(file, src)
+	src, _ = c.boxes(d)
 	isChosen := func() bool { return chooseRe.MatchString(src) }
 	if at := setClassRe.FindStringSubmatchIndex(src); at != nil && isChosen() && (at[4] < 0 || darkTextRe.MatchString(src)) {
-		t.class = &choice{file, src, max(at[2], at[4], at[6]), "dark"}
+		t.class = &choice{d, max(at[2], at[4], at[6]), "dark"}
 	} else if at := bindClassRe.FindStringSubmatchIndex(src); at != nil {
-		t.class = &choice{file, src, max(at[2], at[4]), "dark"}
+		t.class = &choice{d, max(at[2], at[4]), "dark"}
 	} else if t.attribute != nil {
 	} else if at := pageThemeRe.FindStringSubmatchIndex(src); at != nil {
-		t.attribute = &choice{file, src, at[2], "data-theme"}
+		t.attribute = &choice{d, at[2], "data-theme"}
 	} else if at := setThemeRe.FindStringSubmatchIndex(src); at != nil && isChosen() && (darkTextRe.MatchString(src) || darkRuleRe.MatchString(c.sheet)) {
-		t.attribute = &choice{file, src, max(at[2], at[4]), "data-theme"}
+		t.attribute = &choice{d, max(at[2], at[4]), "data-theme"}
 	}
 }
 
 // isAround reports whether the element with a class at pos is the whole page, or has
 // classes with dark: in it.
-func (c *checker) isAround(file, src string, pos int) bool {
-	plain, all := c.boxes(file, src)
+func (c *checker) isAround(d *doc, pos int) bool {
+	plain, all := c.boxes(d)
 	return slices.ContainsFunc(all, func(b *box) bool {
 		return b.start < pos && pos < b.end && b.classNameAt() < 0 &&
 			(b.tag == "html" || b.tag == "body" || strings.Contains(plain[b.end:max(b.end, b.inside)], "dark:"))

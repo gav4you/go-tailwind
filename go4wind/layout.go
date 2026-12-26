@@ -20,13 +20,17 @@ import (
 
 type layout struct {
 	topic
-	hasLayers bool                   // as Tailwind 4 has, where these decide which rule wins
-	names     map[string]bool        // the classes of Tailwind that this is about
-	own       map[string][]setting   // what they set
-	rules     map[string][]otherRule // those that go by something else, by what the element has: ".card", "li" or "*"
-	reached   map[*box]bool          // what isReached found out
-	count     int                    // of the settings
-	tries     int                    // to fit a rule to an element
+	hasLayers bool                    // as Tailwind 4 has, where these decide which rule wins
+	names     map[string]bool         // the classes of Tailwind that this is about
+	own       map[string][]setting    // what they set
+	rules     map[string][]otherRule  // those that go by something else, by what the element has: ".card", "li", "[data-open" or "*"
+	marks     []string                // of these, the texts behind a bracket
+	reached   map[reach]bool          // what isReached found out
+	pages     []string                // those with a <style> element that says something about it
+	styled    map[*doc]string         // which of these a text is from
+	known     map[string][][]compound // selectors that some layout had already
+	count     int                     // of the settings
+	tries     int                     // to fit a rule to an element
 }
 
 // topic is what a layout is read for.
@@ -46,6 +50,7 @@ type setting struct {
 	isUnsure    bool    // it goes by something else as well, such as hover
 	needsMouse  bool    // it is in @media (hover: hover)
 	needsFocus  bool    // it is for :focus or the like
+	isAround    bool    // as :focus-within, for what is around the element with the focus
 	isImportant bool
 	isWeak      bool // it loses against Tailwind's classes, because of its layer or its selector
 	rank        int  // of two for the same the higher one wins
@@ -93,7 +98,7 @@ func (c *checker) layout(names map[string]bool, about topic) (*layout, error) {
 	if err != nil {
 		return nil, err
 	}
-	l := &layout{topic: about, hasLayers: c.missing.version == 4, names: names, own: map[string][]setting{}, rules: map[string][]otherRule{}, reached: map[*box]bool{}}
+	l := &layout{topic: about, hasLayers: c.missing.version == 4, names: names, own: map[string][]setting{}, rules: map[string][]otherRule{}, known: c.selectors, reached: map[reach]bool{}, styled: map[*doc]string{}}
 	in := at{to: math.Inf(1), isTailwinds: true}
 	if c.missing.version == 3 {
 		in.depth = 1 // it has no layers
@@ -101,7 +106,24 @@ func (c *checker) layout(names map[string]bool, about topic) (*layout, error) {
 	if err := l.read(css, in); err != nil {
 		return nil, err
 	}
-	return l, l.read(c.sheet, at{to: math.Inf(1), depth: 1})
+	return l, l.readWhole(c, c.sheet)
+}
+
+// readWhole is read for a stylesheet that several rules need.
+func (l *layout) readWhole(c *checker, css string) error {
+	nodes, ok := c.trees[css]
+	if !ok {
+		var err error
+		if nodes, err = nodesOf(css); err != nil {
+			return err
+		}
+		if c.trees == nil {
+			c.trees = map[string][]*tailwind4.TreeNode{}
+		}
+		c.trees[css] = nodes
+	}
+	l.readNodes(nodes, at{to: math.Inf(1), depth: 1})
+	return nil
 }
 
 // addAll adds what there is to know about the layout in the whole project: the rules for
@@ -109,7 +131,7 @@ func (c *checker) layout(names map[string]bool, about topic) (*layout, error) {
 // loads.
 func (l *layout) addAll(c *checker) error {
 	if c.missing.build() {
-		if err := l.read(c.missing.sheet, at{to: math.Inf(1), depth: 1}); err != nil {
+		if err := l.readWhole(c, c.missing.sheet); err != nil {
 			return err
 		}
 	}
@@ -119,6 +141,7 @@ func (l *layout) addAll(c *checker) error {
 		}
 	}
 	clear(l.reached)
+	clear(l.styled)
 	for _, s := range c.styles {
 		l.readRoughly(s.page, s.css)
 	}
@@ -146,7 +169,7 @@ func (c *checker) readStyles() error {
 			c.styles = append(c.styles, style{"", lineCommentRe.ReplaceAllString(string(text), "")})
 		default:
 			for _, m := range styleRe.FindAllStringSubmatch(string(text), -1) {
-				c.styles = append(c.styles, style{file, m[1]})
+				c.styles = append(c.styles, style{filepath.ToSlash(file), m[1]})
 			}
 		}
 	}
@@ -242,7 +265,14 @@ func (l *layout) add(sets []setting, in at) {
 	if len(sets) == 0 {
 		return
 	}
-	for _, parts := range selectors(in.selector) {
+	all, ok := l.known[in.selector]
+	if !ok {
+		all = selectors(in.selector)
+		if l.known != nil {
+			l.known[in.selector] = all
+		}
+	}
+	for _, parts := range all {
 		last := parts[len(parts)-1]
 		isPlain := len(parts) == 1 && last.isPlain && last.tag == "" && len(last.classes) == 1
 		class := ""
@@ -250,10 +280,12 @@ func (l *layout) add(sets []setting, in at) {
 			class = last.classes[i]
 		}
 		needsFocus := slices.ContainsFunc(parts, compound.needsFocus)
+		isAround := needsFocus && !slices.ContainsFunc(parts, compound.isAtFocus)
 		isWeak := (!l.hasLayers || in.isTailwinds || in.depth > 1) && isWeaker(in.selector, parts)
 		var others []setting
 		for _, s := range sets {
-			s.isUnsure, s.needsFocus, s.isWeak = s.isUnsure || !isPlain, needsFocus, s.isWeak || isWeak && !s.isImportant
+			s.isUnsure, s.isWeak = s.isUnsure || !isPlain, s.isWeak || isWeak && !s.isImportant
+			s.needsFocus, s.isAround = needsFocus, isAround
 			switch {
 			case class != "" && in.isTailwinds && (len(parts) == 1 || strings.Contains(class, ":")):
 				l.own[class] = append(l.own[class], s)
@@ -266,12 +298,22 @@ func (l *layout) add(sets []setting, in at) {
 			continue
 		}
 		key := "*"
-		if len(last.classes) > 0 {
+		switch {
+		case len(last.classes) > 0:
 			key = "." + last.classes[0]
-		} else if last.tag != "" {
+		case last.tag != "":
 			key = last.tag
+		case last.id != "" || len(last.words) > 0 || len(last.attrs) > 0:
+			mark := slices.Concat([]string{last.id}, last.words, last.attrs)
+			mark = slices.DeleteFunc(mark, func(text string) bool { return text == "" })
+			if key = "[" + mark[0]; l.rules[key] == nil {
+				l.marks = append(l.marks, mark[0])
+			}
 		}
 		l.rules[key] = append(l.rules[key], otherRule{parts, others, in.isElsewhere, in.page})
+		if in.page != "" && !slices.Contains(l.pages, in.page) {
+			l.pages = append(l.pages, in.page)
+		}
 	}
 }
 
@@ -445,6 +487,11 @@ func (p compound) needsFocus() bool {
 	})
 }
 
+// isAtFocus reports whether it has to be at the element itself.
+func (p compound) isAtFocus() bool {
+	return slices.Contains(p.states, "focus") || slices.Contains(p.states, "focus-visible")
+}
+
 // nested returns the selector of a rule in another one.
 func nested(parent, selector string) string {
 	switch {
@@ -587,6 +634,9 @@ func (p compound) fits(b *box, isSure bool) bool {
 		return false
 	}
 	if p.id != "" {
+		if !strings.Contains(b.text, p.id) { // this is much faster
+			return false
+		}
 		if is := idRe.FindStringSubmatch(b.text); is == nil || is[1] != p.id {
 			return false
 		}
@@ -692,12 +742,45 @@ func (b *box) isStray() bool {
 
 // isReached reports whether a rule can be for an element that its classes don't tell of.
 func (l *layout) isReached(b *box) bool {
-	is, ok := l.reached[b]
+	key := reach{b.sum(), l.stylesOf(b.doc)}
+	is, ok := l.reached[key]
 	if !ok {
 		is = l.canSet(b, func(s setting) bool { return !s.isPlace() && !s.isMargin() })
-		l.reached[b] = is
+		l.reached[key] = is
 	}
 	return is
+}
+
+// reach is an element for isReached. The same one is in many pages.
+type reach struct {
+	sum    uint64
+	styles string
+}
+
+// stylesOf returns a text that only those have in common that are from the same pages with a
+// style of their own.
+func (l *layout) stylesOf(d *doc) string {
+	if len(l.pages) == 0 || d == nil {
+		return ""
+	}
+	all, ok := l.styled[d]
+	if !ok {
+		for i, page := range l.pages {
+			if d.isFrom(page) {
+				all += strconv.Itoa(i) + " "
+			}
+		}
+		l.styled[d] = all
+	}
+	return all
+}
+
+// mayChange reports whether a class that an element has under a condition says something
+// about the topic.
+func (l *layout) mayChange(b *box) bool {
+	return slices.ContainsFunc(b.perhaps, func(w classfind.Word) bool {
+		return len(l.own[w.Text]) > 0 || len(l.rules["."+w.Text]) > 0
+	})
 }
 
 // canSet reports whether such a rule can set something of this kind.
@@ -706,16 +789,41 @@ func (l *layout) canSet(b *box, isOne func(setting) bool) bool {
 	for _, w := range b.classes {
 		keys = append(keys, "."+w.Text)
 	}
+	for _, text := range l.marks {
+		if strings.Contains(b.text, text) {
+			keys = append(keys, "["+text)
+		}
+	}
 	return slices.ContainsFunc(keys, func(key string) bool {
 		return slices.ContainsFunc(l.rules[key], func(r otherRule) bool {
 			last := len(r.parts) - 1
-			if r.page != "" && r.page != b.page && len(r.parts[last].classes) == 0 {
+			if r.page != "" && (b.doc == nil || !b.isFrom(r.page)) && len(r.parts[last].classes) == 0 {
 				return false // that page has its own look
 			}
 			l.tries = 0
 			return slices.ContainsFunc(r.sets, isOne) && l.isFor(b, r, last)
 		})
 	})
+}
+
+// showsElsewhere reports whether a rule for the focus of an element can show something in it
+// or next to it, as input:focus + .knob does.
+func (l *layout) showsElsewhere(b *box) bool {
+	for _, rules := range l.rules {
+		for _, r := range rules {
+			last := len(r.parts) - 1
+			at := slices.IndexFunc(r.parts[:last], compound.isAtFocus)
+			if at < 0 || !slices.ContainsFunc(r.sets, setting.isSeen) || slices.ContainsFunc(r.parts[last].classes, func(name string) bool {
+				return strings.Contains(name, ":") || !strings.Contains(b.src, name) // the first is one of Tailwind's, such as in-focus:underline
+			}) {
+				continue
+			}
+			if l.tries = 0; l.isFor(b, r, at) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // ---- how an element is laid out ----
@@ -829,7 +937,7 @@ func widthKind(value string) int {
 // shape returns how an element is laid out on a screen of this width. ok is false if that
 // also goes by something else, such as hover.
 func (l *layout) shape(b *box, width float64) (s shape, ok bool) {
-	if b.isUnsure || l.isReached(b) {
+	if b.isUnsure || l.mayChange(b) || l.isReached(b) {
 		return nil, false
 	}
 	type wordSetting struct {

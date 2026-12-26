@@ -3,6 +3,7 @@ package go4wind
 import (
 	"bytes"
 	"cmp"
+	"fmt"
 	"os"
 	"slices"
 	"strconv"
@@ -28,14 +29,16 @@ import (
 type fields struct {
 	all   []*field
 	names map[string]bool // their classes
+	seen  map[string]bool // those of pages
 }
 
 // field is an element that the plugin is for. All of its classes are Tailwind's.
 type field struct {
-	file, src string
-	tag       string
-	drawn     string // "checkboxes" or "radio buttons", which a browser draws itself
-	classes   []classfind.Word
+	*doc
+	tag     string
+	drawn   string // "checkboxes" or "radio buttons", which a browser draws itself
+	classes []classfind.Word
+	perhaps []classfind.Word // those that it has under a condition
 }
 
 var (
@@ -54,25 +57,32 @@ var lineTypes = map[string]bool{
 	"date": true, "datetime-local": true, "month": true, "time": true, "week": true,
 }
 
-// look notes the fields in a file.
-func (t *fields) look(c *checker, file, src string, lists []list) {
+// look notes the fields in a file or a page.
+func (t *fields) look(c *checker, d *doc, lists []list) {
+	src := d.src
+	if d.page != nil {
+		_, all := c.boxes(d)
+		for _, b := range all {
+			if drawn, ok := drawnAs(b.tag, b.text); ok && !b.isBound {
+				f := &field{d, b.tag, drawn, b.classes, b.perhaps}
+				if key := fmt.Sprint(b.spot(b.start), b.classes, b.perhaps); !t.seen[key] {
+					t.seen[key] = true
+					t.add(c, f)
+				}
+			}
+		}
+		return
+	}
 	for _, at := range fieldTagRe.FindAllStringSubmatchIndex(src, -1) {
 		tag := tagFrom(src, at[0])
 		attr := classIsRe.FindAllStringSubmatchIndex(tag, -1)
 		if len(attr) != 1 || boundRe.MatchString(tag) || attrsRe.MatchString(tag[:attr[0][0]]) {
 			continue
 		}
-		f := &field{file: file, src: src, tag: src[at[2]:at[3]]}
-		if f.tag == "input" {
-			switch is := fieldTypeRe.FindStringSubmatch(tag); {
-			case is == nil || lineTypes[is[1]]:
-			case is[1] == "checkbox":
-				f.drawn = "checkboxes"
-			case is[1] == "radio":
-				f.drawn = "radio buttons"
-			default:
-				continue
-			}
+		f := &field{doc: d, tag: src[at[2]:at[3]]}
+		var ok bool
+		if f.drawn, ok = drawnAs(f.tag, tag); !ok {
+			continue
 		}
 		start, end := max(attr[0][2], attr[0][4]), max(attr[0][3], attr[0][5])
 		if !slices.ContainsFunc(lists, func(l list) bool { return l.Value == at[0]+start-1 }) {
@@ -83,14 +93,39 @@ func (t *fields) look(c *checker, file, src string, lists []list) {
 			f.classes = append(f.classes, classfind.Word{Text: name, Pos: at[0] + start})
 			start += len(name)
 		}
-		if slices.ContainsFunc(f.classes, func(w classfind.Word) bool { return !c.Has(w.Text) || !c.Exists(w.Text) }) || c.missing.isApart(file) {
-			continue // one of the project's own can have a border
-		}
-		t.all = append(t.all, f)
-		for _, w := range f.classes {
-			t.names[w.Text] = true
+		t.add(c, f)
+	}
+}
+
+func (t *fields) add(c *checker, f *field) {
+	all := slices.Concat(f.classes, f.perhaps)
+	if slices.ContainsFunc(all, func(w classfind.Word) bool { return !c.Has(w.Text) || !c.Exists(w.Text) }) || f.doc.isApart {
+		return // one of the project's own can have a border
+	}
+	t.all = append(t.all, f)
+	for _, w := range all {
+		t.names[w.Text] = true
+	}
+}
+
+// drawnAs says what a browser draws itself of an element: "checkboxes", "radio buttons"
+// or nothing. ok is false if the plugin isn't for it.
+func drawnAs(name, tag string) (drawn string, ok bool) {
+	switch name {
+	case "select", "textarea":
+		return "", true
+	case "input":
+		is := fieldTypeRe.FindStringSubmatch(tag)
+		switch {
+		case is == nil || lineTypes[is[1]]:
+			return "", true
+		case is[1] == "checkbox":
+			return "checkboxes", true
+		case is[1] == "radio":
+			return "radio buttons", true
 		}
 	}
+	return "", false
 }
 
 // tagFrom returns the tag that starts at pos, without the > at its end.
@@ -117,7 +152,7 @@ func tagFrom(src string, pos int) string {
 }
 
 // problems returns the problems in each file.
-func (t *fields) problems(c *checker) (map[string][]Problem, error) {
+func (t *fields) problems(c *checker) (findings, error) {
 	if len(t.all) == 0 {
 		return nil, nil
 	}
@@ -134,10 +169,10 @@ func (t *fields) problems(c *checker) (map[string][]Problem, error) {
 	if err != nil {
 		return nil, err
 	}
-	all := map[string][]Problem{}
+	all := findings{}
 	var own *looks
 	for _, f := range t.all {
-		p, ok := f.problem(c, v)
+		p, pos, ok := f.problem(c, v)
 		if !ok || c.others.has(f.file, "form-input", classcheck.Finding{}) {
 			continue
 		}
@@ -147,7 +182,7 @@ func (t *fields) problems(c *checker) (map[string][]Problem, error) {
 		if f.drawn == "" && own.line || f.drawn != "" && own.box {
 			continue
 		}
-		all[f.file] = append(all[f.file], p)
+		all.add(c, f.doc, pos, p)
 		if f.pluginClass(c) == "" {
 			c.causes = append(c.causes, classcheck.Cause{Kind: classcheck.NotLoaded, Name: classcheck.Forms})
 		}
@@ -172,13 +207,13 @@ func (f *field) pluginClass(c *checker) string {
 }
 
 // problem returns what is wrong with the classes of a field, if anything is.
-func (f *field) problem(c *checker, v *values) (p Problem, ok bool) {
+func (f *field) problem(c *checker, v *values) (p Problem, pos int, ok bool) {
 	var hasBorder, hasRing, hasLook, usesText bool
 	colors := map[string]classfind.Word{} // the class with the color of the border, the ring and the text
 	variants := func(w classfind.Word) []string { all := splitOutside(w.Text, ":"); return all[:len(all)-1] }
 	type line struct{ of, on string }                  // the ring or the outline, with these variants
 	lines, colored := map[line]bool{}, map[line]bool{} // true for those that are in the color of the text without another
-	for _, w := range f.classes {
+	for i, w := range slices.Concat(f.classes, f.perhaps) {
 		on, of := strings.Join(variants(w), ":"), v.classes[w.Text].colorOf()
 		for _, d := range v.classes[w.Text].sets {
 			switch {
@@ -196,7 +231,7 @@ func (f *field) problem(c *checker, v *values) (p Problem, ok bool) {
 				hasLook = true
 			}
 		}
-		if of != "" && !c.isIgnored(w.Text) {
+		if of != "" && i < len(f.classes) && !c.isIgnored(w.Text) {
 			if first, ok := colors[of]; !ok || len(variants(w)) < len(variants(first)) {
 				colors[of] = w
 			}
@@ -205,15 +240,14 @@ func (f *field) problem(c *checker, v *values) (p Problem, ok bool) {
 	for l, isInText := range lines {
 		usesText = usesText || isInText && !colored[l] && !colored[line{l.of, ""}]
 	}
-	report := func(w classfind.Word, message string) (Problem, bool) {
+	report := func(w classfind.Word, message string) (Problem, int, bool) {
 		if class := f.pluginClass(c); class != "" {
 			message += "give it the class " + strconv.Quote(class) + " of the plugin " + classcheck.Forms
 		} else {
 			message += "load the plugin " + classcheck.Forms
 		}
-		p.File, p.Class, p.Message = display(f.file), w.Text, message
-		p.Line, p.Column = position(f.src, w.Pos)
-		return p, true
+		p.Class, p.Message = w.Text, message
+		return p, w.Pos, true
 	}
 
 	if f.drawn != "" {
@@ -222,7 +256,7 @@ func (f *field) problem(c *checker, v *values) (p Problem, ok bool) {
 			w = classfind.Word{}
 		}
 		if w = cmp.Or(w, colors["border"]); w.Text == "" || hasLook {
-			return p, false
+			return p, 0, false
 		}
 		message := strconv.Quote(w.Text) + " has no effect, because a browser draws " + f.drawn + " itself; "
 		if accent := swap(w.Text, "text-", "accent-"); accent != w.Text && c.Has(accent) {
@@ -250,7 +284,7 @@ func (f *field) problem(c *checker, v *values) (p Problem, ok bool) {
 		}
 	}
 	if len(names) == 0 {
-		return p, false
+		return p, 0, false
 	}
 	have := " has"
 	if len(names) > 1 {

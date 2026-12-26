@@ -4,18 +4,22 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"unicode/utf8"
 
+	"github.com/gav4you/go4wind/go4windmerge"
 	"github.com/gav4you/go4wind/internal/classcheck"
 	"github.com/gav4you/go4wind/internal/classfind"
 	"github.com/gav4you/go4wind/internal/filekind"
 	"github.com/gav4you/go4wind/internal/jsmodule"
 	"github.com/gav4you/go4wind/internal/lazyregexp"
 	"github.com/gav4you/go4wind/tailwind"
+	"github.com/gav4you/go4wind/tailwind4"
 	"github.com/gav4you/go4wind/tailwind4/scanner"
 )
 
@@ -58,8 +62,10 @@ func (p Problem) String() string {
 // CheckResult is what [Check] found.
 type CheckResult struct {
 	Problems []Problem // in the order of Files, from the top of each
-	Files    []string  // the files checked, and then the pages that no content glob matches
-	Classes  int       // the classes in them
+	// Files are the files checked, and then others with a problem, such as a page that no
+	// content glob matches, or a file with Go code that a component has its classes from.
+	Files   []string
+	Classes int // the classes in them
 	// Remarks are about the whole, and need not be mistakes. With more than 20
 	// problems they say what most of them have in common, such as the colours that
 	// the theme lacks. With Tailwind 4 there is one when a large part of the CSS is
@@ -159,6 +165,12 @@ type CheckResult struct {
 // keyboard is at it, because a class takes away the outline that browsers draw for that:
 // focus:outline-none, or with Tailwind 4 outline-none next to focus-visible:outline-2.
 //
+// For all of these but the rules in no layer, Check also puts the components of templ
+// together to whole pages, without running any code. So it knows what is around a component,
+// and which classes it gets. With <button class={ "px-4", class }> in the component Button it
+// reports the class in @Button("px-2"), because the button's own px-4 wins against it, unless
+// the component merges its classes. Such a problem is at the place in the page.
+//
 // The classes with dark: go by the setting of the system unless the project says otherwise.
 // If a page or a script sets the class dark or the attribute data-theme all the same, the
 // first place that does is reported, with the line that is missing. Class is dark or
@@ -198,13 +210,22 @@ func Check(o Options, co CheckOptions) (res CheckResult, err error) {
 		return res, err
 	}
 	c.others = &others{missing: c.missing}
-	c.contrary = contrary{files: map[string][]string{}, names: map[string]bool{}}
-	c.fields = fields{names: map[string]bool{}}
-	c.cuts = cuts{names: map[string]bool{}}
-	c.hovers = hovers{names: map[string]bool{}}
-	c.tabs = tabs{names: map[string]bool{}}
+	c.contrary = contrary{files: map[string][]string{}, names: map[string]bool{}, seen: map[string]bool{}}
+	c.fields = fields{names: map[string]bool{}, seen: map[string]bool{}}
+	c.cuts = cuts{names: map[string]bool{}, seen: map[placed]bool{}, inFiles: inFiles{}}
+	c.hovers = hovers{names: map[string]bool{}, seen: map[placed]bool{}, inFiles: inFiles{}}
+	c.tabs = tabs{names: map[string]bool{}, seen: map[placed]bool{}, inFiles: inFiles{}}
+	c.sources = map[string]string{}
+	c.merger, c.selectors = sync.OnceValue(c.missing.newMerger), map[string][][]compound{}
 	c.forbid, c.allow = c.rules(co.Forbid), c.rules(co.Ignore)
-	var found [][]Problem // in each of the files
+	project := files
+	if len(co.Files) > 0 { // which can be parts of pages with others
+		project = b.ownFiles(b.found.files)
+	}
+	wait := c.pagesOf(project, co.Files)
+	defer wait()
+	var names []string    // of the files, as realSlashPath has them
+	var found [][]Problem // in each of them
 	for _, file := range files {
 		text, err := jsmodule.FromDisk(file)
 		if err != nil {
@@ -213,10 +234,19 @@ func Check(o Options, co CheckOptions) (res CheckResult, err error) {
 		if filekind.Skip(file, text) {
 			continue
 		}
-		problems, classes := c.check(file, string(text))
-		found = append(found, problems)
+		d := &doc{file: realSlashPath(file), src: string(text)}
+		d.isApart = c.missing.isApart(d.file)
+		problems, classes := c.check(d)
+		names, found = append(names, d.file), append(found, problems)
 		res.Classes += classes
 		res.Files = append(res.Files, file)
+	}
+	pages, err := wait()
+	if err != nil {
+		return res, err
+	}
+	if err := c.lookAtPages(pages); err != nil {
+		return res, err
 	}
 	if res.Classes == 0 && len(co.Files) == 0 {
 		if why, misses := b.whyNone(b.found.files); misses || len(res.Files) == 0 {
@@ -247,25 +277,39 @@ func Check(o Options, co CheckOptions) (res CheckResult, err error) {
 	if err != nil {
 		return res, err
 	}
-	for i, file := range res.Files {
-		if more := slices.Concat(lost[file], bare[file], uncut[file], unseen[file], unmarked[file], unswitched[file]); more != nil {
-			found[i] = append(found[i], more...)
-			slices.SortStableFunc(found[i], byPlace)
+	more := findings{}
+	for _, of := range []findings{lost, bare, uncut, unseen, unmarked, unswitched} {
+		for file, problems := range of {
+			more[file] = append(more[file], problems...)
 		}
 	}
-	pages, err := c.missing.pages(c, co.Files)
-	for _, p := range pages {
-		i := -1
-		if len(co.Files) > 0 { // it can be one of them
-			i = slices.IndexFunc(res.Files, func(file string) bool { return realSlashPath(file) == p.name })
+	if len(co.Files) == 0 { // a component can have classes from files that no build looks at
+		for _, file := range slices.Sorted(maps.Keys(more)) {
+			if !slices.Contains(names, file) {
+				names, found = append(names, file), append(found, nil)
+				res.Files = append(res.Files, filepath.FromSlash(file))
+			}
 		}
-		if i < 0 {
-			i = len(found)
-			found = append(found, nil)
+	}
+	unseenBy, err := c.missing.pages(c, co.Files)
+	for _, p := range unseenBy {
+		if !slices.Contains(names, p.name) {
+			names, found = append(names, p.name), append(found, nil)
 			res.Files = append(res.Files, filepath.FromSlash(p.name))
 		}
-		found[i] = append(found[i], p.problem)
-		slices.SortStableFunc(found[i], byPlace)
+		more[p.name] = append(more[p.name], p.problem)
+	}
+	for i, file := range names {
+		if more[file] != nil {
+			found[i] = append(found[i], more[file]...)
+			slices.SortStableFunc(found[i], byPlace)
+		}
+		if len(found[i]) > 0 {
+			name := display(res.Files[i])
+			for n := range found[i] {
+				found[i][n].File = name
+			}
+		}
 	}
 	res.Problems = slices.Concat(found...)
 	if c.unlayered != nil && err == nil {
@@ -485,12 +529,17 @@ type checker struct {
 	hovers    hovers
 	tabs      tabs
 	themes    themes
-	boxed     struct { // the last file that a rule asked for
-		file, plain string
-		all         []*box
+	merger    func() *go4windmerge.Merger // for the classes of the whole project
+	boxed     struct {                    // the last file that a rule asked for
+		doc   *doc
+		plain string
+		all   []*box
 	}
-	styles []style // of the whole project, once a rule needs them
-	sheet  string  // the stylesheet without the classes of the pages
+	styles    []style // of the whole project, once a rule needs them
+	trees     map[string][]*tailwind4.TreeNode
+	selectors map[string][][]compound
+	sources   map[string]string // the files that pages have a problem in
+	sheet     string            // the stylesheet without the classes of the pages
 
 	forbid, allow []rule
 
@@ -579,15 +628,16 @@ func (c *checker) lists(file, src string) []list {
 }
 
 // check returns the problems in a file and how many classes it has.
-func (c *checker) check(file, src string) (problems []Problem, classes int) {
+func (c *checker) check(d *doc) (problems []Problem, classes int) {
+	file, src := d.file, d.src
 	lists := c.lists(file, src)
-	c.unlayered.look(c, file, src, lists)
+	c.unlayered.look(c, d, lists)
 	c.contrary.look(c, file, src, lists)
-	c.fields.look(c, file, src, lists)
-	c.cuts.look(c, file, src)
-	c.hovers.look(c, file, src)
-	c.tabs.look(c, file, src)
-	c.themes.look(c, file, src, lists)
+	c.fields.look(c, d, lists)
+	c.cuts.look(c, d)
+	c.hovers.look(c, d)
+	c.tabs.look(c, d)
+	c.themes.look(c, d, lists)
 	exist, utilities := 0, 0
 	for _, l := range lists {
 		classes += len(l.Words)
@@ -603,7 +653,7 @@ func (c *checker) check(file, src string) (problems []Problem, classes int) {
 	}
 	var all []found
 	if strings.Contains(src, className) {
-		_, elements := c.boxes(file, src)
+		_, elements := c.boxes(d)
 		for _, b := range elements {
 			if pos, p, ok := c.unknownAttr(b); ok {
 				all = append(all, found{pos: pos, Problem: p})
@@ -657,7 +707,6 @@ func (c *checker) check(file, src string) (problems []Problem, classes int) {
 		}
 	}
 	slices.SortStableFunc(all, func(a, b found) int { return a.pos - b.pos })
-	name := display(file)
 	line, start, at := 1, 0, 0
 	for i, p := range all {
 		if i > 0 && p.pos == all[i-1].pos {
@@ -668,7 +717,7 @@ func (c *checker) check(file, src string) (problems []Problem, classes int) {
 				line, start = line+1, at+1
 			}
 		}
-		p.File, p.Line, p.Column = name, line, utf8.RuneCountInString(src[start:p.pos])+1
+		p.Line, p.Column = line, utf8.RuneCountInString(src[start:p.pos])+1
 		problems = append(problems, p.Problem)
 		c.causes = append(c.causes, p.cause)
 	}
