@@ -454,7 +454,8 @@ Comments inside replaced code are lost, without a note.
 
 **Checks that stay** (no Node needed to run them):
 - `TestMigrate`: the 50 sample projects. The core's 43 have to stay as they are, except for one with a plugin in a package. The new configs of the 7 that need an engine are in `go4windjs/testdata/migrated/`, and have to give the CSS of the real Tailwind CLI with the plain reader. One of them differs in two rules, because of a function for the content that can't be written. Migrating a new config again has to change nothing.
-- `TestMigrateCases`: 15 small configs with the new one next to them, in `go4windjs/testdata/migrate/`. `go test -run TestMigrate -update` writes these and the ones above anew.
+- `TestMigrateCases`: 16 small configs with the new one next to them, in `go4windjs/testdata/migrate/`. `go test -run TestMigrate -update` writes these and the ones above anew.
+- `TestRandomMigrate` and `TestLoadingMigrate`: [random configs](#random-input-every-night), some with other files that they import, with one to four expressions in each that only an engine can run. The CSS has to be the one of the real Tailwind. `hunt.mjs projects,loading3` does this with new ones. Of the first 3,500 (2026-12-26), one new config stopped the build, because of a function in `darkMode`. In one of 50 a note says that a variant gives other CSS, which changes rules by hand and needs the engine for that.
 - `TestMigrateErrors`, and the command itself in `go4windjs/cmd/go4windjs`.
 
 **Checked once, not kept:**

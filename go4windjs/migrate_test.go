@@ -151,6 +151,7 @@ func TestMigrateErrors(t *testing.T) {
 	for _, c := range []struct{ name, text, want string }{
 		{"a mistake in it", "module.exports = {\n  theme: a.b,\n}", "tailwind.config.js:2:10: ReferenceError: a is not defined"},
 		{"what is not data", "module.exports = { theme: { extend: { spacing: { a: new Date(0) } } } }", "tailwind.config.js: the config has something that is not data and that a config has no place for"},
+		{"a function in darkMode that go4wind can't run", "module.exports = { darkMode: ['variant', () => { throw new Error('a'.localeCompare('b', 'da')) }] }", "tailwind.config.js: go4wind can't run the function in darkMode"},
 		{"a plugin with a function as a value", "module.exports = { plugins: [Reflect.get([({ addUtilities }) => addUtilities({ '.a': { color: [() => {}] } })], 0)] }", "tailwind.config.js:1:172: a plugin has a function where Tailwind needs a plain value"},
 		{"a plugin of a package with one", "module.exports = { plugins: [require('tw-odd')] }", "tailwind.config.js: node_modules/tw-odd/index.js:1:42: a plugin has a function where Tailwind needs a plain value"},
 	} {
