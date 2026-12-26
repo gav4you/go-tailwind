@@ -59,6 +59,14 @@ func MayHaveTailwind(css string) bool {
 		strings.Contains(css, "/*") && splitWord.MatchString(css)
 }
 
+// CheckSyntax returns the first mistake in the syntax of a stylesheet, as [Compile]
+// does. from is its file.
+func CheckSyntax(css, from string) (err error) {
+	defer catch(&err)
+	Stylesheet{Content: css, Path: from}.parse(nil)
+	return nil
+}
+
 // Those of tailwindRules, and what is of use only next to them, but can have a
 // mistake alone.
 var tailwindWords = []string{

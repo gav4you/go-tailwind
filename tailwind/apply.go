@@ -24,12 +24,15 @@ type BuildError struct {
 func (e *BuildError) Error() string { return e.Msg }
 
 // Place splits the message into the reason and where that is in the input
-// stylesheet ([Node.SourceOffset]). offset is -1 if it isn't there, and reason
-// the whole message.
+// stylesheet ([Node.SourceOffset]), which is 0 for the stylesheet as a whole. offset is
+// -1 if it isn't there, and reason the whole message.
 func (e *BuildError) Place() (reason string, offset int) {
 	if e.at != nil {
 		if offset = e.at.SourceOffset(); offset >= 0 {
 			return e.reason, offset
+		}
+		if e.at.comesFromRoot() {
+			return e.reason, 0
 		}
 	}
 	return e.Msg, -1

@@ -10,13 +10,17 @@
 // files. A difference is a failure. Needs Go.
 //
 // Run: cd reference/tailwind4 && npm ci && node make-vite-fixtures.mjs
+//
+// To build other random stylesheets with both plugins, and only these:
+//   node stylesheets.mjs 6000 7 /tmp/stylesheets.json.gz
+//   TAILWIND4_STYLESHEETS=/tmp/stylesheets.json.gz node make-vite-fixtures.mjs
 import fs from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import tailwindcss from '@tailwindcss/vite'
 import * as vite from 'vite'
 import { writeFixture } from './lib.mjs'
-import { buildProgram, check, CRASH, finish, isForRecords, projects, recorded, runParts, saveEdit, shortener, shortMessage, talk, top, undoEdits, UNKNOWN, withoutFolders, write } from './node-builds.mjs'
+import { buildProgram, check, CRASH, finish, isForRecords, others, projects, recorded, runParts, saveEdit, shortener, shortMessage, talk, top, undoEdits, UNKNOWN, withoutFolders, write } from './node-builds.mjs'
 import { SITES, VITE_CASES } from './vite-cases.mjs'
 
 /** The config of a case for Vite, which must not look for other configs. */
@@ -91,7 +95,6 @@ async function compare(go4wind, { name, files, dir = '.', at = UNKNOWN, options,
     if (step.error?.startsWith('ENOENT') || CRASH.test(step.error)) step.error = got[i].error // which npm does not expect
     if (first && second && css.includes(first) && css.includes(second)) step.error = got[i].error // npm looks for both at the same time
     if (step.map === CHANGED) got[i].map = CHANGED
-    if (step.error && got[i].unchanged && !css.includes('@')) got[i] = step // go4wind doesn't look for mistakes where nothing is of Tailwind
     check(i ? `${name}, edit ${i}` : name, step, got[i])
   }
   process.chdir(top)
@@ -136,6 +139,8 @@ const WAYS = [{ command: 'serve', config: { css: { devSourcemap: true } } }, { c
 let ok = true
 if (parts) {
   for (const [i, c] of recorded().entries()) if (i % parts === Number(part)) await compare(go4wind, { ...c, ...WAYS[i % 3] })
+} else if (others) {
+  ok = await runParts(import.meta.url, [program])
 } else {
   for (const c of projects()) for (const way of WAYS) await compare(go4wind, { ...c, ...way, name: `${c.name} ${JSON.stringify(way)}` })
   const cases = []

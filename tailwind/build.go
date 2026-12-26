@@ -233,7 +233,7 @@ func (c *Context) expandTailwind(root *Node, candidates []string) {
 		n.Parent.InsertBefore(n, cloneAll(variantNodes, "variants", n)...)
 		n.Remove()
 	} else if len(variantNodes) > 0 {
-		root.Append(cloneAll(variantNodes, "variants", &Node{})...)
+		root.Append(cloneAll(variantNodes, "variants", root)...)
 	}
 	if layerNodes["utilities"] != nil && len(byLayer["utilities"]) == 0 &&
 		!slices.ContainsFunc(variantNodes, func(v *Node) bool { return v.tw != nil && v.tw.ParentLayer == "utilities" }) {

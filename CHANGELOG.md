@@ -38,8 +38,9 @@
 ### Fixed
 
 - The plugins for Vite and PostCSS stopped with an error when Bun runs the build itself (`bun --bun vite build`). Write the plugin file again with the new version for this and the next two.
-- With Tailwind 3 in a Node build, plugins that come after `go4wind`'s now get the same nodes from it as from `tailwindcss`. Before, cssnano could drop another one of two equal declarations.
+- With Tailwind 3 in a Node build, plugins that come after `go4wind`'s now get the same nodes from it as from `tailwindcss`. Before, cssnano could drop another one of two equal declarations. A stylesheet also keeps the line ends of Windows now, and a bundler finds the file for `*background: url(…)` in an imported stylesheet.
 - A warning from `go4wind` stopped a build with Angular.
+- With Vite, a mistake such as a missing `}` stops the build also in a stylesheet that has nothing of Tailwind, as with `@tailwindcss/vite`.
 - With Tailwind 3 in a Node build, the styles of a component, such as the `<style>` in a Vue file, can `@apply` the classes in the `@layer` rules of the main stylesheet, as with `tailwindcss`. Before, the build stopped and said that the class does not exist.
 - A front end that asks for Tailwind 4 in its `package.json` now gets that from the PostCSS plugin also when its stylesheet still has `@tailwind base`, a rule of Tailwind 3. So the CSS is the same as from `@tailwindcss/postcss`. To build such a stylesheet with Tailwind 3, name the config [in the plugin's options](docs/front-ends.md#in-a-node-build).
 - With Tailwind 4 in a Node build, a word in the plugin's file could count as a class, such as `running` for `tailwindcss-animate` and `tw-animate-css`. The files that `go4wind` writes for these builds are left out of the search now.

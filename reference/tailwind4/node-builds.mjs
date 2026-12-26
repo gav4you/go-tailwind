@@ -7,6 +7,7 @@ import path from 'node:path'
 import childProcess from 'node:child_process'
 import { syncBuiltinESMExports } from 'node:module'
 import { fileURLToPath } from 'node:url'
+import { gunzipSync } from 'node:zlib'
 import { readFixture, root as installed } from './lib.mjs'
 
 export const top = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
@@ -17,6 +18,13 @@ export const isForRecords = path.sep === '/' && !process.versions.bun // on Wind
 
 /** What go4wind's plugin and go4wind wrote to each other. */
 export const talk = []
+
+/** A recording of other random stylesheets, see stylesheets.mjs. Then only these are built. */
+export const others = process.env.TAILWIND4_STYLESHEETS
+
+// npm goes on to look for the files that a stylesheet imports after it has stopped at a
+// mistake, and nothing waits for what comes of that
+process.on('unhandledRejection', () => {})
 
 const { spawn } = childProcess
 childProcess.spawn = (file, args, options) => {
@@ -134,14 +142,22 @@ const differing = []
 /** Compares what two plugins did for a case, and prints the differences. */
 export function check(name, want, got) {
   // npm looks for all files that a stylesheet names at the same time, and stops at the
-  // first one that is missing. Which of the others it has reported by then varies.
-  if (want.error && want.files?.every((file) => got.files.includes(file))) want.files = got.files
+  // first mistake. Which of the others it has reported by then varies, and with two
+  // mistakes also which one it is. go4wind reads one stylesheet after the other, up to
+  // the one with the mistake
+  if (want.error && got.error && want.error !== got.error && /@import.*@import/s.test(name)) Object.assign(want, got)
+  const wrong = String(got.at).replace(/:\d+:\d+$/, '')
+  if (want.error && want.files?.every((file) => got.files.includes(file) || (file.endsWith('.css') && file !== wrong))) want.files = got.files
+  // go4wind says at which rule the minifier stops. npm's place is one in the CSS that
+  // Tailwind made
+  if (want.error && got.error?.startsWith(`go4wind: ${want.error}, in "`)) [want.error, want.at] = [got.error, got.at]
   // npm prints most of what its minifier leaves out to the console, in other words, and
-  // says nothing about a ( that nothing closes
-  got.warnings = got.warnings?.filter((text) => !text.includes(': left out `') && !text.includes(': Missing closing ), so '))
+  // says nothing about a ( that nothing closes and an @import that nothing ends
+  got.warnings = got.warnings?.filter((text) => !/: (left out `|Missing closing \), so |a semicolon is missing at the end of this rule)/.test(text))
   const problems = []
   for (const key of new Set([...Object.keys(want), ...Object.keys(got)])) {
-    const [w, g] = [want[key], got[key]].map((v) => (Array.isArray(v) ? v.join('\n') : String(v)))
+    // Half of a character, as in a name that npm cuts, is none in Go
+    const [w, g] = [want[key], got[key]].map((v) => (Array.isArray(v) ? v.join('\n') : String(v)).toWellFormed())
     if (isSame(w, g)) continue
     let i = 0
     while (i < w.length && w[i] === g[i]) i++
@@ -178,15 +194,24 @@ export function projects() {
   })
 }
 
-/** The stylesheets that other scripts recorded, those that need no other files. */
+/** The stylesheets that other scripts recorded, those that need no files from elsewhere. */
 export function recorded() {
-  const { files } = readFixture('upstream')
-  const upstream = Object.entries(files).flatMap(([file, tests]) => tests.map((c) => ({ ...c, test: `${file}: ${c.test}` })))
-  return [...upstream, ...readFixture('stylesheets').cases]
-    .filter(({ sheets, builds }) => !sheets?.length && builds)
-    .map(({ test, css, builds }) => ({
+  return (others ? JSON.parse(gunzipSync(fs.readFileSync(others))).cases : [...upstream(), ...readFixture('stylesheets').cases])
+    .filter(({ sheets, builds }) => builds && (sheets ?? []).every(({ from, base }) => from === '/base' && base === from))
+    .map(({ test, css, sheets = [], builds }) => ({
       name: `${test ?? 'random'}: ${css}`,
-      files: { 'src/app.css': css, 'index.html': builds.flatMap(({ candidates }) => candidates).join('\n') },
+      files: {
+        'src/app.css': css,
+        'index.html': builds.flatMap(({ candidates }) => candidates).join('\n'),
+        // PostCSS doesn't count a byte order mark, and npm does in a file that is imported
+        ...Object.fromEntries(sheets.map(({ id, content }) => [`src/${id}`, content.replace(/^\ufeff/, '')])),
+      },
       at: UNKNOWN,
     }))
+}
+
+/** The stylesheets of Tailwind's own tests. */
+function upstream() {
+  const { files } = readFixture('upstream')
+  return Object.entries(files).flatMap(([file, tests]) => tests.map((c) => ({ ...c, test: `${file}: ${c.test}` })))
 }

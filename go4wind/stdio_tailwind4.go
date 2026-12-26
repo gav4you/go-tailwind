@@ -194,9 +194,16 @@ func (s *stdio) buildTree(req stdioRequest, a *stdioAnswer) error {
 
 // buildText is for a stylesheet that Vite or webpack has read.
 func (s *stdio) buildText(req stdioRequest, a *stdioAnswer) error {
-	if !tailwind4.MayHaveTailwind(req.CSS) || req.Webpack != nil && !webpackRules.MatchString(req.CSS) {
+	switch {
+	case req.Webpack != nil && !webpackRules.MatchString(req.CSS):
 		a.Unchanged = true
 		return nil
+	case !tailwind4.MayHaveTailwind(req.CSS):
+		// npm @tailwindcss/vite parses it nevertheless, and stops at a mistake
+		err := tailwind4.CheckSyntax(req.CSS, req.From)
+		a.fail(err)
+		a.Unchanged = err == nil
+		return err
 	}
 	b, done := s.builderFor(req)
 	defer done()
@@ -212,6 +219,12 @@ func (s *stdio) buildText(req stdioRequest, a *stdioAnswer) error {
 	if b.isForVite() {
 		a.Files = slices.DeleteFunc(a.Files, crashesVite)
 	}
+	a.fail(err)
+	return err
+}
+
+// fail says where a mistake is that has a place.
+func (a *stdioAnswer) fail(err error) {
 	if wrong := (*tailwind4.Error)(nil); errors.As(err, &wrong) {
 		a.Error = &stdioError{Reason: wrong.Message, Offset: -1}
 		if at := wrong.Place; at != nil {
@@ -219,7 +232,6 @@ func (s *stdio) buildText(req stdioRequest, a *stdioAnswer) error {
 			a.Error.Line, a.Error.Column = at.Position()
 		}
 	}
-	return err
 }
 
 // webpackRules matches what a stylesheet needs to have for npm @tailwindcss/webpack,

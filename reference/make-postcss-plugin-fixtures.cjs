@@ -15,17 +15,28 @@
 //          reason and offset of the error. The project's directory is DIR.
 //          ../testdata/postcss-plugin/nodes.json {name: the nodes of css, with
 //          all that the next plugins see of them}
-// It then builds these cases, the projects in ../testdata/config and the
-// stylesheets of ../testdata/layers with both plugins, and prints where the CSS,
-// a node, its source or an error is not the same, or a file to watch is missing.
-// That is a failure. Needs Go.
-const fs = require('fs'), path = require('path'), os = require('os'), { execFileSync } = require('child_process')
+// It then builds these cases, the projects in ../testdata/config, the stylesheets of
+// ../testdata/layers and the projects of ../testdata/random/tailwind3.json.gz with both
+// plugins, and prints where the CSS, a node, its source or an error is not the same, or
+// a file to watch is missing. That is a failure. Needs Go.
+//
+// To build other random projects with both plugins, and only these:
+//   node fuzz/tailwind3.mjs 2000 7 /tmp/tailwind3.json.gz
+//   TAILWIND3_CASES=/tmp/tailwind3.json.gz node make-postcss-plugin-fixtures.cjs
+const fs = require('fs'), path = require('path'), os = require('os'), { execFileSync, spawn } = require('child_process')
+const { gunzipSync } = require('zlib')
 const postcss = require('postcss'), atImport = require('postcss-import')
+const { version } = require('tailwindcss/package.json')
 
-const top = path.join(__dirname, '..'), modules = path.join(__dirname, 'node_modules')
-const command = ['go', 'run', '-C', top, './cmd/go4wind']
-const plugin = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'go4wind-')), 'go4wind.cjs')
-execFileSync(command[0], [...command.slice(1), '-postcss-plugin', '-o', plugin], { stdio: 'inherit' })
+const top = path.join(__dirname, '..'), modules = path.join(__dirname, 'node_modules'), td = path.join(top, 'testdata')
+const others = process.env.TAILWIND3_CASES
+// It runs itself once for each processor, for a part of the random projects
+const [folder = fs.mkdtempSync(path.join(os.tmpdir(), 'go4wind-')), part, parts] = process.argv.slice(2)
+const command = [path.join(folder, 'go4wind.exe')], plugin = path.join(folder, 'go4wind.cjs')
+if (!parts) {
+  execFileSync('go', ['build', '-o', command[0], './cmd/go4wind'], { cwd: top, stdio: 'inherit' })
+  execFileSync(command[0], ['-postcss-plugin', '-o', plugin], { stdio: 'inherit' })
+}
 const go4wind = require(plugin)
 process.env.NODE_PATH = modules // for the configs
 process.env.BROWSERSLIST_IGNORE_OLD_DATA = '1'
@@ -33,19 +44,15 @@ require('module').Module._initPaths()
 
 // tailwindcss keeps what it built by file name, so each case gets a new one.
 function tailwindcss(config) {
-  for (const file of Object.keys(require.cache)) if (file.startsWith(path.join(modules, 'tailwindcss'))) delete require.cache[file]
+  // The configs too, which would keep in memory what was built with them
+  const isOld = (file) => file.startsWith(path.join(modules, 'tailwindcss')) || !file.startsWith(modules)
+  for (const file of Object.keys(require.cache)) if (isOld(file)) delete require.cache[file]
+  module.children.length = 0
   return require('tailwindcss')(config)
 }
 
 // describe returns a node with its parts and what is in it, as go4wind tells the plugin.
 function describe(node, sourceOf) {
-  if (node.type !== 'root' && !node.parent) {
-    // One that a plugin of the config has put into a list by hand, and some of @apply.
-    // PostCSS doesn't look at the nodes around it then to print it.
-    const { source } = node
-    node = postcss.parse(node.toString()).first
-    sourceOf = ((of) => () => of(source))(sourceOf)
-  }
   const { tailwind, ...raws } = node.raws // without what tailwindcss remembers
   const pick = (from, keys) => Object.fromEntries(keys.filter((key) => from[key] !== undefined).map((key) => [key, from[key]]))
   return {
@@ -53,6 +60,7 @@ function describe(node, sourceOf) {
     ...pick(node, ['selector', 'name', 'params', 'prop', 'value', 'important', 'text']),
     raws: pick(raws, Object.keys(raws).sort()),
     source: node.type === 'root' ? 0 : sourceOf(node.source),
+    ...(node.type !== 'root' && !node.parent && { orphan: true }),
     nodes: node.nodes?.map((child) => describe(child, sourceOf)),
   }
 }
@@ -99,6 +107,7 @@ async function build(plugin, { css, from, imports }) {
   } catch (e) {
     out.reason = e.reason || e.message
     if (e.line) out.places = [`${e.file}:${e.line}:${e.column}`]
+    if (e.line === 1 && e.column === 1) out.offset = 0 // also that of the stylesheet as a whole
     for (const [{ input, start }, at] of starts) if (input.file === e.file && start.line === e.line && start.column === e.column) out.offset = at
   } finally {
     Object.assign(console, { warn, error })
@@ -108,12 +117,19 @@ async function build(plugin, { css, from, imports }) {
 
 let count = 0
 const differing = []
-async function compare(name, config, sheet, before = []) {
+async function compare(name, config, sheet, before = [], isRandom) {
   const last = async (plugin) => {
     for (const other of before) await build(plugin, other)
     return build(plugin, sheet)
   }
   const want = await last(tailwindcss(config)), got = await last(go4wind({ config, command }))
+  // A mistake without a place. This makes the message of the whole error the same
+  if (want.reason && !want.places) got.reason = got.reason?.replace(/^<css input>: /, '')
+  if (isRandom) {
+    if (/can't be read without a JavaScript engine/.test(got.reason)) return // go4windjs has one
+    // go4wind knows more names that could have been meant
+    for (const built of [want, got]) built.reason = built.reason?.replace(/(?<=in your theme config\.|resolve to a string\.) .*/s, '')
+  }
   const problems = []
   for (const key of ['reason', 'css', 'places', 'root']) {
     if (key === 'places' && !want.places) continue // go4wind says more
@@ -152,8 +168,34 @@ function remove(dir) {
   }
 }
 
-;(async () => {
-  const td = path.join(top, 'testdata'), json = (...p) => JSON.parse(fs.readFileSync(path.join(td, ...p), 'utf8'))
+// random builds the projects that fuzz/tailwind3.mjs has recorded, or a part of them.
+async function random() {
+  const { cases } = JSON.parse(gunzipSync(fs.readFileSync(others ?? path.join(td, 'random', 'tailwind3.json.gz'))))
+  for (const [i, { name, config, css, extension, content }] of cases.entries()) {
+    if (i % parts !== +part) continue
+    if (/<(!--|\/style)/i.test(css)) continue // PostCSS doesn't print this as it is, but with an escape
+    const page = `./index.${extension}`
+    const dir = project({
+      'package.json': JSON.stringify({ devDependencies: { tailwindcss: version } }), // some stylesheets don't show for which one they are
+      'tailwind.config.js': config ? config.replace('./index.html', page) : `module.exports = { content: ['${page}'] }`,
+      [page]: content,
+    })
+    await compare(`random/${name}`, undefined, { css, from: path.join(dir, 'in.css') }, [], true)
+    remove(dir)
+  }
+}
+
+// inParts runs this script for all of them, and returns whether they are the same.
+async function inParts() {
+  const count = os.availableParallelism()
+  const ended = Array.from({ length: count }, (_, i) => new Promise((resolve) => {
+    spawn(process.execPath, [__filename, folder, i, count], { stdio: 'inherit' }).on('exit', resolve)
+  }))
+  return (await Promise.all(ended)).every((code) => code === 0)
+}
+
+async function recorded() {
+  const json = (...p) => JSON.parse(fs.readFileSync(path.join(td, ...p), 'utf8'))
   const { files, sheets, cases } = json('postcss-plugin', 'cases.json')
   const expected = {}, nodes = []
   let dir = project(files)
@@ -187,6 +229,12 @@ function remove(dir) {
     await compare(`layers/${name}`, undefined, { css, from: path.join(dir, 'in.css') })
     remove(dir)
   }
-  console.log(`${count} stylesheets, ${differing.length} not the same: ${differing.join(', ')}`)
-  if (differing.length) process.exitCode = 1
+}
+
+;(async () => {
+  if (parts) await random()
+  else if (!others) await recorded()
+  const areSame = parts || (await inParts())
+  if (count) console.log(`${count} stylesheets, ${differing.length} not the same: ${differing.join(', ')}`)
+  if (!areSame || differing.length) process.exitCode = 1
 })().catch((e) => { console.error(e); process.exit(1) })

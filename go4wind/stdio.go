@@ -296,7 +296,7 @@ type stdioGlob struct {
 
 type stdioError struct {
 	Reason string `json:"reason"`
-	Offset int    `json:"offset"`          // where in the request's CSS, or -1
+	Offset int    `json:"offset"`          // where in the request's CSS, or -1. See tailwind.BuildError.Place
 	Place  []int  `json:"place,omitempty"` // where in the files of the trees, as in tailwind4.TreeNode
 	// Or where for Vite and webpack. File is the From of the request, or the path of
 	// a stylesheet that it imports.
@@ -603,7 +603,6 @@ func newSheet(shared *tailwind.Builder, css, from string, nodes bool) *stdioShee
 		Warn:    func(message string) { s.warnings = append(s.warnings, message) },
 		Tree: func(root *tailwind.Node) {
 			if nodes {
-				root.SettleOrphans()
 				s.root = asPostCSS(root)
 				return
 			}
