@@ -118,6 +118,16 @@ func addWhitespaceAroundMathOperators(input string) string {
 		}
 
 		switch {
+		// What is escaped and what is in quotes stays as it is
+		case c == '\\':
+			result = append(result, input[i:min(i+2, len(input))]...)
+			i++
+
+		case c == '\'' || c == '"':
+			end := min(skipString(input, i)+1, len(input))
+			result = append(result, input[i:end]...)
+			i = end - 1
+
 		case c == '(':
 			result = append(result, c)
 			start := i
