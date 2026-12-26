@@ -1,0 +1,72 @@
+Node loads an ES module itself, and that has no require(). What the new config needs from Tailwind
+is imported there.
+-- tailwind.config.mjs --
+import colors from 'tailwindcss/colors'
+import tints from 'tw-tints'
+import outlines from 'tw-outlines'
+
+const toColorValue = (name) => colors[name][500]
+
+export default {
+  content: [{ raw: 'tint-red-500 tint-brand/50 line-red-500 line-[#123456] text-brand' }],
+  corePlugins: { preflight: false },
+  theme: { extend: { colors: { brand: toColorValue('sky') } } },
+  plugins: [tints, outlines],
+}
+-- node_modules/tw-tints/package.json --
+{ "name": "tw-tints", "version": "2.0.0", "license": "MIT" }
+-- node_modules/tw-tints/index.js --
+const flatten = require('tailwindcss/lib/util/flattenColorPalette').default
+const next = (f) => new Function('f', 'return f()')(f)
+module.exports = ({ matchUtilities, theme }) => next(() => {
+  matchUtilities({ tint: (value) => ({ background: value }) }, { values: flatten(theme('colors')), type: 'color' })
+})
+-- node_modules/tw-outlines/package.json --
+{ "name": "tw-outlines", "version": "1.0.1" }
+-- node_modules/tw-outlines/index.js --
+const flatten = require('tailwindcss/lib/util/flattenColorPalette').default
+const toColorValue = require('tailwindcss/lib/util/toColorValue').default
+const next = (f) => new Function('f', 'return f()')(f)
+module.exports = ({ matchUtilities, theme }) => next(() => {
+  matchUtilities(
+    { line: (value) => ({ outlineColor: toColorValue(value) }) },
+    { values: { ...flatten(theme('colors')), own: ({ opacityValue }) => `rgb(1 2 3 / ${opacityValue ?? 1})` }, type: 'color' },
+  )
+})
+-- new --
+import colors from 'tailwindcss/colors'
+import flattenColorPalette from 'tailwindcss/lib/util/flattenColorPalette'
+import toColorValue2 from 'tailwindcss/lib/util/toColorValue'
+
+const toColorValue = (name) => colors[name][500]
+
+export default {
+  content: [{ raw: 'tint-red-500 tint-brand/50 line-red-500 line-[#123456] text-brand' }],
+  corePlugins: { preflight: false },
+  theme: { extend: { colors: { brand: toColorValue('sky') } } },
+  plugins: [
+    // tw-tints 2.0.0 (MIT)
+    ({ matchUtilities, theme }) => {
+      matchUtilities(
+        { tint: (value) => ({ background: value }) },
+        { values: flattenColorPalette(theme('colors')), type: 'color' },
+      )
+    },
+    // tw-outlines 1.0.1
+    ({ matchUtilities, theme }) => {
+      const toColorValue = toColorValue2
+      matchUtilities(
+        { line: (value) => ({ outlineColor: toColorValue(value) }) },
+        {
+          values: {
+            ...flattenColorPalette(theme('colors')),
+            own: ({ opacityValue }) => opacityValue === undefined
+              ? 'rgb(1 2 3 / 1)'
+              : `rgb(1 2 3 / ${opacityValue})`,
+          },
+          type: 'color',
+        },
+      )
+    },
+  ],
+}

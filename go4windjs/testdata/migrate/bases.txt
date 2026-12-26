@@ -45,11 +45,11 @@ export default {
     plugin(({ addVariant }) => {
       addVariant(
         'collapse',
-        ({ container }) => {
-          container.walkDecls(/^padding/, (decl) => {
+        (({ container }: any) => {
+          container.walkDecls(/^padding/, (decl: any) => {
             decl.value = `calc(${decl.value} - 1px)`
           })
-        },
+        }) as any,
       )
     }),
   ],

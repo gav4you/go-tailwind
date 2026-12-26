@@ -75,13 +75,13 @@ func (g *migration) plugin(o *goja.Object) any {
 	if !ok {
 		panic(errUnwritable)
 	}
-	config := object{}
-	if c, ok := o.Get("config").(*goja.Object); ok && !isFunction(c) {
-		config, _ = g.value(c, inConfig, 0).(object)
+	var config any
+	if c, ok := o.Get("config").(*goja.Object); ok && !isFunction(c) && len(c.Keys()) > 0 {
+		config = g.value(c, inConfig, 0)
 	}
 	if def.Handler == nil {
-		if len(config) == 0 {
-			return object{} // it adds nothing
+		if config == nil {
+			return arrow{"() =>", code("{}")} // it adds nothing
 		}
 		return object{{str("config"), config}}
 	}
@@ -106,7 +106,11 @@ func (g *migration) plugin(o *goja.Object) any {
 		}
 	}
 	for _, c := range calls {
-		if x := g.apiCall(c); x != nil {
+		x := g.apiCall(c)
+		if c, ok := x.(call); ok && g.typed {
+			x = typedCall(c)
+		}
+		if x != nil {
 			body = append(body, x)
 		}
 	}
@@ -116,7 +120,10 @@ func (g *migration) plugin(o *goja.Object) any {
 	if !ok {
 		panic(errors.New(what + " does something that needs a JavaScript engine"))
 	}
-	if len(config) > 0 {
+	if f := x.(function); g.typed && (strings.Contains(f.head, "addDefaults") || strings.Contains(f.head, "prefix")) {
+		x = commented{"@ts-ignore: the types of Tailwind lack a function that is used here", x}
+	}
+	if config != nil {
 		x = call{g.require("tailwindcss/plugin"), list{x, config}}
 	} else if g.typed {
 		x = call{g.require("tailwindcss/plugin"), list{x}} // which has the types of the function's arguments
@@ -184,14 +191,19 @@ func differ(classes []string) string {
 	if len(short) == 0 {
 		short = classes
 	}
-	some := strings.Join(short[:min(3, len(short))], ", ")
-	switch n := len(short) - 3; {
+	return "gives other CSS for " + someOf(short)
+}
+
+// someOf are the first of these names, and how many there are besides them.
+func someOf(names []string) string {
+	some := strings.Join(names[:min(3, len(names))], ", ")
+	switch n := len(names) - 3; {
 	case n == 1:
 		some += " and another one"
 	case n > 1:
 		some += fmt.Sprintf(" and %d more", n)
 	}
-	return "gives other CSS for " + some
+	return some
 }
 
 // require is code for a module of Tailwind or a plugin: the name that the file
@@ -254,6 +266,8 @@ var (
 	pluginAPI = []string{"addBase", "addComponents", "addDefaults", "addUtilities", "addVariant", "matchComponents", "matchUtilities", "matchVariant", "theme", "config", "corePlugins", "e", "prefix"}
 	// helpers are functions in modules of Tailwind.
 	helpers = []string{"flattenColorPalette", "toColorValue", "withAlphaVariable"}
+	// ofPlugins are the names that pluginFunc makes for the calls that use them.
+	ofPlugins = slices.Concat(pluginAPI, helpers)
 )
 
 // calledName is the name that the text of a function starts with, such as config<any>.
@@ -263,7 +277,7 @@ var calledName = regexp.MustCompile(`^\w+`)
 func (g *migration) pluginFunc(o *goja.Object, calls []any) function {
 	names := map[string]bool{}
 	in := func(text string) {
-		for _, n := range slices.Concat(pluginAPI, helpers) {
+		for _, n := range ofPlugins {
 			names[n] = names[n] || uses(text, n) > 0
 		}
 	}
@@ -293,8 +307,16 @@ func (g *migration) pluginFunc(o *goja.Object, calls []any) function {
 	}
 	var body []any
 	for _, n := range helpers {
-		if names[n] {
-			body = append(body, code("const "+n+" = "+g.requireCall("tailwindcss/lib/util/"+n)+".default"))
+		if !names[n] {
+			continue
+		}
+		module := "tailwindcss/lib/util/" + n
+		made := g.requireCall(module) + ".default"
+		if g.esm && !g.typed { // there is no require() if Node loads it, and no type for an import
+			made = g.require(module)
+		}
+		if made != n {
+			body = append(body, code("const "+n+" = "+made))
 		}
 	}
 	body = append(body, calls...)
@@ -678,7 +700,7 @@ func (g *migration) sorted(args []any, with func(options []any) (x any, others i
 		code("(a, z) => (a.value < z.value ? -1 : a.value > z.value ? 1 : 0)"),
 	}
 	if f, ok := options[i].value.(*goja.Object); ok {
-		if s := g.source(f); s != nil {
+		if s := g.source(f, ofPlugins...); s != nil {
 			sorts = slices.Insert(sorts, 0, s)
 		}
 	}
@@ -773,7 +795,7 @@ func (g *migration) addVariant(c *apiCall, args []any) any {
 	for _, class := range []string{"[--a:b]", g.cfg.Prefix + "underline", ""} {
 		var ways list
 		if class == "" {
-			if text := g.source(defs[i].(*goja.Object)); text != nil && len(defs) == 1 {
+			if text := g.source(defs[i].(*goja.Object), ofPlugins...); text != nil && len(defs) == 1 {
 				ways = list{text}
 			}
 		} else if formats := g.formats(c, string(name)+g.cfg.Separator+class); len(formats) == 1 {
@@ -937,7 +959,7 @@ func (g *migration) packageOf(o *goja.Object) (name, about, file string) {
 			continue
 		}
 		exports, ok := m.exports().(*goja.Object)
-		if ok && (exports == o || exports.Get("default") == goja.Value(o)) {
+		if ok && (exports == o || slices.ContainsFunc(exports.Keys(), func(k string) bool { return exports.Get(k) == goja.Value(o) })) {
 			name, about = g.aboutPackage(m.file)
 			return name, about, m.file
 		}

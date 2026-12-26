@@ -7,7 +7,6 @@ import (
 	"errors"
 	"path/filepath"
 	"reflect"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -85,33 +84,55 @@ func (g *migration) value(v goja.Value, p place, depth int) any {
 	case "Number", "Boolean":
 		return code(o.String())
 	case "Object":
-		x, keys := object{}, o.Keys()
-		if from, n := g.fromTheme(o, keys); from != nil && p == inCall {
-			if n == len(keys) && (g.among == 0 || g.isOfTheme(o)) { // else others can change it later
-				return from
-			}
-			x, keys = object{{nil, from}}, keys[n:]
-		}
-		var note string
-		for _, k := range keys {
-			v := o.Get(k)
-			if in := p.in(k); (in == inExtract || in == inTransform) && p != in && !isNullish(v) {
-				var f any
-				if g.try(func() { f = g.value(v, in, depth+1) }) != nil {
-					note, g.leftOut = readers[k], true
-					continue
-				}
-				x = append(x, property{str(k), f})
-				continue
-			}
-			x = append(x, property{str(k), g.value(v, p.in(k), depth+1)})
-		}
-		if note != "" {
-			return noted{note: note, of: x}
-		}
-		return x
+		return g.object(o, p, depth)
 	}
 	panic(errUnwritable)
+}
+
+// object is an object without the functions in it that can't be in the new config.
+func (g *migration) object(o *goja.Object, p place, depth int) any {
+	x, keys := object{}, o.Keys()
+	if from, n := g.fromTheme(o, keys); from != nil && p == inCall {
+		if n == len(keys) && (g.among == 0 || g.isOfTheme(o)) { // else others can change it later
+			return from
+		}
+		x, keys = object{{nil, from}}, keys[n:]
+	}
+	var note string
+	var left []string
+	minor := true
+	for _, k := range keys {
+		v, in := o.Get(k), p.in(k)
+		var y any
+		write := func() { y = g.value(v, in, depth+1) }
+		switch {
+		case (in == inExtract || in == inTransform) && p != in && !isNullish(v):
+			if g.try(write) != nil {
+				note, g.leftOut = readers[k], true
+				continue
+			}
+		case isFunction(v) && (in == elsewhere || in == inSection || in == inColors):
+			if g.try(write) != nil || y == code("undefined") {
+				left, minor = append(left, k), minor && in == elsewhere
+				continue
+			}
+		default:
+			write()
+		}
+		x = append(x, property{str(k), y})
+	}
+	if g.typed {
+		x = typedConfig(x, p)
+	}
+	switch {
+	case note != "":
+		return noted{note: note, of: x}
+	case len(left) == 1:
+		return noted{note: left[0] + " is left out, because it is a function that needs more than its arguments", of: x, minor: minor}
+	case left != nil:
+		return noted{note: someOf(left) + " are left out, because they are functions that need more than their arguments", of: x, minor: minor}
+	}
+	return x
 }
 
 // readers are the notes about functions for the content that go4wind can't read.
@@ -138,29 +159,14 @@ func (g *migration) function(o *goja.Object, p place) any {
 	case inCall:
 		return o // for the call to write
 	case inExtract, inTransform:
-		if text, ok := g.source(o).(code); ok {
-			for _, x := range []code{text, "function " + text} { // it can be a method
-				if g.reads(g.style.text(x, "", 0), o, p) {
-					return x
-				}
-			}
+		if x := g.source(o); x != nil && g.reads(g.style.text(x, "", 0), o, p) {
+			return x
 		}
 		panic(errUnwritable)
 	case inSection:
 		args := g.e.sectionArgs(&tailwind.FuncArgs{Theme: g.theme})
 		return g.first(o, p, "",
-			func() any {
-				text, _ := g.source(o).(code)
-				if !g.typed {
-					return text
-				}
-				// TypeScript has no type for the argument in a section of the project.
-				m := oneArgument.FindStringSubmatch(string(text))
-				if m == nil {
-					return nil
-				}
-				return code("(" + m[1] + ": any) =>" + m[2])
-			},
+			func() any { return g.source(o) },
 			func() any {
 				x := g.value(g.e.call(f, args...), inColors, 0)
 				if !reflect.DeepEqual(g.value(g.e.call(f, args...), inColors, 0), x) {
@@ -194,10 +200,6 @@ func (g *migration) function(o *goja.Object, p place) any {
 	panic(errUnwritable)
 }
 
-// oneArgument is an arrow function with one argument, a name or the names of
-// some of its properties.
-var oneArgument = regexp.MustCompile(`(?s)^\(?\s*(\{[^{}]*\}|[\w$]+)\s*\)?\s*=>(.*)$`)
-
 // first is the first way to write v that go4wind reads as v, or the last one with
 // the note.
 func (g *migration) first(v goja.Value, p place, note string, ways ...func() any) (x any) {
@@ -221,9 +223,9 @@ func (g *migration) first(v goja.Value, p place, note string, ways ...func() any
 	return noted{note: note, of: x}
 }
 
-// source is the text of a function. It is of use when the function needs
-// nothing but its arguments.
-func (g *migration) source(o *goja.Object) any {
+// source is the text of a function that needs nothing but its arguments, what is in the file, and
+// these names, or nil.
+func (g *migration) source(o *goja.Object, names ...string) any {
 	s := o.String()
 	if strings.Contains(s, "[native code]") {
 		return nil
@@ -243,11 +245,22 @@ func (g *migration) source(o *goja.Object) any {
 			lines[i+1] = strings.Repeat(g.style.indent, len(l)-len(text)) + text
 		}
 	}
-	return code(strings.Join(lines, "\n"))
+	text, f, at := parseFunction(g.name, strings.Join(lines, "\n"))
+	if f == nil || g.lacksNames(f, names) {
+		return nil
+	}
+	if g.typed {
+		text = withTypes(text, f, at)
+	}
+	return code(text)
 }
 
 // color is a colour that is a function of its opacity.
 func (g *migration) color(o *goja.Object, f goja.Callable) any {
+	head, typed := "({ opacityValue }) =>", func(x any) any { return x }
+	if g.typed { // the type of a colour is a text
+		head, typed = "({ opacityValue }: any) =>", func(x any) any { return cast{x} }
+	}
 	with := func(opacity string) any {
 		args := g.e.vm.NewObject()
 		if opacity != "" {
@@ -259,10 +272,15 @@ func (g *migration) color(o *goja.Object, f goja.Callable) any {
 		func() any {
 			plain, half := with(""), with(string(opacityMark))
 			if reflect.DeepEqual(plain, half) {
-				return arrow{"() =>", plain}
+				return typed(arrow{"() =>", plain})
 			}
-			return arrow{"({ opacityValue }) =>", choice{code("opacityValue === undefined"), plain, filled(half)}}
+			return typed(arrow{head, choice{code("opacityValue === undefined"), plain, filled(half)}})
 		},
-		func() any { return g.source(o) },
+		func() any {
+			if x := g.source(o); x != nil {
+				return typed(x)
+			}
+			return nil
+		},
 		func() any { return with("") })
 }
