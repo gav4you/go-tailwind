@@ -162,10 +162,19 @@ async function addFiles(plugin) {
   await ssr.transformRequest('/app.css')
   out.push(`views/newer.templ after the server has seen it: ${await load()}`)
 
-  client.moduleGraph.invalidateAll() // as after an update that the page did not need
-  for (const [event, name, text] of [['add', 'web/new.vue', 'm-3'], ['add', 'web/plain.vue', ''], ['add', 'web/empty.vue', ''], ['change', 'web/empty.vue', 'm-4']]) {
+  const events = [
+    ['add', 'web/first.vue', ''], // from now on an open page knows of the files in views/
+    ['add', 'web/new.vue', 'm-3'],
+    ['add', 'web/plain.vue', ''],
+    ['add', 'web/empty.vue', ''],
+    ['change', 'web/empty.vue', 'm-4'],
+    ['add', 'web/last.vue', 'm-5'],
+  ]
+  for (const [event, name, text] of events) {
+    if (name === 'web/new.vue') client.moduleGraph.invalidateAll() // as after an update that the page did not need
     save(name, text)
     server.watcher.emit(event, path.join(folder, name))
+    if (name === 'web/last.vue') out.push(`a page that loads right then: ${await load()}`)
     for (const end = Date.now() + (text ? 5000 : 500); !told.length && Date.now() < end; ) await sleep(20)
     out.push(`${name} ${told.splice(0)}`)
     if (name !== 'web/new.vue') out.push(`then ${await load()}`)
@@ -208,6 +217,8 @@ if (parts) {
     'packages that templates import',
     'views/new.templ: .m-1',
     'views/newer.templ after the server has seen it: .m-1,.m-2',
+    'web/first.vue /app.css,/app.css in the second,/unused.css',
+    'then .m-1,.m-2',
     'web/new.vue /app.css,/app.css in the second',
     'web/plain.vue ',
     'then .m-1,.m-2,.m-3',
@@ -215,6 +226,9 @@ if (parts) {
     'then .m-1,.m-2,.m-3',
     'web/empty.vue /app.css',
     'then .m-1,.m-2,.m-3,.m-4',
+    'a page that loads right then: .m-1,.m-2,.m-3,.m-4,.m-5',
+    'web/last.vue /app.css,/app.css in the second',
+    'then .m-1,.m-2,.m-3,.m-4,.m-5',
     'in Vite 5: app.css',
   ]
   check('new files in the dev server', wanted, await addFiles(go4wind()))
