@@ -244,6 +244,23 @@ Then change this in web/postcss.config.js:
     - tailwindcss: {},
     + [process.cwd() + '/go4wind.cjs']: {},
 `},
+		{"Nuxt's module", map[string]string{
+			"package.json":       `{"devDependencies": {"@nuxtjs/tailwindcss": "6"}}`,
+			"nuxt.config.ts":     "export default defineNuxtConfig({ modules: ['@nuxtjs/tailwindcss'] })",
+			"tailwind.config.js": "module.exports = { content: ['./*.vue'] }",
+			"app.css":            "@tailwind base;\n@tailwind utilities;",
+		}, "", `go4wind: Tailwind 3, because there is tailwind.config.js
+go4wind: tailwind.config.js already exists
+go4wind: app.css already exists
+
+nuxt.config.ts builds app.css with @nuxtjs/tailwindcss. This writes a file that takes its place:
+
+    go4wind -postcss-plugin -o go4wind.cjs
+
+This is what to change in nuxt.config.ts:
+
+    https://github.com/gav4you/go4wind/blob/main/docs/front-ends.md#in-place-of-nuxts-module
+`},
 		{"a stylesheet of its own too", map[string]string{
 			"views/app.css":      loads,
 			"views/a.html":       `<p class="p-1">`,

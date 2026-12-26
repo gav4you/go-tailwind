@@ -2,6 +2,7 @@ package setup
 
 import (
 	"bytes"
+	"cmp"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -23,108 +24,122 @@ type NodeBuild struct {
 	Package    string   // of Tailwind, or "" if Plugin has its place already
 	Option     string   // the one that writes Plugin
 	Plugin     string   // the file that takes the place of the package
-	Changes    []Change // the lines of Config that name the package
+	Changes    []Change // the lines of Config that name the package, or nil if they don't tell all
 
-	version int // of Tailwind CSS, 0 for both
+	version int      // of Tailwind CSS, 0 for both
+	users   []string // the folders of all front ends that take Config, Folder first
 }
 
 // Change is a line of a file and what it should be.
 type Change struct{ Old, New string }
 
-// nodePackages are Tailwind's packages for tools that run in Node.
+// nodePackages are the packages that bring Tailwind into tools that run in Node.
 var nodePackages = map[string]NodeBuild{
-	"tailwindcss":            {version: 3, Option: "-postcss-plugin", Plugin: "go4wind.cjs"},
-	"@tailwindcss/postcss":   {version: 4, Option: "-postcss-plugin", Plugin: "go4wind.cjs"},
-	"@tailwindcss/vite":      {version: 4, Option: "-vite-plugin", Plugin: "go4wind"},
-	"@tailwindcss/webpack":   {version: 4, Option: "-webpack-loader", Plugin: "go4wind-loader.cjs"},
-	"@tailwindcss/turbopack": {version: 4, Option: "-webpack-loader", Plugin: "go4wind-loader.cjs"},
+	"tailwindcss":                 {version: 3, Option: "-postcss-plugin", Plugin: "go4wind.cjs"},
+	"@tailwindcss/postcss":        {version: 4, Option: "-postcss-plugin", Plugin: "go4wind.cjs"},
+	"@tailwindcss/vite":           {version: 4, Option: "-vite-plugin", Plugin: "go4wind"},
+	"@tailwindcss/webpack":        {version: 4, Option: "-webpack-loader", Plugin: "go4wind-loader.cjs"},
+	"@tailwindcss/turbopack":      {version: 4, Option: "-webpack-loader", Plugin: "go4wind-loader.cjs"},
+	"@rsbuild/plugin-tailwindcss": {version: 4, Option: "-webpack-loader", Plugin: "go4wind-loader.cjs"},
+	nuxtModule:                    {Option: "-postcss-plugin", Plugin: "go4wind.cjs"},
 }
 
+// nuxtModule adds a stylesheet and patterns for the files to look for classes in, too.
+const nuxtModule = "@nuxtjs/tailwindcss"
+
 var (
-	toolConfigRe = lazyregexp.New(`^(?:[\w.-]+\.)?config\.[cm]?[jt]s$|^\.postcssrc(?:\.(?:json|[cm]?[jt]s))?$`)
+	toolConfigRe = lazyregexp.New(`^(?:[\w.-]+\.)?config\.[cm]?[jt]s$|^\.postcssrc(?:\.(?:json|[cm]?[jt]s))?$|^webpack\.mix\.[cm]?js$`)
+	forDocusRe   = lazyregexp.New(`^[\w.-]*(?:tailwind|postcss)[\w.-]*\.[cm]?[jt]s$`) // a plugin of the project
 	postCSSRe    = lazyregexp.New(`^(?:postcss\.config|\.postcssrc)`)
 	ignoredRe    = lazyregexp.New(`^(?://|/?\*|import type\b)`)
-	namedRe      = lazyregexp.New(`"(?:@tailwindcss/(?:vite|postcss|webpack|turbopack)|tailwindcss)"|'(?:@tailwindcss/(?:vite|postcss|webpack|turbopack)|tailwindcss)'`)
+	namedRe      = lazyregexp.New(`"(?:@tailwindcss/(?:vite|postcss|webpack|turbopack)|(?:@rsbuild/plugin-|@nuxtjs/)?tailwindcss)"|'(?:@tailwindcss/(?:vite|postcss|webpack|turbopack)|(?:@rsbuild/plugin-|@nuxtjs/)?tailwindcss)'`)
+	optionRe     = lazyregexp.New(`\bpostcss\s*:`)
 	keyRe        = lazyregexp.New(`(?:^|[\s{,])(tailwindcss)\s*:`)
 	namesFileRe  = lazyregexp.New(`\b(?:from|import|(?:require|import|resolve)\()\s*$`)
+	inListRe     = lazyregexp.New(`(?:^|[\[{,]|\bpush\()\s*$`)
 	ownRe        = lazyregexp.New(`["'/](go4wind(?:-loader)?(?:\.[cm]?[jt]s)?)["']`)
-
-	// These match a package.json: one that has a tool which builds stylesheets with the
-	// config for PostCSS, and one with a script that runs Tailwind's own command, or
-	// react-scripts, where the package tailwindcss is fixed. Many projects have such a
-	// config that nothing reads.
-	toolRe    = lazyregexp.New(`"(?:vite|next|nuxt|astro|webpack|parcel|rollup|gatsby|vitepress|electron-vite|laravel-mix|postcss-cli|postcss-loader|gulp-postcss|esbuild-postcss|@rspack/core|@rsbuild/core|@sveltejs/kit|@remix-run/dev|@react-router/dev|@vue/cli-service|@angular/build|@angular-devkit/build-angular|@craco/craco)"\s*:`)
-	commandRe = lazyregexp.New(`\b(?:tailwindcss|@tailwindcss/cli)(?:@[\w.^~-]+)?\s[^"]*?-(?:i|o|-input|-output)\b|"react-scripts\s+build\b`)
 
 	nodeStageRe = lazyregexp.New(`(?im)^\s*FROM\s+(?:--\S+\s+)*\S*(?:node|\bbun\b)`) // in a Dockerfile
 )
 
-// readNodeBuild returns the build that a config is for, or nil.
-func readNodeBuild(config string) *NodeBuild {
+// readNodeBuild returns the build that a config is for, or nil. The folder is that of the
+// front end, or "" for the one with the config.
+func readNodeBuild(config, folder string) *NodeBuild {
 	name := filepath.Base(config)
-	if !toolConfigRe.MatchString(name) || strings.HasPrefix(name, "tailwind.") {
+	isConfig := toolConfigRe.MatchString(name)
+	if !isConfig && !forDocusRe.MatchString(name) || strings.HasPrefix(name, "tailwind.") {
 		return nil
 	}
 	content, err := jsmodule.FromDisk(config)
 	text := string(content)
 	isPostCSS := postCSSRe.MatchString(name)
 	isJSON := isPostCSS && strings.HasPrefix(strings.TrimSpace(text), "{")
-	if err != nil || name == ".postcssrc" && !isJSON {
+	if err != nil || name == ".postcssrc" && !isJSON || !isConfig && !strings.Contains(text, "configurePostCss") {
 		return nil
 	}
 	var b *NodeBuild
+	option := -1 // how far Nuxt's option postcss is indented, in the lines that belong to it
 	for line := range strings.Lines(text) {
-		line = strings.TrimSpace(line)
-		if ignoredRe.MatchString(line) {
+		indent := len(line) - len(strings.TrimLeft(line, " \t"))
+		if line = strings.TrimSpace(line); line == "" || ignoredRe.MatchString(line) {
 			continue
 		}
+		if optionRe.MatchString(line) {
+			option = indent
+		} else if indent <= option {
+			option = -1
+		}
+		isPostCSS = isPostCSS || strings.Contains(line, "postcssOptions") // of webpack's loader
+		hasPlugins := isPostCSS || option >= 0
 		at := namedRe.FindStringIndex(line)
-		if at == nil && isPostCSS && !isJSON {
+		if at == nil && hasPlugins && !isJSON {
 			if m := keyRe.FindStringSubmatchIndex(line); m != nil {
 				at = m[2:4]
 			}
 		}
 		if at == nil {
 			if m := ownRe.FindStringSubmatch(line); b == nil && m != nil {
-				return ownNodeBuild(config, m[1], isPostCSS)
+				return ownNodeBuild(config, folder, m[1], hasPlugins)
 			}
 			continue
 		}
 		before, named, after := line[:at[0]], line[at[0]:at[1]], line[at[1]:]
 		found := strings.Trim(named, `"'`)
+		if found == nuxtModule {
+			return newNodeBuild(config, folder, found)
+		}
 		isLoaded, isLoader := namesFileRe.MatchString(before), nodePackages[found].Option == "-webpack-loader"
-		if b != nil && b.Package != found || !isLoaded && !isPostCSS && !isLoader {
+		if b != nil && b.Package != found || !isLoaded && !isLoader && !(hasPlugins && inListRe.MatchString(before)) {
 			continue // for example a list of the packages that go into one file
 		}
 		if b == nil {
-			b = newNodeBuild(config, found)
+			b = newNodeBuild(config, folder, found)
 		}
 		quote := "'"
 		if named != found {
 			quote = named[:1]
 		}
-		path := b.pathFrom(filepath.Dir(config))
 		isKey := strings.HasPrefix(strings.TrimSpace(after), ":")
-		switch {
-		case isJSON, isLoaded, isLoader:
-			named = quote + path + quote
-		case isKey: // PostCSS would look for a path in node_modules
-			named = "[process.cwd() + '/go4wind.cjs']"
-		default:
-			named = "process.cwd() + '/go4wind.cjs'"
+		if isJSON || isLoaded || isLoader {
+			named = quote + b.pathFrom(filepath.Dir(config)) + quote
+		} else { // PostCSS would look for a path in node_modules
+			named = "process.cwd() + '/" + strings.TrimPrefix(b.pathFrom(b.Folder), "./") + "'"
+			if isKey {
+				named = "[" + named + "]"
+			}
 		}
 		b.Changes = append(b.Changes, Change{line, before + named + after})
 	}
 	return b
 }
 
-func newNodeBuild(config, name string) *NodeBuild {
+func newNodeBuild(config, folder, name string) *NodeBuild {
 	b := nodePackages[name]
 	dir, ext := filepath.Dir(config), filepath.Ext(config)
-	b.Folder, b.Config, b.Package = packageOf(dir), config, name
+	b.Folder, b.Config, b.Package = cmp.Or(folder, packageOf(dir)), config, name
 	switch {
 	case b.Option != "-vite-plugin":
-		dir = b.Folder // where the build runs
+		dir = packageOf(dir) // where the build runs, or next to a config that front ends share
 	case ext == ".ts", ext == ".mts", ext == ".cts":
 		b.Plugin += ".ts"
 	case ext == ".mjs":
@@ -137,9 +152,9 @@ func newNodeBuild(config, name string) *NodeBuild {
 }
 
 // ownNodeBuild returns a build that has a file of this command already.
-func ownNodeBuild(config, name string, isPostCSS bool) *NodeBuild {
+func ownNodeBuild(config, folder, name string, isPostCSS bool) *NodeBuild {
 	dir := filepath.Dir(config)
-	b := &NodeBuild{Folder: packageOf(dir), Config: config, Plugin: filepath.Join(dir, name), version: 4}
+	b := &NodeBuild{Folder: cmp.Or(folder, packageOf(dir)), Config: config, Plugin: filepath.Join(dir, name), version: 4}
 	if isPostCSS {
 		b.version = 0
 	}
@@ -165,61 +180,37 @@ func packageOf(dir string) string {
 		if exists(filepath.Join(at, "package.json")) {
 			return at
 		}
-		if at == filepath.Dir(at) {
+		if at == filepath.Dir(at) || filepath.Base(at) == ".." { // whose Dir is not the one above
 			return dir
 		}
 	}
 }
 
-// isUsed reports whether the front end has a tool that reads the config.
-func (b *NodeBuild) isUsed() bool {
-	if b.Option != "-postcss-plugin" {
-		return true
-	}
-	text, err := jsmodule.FromDisk(filepath.Join(b.Folder, "package.json"))
-	return err == nil && toolRe.Match(text) && !commandRe.Match(text)
-}
-
-// findNodeBuilds finds the stylesheets that a build in Node makes. It takes them out of
-// p.inputs if there are others.
+// findNodeBuilds finds the stylesheets that a build in Node makes, and takes them out of
+// p.inputs if there are others. Those of apps for phones are only left if there is
+// nothing else.
 func (p *project) findNodeBuilds() {
-	byNode, others := map[int][]string{}, map[int][]string{}
+	others, byNode, native := map[int][]string{}, map[int][]string{}, map[int][]string{}
 	for _, version := range []int{4, 3} {
 		for _, stylesheet := range p.inputs[version] {
 			b := p.nodeBuildOf(stylesheet, version)
-			if b == nil {
+			switch {
+			case b != nil:
+				p.byNode = append(p.byNode, b)
+				version := max(version, b.version)
+				byNode[version] = append(byNode[version], stylesheet)
+			case p.packageIn(packageOf(filepath.Dir(stylesheet))).has(nativeRe.MatchString):
+				native[version] = append(native[version], stylesheet)
+			default:
 				others[version] = append(others[version], stylesheet)
-				continue
 			}
-			p.byNode = append(p.byNode, b)
-			byNode[max(version, b.version)] = append(byNode[max(version, b.version)], stylesheet)
 		}
 	}
-	if p.inputs = others; len(others) == 0 {
-		p.inputs = byNode
-	}
-}
-
-// nodeBuildOf returns the build that makes a stylesheet: the one with its config in the
-// nearest folder above, and if there are two, that for its version of Tailwind CSS. It
-// returns nil if there is none.
-func (p *project) nodeBuildOf(stylesheet string, version int) *NodeBuild {
-	var best *NodeBuild
-	for _, b := range p.builds {
-		dir := filepath.Dir(b.Config)
-		if !isIn(stylesheet, dir) {
-			continue
-		}
-		if best == nil || isIn(dir, filepath.Dir(best.Config)) || filepath.Dir(best.Config) == dir && b.version == version && best.version != version {
-			best = b
+	for _, p.inputs = range []map[int][]string{others, byNode, native} {
+		if len(p.inputs) > 0 {
+			break
 		}
 	}
-	if best == nil {
-		return nil
-	}
-	b := *best
-	b.Stylesheet = stylesheet
-	return &b
 }
 
 // nodeBuild returns the first build for a version of Tailwind CSS, or nil.
@@ -237,7 +228,10 @@ func (p *project) nodeBuild(version int) *NodeBuild {
 // whose stylesheet is not known, for example because it is in SCSS. More are the configs
 // of the others.
 func (p *project) nodeBuildFor(input string, version int) (b *NodeBuild, more []string) {
+	i := slices.IndexFunc(p.byNode, func(b *NodeBuild) bool { return b.Stylesheet == input })
 	switch {
+	case i >= 0:
+		b = p.byNode[i]
 	case input != "":
 		if b = p.nodeBuildOf(input, version); b == nil && len(p.byNode) > 0 {
 			b = p.byNode[0]
