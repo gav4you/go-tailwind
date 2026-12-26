@@ -752,25 +752,25 @@ func (u *unitSet) has(c uint16) bool {
 // Most calls of a backtracking matcher fail. ahead and need find out sooner,
 // from what comes next in the input.
 
-// ahead is what can come at some point of a match: a set of ASCII units,
-// always any other unit, and maybe the end of the input.
+// ahead is what can come at some point of a match: a set of ASCII units and
+// always any other unit, and how many units have to come at least.
 type ahead struct {
 	ascii asciiSet
-	end   bool
+	least int
 }
 
-var anything = ahead{asciiSet{^uint64(0), ^uint64(0)}, true}
+var anything = ahead{ascii: asciiSet{^uint64(0), ^uint64(0)}}
 
 func (a *ahead) at(in []uint16, i int) bool {
-	if i >= len(in) {
-		return a.end
-	}
-	return in[i] >= 128 || a.ascii.has(in[i])
+	return i+a.least <= len(in) && (i == len(in) || in[i] >= 128 || a.ascii.has(in[i]))
 }
 
-func (a ahead) or(b ahead) ahead { return ahead{a.ascii.or(b.ascii), a.end || b.end} }
+// any is anything with as many units.
+func (a ahead) any() ahead { return ahead{anything.ascii, a.least} }
 
-func (a ahead) and(b ahead) ahead { return ahead{a.ascii.and(b.ascii), a.end && b.end} }
+func (a ahead) or(b ahead) ahead { return ahead{a.ascii.or(b.ascii), min(a.least, b.least)} }
+
+func (a ahead) and(b ahead) ahead { return ahead{a.ascii.and(b.ascii), max(a.least, b.least)} }
 
 // need is a unit that every match of a node takes. It has to be in the run of
 // units, from the start of the match, that the node can take at all.
@@ -804,22 +804,22 @@ func (n *need) met(s *reState, i int) bool {
 func firstOf(n *reNode, next ahead) ahead {
 	switch n.kind {
 	case reUnit:
-		return ahead{ascii: n.unit.ascii}
+		return ahead{n.unit.ascii, 1 + next.least}
 	case reSeq:
 		for i := len(n.kids) - 1; i >= 0; i-- {
 			next = firstOf(n.kids[i], next)
 		}
 		return next
 	case reAlt:
-		var out ahead
-		for _, kid := range n.kids {
+		out := firstOf(n.kids[0], next)
+		for _, kid := range n.kids[1:] {
 			out = out.or(firstOf(kid, next))
 		}
 		return out
 	case reGroup:
 		return firstOf(n.kids[0], next)
 	case reRepeat:
-		out := firstOf(n.kids[0], anything)
+		out := firstOf(n.kids[0], next.any())
 		if n.min == 0 {
 			out = out.or(next)
 		}
@@ -829,10 +829,10 @@ func firstOf(n *reNode, next ahead) ahead {
 			return next
 		}
 		return next.and(firstOf(n.kids[0], anything))
-	case reBOL, reEOL, reWordB:
-		return next
+	case reBackref:
+		return next.any()
 	}
-	return anything
+	return next // of what takes nothing
 }
 
 // takes returns the units that every match of n takes, and those that one can
@@ -1191,7 +1191,7 @@ func (c *reCompiler) repeat(n *reNode, next ahead, k reMatcher) reMatcher {
 	// to be more than once or has a limit
 	outer := c.varies
 	c.varies = outer || min > 1 || max > 1 || canBeEmpty(kid) || hasBackref(kid)
-	once = c.guard(kid, firstOf(kid, anything).or(next), func(s *reState, i int) bool {
+	once = c.guard(kid, firstOf(kid, next.any()).or(next), func(s *reState, i int) bool {
 		if loop := s.loops[slot]; i == loop.start && loop.count > min {
 			return false // an empty iteration that is not needed
 		}
