@@ -44,6 +44,8 @@ module.exports = (options = {}) => {
   if (typeof config !== 'string') {
     throw new TypeError('go4wind: the option `config` is the path of a file. go4wind reads the config itself.')
   }
+  const known = ['command', 'base', 'config', 'optimize', 'transformAssetUrls']
+  const isConfig = !config && Object.keys(options).some((key) => !known.includes(key)) // tailwindcss 3 takes one here
 
   return {
     postcssPlugin: 'go4wind',
@@ -84,7 +86,9 @@ module.exports = (options = {}) => {
       // These are about the config. But Angular needs a node of the stylesheet, and
       // webpack shows its text, so it is the first directive and not the root.
       const directive = root.nodes.find(({ type }) => type === 'atrule') || root.first || root
-      for (const warning of answer.warnings) result.warn(warning, { node: directive })
+      const { warnings } = answer
+      if (isConfig && !isTailwind4) warnings.push(leftOut)
+      for (const warning of warnings) result.warn(warning, { node: directive })
       if (answer.error) {
         const { reason, offset, place } = answer.error
         if (place) {
@@ -154,6 +158,8 @@ function appendNodes(parent, list, sourceOf, postcss) {
   return parent
 }
 
+const leftOut =
+  "go4wind reads a Tailwind config from its file, so it left out the one that this plugin was given. Give it the path instead, such as { config: './tailwind.config.js' }"
 const tooOld = 'go4wind: the program is older than this file with the plugin. Update it, or have it write the file again: go4wind -postcss-plugin'
 
 // toTree returns the nodes of a stylesheet for Tailwind 4, which tells from where
@@ -193,7 +199,7 @@ function append(parent, nodes = [], inputs, postcss) {
   for (const { type, nodes: children, source, ...node } of nodes) {
     let child
     if (type === 'rule') child = postcss.rule({ selector: '', raws: { semicolon: true }, ...node })
-    else if (type === 'atrule') child = postcss.atRule({ params: '', raws: { semicolon: true }, ...node })
+    else if (type === 'atrule') child = postcss.atRule({ name: '', params: '', raws: { semicolon: true }, ...node })
     else if (type === 'decl') child = postcss.decl({ value: '', important: false, ...node })
     else child = postcss.comment({ text: '', raws: { left: '', right: '' }, ...node })
     if (source) child.source = toSource(source, inputs)
