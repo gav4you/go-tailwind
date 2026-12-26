@@ -7,6 +7,7 @@ import (
 	"path"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/gav4you/go4wind/internal/classcheck"
@@ -28,21 +29,43 @@ type others struct {
 	looked    bool
 	have      []func(class string) bool
 	framework bool // there is one whose classes are not known
+	unread    []unread
+}
+
+// unread is a config that Tailwind 4 does not read, because no stylesheet names it.
+type unread struct {
+	file string
+	has  func(class string) bool
 }
 
 func (ot *others) has(class string, f classcheck.Finding) bool {
-	if !ot.looked {
-		ot.looked = true
-		ot.find()
-	}
+	ot.find()
 	if ot.framework && !f.Slip && !strings.ContainsAny(class, ":[(") {
 		return true
 	}
 	return slices.ContainsFunc(ot.have, func(has func(string) bool) bool { return has(class) })
 }
 
+// config returns the config that has a class and that Tailwind 4 does not read, or "".
+func (ot *others) config(class string) string {
+	if ot.version == 3 {
+		return ""
+	}
+	ot.find()
+	for _, u := range ot.unread {
+		if u.has(class) {
+			return u.file
+		}
+	}
+	return ""
+}
+
 // find looks for them in the files of the project.
 func (ot *others) find() {
+	if ot.looked {
+		return
+	}
+	ot.looked = true
 	var configs []string
 	has3 := ot.version == 3
 	pages := map[string]bool{} // what they load, with its config
@@ -73,6 +96,11 @@ func (ot *others) find() {
 		}
 	})
 	if !has3 { // a project that moved to Tailwind 4 can have a config that is left over
+		for _, file := range configs {
+			if c, err := try(func() (*classcheck.Checker, error) { return ot.checkerWith(file) }); err == nil {
+				ot.unread = append(ot.unread, unread{file, exists(c)})
+			}
+		}
 		return
 	}
 	if len(configs) == 0 && ot.version == 4 {
@@ -86,10 +114,14 @@ func (ot *others) find() {
 // add adds the classes of a stylesheet. One that cannot be made has none.
 func (ot *others) add(load func() (*classcheck.Checker, error)) {
 	if c, err := try(load); err == nil {
-		ot.have = append(ot.have, func(class string) bool {
-			exists, err := try(func() (bool, error) { return c.Exists(class), nil })
-			return exists && err == nil
-		})
+		ot.have = append(ot.have, exists(c))
+	}
+}
+
+func exists(c *classcheck.Checker) func(class string) bool {
+	return func(class string) bool {
+		exists, err := try(func() (bool, error) { return c.Exists(class), nil })
+		return exists && err == nil
 	}
 }
 
@@ -141,6 +173,27 @@ func (ot *others) checker4(css, dir string) (*classcheck.Checker, error) {
 		return nil, err
 	}
 	return classcheck.Tailwind4(compiled, noOwn), nil
+}
+
+// checkerWith is for the stylesheet that is checked, with a config that it does not name.
+func (ot *others) checkerWith(config string) (*classcheck.Checker, error) {
+	css, err := ot.o.readInput(os.ReadFile)
+	if err != nil {
+		return nil, err
+	}
+	return ot.checker4(css+"\n"+ot.atConfig(config), ot.o.inputDir())
+}
+
+// atConfig returns the line that makes the stylesheet load a config.
+func (ot *others) atConfig(config string) string {
+	name := config
+	if rel, err := filepath.Rel(realSlashPath(ot.o.inputDir()), realSlashPath(config)); err == nil {
+		name = filepath.ToSlash(rel)
+		if !strings.HasPrefix(name, "../") {
+			name = "./" + name
+		}
+	}
+	return "@config " + strconv.Quote(name) + ";"
 }
 
 // ---- what pages load from a server ----

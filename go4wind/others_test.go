@@ -2,6 +2,7 @@ package go4wind
 
 import (
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -69,5 +70,48 @@ func TestCheckOthers(t *testing.T) {
 		if got := reported(t, Options{Dir: o.Dir, Input: filepath.Join(o.Dir, "app.css")}); got != tt.want {
 			t.Errorf("Tailwind 4, %s: got %s\nwant %s", tt.name, got, tt.want)
 		}
+	}
+}
+
+// TestCheckUnreadConfig has a project that moved to Tailwind 4, which does not look for a
+// config by itself.
+func TestCheckUnreadConfig(t *testing.T) {
+	const (
+		page = "\n-- a.templ --\n<p class=\"mt-2 p-4 font-head bg-opacity-50\"></p>"
+		css  = "\n-- web/app.css --\n@import \"tailwindcss\";"
+		some = `{ theme: { extend: { fontFamily: { head: ["a"] } } } }`
+
+		opacity = `"bg-opacity-50" is not in Tailwind 4`
+		lacks   = `unknown class "font-head": the theme has no font "head"`
+		unread  = `unknown class "font-head": Tailwind 4 doesn't read tailwind.config.js, which has it; add '@config "../tailwind.config.js";' to web/app.css`
+	)
+	for _, tt := range []struct {
+		name, files string
+		want        []string
+	}{
+		{"no config", css, []string{lacks, opacity}},
+		{"one that nothing reads", css + "\n-- tailwind.config.js --\nmodule.exports = " + some, []string{unread, opacity}},
+		{"next to the stylesheet", css + "\n-- web/tailwind.config.ts --\nexport default " + some, []string{
+			`unknown class "font-head": Tailwind 4 doesn't read web/tailwind.config.ts, which has it; add '@config "./tailwind.config.ts";' to web/app.css`, opacity}},
+		{"one that is read", css + "@config '../tailwind.config.js';\n-- tailwind.config.js --\nmodule.exports = " + some, []string{opacity}},
+		{"one that lacks it too", css + "\n-- tailwind.config.js --\nmodule.exports = { theme: { extend: { fontFamily: { body: ['a'] } } } }", []string{lacks, opacity}},
+		{"one that needs Node", css + "\n-- tailwind.config.js --\nmodule.exports = { theme: require('fs').readFileSync('a') }", []string{lacks, opacity}},
+		{"a prefix", strings.Replace(css, `";`, `" prefix(tw);`, 1) + "\n-- b.templ --\n<p class=\"tw:mt-2 tw:p-4 tw:font-head\"></p>\n-- tailwind.config.js --\nmodule.exports = " + some, []string{
+			opacity, strings.Replace(unread, "font-head", "tw:font-head", 1)}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Chdir(writeProject(t, page+tt.files).Dir)
+			res, err := Check(Options{Input: filepath.FromSlash("web/app.css")}, CheckOptions{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := make([]string, len(res.Problems))
+			for i, p := range res.Problems {
+				got[i] = p.Message
+			}
+			if !slices.EqualFunc(got, tt.want, strings.HasPrefix) {
+				t.Errorf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(tt.want, "\n"))
+			}
+		})
 	}
 }

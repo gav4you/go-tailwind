@@ -48,7 +48,7 @@ func (c *checker) commonCauses(problems int) []string {
 		}
 	}
 	group := func(cause classcheck.Cause) classcheck.Cause {
-		if cause.Kind != classcheck.Wrong && cause.Kind != classcheck.NotLoaded {
+		if cause.Kind != classcheck.Wrong && cause.Kind != classcheck.NotLoaded && cause.Kind != classcheck.NotRead {
 			cause.Name = ""
 		}
 		return cause
@@ -97,6 +97,8 @@ func (c *checker) explain(cause classcheck.Cause, names []string) string {
 			return display(c.plugins) + " doesn't load the plugin " + cause.Name
 		}
 		return "the plugin " + cause.Name + " is not loaded"
+	case classcheck.NotRead:
+		return "Tailwind 4 doesn't read " + cause.Name
 	case classcheck.Outdated:
 		return list + " " + is + " from an older version of " + cause.What
 	case classcheck.NotUtility:

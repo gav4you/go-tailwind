@@ -30,6 +30,10 @@ Often the class is right and the stylesheet lacks what it needs, because a compo
 
 With Tailwind 4 each takes one line in `input.css`: `@theme { --color-muted: #f4f4f5; }`, `@plugin "tailwindcss-animate";` and `@theme { --breakpoint-xs: 30rem; }`. With Tailwind 3 they go into the config. [These plugins](config.md#plugins) are part of go4wind, so there is nothing to install.
 
+Tailwind 4 doesn't look for a config by itself, as Tailwind 3 did. If your project still has one and a class needs it, the message has the line that loads it:
+
+    views/home.templ:4:15: unknown class "font-heading": Tailwind 4 doesn't read tailwind.config.js, which has it; add '@config "./tailwind.config.js";' to input.css
+
 With Tailwind 3 a color only takes an opacity when the config says where it goes:
 
     views/button.templ:4:15: "bg-brand/90" has no CSS, because its color is "var(--brand)", without <alpha-value>; did you mean "bg-brand"?
@@ -126,6 +130,16 @@ Who works with the keyboard has to see where on the page it is. Browsers draw an
     views/form.templ:4:52: "focus:outline-none" hides the keyboard focus on this <button>; leave it out, since a click shows no outline anyway
 
 Many templates have this class, because browsers once drew the outline after a click on a button too. They [no longer do](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Selectors/:focus-visible). For an outline of your own write `focus-visible:outline-2 focus-visible:outline-blue-600`, with Tailwind 3 `focus-visible:outline` as well. But with Tailwind 4 this draws nothing next to `outline-none`, so the check reports that too. For a ring write `focus:outline-hidden focus-visible:ring-2`, with Tailwind 3 `focus:outline-none focus-visible:ring-2`. Then there is still an outline with the contrast themes of Windows, which show no rings.
+
+Components from elsewhere, such as those of shadcn/ui, often have `outline-none` next to their ring. With Tailwind 4 these lines in the stylesheet, in no layer, give them all an outline with such a theme:
+
+```css
+@media (forced-colors: active) {
+  :focus-visible {
+    outline: 2px solid;
+  }
+}
+```
 
 The check looks at buttons, links, checkboxes and the like, and not at text fields, because these show a caret. It says nothing when another class, a script or your own CSS may show where the keyboard is. By the [rules for accessible pages](https://www.w3.org/WAI/WCAG22/Techniques/failures/F78) something has to. If you want to leave it as it is, use `-ignore "*outline-none"`.
 
