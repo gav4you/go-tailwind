@@ -35,7 +35,7 @@ export default (options = {}) => {
   const { command = go4wind, optimize = true } = options
   let config
   const finders = new Map() // by environment
-  const said = new Map() // the warnings of the last answer, by stylesheet
+  const sheets = new Map() // the last answer for each stylesheet
   return plugin({
     name: 'go4wind',
     enforce: 'pre',
@@ -53,41 +53,79 @@ export default (options = {}) => {
         if (!finders.has(environment)) {
           finders.set(environment, createFinder(this.environment?.config ?? config, environment === 'ssr'))
         }
-        const answer = await ask(
-          command,
-          {
-            css,
-            from: id,
-            dir: config.root,
-            optimize: isOptimized,
-            minify: isOptimized && (typeof optimize === 'object' ? optimize.minify !== false : config.build.cssMinify !== false),
-            vite: { file: path.resolve(id.replace(/\?.*$/, '')), environment, sourceMap: Boolean(config.css.devSourcemap) },
-          },
-          finders.get(environment),
-        )
+        const request = {
+          css,
+          from: id,
+          dir: config.root,
+          optimize: isOptimized,
+          minify: isOptimized && (typeof optimize === 'object' ? optimize.minify !== false : config.build.cssMinify !== false),
+          vite: { file: fileOf(id), environment, sourceMap: Boolean(config.css.devSourcemap) },
+        }
+        const build = () => ask(command, request, finders.get(environment))
+        const answer = await build()
 
         for (const file of answer.files) this.addWatchFile(file)
         for (const { dir, glob } of answer.globs) {
           this.addWatchFile(path.posix.join(relativeTo(config.root, dir), glob))
         }
-        for (const warning of answer.warnings) if (!said.get(id)?.includes(warning)) this.warn(warning)
+        const said = sheets.get(id)?.warnings ?? []
+        for (const warning of answer.warnings) if (!said.includes(warning)) this.warn(warning)
         if (answer.error) throw mistake(answer.error, id, config)
-        said.set(id, answer.warnings)
+        const scans = answer.globs.length > 0 || css.includes('@source') // a source that is not there yet has no glob
+        sheets.set(id, { ...answer, scans, build })
         if (!answer.unchanged) return { code: answer.css, map: answer.map ?? null }
       },
     },
-    hotUpdate: addStylesheets,
-    handleHotUpdate: addStylesheets, // its name in Vite 5
+    // After the other plugins, because some would take a stylesheet for a module of the file
+    hotUpdate: { order: 'post', handler: addStylesheets },
+    handleHotUpdate: { order: 'post', handler: addStylesheets }, // its name in Vite 5
+    // Vite only updates a stylesheet when a file changes that it was made from, and a new
+    // file is none. So this builds it again when there is one in Vite's folder, and before a
+    // page loads it, because the file can also be where Vite does not look, such as in a
+    // folder with the templates of a Go program
+    configureServer(server) {
+      const environments = Object.values(server.environments ?? { server }) // Vite 5 has only one
+      const lookAgain = async (isWanted, update) => {
+        for (const [id, sheet] of sheets) {
+          const modules = environments.map(({ moduleGraph }) => moduleGraph.getModuleById(id))
+          if (!sheet.scans || !modules.some(isWanted)) continue
+          const { css, files, warnings } = await sheet.build().catch(() => sheet)
+          for (const warning of warnings) {
+            if (!sheet.warnings.includes(warning)) config.logger.warn(`warning: ${warning}\n  Plugin: go4wind\n  File: ${id}`, { timestamp: true })
+          }
+          if (css !== sheet.css) environments.forEach((environment, i) => modules[i] && update(environment, modules[i]))
+          Object.assign(sheet, { css, files, warnings })
+        }
+      }
+      let timer
+      server.watcher.on('add', () => {
+        clearTimeout(timer) // often many come at once
+        timer = setTimeout(lookAgain, 50, isUsed, (environment, module) => environment.reloadModule(module))
+      })
+      server.middlewares.use(({ url }, _, next) => {
+        const isWanted = (module) => isBuilt(module) && url.includes(encodeURI(path.basename(module.file))) // Vite builds the others
+        lookAgain(isWanted, ({ moduleGraph }, module) => moduleGraph.invalidateModule(module)).then(() => next(), next)
+      })
+    },
   })
+
+  // addStylesheets adds the stylesheets with classes of a changed file. Vite knows none for
+  // a new file. And up to version 6 it forgets them when the page could load the file, but
+  // has not yet, as with import(). For HTML it loads the page again.
+  function addStylesheets({ file, modules, server }) {
+    if (file.endsWith('.html')) return
+    const { moduleGraph } = this?.environment ?? server
+    const ids = [...sheets.keys()].filter((id) => sheets.get(id).files.includes(file))
+    if (ids.length) return [...modules, ...ids.map((id) => moduleGraph.getModuleById(id)).filter(isUsed)]
+  }
 }
 
-// addStylesheets adds the stylesheets that a changed file has classes for. Up to version 6,
-// Vite forgets them when the page could load the file, but has not yet, as with import().
-function addStylesheets({ modules }) {
-  const waiting = modules.filter((file) => file.isSelfAccepting === undefined)
-  const stylesheets = waiting.flatMap((file) => [...file.importers].filter(({ id }) => id && isStylesheet(id)))
-  if (stylesheets.length) return [...modules, ...stylesheets]
-}
+// isUsed tells whether a page can have a stylesheet. Vite still knows the ones that are gone,
+// and can have no result any more for one that the page will not ask for again
+const isUsed = (module) => Boolean(isBuilt(module) ?? module?.importers.size)
+const isBuilt = (module) => module?.transformResult ?? module?.ssrTransformResult // in Vite 5, the latter is the server's
+
+const fileOf = (id) => path.resolve(id.replace(/\?.*$/, ''))
 
 // TypeScript would compare the plugin with the types of the project's version of
 // Vite.
