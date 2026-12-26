@@ -1,6 +1,7 @@
 package go4wind
 
 import (
+	"maps"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -116,6 +117,7 @@ func (t *libraryTracker) list(l *listing) {
 			visit(dir)
 		}
 	}
+	maps.DeleteFunc(t.folders, func(dir string, _ *packageFolder) bool { return !seen[dir] })
 	l.sources = slices.Compact(byPath(l.sources))
 }
 
@@ -135,15 +137,18 @@ func byPath(list []entry) []entry {
 // another one, it calls note with each file that led to it, and returns the
 // library files that came or went. Otherwise it returns nil.
 func (t *libraryTracker) search(dir string, l *listing) (finish func(note func(path string)) (moved map[string]bool)) {
-	last := t.last
-	var changed []string
+	last, looked := t.last, l.sources
+	var changed, unsure []string
 	if last == nil {
 		last = &libraries{}
 		t.folders = map[string]*packageFolder{}
-	} else if changed = t.changed(l.sources); len(changed) == 0 {
+	} else if changed, unsure = t.changed(looked); changed == nil && unsure == nil {
 		return func(func(string)) map[string]bool { return nil }
 	}
-	start := clock()
+	start, folders, before := clock(), maps.Clone(t.folders), t.deps
+	isNew := func(path string) bool { // in a folder that was listed at the look
+		return folders[filepath.Dir(filepath.FromSlash(path))] != nil && !slices.ContainsFunc(looked, func(e entry) bool { return e.path == path })
+	}
 	var files []string
 	for _, e := range l.found {
 		files = append(files, e.path)
@@ -155,10 +160,28 @@ func (t *libraryTracker) search(dir string, l *listing) (finish func(note func(p
 	return func(note func(path string)) (moved map[string]bool) {
 		t.last = <-answer
 		t.list(l)
+
+		// A file can also have been saved since the look at it, before the search read it or
+		// after. If it came or went, the next look has to notice that once more.
 		sources := map[string]*importer{}
+		for _, e := range looked {
+			now, f := stat(e.path), t.sources[e.path]
+			if now.size < 0 {
+				sources[e.path] = &importer{entry: e}
+			}
+			if f != nil && now != e {
+				if f := *f; slices.Contains(unsure, e.path) || f.changed(now) {
+					changed = append(changed, e.path)
+				}
+			}
+		}
 		for _, e := range l.sources {
 			f := t.sources[e.path]
 			if f == nil {
+				if isNew(e.path) {
+					changed = append(changed, e.path)
+					continue
+				}
 				// Saved during the search, it may have changed.
 				f = &importer{entry: e, settled: e.mod < start.UnixNano() && settled(e.mod, start), known: !isImporter(e.path)}
 			}
@@ -168,6 +191,10 @@ func (t *libraryTracker) search(dir string, l *listing) (finish func(note func(p
 
 		if slices.Equal(last.modules, t.last.modules) && slices.Equal(last.files, t.last.files) && slices.Equal(last.warnings, t.last.warnings) {
 			return nil
+		}
+		before.changed(func(file string) { changed = append(changed, file) })
+		if changed == nil {
+			changed = unsure
 		}
 		for _, file := range changed {
 			note(file)
@@ -183,11 +210,11 @@ func (t *libraryTracker) search(dir string, l *listing) (finish func(note func(p
 	}
 }
 
-// changed returns the files whose change since the last search can give
-// another answer.
-func (t *libraryTracker) changed(sources []entry) []string {
-	var out, unsure []string
-	t.deps.changed(func(file string) { out = append(out, file) })
+// changed returns the files whose change since the last search can give another
+// answer. The unsure ones were last saved so shortly before that search that a save
+// after it might not show.
+func (t *libraryTracker) changed(sources []entry) (sure, unsure []string) {
+	t.deps.changed(func(file string) { sure = append(sure, file) })
 	listed := map[string]bool{}
 	for _, e := range sources {
 		listed[e.path] = true
@@ -200,22 +227,17 @@ func (t *libraryTracker) changed(sources []entry) []string {
 			continue
 		}
 		if saved || known {
-			out = append(out, e.path)
+			sure = append(sure, e.path)
 		} else {
-			// Last saved so shortly before the search that a save after it
-			// might not show.
 			unsure = append(unsure, e.path)
 		}
 	}
 	for file := range t.sources {
 		if !listed[file] {
-			out = append(out, file)
+			sure = append(sure, file)
 		}
 	}
-	if out == nil {
-		return unsure
-	}
-	return out
+	return sure, unsure
 }
 
 // watched returns what a program that watches files itself has to look at

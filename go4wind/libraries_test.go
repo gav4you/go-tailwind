@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -799,6 +800,69 @@ func TestLibrariesSameTime(t *testing.T) {
 		if err != nil || strings.Contains(res.CSS, ".p-7 {") != (path == "icon") || strings.Contains(res.CSS, ".p-1 {") != (path == "button") {
 			t.Fatalf("importing %s: err %v, files %q", path, err, res.Files)
 		}
+	}
+}
+
+// TestLibrariesSavedDuringLook: a file can be saved at any time while Watch looks at the
+// files. The event names it alone, also when others are just as new.
+func TestLibrariesSavedDuringLook(t *testing.T) {
+	icon := "package main\n\nimport _ \"example.com/ui/icon\"\n"
+	for name, save := range map[string]struct{ file, before, after, was, is string }{
+		"template": {"home.templ", "p-4", "package main\n\nimport _ \"example.com/ui/button\"\n\n// p-4\n", "p-4", "p-1 p-3 p-4 p-5"},
+		"Go file":  {"main.go", "package main\n", icon, "p-4", "p-4 p-7"},
+		"new":      {"icon.go", "", icon, "p-4", "p-4 p-7"},
+		"removed":  {"icon.go", icon, "", "p-4 p-7", "p-4"},
+		"go.mod":   {"go.mod", app["go.mod"] + replaceTempl, app["go.mod"] + replaceTempl + replaceUI, "p-4", "p-4 p-7"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			offline(t)
+			defer func() { clock = time.Now }()
+			p := newProject(t, map[string]string{"tailwind.json": configJSON(t, nil), "input.css": "@tailwind utilities;\n"})
+			tree(t, p.dir, "ui", ui)
+			tree(t, p.dir, "templ", templStub)
+			for call, saved := 1, true; saved; call++ {
+				app := map[string]string{"go.mod": app["go.mod"] + replaceUI + replaceTempl, "main.go": "package main\n", "home.templ": "p-4"}
+				if save.file == "go.mod" {
+					app["icon.go"] = icon
+				}
+				app[save.file] = save.before
+				dir := fmt.Sprintf("app%d/", call)
+				for file, text := range app {
+					if text != "" {
+						p.write(dir+file, text)
+					}
+				}
+				o := p.options()
+				o.Dir, o.Content = p.path(dir), []string{"./*.templ"}
+				w := watcher{b: NewBuilder(o)}
+				e, _, _ := w.look()
+				p.check(e, "", "", save.was)
+
+				// The look asks for the time at every step.
+				var calls atomic.Int32
+				clock = func() time.Time {
+					if calls.Add(1) != int32(call) {
+					} else if save.after == "" {
+						p.remove(dir + save.file)
+					} else {
+						p.write(dir+save.file, save.after)
+					}
+					return time.Now()
+				}
+				e, report, _ := w.look()
+				clock = time.Now
+				if saved = calls.Load() >= int32(call); !saved {
+					break
+				}
+				for looks := 0; !report && looks < 5; looks++ {
+					e, report, _ = w.look()
+				}
+				if !report || p.names(e) != dir+save.file {
+					t.Errorf("saved at step %d: reported %v, changed %q", call, report, p.names(e))
+				}
+				p.check(e, p.names(e), "", save.is)
+			}
+		})
 	}
 }
 
