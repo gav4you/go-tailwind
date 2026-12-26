@@ -207,7 +207,11 @@ func (ds *designSystem) containerNodes(container any) []*node {
 				continue
 			}
 			width := jsString(value)
-			replaced.set(name, atRule("@media", "(width >= "+width+")", decl("max-width", width)))
+			rule := atRule("@media", "(width >= "+width+")")
+			if !isNullish(value) {
+				rule.nodes = append(rule.nodes, decl("max-width", width))
+			}
+			replaced.set(name, rule)
 		}
 	}
 
@@ -215,7 +219,13 @@ func (ds *designSystem) containerNodes(container any) []*node {
 	values := map[string][]*node{}
 	for name, value := range entries(padding) {
 		if name != "DEFAULT" {
-			width, _ := ds.theme.resolveValue(name, "--breakpoint")
+			width, ok := ds.theme.resolveValue(name, "--breakpoint")
+			if !ok && replaced != nil {
+				_, ok = replaced.get(name)
+			}
+			if !ok {
+				continue // it is for no screen
+			}
 			paddings = append(paddings, breakpoint{name, width})
 			if !isNullish(value) {
 				values[name] = []*node{decl("padding-inline", jsString(value))}

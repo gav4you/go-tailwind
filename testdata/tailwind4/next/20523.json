@@ -1,0 +1,188 @@
+{
+  "what": "An older `container` config can have a padding for a screen that is no breakpoint",
+  "version": "0.0.0-insiders.Xe4b450a",
+  "cases": [
+    {
+      "test": "a padding for a screen of the container",
+      "css": "@theme default { --breakpoint-sm: 40rem; --breakpoint-md: 48rem; --breakpoint-lg: 64rem; } @theme { --breakpoint-lg: 70rem; } @config \"./config.js\"; @tailwind utilities;",
+      "base": "/base",
+      "modules": [
+        {
+          "kind": "config",
+          "id": "./config.js",
+          "from": "/base",
+          "base": "/base",
+          "source": "module.exports = {\n  \"theme\": {\n    \"container\": {\n      \"padding\": {\n        \"sm\": \"2rem\",\n        \"md\": \"3rem\",\n        \"xs\": \"1rem\"\n      },\n      \"screens\": {\n        \"xs\": \"30rem\",\n        \"md\": \"48rem\"\n      }\n    }\n  }\n}"
+        }
+      ],
+      "builds": [
+        {
+          "candidates": [
+            "container",
+            "md:container"
+          ],
+          "css": "/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */\n.container {\n  width: 100%;\n  @media (width >= 40rem) {\n    max-width: 40rem;\n  }\n  @media (width >= 48rem) {\n    max-width: 48rem;\n  }\n  @media (width >= 70rem) {\n    max-width: 70rem;\n  }\n}\n@media (width >= 40rem) {\n  .container {\n    max-width: none;\n  }\n}\n@media (width >= 30rem) {\n  .container {\n    max-width: 30rem;\n    padding-inline: 1rem;\n  }\n}\n@media (width >= 48rem) {\n  .container {\n    max-width: 48rem;\n    padding-inline: 3rem;\n  }\n  .md\\:container {\n    width: 100%;\n  }\n  @media (width >= 40rem) {\n    .md\\:container {\n      max-width: 40rem;\n    }\n  }\n  @media (width >= 48rem) {\n    .md\\:container {\n      max-width: 48rem;\n    }\n  }\n  @media (width >= 70rem) {\n    .md\\:container {\n      max-width: 70rem;\n    }\n  }\n  @media (width >= 40rem) {\n    .md\\:container {\n      max-width: none;\n    }\n  }\n  @media (width >= 30rem) {\n    .md\\:container {\n      max-width: 30rem;\n      padding-inline: 1rem;\n    }\n  }\n  @media (width >= 48rem) {\n    .md\\:container {\n      max-width: 48rem;\n      padding-inline: 3rem;\n    }\n  }\n}\n"
+        }
+      ],
+      "features": 84,
+      "root": null,
+      "sources": []
+    },
+    {
+      "test": "a padding for no screen",
+      "css": "@theme default { --breakpoint-sm: 40rem; --breakpoint-md: 48rem; --breakpoint-lg: 64rem; } @theme { --breakpoint-lg: 70rem; } @config \"./config.js\"; @tailwind utilities;",
+      "base": "/base",
+      "modules": [
+        {
+          "kind": "config",
+          "id": "./config.js",
+          "from": "/base",
+          "base": "/base",
+          "source": "module.exports = {\n  \"theme\": {\n    \"container\": {\n      \"center\": true,\n      \"padding\": {\n        \"DEFAULT\": \"1rem\",\n        \"xs\": \"0.5rem\",\n        \"lg\": \"2rem\",\n        \"sm\": \"3rem\"\n      }\n    }\n  }\n}"
+        }
+      ],
+      "builds": [
+        {
+          "candidates": [
+            "container",
+            "md:container"
+          ],
+          "css": "/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */\n.container {\n  width: 100%;\n  @media (width >= 40rem) {\n    max-width: 40rem;\n  }\n  @media (width >= 48rem) {\n    max-width: 48rem;\n  }\n  @media (width >= 70rem) {\n    max-width: 70rem;\n  }\n  margin-inline: auto;\n  padding-inline: 1rem;\n  @media (width >= 40rem) {\n    padding-inline: 3rem;\n  }\n  @media (width >= 70rem) {\n    padding-inline: 2rem;\n  }\n}\n@media (width >= 48rem) {\n  .md\\:container {\n    width: 100%;\n  }\n  @media (width >= 40rem) {\n    .md\\:container {\n      max-width: 40rem;\n    }\n  }\n  @media (width >= 48rem) {\n    .md\\:container {\n      max-width: 48rem;\n    }\n  }\n  @media (width >= 70rem) {\n    .md\\:container {\n      max-width: 70rem;\n    }\n  }\n  .md\\:container {\n    margin-inline: auto;\n    padding-inline: 1rem;\n  }\n  @media (width >= 40rem) {\n    .md\\:container {\n      padding-inline: 3rem;\n    }\n  }\n  @media (width >= 70rem) {\n    .md\\:container {\n      padding-inline: 2rem;\n    }\n  }\n}\n"
+        }
+      ],
+      "features": 84,
+      "root": null,
+      "sources": []
+    },
+    {
+      "test": "only a padding for no screen",
+      "css": "@theme default { --breakpoint-sm: 40rem; --breakpoint-md: 48rem; --breakpoint-lg: 64rem; } @theme { --breakpoint-lg: 70rem; } @config \"./config.js\"; @tailwind utilities;",
+      "base": "/base",
+      "modules": [
+        {
+          "kind": "config",
+          "id": "./config.js",
+          "from": "/base",
+          "base": "/base",
+          "source": "module.exports = {\n  \"theme\": {\n    \"container\": {\n      \"padding\": {\n        \"xs\": \"0.5rem\"\n      }\n    }\n  }\n}"
+        }
+      ],
+      "builds": [
+        {
+          "candidates": [
+            "container",
+            "md:container"
+          ],
+          "css": "/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */\n.container {\n  width: 100%;\n  @media (width >= 40rem) {\n    max-width: 40rem;\n  }\n  @media (width >= 48rem) {\n    max-width: 48rem;\n  }\n  @media (width >= 70rem) {\n    max-width: 70rem;\n  }\n}\n@media (width >= 48rem) {\n  .md\\:container {\n    width: 100%;\n  }\n  @media (width >= 40rem) {\n    .md\\:container {\n      max-width: 40rem;\n    }\n  }\n  @media (width >= 48rem) {\n    .md\\:container {\n      max-width: 48rem;\n    }\n  }\n  @media (width >= 70rem) {\n    .md\\:container {\n      max-width: 70rem;\n    }\n  }\n}\n"
+        }
+      ],
+      "features": 84,
+      "root": null,
+      "sources": []
+    },
+    {
+      "test": "a padding for no screen, next to those of the container",
+      "css": "@theme default { --breakpoint-sm: 40rem; --breakpoint-md: 48rem; --breakpoint-lg: 64rem; } @theme { --breakpoint-lg: 70rem; } @config \"./config.js\"; @tailwind utilities;",
+      "base": "/base",
+      "modules": [
+        {
+          "kind": "config",
+          "id": "./config.js",
+          "from": "/base",
+          "base": "/base",
+          "source": "module.exports = {\n  \"theme\": {\n    \"container\": {\n      \"padding\": {\n        \"xs\": \"0.5rem\",\n        \"md\": \"1rem\",\n        \"lg\": \"3rem\"\n      },\n      \"screens\": {\n        \"md\": \"40rem\",\n        \"wide\": {\n          \"min\": \"90rem\"\n        },\n        \"odd\": {\n          \"max\": \"1rem\"\n        }\n      }\n    }\n  }\n}"
+        }
+      ],
+      "builds": [
+        {
+          "candidates": [
+            "container",
+            "md:container"
+          ],
+          "css": "/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */\n.container {\n  width: 100%;\n  @media (width >= 40rem) {\n    max-width: 40rem;\n  }\n  @media (width >= 48rem) {\n    max-width: 48rem;\n  }\n  @media (width >= 70rem) {\n    max-width: 70rem;\n  }\n}\n@media (width >= 40rem) {\n  .container {\n    max-width: none;\n    max-width: 40rem;\n    padding-inline: 1rem;\n  }\n}\n@media (width >= 90rem) {\n  .container {\n    max-width: 90rem;\n  }\n}\n@media (width >= 48rem) {\n  .md\\:container {\n    width: 100%;\n  }\n  @media (width >= 40rem) {\n    .md\\:container {\n      max-width: 40rem;\n    }\n  }\n  @media (width >= 48rem) {\n    .md\\:container {\n      max-width: 48rem;\n    }\n  }\n  @media (width >= 70rem) {\n    .md\\:container {\n      max-width: 70rem;\n    }\n  }\n  @media (width >= 40rem) {\n    .md\\:container {\n      max-width: none;\n      max-width: 40rem;\n      padding-inline: 1rem;\n    }\n  }\n  @media (width >= 90rem) {\n    .md\\:container {\n      max-width: 90rem;\n    }\n  }\n}\n"
+        }
+      ],
+      "features": 84,
+      "root": null,
+      "sources": []
+    },
+    {
+      "test": "a padding for a screen without a width",
+      "css": "@theme default { --breakpoint-sm: 40rem; --breakpoint-md: 48rem; --breakpoint-lg: 64rem; } @theme { --breakpoint-lg: 70rem; } @config \"./config.js\"; @tailwind utilities;",
+      "base": "/base",
+      "modules": [
+        {
+          "kind": "config",
+          "id": "./config.js",
+          "from": "/base",
+          "base": "/base",
+          "source": "module.exports = {\n  \"theme\": {\n    \"container\": {\n      \"padding\": {\n        \"odd\": \"0.5rem\",\n        \"md\": \"1rem\"\n      },\n      \"screens\": {\n        \"odd\": {\n          \"max\": \"1rem\"\n        },\n        \"md\": \"48rem\"\n      }\n    }\n  }\n}"
+        }
+      ],
+      "builds": [
+        {
+          "candidates": [
+            "container",
+            "md:container"
+          ],
+          "css": "/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */\n.container {\n  width: 100%;\n  @media (width >= 40rem) {\n    max-width: 40rem;\n  }\n  @media (width >= 48rem) {\n    max-width: 48rem;\n  }\n  @media (width >= 70rem) {\n    max-width: 70rem;\n  }\n}\n@media (width >= 40rem) {\n  .container {\n    max-width: none;\n  }\n}\n@media (width >= 48rem) {\n  .container {\n    max-width: 48rem;\n    padding-inline: 1rem;\n  }\n  .md\\:container {\n    width: 100%;\n  }\n  @media (width >= 40rem) {\n    .md\\:container {\n      max-width: 40rem;\n    }\n  }\n  @media (width >= 48rem) {\n    .md\\:container {\n      max-width: 48rem;\n    }\n  }\n  @media (width >= 70rem) {\n    .md\\:container {\n      max-width: 70rem;\n    }\n  }\n  @media (width >= 40rem) {\n    .md\\:container {\n      max-width: none;\n    }\n  }\n  @media (width >= 48rem) {\n    .md\\:container {\n      max-width: 48rem;\n      padding-inline: 1rem;\n    }\n  }\n}\n"
+        }
+      ],
+      "features": 84,
+      "root": null,
+      "sources": []
+    },
+    {
+      "test": "a padding for a screen of the config",
+      "css": "@theme default { --breakpoint-sm: 40rem; --breakpoint-md: 48rem; --breakpoint-lg: 64rem; } @theme { --breakpoint-lg: 70rem; } @config \"./config.js\"; @tailwind utilities;",
+      "base": "/base",
+      "modules": [
+        {
+          "kind": "config",
+          "id": "./config.js",
+          "from": "/base",
+          "base": "/base",
+          "source": "module.exports = {\n  \"theme\": {\n    \"container\": {\n      \"padding\": {\n        \"xs\": \"0.5rem\",\n        \"3xl\": \"1rem\"\n      }\n    },\n    \"extend\": {\n      \"screens\": {\n        \"xs\": \"20rem\",\n        \"3xl\": \"120rem\"\n      }\n    }\n  }\n}"
+        }
+      ],
+      "builds": [
+        {
+          "candidates": [
+            "container",
+            "md:container"
+          ],
+          "css": "/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */\n.container {\n  width: 100%;\n  @media (width >= 20rem) {\n    max-width: 20rem;\n  }\n  @media (width >= 40rem) {\n    max-width: 40rem;\n  }\n  @media (width >= 48rem) {\n    max-width: 48rem;\n  }\n  @media (width >= 70rem) {\n    max-width: 70rem;\n  }\n  @media (width >= 120rem) {\n    max-width: 120rem;\n  }\n}\n@media (width >= 20rem) {\n  .container {\n    padding-inline: 0.5rem;\n  }\n}\n@media (width >= 120rem) {\n  .container {\n    padding-inline: 1rem;\n  }\n}\n@media (width >= 48rem) {\n  .md\\:container {\n    width: 100%;\n  }\n  @media (width >= 20rem) {\n    .md\\:container {\n      max-width: 20rem;\n    }\n  }\n  @media (width >= 40rem) {\n    .md\\:container {\n      max-width: 40rem;\n    }\n  }\n  @media (width >= 48rem) {\n    .md\\:container {\n      max-width: 48rem;\n    }\n  }\n  @media (width >= 70rem) {\n    .md\\:container {\n      max-width: 70rem;\n    }\n  }\n  @media (width >= 120rem) {\n    .md\\:container {\n      max-width: 120rem;\n    }\n  }\n  @media (width >= 20rem) {\n    .md\\:container {\n      padding-inline: 0.5rem;\n    }\n  }\n  @media (width >= 120rem) {\n    .md\\:container {\n      padding-inline: 1rem;\n    }\n  }\n}\n"
+        }
+      ],
+      "features": 84,
+      "root": null,
+      "sources": []
+    },
+    {
+      "test": "a screen without a width",
+      "css": "@theme default { --breakpoint-sm: 40rem; --breakpoint-md: 48rem; --breakpoint-lg: 64rem; } @theme { --breakpoint-lg: 70rem; } @config \"./config.js\"; @tailwind utilities;",
+      "base": "/base",
+      "modules": [
+        {
+          "kind": "config",
+          "id": "./config.js",
+          "from": "/base",
+          "base": "/base",
+          "source": "module.exports = {\n  \"theme\": {\n    \"container\": {\n      \"padding\": {\n        \"sm\": \"5px\"\n      },\n      \"screens\": {\n        \"sm\": {\n          \"min\": null\n        },\n        \"md\": {\n          \"min\": null\n        },\n        \"lg\": \"2px\"\n      }\n    }\n  }\n}"
+        }
+      ],
+      "builds": [
+        {
+          "candidates": [
+            "container",
+            "md:container"
+          ],
+          "css": "/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */\n.container {\n  width: 100%;\n  @media (width >= 40rem) {\n    max-width: 40rem;\n  }\n  @media (width >= 48rem) {\n    max-width: 48rem;\n  }\n  @media (width >= 70rem) {\n    max-width: 70rem;\n  }\n}\n@media (width >= 40rem) {\n  .container {\n    max-width: none;\n  }\n}\n@media (width >= null) {\n  .container {\n    padding-inline: 5px;\n  }\n}\n@media (width >= 2px) {\n  .container {\n    max-width: 2px;\n  }\n}\n@media (width >= 48rem) {\n  .md\\:container {\n    width: 100%;\n  }\n  @media (width >= 40rem) {\n    .md\\:container {\n      max-width: 40rem;\n    }\n  }\n  @media (width >= 48rem) {\n    .md\\:container {\n      max-width: 48rem;\n    }\n  }\n  @media (width >= 70rem) {\n    .md\\:container {\n      max-width: 70rem;\n    }\n  }\n  @media (width >= 40rem) {\n    .md\\:container {\n      max-width: none;\n    }\n  }\n  @media (width >= null) {\n    .md\\:container {\n      padding-inline: 5px;\n    }\n  }\n  @media (width >= 2px) {\n    .md\\:container {\n      max-width: 2px;\n    }\n  }\n}\n"
+        }
+      ],
+      "features": 84,
+      "root": null,
+      "sources": []
+    }
+  ]
+}
