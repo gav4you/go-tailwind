@@ -1,6 +1,9 @@
 package classfind
 
 import (
+	"math/rand/v2"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -255,6 +258,50 @@ func TestFindLong(t *testing.T) {
 	for _, src := range []string{long + "'" + strings.Repeat("b ", 100) + "')", long + "['" + strings.Repeat("b", 100) + "'])"} {
 		if lists := Find("a.js", src); len(lists) == 0 {
 			t.Errorf("no list in %.30s", src)
+		}
+	}
+}
+
+// TestLikeExpressions compares loops with the regular expressions that say the same and
+// that take 20 to 50 times as long.
+func TestLikeExpressions(t *testing.T) {
+	quotedRe := map[byte]*regexp.Regexp{
+		'"':  regexp.MustCompile(`"(?:[^"\\\n]|\\.)*"`),
+		'\'': regexp.MustCompile(`'(?:[^'\\\n]|\\.)*'`),
+		'`':  regexp.MustCompile("`[^`]*`"),
+	}
+	commentRe := regexp.MustCompile(`(?m)(^|\s)//.*$`)
+	selectorRe := regexp.MustCompile(`(?:^|[\s>+~,(\]])[\w-]*((?:\.-?[a-zA-Z_][\w-]*)+)`)
+	pieces := append(strings.Split("class,Class,CLASS,cls,Cls,es,Name,s,List,:list,ES,_NAMES,:=,=>,//,.a,.-b", ","), strings.Split("\"'`][? \t\n\r\f:=+>a.$@-\\é\xff()_9#~,{}/", "")...)
+	rnd := rand.New(rand.NewPCG(1, 2))
+	for range 30_000 {
+		var b strings.Builder
+		for range 1 + rnd.IntN(16) {
+			b.WriteString(pieces[rnd.IntN(len(pieces))])
+		}
+		src := b.String()
+		if got, want := names(src), nameRe.FindAllStringSubmatchIndex(src, -1); !slices.EqualFunc(got, want, slices.Equal) {
+			t.Fatalf("names in %q: got %v, want %v", src, got, want)
+		}
+		for quote, re := range quotedRe {
+			var got [][]int
+			for start, end := stringFrom(src, 0, quote); start >= 0; start, end = stringFrom(src, end+1, quote) {
+				got = append(got, []int{start - 1, end + 1})
+			}
+			if want := re.FindAllStringIndex(src, -1); !slices.EqualFunc(got, want, slices.Equal) {
+				t.Fatalf("strings in %q: got %v, want %v", src, got, want)
+			}
+		}
+		if got, want := blankStyleComments(src), commentRe.ReplaceAllString(src, "$1"); got != want {
+			t.Fatalf("%q without comments: got %q, want %q", src, got, want)
+		}
+		selector := strings.NewReplacer(`"`, "", "\n", "").Replace(src)
+		var want []string
+		for _, m := range selectorRe.FindAllStringSubmatch(selector, -1) {
+			want = append(want, strings.Split(m[1][1:], ".")...)
+		}
+		if got := Selected(`"` + selector + `"`); !slices.Equal(got, want) {
+			t.Fatalf("classes in the selector %q: got %v, want %v", selector, got, want)
 		}
 	}
 }

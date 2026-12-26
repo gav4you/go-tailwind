@@ -81,19 +81,19 @@ func (t *themes) look(c *checker, file, src string, lists []list) {
 			}
 		}
 	}
-	if !themeRe.MatchString(src) || !isPage && !strings.Contains(src, "dark:") { // else it can be for a page without Tailwind
+	if !isPage && !strings.Contains(src, "dark:") || !themeRe.MatchString(src) { // without dark: it can be for a page without Tailwind
 		return
 	}
 	src, _ = c.boxes(file, src)
-	isChosen := chooseRe.MatchString(src)
-	if at := setClassRe.FindStringSubmatchIndex(src); at != nil && isChosen && (at[4] < 0 || darkTextRe.MatchString(src)) {
+	isChosen := func() bool { return chooseRe.MatchString(src) }
+	if at := setClassRe.FindStringSubmatchIndex(src); at != nil && isChosen() && (at[4] < 0 || darkTextRe.MatchString(src)) {
 		t.class = &choice{file, src, max(at[2], at[4], at[6]), "dark"}
 	} else if at := bindClassRe.FindStringSubmatchIndex(src); at != nil {
 		t.class = &choice{file, src, max(at[2], at[4]), "dark"}
 	} else if t.attribute != nil {
 	} else if at := pageThemeRe.FindStringSubmatchIndex(src); at != nil {
 		t.attribute = &choice{file, src, at[2], "data-theme"}
-	} else if at := setThemeRe.FindStringSubmatchIndex(src); at != nil && isChosen && (darkTextRe.MatchString(src) || darkRuleRe.MatchString(c.sheet)) {
+	} else if at := setThemeRe.FindStringSubmatchIndex(src); at != nil && isChosen() && (darkTextRe.MatchString(src) || darkRuleRe.MatchString(c.sheet)) {
 		t.attribute = &choice{file, src, max(at[2], at[4]), "data-theme"}
 	}
 }
