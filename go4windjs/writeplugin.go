@@ -544,14 +544,17 @@ func (g *migration) darkVariant(o *goja.Object) any {
 func (g *migration) formats(c *apiCall, class string) (formats list) {
 	root := tailwind.ParseCSS(g.build([]tailwind.Plugin{g.replay(c)}, []string{class}))
 	selector := "." + escapeClass(class)
+	inOneWay := func(s string) string { // a variant can write \_ for a _ in a name, for example
+		return className.ReplaceAllStringFunc(s, func(name string) string { return "." + escapeClass(unescape(name[1:])) })
+	}
 	var walk func(n *tailwind.Node, around []string)
 	walk = func(n *tailwind.Node, around []string) {
 		for _, n := range n.Nodes {
 			switch {
 			case n.Type == tailwind.AtRuleNode && n.HasBody:
 				walk(n, append(slices.Clone(around), "@"+n.Name+" "+n.Params))
-			case n.Type == tailwind.RuleNode && strings.Contains(n.Selector, selector):
-				format := strings.ReplaceAll(n.Selector, selector, "&")
+			case n.Type == tailwind.RuleNode && strings.Contains(inOneWay(n.Selector), selector):
+				format := strings.ReplaceAll(inOneWay(n.Selector), selector, "&")
 				for i := len(around) - 1; i >= 0; i-- {
 					if format == "&" {
 						format = around[i]

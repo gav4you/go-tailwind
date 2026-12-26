@@ -32,6 +32,8 @@ export const Save = () => <button className="outline-none focus:outline-[3px]" o
 <button class="outline-none focus-visible:outline-2 focus-visible:outline-solid">d</button>
 <button class="outline-none md:focus:outline-solid">e</button>
 <button class="outline-2 focus:outline-none">f</button>
+<button class="outline-dashed focus:outline-none">f</button>
+<button class="outline-2 outline-none">f</button>
 <button class="outline-offset-2">g</button>
 <button class="outline-none opacity-0">h</button>
 <button class="outline-none sr-only">i</button>
@@ -62,7 +64,7 @@ export const Save = () => <button className="outline-none focus:outline-[3px]" o
 Save.tsx:1:59: "focus:outline-[3px]" draws nothing next to "outline-none", so nobody sees the keyboard focus on this <button>; leave "outline-none" out
 page.templ:4:48: "focus:outline-none" hides the keyboard focus on this <button>; leave it out, since a click shows no outline anyway
 page.templ:5:30: "focus-visible:outline-2" draws nothing next to "outline-none", so nobody sees the keyboard focus on this <button>; leave "outline-none" out
-page.templ:6:32: "focus:outline-hidden" hides the keyboard focus on this <button>; leave it out, since a click shows no outline anyway
+page.templ:6:17: "outline-hidden" and "focus:outline-hidden" hide the keyboard focus on this <button>; leave them out, since a click shows no outline anyway
 page.templ:8:17: "outline-none" hides the keyboard focus on this <a>; leave it out, since a click shows no outline anyway
 page.templ:9:24: "focus:outline-none" hides the keyboard focus on this <select>; leave it out
 page.templ:10:16: "focus:outline-none" hides the keyboard focus on this <input>; leave it out, since a click shows no outline anyway
@@ -71,7 +73,7 @@ page.templ:12:14: "outline-none" hides the keyboard focus on this <div>; leave i
 page.templ:13:109: "outline-none" hides the keyboard focus on this <button>; leave it out, since a click shows no outline anyway
 `)
 	want(t, problems(t, o, CheckOptions{Ignore: []string{"focus:shadow-outline", "*outline-none"}}), `
-page.templ:6:32: "focus:outline-hidden" hides the keyboard focus on this <button>; leave it out, since a click shows no outline anyway
+page.templ:6:17: "outline-hidden" and "focus:outline-hidden" hide the keyboard focus on this <button>; leave them out, since a click shows no outline anyway
 `)
 }
 
@@ -99,6 +101,7 @@ module.exports = { content: ["./*.html"], prefix: "tw-", corePlugins: { prefligh
 			`so nobody sees the keyboard focus on this <button>; leave "tw-outline-none" out`,
 		three + `<button class="tw-outline-none focus:tw-outline-2 focus:tw-outline-blue-500">Save</button>`: "",
 		three + `<button class="tw-outline-none focus:tw-ring">Save</button>`:                                "",
+		three + `<button class="tw-outline focus:tw-outline-none">Save</button>`:                             "",
 		four + `<button class="tw:focus:outline-none">Save</button>`:                                         `a.html:1:16: "tw:focus:outline-none" hides the keyboard focus on this <button>; leave it out, since a click shows no outline anyway`,
 		four + `<button class="tw:outline-none tw:focus:outline-blue-500">Save</button>`:                     `a.html:1:16: "tw:outline-none" hides the keyboard focus on this <button>; leave it out, since a click shows no outline anyway`,
 		four + `<button class="tw:outline-none tw:focus:ring">Save</button>`:                                 "",

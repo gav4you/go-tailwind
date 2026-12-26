@@ -64,6 +64,7 @@ func (t *cuts) look(c *checker, file, src string) {
 type cause struct {
 	*box // the element to change
 	growth
+	by string // the class there that says so, if there is one
 }
 
 // growth is a way in which an element gets as wide as a text in it.
@@ -78,125 +79,161 @@ const (
 	asTable               // the columns of the table are not
 )
 
+// because returns an element as a cause.
+func (e laid) because(how growth) cause {
+	decidedBy := map[growth]string{
+		asLine: "display", asWide: "max-width", asItem: "min-width", asStiff: "flex-shrink", asGrid: "grid-template-columns", asTable: "max-width",
+	}
+	return cause{e.box, how, e.shape[decidedBy[how]+" by"]}
+}
+
 // causes returns the elements that get as wide as a long text, from the text outwards. On
 // a screen of this width the text is only cut off if none of them does. isHidden is true
 // if the text isn't there.
 func (l *layout) causes(text *box, width float64) (all []cause, isHidden bool) {
-	s, ok := l.shape(text, width)
-	if !ok || !s.cuts() || s.isFlex() || s.isGrid() || s.is("display", "none") {
-		return nil, ok && s.is("display", "none")
+	chain, isHidden := l.chain(text, width)
+	if isHidden || chain[0].box != text || !chain[0].cuts() || chain[0].isFlex() || chain[0].isGrid() || chain[0].isTable() {
+		return nil, isHidden
 	}
-	add := func(b *box, how growth) { all = append(all, cause{b, how}) }
-	for b := text; ; {
-		up, around := shape(nil), b.around
-		for ; ; around = around.around {
-			if around == nil {
-				return all, false
-			}
-			if up, ok = l.shape(around, width); !ok {
-				return all, false
-			}
-			if up.is("display", "none") {
-				return nil, true
-			}
-			if !up.is("display", "contents") {
-				break
-			}
+	add := func(e laid, how growth) { all = append(all, e.because(how)) }
+	for i, e := range chain {
+		if e.tag == "fieldset" && e.shape["min-width by"] == "" && !e.isContained() {
+			add(e, asItem) // with any width and in any place
+			e.shape["min-width"] = "0px"
 		}
-
-		if s.is("position", "absolute", "fixed") {
+		if e.is("position", "absolute", "fixed") {
+			isBetween := e.width("width") == widthAuto && !e.is("left", "", "auto") && !e.is("right", "", "auto")
+			switch {
+			case e.width("min-width") == widthContent:
+				return nil, false // that is on purpose
+			case !e.isLimited() && !e.isPart() && !isBetween && !l.canSet(e.box, setting.isPlace):
+				add(e, asWide)
+			}
 			return all, false // nothing around it goes by it
 		}
-		isItem := up.isFlex() || up.isGrid()
-		isFloat := !isItem && !s.is("float", "", "none")
-		if s.is("display", "inline") && !isItem && !isFloat {
-			if b != text || l.cutsLine(around, width) {
-				b, s = around, up // what is in it is as wide as what is around it
-				continue
-			}
-			add(b, asLine)
-			s["display"] = "block" // that is the advice
-		}
-
-		is, most, least := widthKind(s["width"]), widthKind(s["max-width"]), widthKind(s["min-width"])
-		isCell := s.is("display", "table-cell")
-		if is == widthFixed && !isCell || most == widthFixed || s.isContained() {
+		if i+1 == len(chain) || chain[i+1].shape == nil {
 			return all, false
 		}
-		if least == widthContent && b.tag != "fieldset" {
-			return nil, false // that is on purpose
-		}
-		isPart := is == widthPart || most == widthPart // it cannot be wider than its place
-		isStretched := func(align string) bool {
-			return slices.Contains([]string{"", "auto", "normal", "stretch"}, align) && !s.is("margin-left", "auto") && !s.is("margin-right", "auto")
+		up := chain[i+1]
+		if e.is("display", "inline") {
+			if i > 0 || cutsLine(chain[1:]) {
+				e.shape = shape{"display": "block"} // what is in it is as wide as what is around it
+			} else {
+				add(e, asLine)
+				e.shape["display"] = "block" // that is the advice
+			}
 		}
 		switch {
-		case is == widthContent && !isPart:
-			add(b, asWide)
-		case up.isGrid():
-			if !isPart && !isStretched(cmp.Or(s["justify-self"], up["justify-items"])) {
-				add(b, asWide)
-			}
-			// Nothing around a grid goes by a text in it, if its columns can be narrower
-			// than that
-			switch isPlain, isGiven := up.columns(); {
-			case !isPlain || s.canShrink():
-			case isGiven || strings.Contains(up["grid-auto-flow"], "column"):
-				add(b, asItem)
-			default:
-				add(around, asGrid)
-			}
-			return all, false
-		case isItem && strings.HasPrefix(up["flex-direction"], "column"):
-			switch {
-			case least == widthContent:
-				add(b, asItem)
-			case isPart:
-			case !isStretched(cmp.Or(s["align-self"], up["align-items"])):
-				add(b, asWide)
-			case !up.is("flex-wrap", "", "nowrap"):
-				return all, false
-			}
-		case isItem:
-			switch {
-			case isPart:
-			case s.is("flex-shrink", "0") && s.is("flex-basis", "", "auto"):
-				add(b, asStiff)
-			case !s.canShrink():
-				add(b, asItem)
-			}
-		case isCell || up.is("display", "table-row", "table-row-group", "table"):
-			for around.tag != "table" {
-				if around = around.around; around == nil {
-					return all, false
-				}
-			}
-			if up, ok = l.shape(around, width); ok && !up.is("table-layout", "fixed") {
-				add(text, asTable)
-			}
-			return all, false
-		case least == widthContent:
-			add(b, asItem)
-		case isPart:
-		case b.tag == "button" || isFloat || strings.HasPrefix(s["display"], "inline-"):
-			add(b, asWide)
-		case !s.is("display", "block", "flex", "grid", "list-item", "flow-root"):
+		case e.width("min-width") == widthContent && !e.isContained():
+			return nil, false // on purpose too
+		case e.isLimited():
 			return all, false
 		}
-		b, s = around, up
+		isStretched := func(align string) bool {
+			return slices.Contains([]string{"", "auto", "normal", "stretch"}, align) && !e.is("margin-left", "auto") && !e.is("margin-right", "auto")
+		}
+		isContent := e.width("width") == widthContent
+		switch {
+		case up.isGrid():
+			isPlain, isGiven := up.columns()
+			if up.is("min-width", "max-content") || !isGiven && up.width("grid-auto-columns") == widthContent {
+				return nil, false
+			}
+			if !e.isPart() && (isContent || !isStretched(cmp.Or(e.shape["justify-self"], up.shape["justify-items"]))) {
+				add(e, asWide)
+			}
+			switch isGiven = isGiven || strings.Contains(up.shape["grid-auto-flow"], "column"); {
+			case !isPlain || up.hasShares() && e.spans():
+				return all, false
+			case !isGiven && (!e.canShrink() || e.is("width", "min-content", "max-content")):
+				add(up, asGrid)
+			case !e.canShrink():
+				add(e, asItem)
+			}
+			return append(all, stiff(chain[i+1:])...), false
+		case up.isRow():
+			switch {
+			case e.isStiff():
+				add(e, asStiff)
+			case e.isPart():
+			case !e.canShrink():
+				add(e, asItem)
+			}
+			if e.hasBasis() {
+				return all, false // nothing around it gets wider than that
+			}
+		case e.isPart() && !up.isInTable():
+		case isContent && !e.isInTable():
+			add(e, asWide)
+		case up.isFlex():
+			if !isStretched(cmp.Or(e.shape["align-self"], up.shape["align-items"])) || !up.is("flex-wrap", "", "nowrap") {
+				add(e, asWide)
+			}
+		case e.isInTable() || up.isInTable():
+		case e.tag == "button" || !e.is("float", "", "none") || strings.HasPrefix(e.shape["display"], "inline-"):
+			add(e, asWide)
+		case !e.is("display", "block", "flex", "grid", "list-item", "flow-root"):
+			return all, false
+		}
+		if !up.isFlex() && (e.isInTable() || up.isInTable() || up.isTable()) {
+			if around, is := limitsTable(chain[i+1:]); is {
+				return append(all, stiff(around)...), false
+			}
+			// If the text itself is limited, nothing around it gets wider
+			all = slices.DeleteFunc(all, func(c cause) bool { return c.growth != asLine })
+			add(chain[0], asTable)
+			return all, false
+		}
 	}
+	return all, false
 }
 
-// cutsLine reports whether what is around a part of a line can cut the line off itself.
-func (l *layout) cutsLine(around *box, width float64) bool {
-	s, ok := l.shape(around, width)
-	for ok && !s.cuts() && s.is("display", "inline", "contents") {
-		if around = around.around; around == nil {
-			return false
+// cutsLine reports whether the elements around a part of a line can cut the line off
+// themselves.
+func cutsLine(chain []laid) bool {
+	for _, e := range chain {
+		if e.shape == nil || e.cuts() || !e.is("display", "inline") {
+			return e.shape == nil || e.cuts()
 		}
-		s, ok = l.shape(around, width)
 	}
-	return !ok || s.cuts()
+	return false
+}
+
+// limitsTable reports whether something says how wide the columns of a table get. The
+// elements are around what is in one of them. It returns the table and what is around it.
+func limitsTable(chain []laid) (rest []laid, is bool) {
+	for i, e := range chain {
+		switch {
+		case e.shape == nil || e.is("display", "table-cell") && e.width("max-width") == widthFixed:
+			return nil, true
+		case !e.isInTable(): // table-fixed does nothing for one without a width
+			return chain[i:], e.isTable() && e.is("table-layout", "fixed") && e.width("width") >= widthPart
+		}
+	}
+	return nil, true // the table is in another file
+}
+
+// stiff returns what gets as wide as a text in a grid or a table with columns that can be
+// narrower than the text. That is only what is as wide as all that is in it, no matter how
+// narrow it could be.
+func stiff(chain []laid) (all []cause) {
+	for i, e := range chain {
+		switch {
+		case i+1 == len(chain) || chain[i+1].shape == nil || e.isLimited() || e.is("width", "min-content") || e.is("position", "absolute", "fixed"):
+			return all
+		case e.is("display", "inline") || e.isInTable(): // widths do nothing for these
+		case chain[i+1].isRow():
+			if e.hasBasis() {
+				return all
+			}
+			if e.isStiff() && !e.is("width", "fit-content") {
+				all = append(all, e.because(asStiff))
+			}
+		case e.is("width", "max-content") && !e.isPart():
+			return append(all, e.because(asWide))
+		}
+	}
+	return all
 }
 
 // uncut is a cause on some screens.
@@ -206,10 +243,11 @@ type uncut struct {
 	at       float64 // one of them with the text, which can be hidden on others
 }
 
-// found returns why a text isn't cut off, and on which screens.
-func (l *layout) found(text *box) (all []uncut) {
+// steps returns the widths of the screens on which something changes for an element or for
+// what is around it.
+func (l *layout) steps(b *box) []float64 {
 	widths := []float64{0}
-	for b := text; b != nil && !b.isUnsure; b = b.around {
+	for ; b != nil && !b.isUnsure; b = b.around {
 		for _, w := range b.classes {
 			for _, s := range l.own[w.Text] {
 				widths = append(widths, s.from, s.to)
@@ -217,7 +255,12 @@ func (l *layout) found(text *box) (all []uncut) {
 		}
 	}
 	slices.Sort(widths)
-	widths = slices.Compact(widths)
+	return slices.Compact(widths)
+}
+
+// found returns why a text isn't cut off, and on which screens.
+func (l *layout) found(text *box) (all []uncut) {
+	widths := l.steps(text)
 	hiddenFrom := 0.0 // the text isn't there from this width on
 	for i, from := range widths {
 		if math.IsInf(from, 1) {
@@ -298,37 +341,42 @@ func (u uncut) change(c *checker, l *layout, text *cutText) change {
 	s, _ := l.shape(u.box, u.at)
 	// with returns a class that takes the place of the one that sets this property, if
 	// there is one
-	with := func(property, name string) change {
-		by := s[property+" by"]
+	with := func(name string) change {
 		name = c.advised(name)
-		if by == "" {
+		if u.by == "" {
 			return change{u.box, name, ""}
 		}
-		variants, full := splitOutside(by, ":"), splitOutside(name, ":")
+		variants, full := splitOutside(u.by, ":"), splitOutside(name, ":")
 		variants[len(variants)-1] = full[len(full)-1]
-		return change{u.box, strings.Join(variants, ":"), by}
+		return change{u.box, strings.Join(variants, ":"), u.by}
 	}
 	switch u.growth {
 	case asLine:
-		if s["display by"] == "" && !text.isAlone(l, u.at) {
-			if around, ok := l.shape(u.around, u.at); ok && around["display by"] == "" && !around.is("display", "inline", "table-cell") {
-				return change{u.around, c.Full("flex"), ""} // else what is next to it gets a line of its own
+		isItem := u.by == "" && !text.isAlone(c, l, u.at) // else what is next to it gets a line of its own
+		for _, width := range l.steps(u.box) {
+			if isItem && u.from <= width && width < u.to {
+				s, _ := l.shape(u.box, width)
+				up, ok := l.shape(u.around, width)
+				isItem = ok && s.canShrink() && !s.is("flex-shrink", "0") && s.width("width") != widthContent && (up["display by"] == "" && !up.is("display", "inline", "table-cell") || up.is("display", "none"))
 			}
 		}
-		return with("display", "block")
+		if isItem {
+			return change{u.around, c.Full("flex"), ""}
+		}
+		return with("block")
 	case asItem:
-		return with("min-width", "min-w-0")
+		return with("min-w-0")
 	case asStiff:
 		if s.canShrink() {
-			return change{u.box, "", s["flex-shrink by"]}
+			return change{u.box, "", u.by}
 		}
-		return change{u.box, c.advised("min-w-0"), s["flex-shrink by"]}
+		return change{u.box, c.advised("min-w-0"), u.by}
 	case asGrid:
-		return with("grid-template-columns", "grid-cols-1")
+		return with("grid-cols-1")
 	case asTable:
-		return with("max-width", "max-w-xs")
+		return with("max-w-xs")
 	}
-	return with("max-width", "max-w-full")
+	return with("max-w-full")
 }
 
 // inBrackets has the classes that a theme can lack.
@@ -404,11 +452,11 @@ func (u uncut) screens() string {
 }
 
 // isAlone reports whether nothing that is a part of a line is next to a text.
-func (t *cutText) isAlone(l *layout, width float64) bool {
-	src := classfind.WithoutComments(t.src)
+func (t *cutText) isAlone(c *checker, l *layout, width float64) bool {
+	src, all := c.boxes(t.file, t.src)
 	before, after := src[t.around.end:t.start], src[t.inside:max(t.inside, t.around.inside)]
 	var last, next *box
-	for _, b := range boxes(t.file, src) {
+	for _, b := range all {
 		switch {
 		case b.around == nil || b.around.start != t.around.start || b.start == t.start:
 		case b.start < t.start:

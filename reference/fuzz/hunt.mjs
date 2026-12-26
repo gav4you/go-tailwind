@@ -22,16 +22,17 @@ const root = path.join(here, '../..')
 
 // A comparison is a script that records what the real tool gives for count
 // random cases, and the Go test that reads the recording named by a variable. With two
-// packages, both have a test of that name. Those with builders have scripts in place of
+// packages, both have a test of that name. (With two tests, only go4windjs has the second,
+// which migrates the configs.) Those with builders have scripts in place of
 // the test, which build the recorded cases in Node with go4wind's plugins and the real ones.
 // The others are Go fuzz tests, which mostly look for crashes. minimize is how much
 // Go does to make each new input shorter: by default it spends up to a minute.
 const HUNTS = {
-  projects: { title: 'Tailwind 3: projects', script: 'tailwind3.mjs', count: 2000, cases: 'cases', pkg: ['go4wind', 'go4windjs'], test: 'TestRandomProjects', variable: 'TAILWIND3_CASES' },
+  projects: { title: 'Tailwind 3: projects', script: 'tailwind3.mjs', count: 2000, cases: 'cases', pkg: ['go4wind', 'go4windjs'], test: '(TestRandomProjects|TestRandomMigrate)', variable: 'TAILWIND3_CASES' },
   extractor: { title: 'Tailwind 3: class names in texts', script: 'extractor.mjs', count: 60000, cases: 'texts', pkg: 'tailwind', test: 'TestExtractorRandom', variable: 'EXTRACTOR_CASES' },
   globs: { title: 'Tailwind 3: file patterns', script: 'globs.mjs', count: 2000, cases: 'trees', pkg: 'tailwind', test: 'TestGlobFilesRandom', variable: 'GLOB_CASES' },
   imports: { title: 'Tailwind 3: stylesheets that import others', script: 'imports.mjs', count: 4000, cases: 'projects', pkg: 'tailwind', test: 'TestImportRandom', variable: 'IMPORT_CASES' },
-  loading3: { title: 'Tailwind 3: imports of plugins and configs', script: 'loading3.mjs', count: 1500, cases: 'projects', pkg: ['tailwind', 'go4windjs'], test: 'TestLoadingRandom', variable: 'TAILWIND3_LOADING' },
+  loading3: { title: 'Tailwind 3: imports of plugins and configs', script: 'loading3.mjs', count: 1500, cases: 'projects', pkg: ['tailwind', 'go4windjs'], test: '(TestLoadingRandom|TestLoadingMigrate)', variable: 'TAILWIND3_LOADING' },
   minified: { title: 'Tailwind 3: minified stylesheets', script: 'cssnano.mjs', count: 30000, cases: 'cases', pkg: 'tailwind', test: 'TestRandomMinify', variable: 'CSSNANO_CASES' },
   images: { title: 'Tailwind 3: images in minified stylesheets', script: 'images.mjs', count: 10000, cases: 'cases', pkg: 'internal/svgo', test: 'TestRandomImages', variable: 'IMAGE_CASES' },
   prefixes: { title: 'Tailwind 3: prefixes for the browsers of a project', script: 'autoprefixer.mjs', count: 20000, cases: 'cases', pkg: 'tailwind', test: 'TestRandomPrefixes', variable: 'AUTOPREFIXER_CASES' },
@@ -131,7 +132,7 @@ function compare(result, seed) {
     ? Array.from(output.matchAll(/^\d+ stylesheets, (\d+) not the same/gm), (m) => +m[1]).reduce((a, b) => a + b, 0)
     : output.match(new RegExp(`^ +--- FAIL: ${test}/`, 'gm'))?.length
   const different = counted || 1
-  const again = builders ? `node reference/${name}` : `go -C ${name} test -run ${test}`
+  const again = builders ? `node reference/${name}` : `go -C ${name} test -run '${test}'`
   const repeat = `node ${recorder} ${count} ${seed} /tmp/cases.json.gz && ${variable}=/tmp/cases.json.gz ${again}`
   result.differences.push({ different, repeat, output: output.slice(0, 5000) })
 }

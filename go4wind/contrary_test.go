@@ -46,6 +46,11 @@ templ Home(open bool, class string) {
 	<p class="space-y-4 space-y-2"></p>
 	<p class="text-[13px] text-sm">its line height counts</p>
 	<p class="text-sm text-[13px]"></p>
+	<p class="filter-none blur-sm hover:blur-md"></p>
+	<p class="filter-none blur-sm hover:grayscale">blurred under the mouse</p>
+	<p class="filter-none blur-sm !grayscale">always blurred</p>
+	<p class="bg-none bg-gradient-to-r from-red-500 md:to-blue-500"></p>
+	<p class="[line-height:2] leading-6 text-lg"></p>
 }
 -- views/list.go --
 package views
@@ -67,6 +72,9 @@ var path = "M 7 h30 v14 h-12 v50 h-8 v-50 h-10"
 3 4 views/home.templ:18:23: "rounded" has no effect next to "rounded-lg", which comes later in Tailwind's CSS
 3 4 views/home.templ:19:22: "space-y-2" has no effect next to "space-y-4", which comes later in Tailwind's CSS
 3 views/home.templ:21:20: "text-[13px]" has no effect next to "text-sm", which comes later in Tailwind's CSS
+3 4 views/home.templ:22:24: "blur-sm" has no effect next to "filter-none", which comes later in Tailwind's CSS
+3 4 views/home.templ:25:20: "bg-gradient-to-r" has no effect next to "bg-none", which comes later in Tailwind's CSS
+3 4 views/home.templ:26:28: "leading-6" has no effect next to "[line-height:2]", which comes later in Tailwind's CSS
 3 4 views/list.go:3:22: "px-2" has no effect next to "px-3", which comes later in Tailwind's CSS
 `
 	for version, o := range map[string]Options{

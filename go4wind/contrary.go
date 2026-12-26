@@ -319,8 +319,10 @@ func (t *contrary) losses(c *checker) (map[string][]lost, error) {
 			place[word] = i
 		}
 		slices.SortFunc(words, func(a, b string) int { return order[a] - order[b] })
+		words = slices.Compact(words)
 		var found []lost
-		for _, r := range merger.Explain(slices.Compact(words)...) {
+		replaced := merger.Explain(words...)
+		for _, r := range replaced {
 			if isOptional && r.Class != first {
 				continue
 			}
@@ -332,7 +334,7 @@ func (t *contrary) losses(c *checker) (map[string][]lost, error) {
 			isLater := isOptional || !slices.ContainsFunc(r.By, func(class string) bool { return place[class] > place[r.Class] })
 			// In [&.hidden]:hidden the class has a use of its own
 			isNamed := slices.ContainsFunc(words, func(class string) bool { return strings.Contains(class, "."+r.Class+"]") })
-			if (isLater || v.sets(r.Class, "display", "none")) && !isNamed && v.isLoss(r.Class, r.By) {
+			if (isLater || v.sets(r.Class, "display", "none")) && !isNamed && v.isLoss(r.Class, r.By) && !v.isUsed(r.Class, r.By, words, replaced) {
 				slices.SortFunc(r.By, func(a, b string) int { return place[a] - place[b] })
 				found = append(found, lost{place[r.Class], r.By})
 			}
@@ -391,6 +393,9 @@ func (v *values) isLoss(class string, by []string) bool {
 				if isLike(a.Value, b.Value) {
 					return false
 				}
+				if b.Value == "plus-darker" || b.Value == "all" && strings.HasPrefix(b.Prop, "break-") {
+					return false // most browsers do not know that, and go by the first class
+				}
 				isSet = true
 				differs = differs || !v.isSame(&classRule{sets: []*tailwind4.TreeNode{a}, variables: c.variables}, b)
 			}
@@ -401,6 +406,46 @@ func (v *values) isLoss(class string, by []string) bool {
 	}
 	return differs || !isKnown // as with space-x-4, which is for the elements in it
 }
+
+// isUsed reports whether a class that others win against has a variable that shows. With
+// "blur-sm filter-none hover:grayscale" the element is blurred while the mouse is on it,
+// because grayscale sets all of the filter again. The classes are in the order of the
+// stylesheet.
+func (v *values) isUsed(class string, by, classes []string, replaced []go4windmerge.Replaced) bool {
+	left := slices.DeleteFunc(slices.Clone(classes), func(c string) bool {
+		return slices.ContainsFunc(replaced, func(r go4windmerge.Replaced) bool { return r.Class == c })
+	})
+	winner := slices.IndexFunc(left, func(c string) bool { return slices.Contains(by, c) })
+	for i, name := range left {
+		if i < winner && !v.classes[name].isImportant {
+			continue // it loses too
+		}
+		first := append(append([]string{name}, by...), class) // the first one with a variable sets it
+		seen := map[string]bool{}
+		var uses func(value string) bool
+		uses = func(value string) bool {
+			return slices.ContainsFunc(varRe.FindAllStringSubmatch(value, -1), func(m []string) bool {
+				if seen[m[1]] {
+					return false
+				}
+				seen[m[1]] = true
+				from := left
+				if i := slices.IndexFunc(first, func(c string) bool { _, ok := v.classes[c].variables[m[1]]; return ok }); i >= 0 {
+					if from = first[i : i+1]; first[i] == class {
+						return true
+					}
+				}
+				return slices.ContainsFunc(from, func(c string) bool { return uses(v.classes[c].variables[m[1]]) })
+			})
+		}
+		if slices.ContainsFunc(v.classes[name].sets, func(d *tailwind4.TreeNode) bool { return !strings.HasPrefix(d.Prop, "--") && uses(d.Value) }) {
+			return true
+		}
+	}
+	return false
+}
+
+var varRe = lazyregexp.New(`var\(\s*(--[^\s,()]+)`)
 
 // isLike reports whether an element with the second value of position or display is all
 // that the first one makes of it. One that is sticky is a frame for others too, and one
