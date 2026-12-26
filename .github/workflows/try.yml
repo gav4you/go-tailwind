@@ -1,0 +1,63 @@
+# Temporary: walks through live pages in Safari, Edge and Firefox.
+name: try
+on:
+  push:
+    branches: [claude/project-thread-pan8oi]
+permissions:
+  contents: read
+concurrency:
+  group: try-close
+  cancel-in-progress: true
+jobs:
+  walk:
+    name: ${{ matrix.browser }} on ${{ matrix.os }}, ${{ matrix.seeds }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-15-intel, browser: safari, seeds: 721 742 743 744 }
+          - { os: macos-15-intel, browser: safari, seeds: 751 752 753 754 }
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: reference
+      - name: Walk
+        env:
+          BROWSER_KIND: ${{ matrix.browser }}
+          SEEDS: ${{ matrix.seeds }}
+          STRESS: ${{ matrix.stress }}
+        run: |
+          driver() { # its name, and the variable with its folder
+            if command -v "$1" > /dev/null; then echo "$1"; else echo "$(env | grep -i "^$2=" | head -1 | cut -d= -f2-)/$1"; fi
+          }
+          case $BROWSER_KIND in
+            chrome) WEBDRIVER=$(driver chromedriver CHROMEWEBDRIVER) ;;
+            firefox) WEBDRIVER=$(driver geckodriver GECKOWEBDRIVER) ;;
+            edge) WEBDRIVER=$(driver msedgedriver EDGEWEBDRIVER) ;;
+            safari) WEBDRIVER=safaridriver; sudo safaridriver --enable || true ;;
+          esac
+          export WEBDRIVER
+          "$WEBDRIVER" --version
+          go test -c -o walk.exe ./go4windhttp
+          cd go4windhttp
+          failed=0
+          if [ -n "$STRESS" ]; then
+            LIVE_STRESS=1 ../walk.exe -test.run TestFirstPaint -test.v -test.timeout 9m || failed=1
+          fi
+          for seed in $SEEDS; do
+            LIVE_SEED=$seed ../walk.exe -test.run TestLiveInBrowser -test.v -test.timeout 8m || failed=1
+          done
+          exit $failed
