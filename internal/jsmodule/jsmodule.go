@@ -4,6 +4,7 @@ package jsmodule
 
 import (
 	"bytes"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"io"
@@ -12,10 +13,13 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
 	"syscall"
+	"unicode/utf16"
+	"unicode/utf8"
 
 	"github.com/gav4you/go4wind/internal/lazyregexp"
 )
@@ -59,7 +63,7 @@ func FromDisk(path string) ([]byte, error) {
 	}
 	f, err := os.Open(path)
 	if err != nil {
-		return nil, err
+		return nil, Missing(err)
 	}
 	defer f.Close()
 	info, err := f.Stat()
@@ -81,6 +85,59 @@ func FromDisk(path string) ([]byte, error) {
 		return nil, err
 	}
 	return text.Bytes(), nil
+}
+
+// Missing makes the error about a name that Windows does not allow, such as one with a ? or a
+// line break, one about a file that does not exist: there can be none with that name, and
+// Node says so too.
+func Missing(err error) error {
+	isRefused := func(c rune) bool { return c < ' ' || strings.ContainsRune(`<>:"|?*`, c) }
+	var e *fs.PathError
+	if runtime.GOOS == "windows" && errors.As(err, &e) && strings.ContainsFunc(e.Path[len(filepath.VolumeName(e.Path)):], isRefused) {
+		return &fs.PathError{Op: e.Op, Path: e.Path, Err: fs.ErrNotExist}
+	}
+	return err
+}
+
+// Text returns the text of a file: see [FromUTF16] and [Decode].
+func Text(data []byte) string { return Decode(string(FromUTF16(data))) }
+
+// Decode returns the text that bytes are in UTF-8, as Node decodes them. Those that are
+// something else, such as an é of Windows-1252, become "\ufffd", and so do those at the
+// start of a character that has no end, all together.
+func Decode(data string) string {
+	if utf8.ValidString(data) {
+		return data
+	}
+	var b strings.Builder
+	for data != "" {
+		r, n := utf8.DecodeRuneInString(data)
+		if r == utf8.RuneError {
+			for n < len(data) && !utf8.FullRuneInString(data[:n+1]) {
+				n++
+			}
+		}
+		b.WriteRune(r)
+		data = data[n:]
+	}
+	return b.String()
+}
+
+// FromUTF16 returns the text of a file in UTF-8 if it is in UTF-16 and starts with the mark
+// that says so, like what > writes in the PowerShell of Windows. A browser reads such a file
+// too, but Tailwind doesn't. Everything else stays as it is.
+func FromUTF16(data []byte) []byte {
+	var order binary.ByteOrder = binary.LittleEndian
+	if bytes.HasPrefix(data, []byte("\xfe\xff")) {
+		order = binary.BigEndian
+	} else if !bytes.HasPrefix(data, []byte("\xff\xfe")) {
+		return data
+	}
+	units := make([]uint16, len(data)/2-1)
+	for i := range units {
+		units[i] = order.Uint16(data[2*i+2:])
+	}
+	return []byte(string(utf16.Decode(units)))
 }
 
 // IsLocal reports whether name is a path and not the name of a package.

@@ -148,7 +148,7 @@ func (e *engine) load(file string, src []byte, by loader) *module {
 	} else {
 		id := len(e.files)
 		e.files = append(e.files, m)
-		f, _ := goja.AssertFunction(e.compile(m, strconv.Itoa(id), string(src)))
+		f, _ := goja.AssertFunction(e.compile(m, strconv.Itoa(id), jsmodule.Text(src)))
 		dir := filepath.ToSlash(filepath.Dir(file))
 		require, own := goja.Value(e.requireFunc(m)), goja.Undefined()
 		if e.v4 && m.compiled {
@@ -351,12 +351,14 @@ func (m *module) syntaxError(err error) *jsread.Error {
 
 // moduleFuncs changes the functions that esbuild adds to a file for this. It
 // also makes an export undefined that files which import each other read too
-// early, where esbuild has an exception.
+// early, where esbuild has an exception. And export * from a module that is a
+// text passes on its characters.
 var moduleFuncs = strings.NewReplacer(
 	"=> (target = mod != null ?", "=> __all(mod, target = mod != null ?",
 	"{ value: mod, enumerable: true }", "{ value: mod, enumerable: true, configurable: true }",
 	"{ get: all[name], enumerable: true }", "{ get: ((get) => () => { try { return get() } catch {} })(all[name]), enumerable: true, configurable: true }",
 	"{ get: () => from[key], enumerable:", "{ get: () => from[key], configurable: true, enumerable:",
+	"(target, mod, secondTarget) => (", `(target, mod, secondTarget) => (mod = typeof mod == "string" ? { ...mod } : mod, `,
 )
 
 // all is what `import * as` gives in the file from of a module with these

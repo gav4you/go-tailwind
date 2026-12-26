@@ -63,6 +63,19 @@
    "warnings": []
   }
  },
+ "package-fields": {
+  "cli": {
+   "css": ".empty-style {\n  color: red\n}\n\n.zero-style {\n  color: red\n}\n\n.main-list {\n  color: red\n}\n\n.main-js {\n  color: red\n}\n\n.folder-style {\n  color: red\n}\n\n.in {\n  color: red\n}\n"
+  },
+  "postcss": {
+   "css": "@import \"empty-style\";\n@import \"zero-style\";\n@import \"main-list\";\n@import \"main-js\";\n@import \"folder-style\";\n.in { color: red }\n",
+   "warnings": []
+  },
+  "inline": {
+   "css": ".empty-style { color: red }\n.zero-style { color: red }\n.main-list { color: red }\n.main-js { color: red }\n.folder-style { color: red }\n.in { color: red }\n",
+   "warnings": []
+  }
+ },
  "linked-package": {
   "cli": {
    "css": ".part {\n  color: red\n}\n\n.kit {\n  color: red\n}\n"
@@ -138,6 +151,19 @@
   },
   "inline": {
    "css": "@import \"https://a.example/a.css\" print;.data { color: red }\n@media print{\n.data2 { color: red } }\n",
+   "warnings": []
+  }
+ },
+ "data-url-encoding": {
+  "cli": {
+   "css": ".a::before {\n  content: \"caf� � é\"\n}\n\n.in {\n  color: red\n}\n"
+  },
+  "postcss": {
+   "css": "@import \"data:text/css;base64,LmE6OmJlZm9yZSB7IGNvbnRlbnQ6ICJjYWbpIPCfmCDDqSIgfQo=\";\n.in { color: red }\n",
+   "warnings": []
+  },
+  "inline": {
+   "css": ".a::before { content: \"caf� � é\" }\n.in { color: red }\n",
    "warnings": []
   }
  },
@@ -281,6 +307,30 @@
    "error": "Failed to find 'nope/x.css'\n  in [\n    DIR\n  ]"
   }
  },
+ "err-package-style": {
+  "cli": {
+   "error": "Failed to find 'number'\n  in [\n    DIR\n  ]"
+  },
+  "postcss": {
+   "css": "@import \"number\";\n",
+   "warnings": []
+  },
+  "inline": {
+   "error": "Failed to find 'number'\n  in [\n    DIR\n  ]"
+  }
+ },
+ "err-package-main-list": {
+  "cli": {
+   "error": "Failed to find 'list'\n  in [\n    DIR\n  ]"
+  },
+  "postcss": {
+   "css": "@import \"list\";\n",
+   "warnings": []
+  },
+  "inline": {
+   "error": "Failed to find 'list'\n  in [\n    DIR\n  ]"
+  }
+ },
  "err-charset": {
   "cli": {
    "error": "Incompatable @charset statements:\n  \"latin1\" specified in DIR/a.css\n  \"utf-8\" specified in DIR/in.css"
@@ -315,6 +365,18 @@
   },
   "inline": {
    "error": "postcss-import: DIR/a.css:3:3: Unknown word colour"
+  }
+ },
+ "err-import-layer": {
+  "cli": {
+   "error": "tailwindcss: DIR/styles/a.css:1:1: `@layer components` is used but no matching `@tailwind components` directive is present."
+  },
+  "postcss": {
+   "css": "@import \"./styles/a.css\" layer(components) print;\n",
+   "warnings": []
+  },
+  "inline": {
+   "error": "DIR/styles/a.css:1:1: `@layer components` is used but no matching `@tailwind components` directive is present."
   }
  },
  "err-unclosed": {

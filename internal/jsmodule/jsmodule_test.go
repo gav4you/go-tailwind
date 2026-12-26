@@ -154,3 +154,51 @@ func TestReadOnce(t *testing.T) {
 	defer f.Close()
 	twice("a file that is open already", fmt.Sprint("/dev/fd/", f.Fd()))
 }
+
+// The expected texts are Node's: Buffer.from(…).toString("utf8").
+func TestDecode(t *testing.T) {
+	for data, want := range map[string]string{
+		"":                         "",
+		"caf\xe9":                  "caf\ufffd",
+		"\xe9\xe9":                 "\ufffd\ufffd",
+		"\xff\xfe@":                "\ufffd\ufffd@",
+		"\xc3(":                    "\ufffd(",
+		"\xe2\x82":                 "\ufffd",
+		"\xe2\x82(":                "\ufffd(",
+		"\xf0\x9f\x98 ":            "\ufffd ",
+		"\xf0\x9f\x98\x80é\xe9":    "😀é\ufffd",
+		"\xe0\x80\x9f":             "\ufffd\ufffd\ufffd",
+		"\xf4\x90\x80\x80":         "\ufffd\ufffd\ufffd\ufffd",
+		"\xed\xa0\xbd\xed\xb8\x80": "\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd",
+		"\ufeffa\ufffd":            "\ufeffa\ufffd",
+	} {
+		if got := Decode(data); got != want {
+			t.Errorf("Decode(%q) = %q, want %q", data, got, want)
+		}
+	}
+}
+
+func TestText(t *testing.T) {
+	for data, want := range map[string]string{
+		"\xff\xfe":                              "",
+		"\xff\xfea":                             "",
+		"\xff\xfea\x00\xe9\x00":                 "aé",
+		"\xfe\xff\x00a\xd8\x3d\xde\x00\xd8\x3d": "a😀\ufffd",
+		"a\x00\xe9\x00":                         "a\x00\ufffd\x00",
+		"\ufeffé\xe9":                           "\ufeffé\ufffd",
+	} {
+		if got := Text([]byte(data)); got != want {
+			t.Errorf("Text(%q) = %q, want %q", data, got, want)
+		}
+	}
+}
+
+// TestMissing: there are no files with these names. Windows has another error for them,
+// because it could not have such files.
+func TestMissing(t *testing.T) {
+	for _, name := range []string{"what?", "a*b.css", "line\nbreak", "a|b", `"a"`} {
+		if _, err := FromDisk(filepath.Join(t.TempDir(), name)); !errors.Is(err, fs.ErrNotExist) {
+			t.Errorf("%q: %v", name, err)
+		}
+	}
+}

@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/gav4you/go4wind/internal/filekind"
+	"github.com/gav4you/go4wind/internal/jsmodule"
 	"github.com/gav4you/go4wind/internal/lazyregexp"
 	"github.com/gav4you/go4wind/tailwind4"
 	"github.com/gav4you/go4wind/tailwind4/scanner"
@@ -172,7 +173,7 @@ func (o TextOptions) findStylesheet(id, folder string) (sheet tailwind4.Styleshe
 			}
 			continue
 		}
-		sheet = tailwind4.Stylesheet{Content: string(text), Base: path.Dir(name), Path: name}
+		sheet = tailwind4.Stylesheet{Content: jsmodule.Text(text), Base: path.Dir(name), Path: name}
 		if s, _ := filekind.FindSign(sheet.Content); s.Kind == filekind.Loads3 {
 			return fail(", because it is for Tailwind 3: it has " + s.Text)
 		}
