@@ -237,9 +237,9 @@ func isUseless(variant string) bool {
 	return variant == "active" || strings.Contains(variant, "disabled") && !strings.HasPrefix(variant, "not-")
 }
 
-// isKeyboards reports whether a variant is for what the keyboard is at. A tap does the same
-// only after somebody has pressed what cannot be seen, except with group-focus and
-// peer-focus, which are for something else.
+// isKeyboards reports whether a variant is for what the keyboard is at, or for what is
+// around that. A tap does the same only after somebody has pressed what cannot be seen,
+// except with group-focus and peer-focus, which are for something else.
 func isKeyboards(variant string) bool {
 	name, _, _ := strings.Cut(variant, "/")
 	return strings.Contains(variant, "focus") && name != "group-focus" && name != "peer-focus"
@@ -253,8 +253,9 @@ func (e *hovered) shows(l *layout) (classes []classfind.Word, byKeyboard bool) {
 	if rest["animation"].prop != "" || rest["animation-name"].prop != "" {
 		return nil, false
 	}
+	_, isInTabs := e.kind()
 	for _, prop := range []string{"display", "visibility", "opacity", "pointer-events"} {
-		if !rest[prop].hides() {
+		if !rest[prop].hides() || prop == "pointer-events" && len(classes) == 0 { // then it can be seen
 			continue
 		}
 		byMouse := -1
@@ -270,15 +271,15 @@ func (e *hovered) shows(l *layout) (classes []classfind.Word, byKeyboard bool) {
 					}
 				case !slices.ContainsFunc(variants, isKeyboards):
 					return nil, false
-				case prop != "pointer-events":
-					byKeyboard = true
+				case prop != "pointer-events" && (isInTabs || !slices.Contains(variants, "focus") && !slices.Contains(variants, "focus-visible")):
+					byKeyboard = true // else it is for something around what the keyboard gets to
 				}
 			}
 		}
-		switch {
-		case byMouse < 0 && prop != "pointer-events":
-			return nil, false
-		case byMouse >= 0 && !slices.Contains(classes, e.classes[byMouse]):
+		if byMouse < 0 {
+			return nil, false // nor does a mouse
+		}
+		if !slices.Contains(classes, e.classes[byMouse]) {
 			classes = append(classes, e.classes[byMouse])
 		}
 	}

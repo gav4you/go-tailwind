@@ -68,6 +68,20 @@ export const Grid = ({ users }) => <>
 		<tbody><tr><td><div className="truncate">{users[0].name}</div></td><td className="truncate lg:max-w-none">{users[0].name}</td></tr></tbody>
 	</table>
 </>
+-- more.html --
+<div class="relative"><p class="absolute truncate">{{.Name}}</p></div>
+<div class="flex flex-col flex-wrap"><p class="truncate">{{.Name}}</p></div>
+<div class="flex flex-col items-start"><p class="truncate lg:max-w-none">{{.Name}}</p></div>
+<fieldset class="flex w-64"><b class="shrink-0 truncate">{{.Name}}</b></fieldset>
+<p><b class="shrink-0 truncate">{{.Name}}</b> and others</p>
+<p class="md:block"><b class="truncate">{{.Name}}</b> and others</p>
+<div class="grid"><p class="w-max truncate">{{.Name}}</p></div>
+<div><div class="w-max"><div class="grid"><p class="truncate">{{.Name}}</p></div></div></div>
+<div class="flex"><div class="shrink-0"><div class="grid"><p class="truncate">{{.Name}}</p></div></div></div>
+<div class="flex"><div class="flex-none"><table class="w-full table-fixed"><tr><td class="truncate">{{.Name}}</td></tr></table></div></div>
+<table class="table-fixed"><tr><td><div class="flex"><p class="w-full truncate">{{.Name}}</p></div></td></tr></table>
+<table class="block w-full"><tr><td><i><b class="truncate">{{.Name}}</b></i></td></tr></table>
+<div class="table"><p class="truncate">{{.Name}}</p></div>
 -- fine.templ --
 package main
 
@@ -79,7 +93,9 @@ templ Fine(name, class string, attrs templ.Attributes) {
 		<div class="w-40 shrink-0"><p class="truncate">{ name }</p></div>
 		<div class="flex-1"><p class="max-w-xs truncate">{ name }</p></div>
 		<div class="flex-1"><p class="truncate">A text that is always the same</p></div>
-		<div class="flex-1"><p class="absolute truncate">{ name }</p></div>
+		<div class="flex-1"><p class="absolute inset-x-0 truncate">{ name }</p></div>
+		<div class="overflow-y-auto"><p class="truncate">{ name }</p></div>
+		<p class="w-fit truncate">{ name }</p>
 		<div class="flex-1"><p class="hidden truncate">{ name }</p></div>
 		<div class="min-w-fit"><p class="truncate">{ name }</p></div>
 		<div class="hover:min-w-0"><p class="truncate">{ name }</p></div>
@@ -98,10 +114,16 @@ templ Fine(name, class string, attrs templ.Attributes) {
 	<div class="grid grid-cols-[1fr_2fr]"><div class="min-w-0"><p class="truncate">{ name }</p></div></div>
 	<div class="grid grid-cols-[4rem_1fr]"><div><p class="truncate">{ name }</p></div></div>
 	<div class="flex flex-col"><p class="truncate">{ name }</p></div>
-	<div class="flex flex-col flex-wrap"><p class="truncate">{ name }</p></div>
+	<div class="flex flex-col flex-wrap"><p class="w-full truncate">{ name }</p></div>
 	<div class="flex flex-col items-center"><p class="max-w-full truncate">{ name }</p></div>
-	<table class="table-fixed"><tr><td><p class="truncate">{ name }</p></td></tr></table>
-	<div class="table"><p class="truncate">{ name }</p></div>
+	<div class="grid auto-cols-max"><p class="truncate">{ name }</p></div>
+	<div class="grid grid-cols-[1fr_2fr]"><div class="col-span-2"><p class="truncate">{ name }</p></div></div>
+	<div class="inline-block"><div class="grid"><p class="truncate">{ name }</p></div></div>
+	<div class="flex"><div class="grid w-fit shrink-0"><p class="truncate">{ name }</p></div></div>
+	<div class="inline-flex"><p class="basis-64 truncate">{ name }</p></div>
+	<table class="w-full table-fixed"><tr><td><p class="truncate">{ name }</p></td></tr></table>
+	<table><tr><td class="max-w-xs"><p class="truncate">{ name }</p></td></tr></table>
+	<table class="block"><tbody class="block"><tr class="flex"><td class="min-w-0"><p class="truncate">{ name }</p></td></tr></tbody></table>
 	<tr><td><p class="truncate">{ name }</p></td></tr>
 	<my-row class="flex"><div><p class="truncate">{ name }</p></div></my-row>
 }
@@ -112,7 +134,8 @@ Grid.tsx:5:43: "truncate" in line 5 cuts nothing off, because this <li> is never
 Grid.tsx:6:2: "truncate" in line 6 cuts nothing off on screens narrower than 640px, because the columns of this <ul> are never narrower than the text in them; add "grid-cols-1"
 Grid.tsx:6:38: "truncate" in line 6 cuts nothing off, because this <li> gets as wide as the text in it; add "max-w-full"
 Grid.tsx:8:18: "truncate" cuts nothing off, because the columns of a table are never narrower than the text in them; add "max-w-xs" or another width
-Grid.tsx:8:70: "truncate" cuts nothing off, because the columns of a table are never narrower than the text in them; add "max-w-xs" or another width
+Grid.tsx:8:70: "truncate" cuts nothing off on screens narrower than 1024px, because the columns of a table are never narrower than the text in them; add "max-w-xs" or another width
+Grid.tsx:8:70: "truncate" cuts nothing off on screens from 1024px on, because the columns of a table are never narrower than the text in them; write "lg:max-w-xs" in place of "lg:max-w-none"
 line.html:1:4: "truncate" cuts nothing off, because this <span> is a part of a line of text; add "block"
 line.html:2:4: "truncate" cuts nothing off, because this <span> is a part of a line of text; add "flex" to the <p> around it
 line.html:3:16: "truncate" cuts nothing off, because this <a> is a part of a line of text; add "block"
@@ -122,6 +145,23 @@ line.html:6:38: "truncate" cuts nothing off, because this <b> is a part of a lin
 line.html:7:29: "truncate" cuts nothing off, because this <b> is a part of a line of text; add "block"
 line.html:8:7: "truncate" cuts nothing off, because this <b> is a part of a line of text; add "flex" to the <p> around it
 line.html:9:4: "truncate" cuts nothing off, because this <b> is a part of a line of text; add "flex" to the <p> around it
+more.html:1:23: "truncate" cuts nothing off, because this <p> gets as wide as its text; add "max-w-full"
+more.html:2:38: "truncate" cuts nothing off, because this <p> gets as wide as its text; add "max-w-full"
+more.html:3:40: "truncate" cuts nothing off on screens narrower than 1024px, because this <p> gets as wide as its text; add "max-w-full"
+more.html:3:40: "truncate" cuts nothing off on screens from 1024px on, because this <p> gets as wide as its text; write "lg:max-w-full" in place of "lg:max-w-none"
+more.html:4:1: "truncate" in line 4 cuts nothing off, because this <fieldset> is never narrower than the text in it; add "min-w-0"
+more.html:4:29: "truncate" cuts nothing off, because "shrink-0" keeps this <b> as wide as its text; leave it out
+more.html:5:4: "truncate" cuts nothing off, because this <b> is a part of a line of text; add "block"
+more.html:6:21: "truncate" cuts nothing off, because this <b> is a part of a line of text; add "block"
+more.html:7:1: "truncate" in line 7 cuts nothing off, because the columns of this <div> are never narrower than the text in them; add "grid-cols-1"
+more.html:7:19: "truncate" cuts nothing off, because this <p> gets as wide as its text; add "max-w-full"
+more.html:8:6: "truncate" in line 8 cuts nothing off, because this <div> gets as wide as the text in it; add "max-w-full"
+more.html:9:19: "truncate" in line 9 cuts nothing off, because "shrink-0" keeps this <div> as wide as the text in it; write "min-w-0" in its place
+more.html:10:19: "truncate" in line 10 cuts nothing off, because "flex-none" keeps this <div> as wide as the text in it; write "min-w-0" in its place
+more.html:11:54: "truncate" cuts nothing off, because the columns of a table are never narrower than the text in them; add "max-w-xs" or another width
+more.html:12:40: "truncate" cuts nothing off, because this <b> is a part of a line of text; add "block"
+more.html:12:40: "truncate" cuts nothing off, because the columns of a table are never narrower than the text in them; add "max-w-xs" or another width
+more.html:13:20: "truncate" cuts nothing off, because the columns of a table are never narrower than the text in them; add "max-w-xs" or another width
 row.templ:5:3: "truncate" in lines 6 and 7 cuts nothing off, because this <div> is never narrower than the text in it; add "min-w-0"
 row.templ:10:3: "truncate" cuts nothing off, because "shrink-0" keeps this <span> as wide as its text; leave it out
 row.templ:11:3: "truncate" in line 11 cuts nothing off, because "flex-none" keeps this <div> as wide as the text in it; write "min-w-0" in its place

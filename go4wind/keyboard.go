@@ -138,52 +138,113 @@ func hasWord(value, words string) bool {
 	return slices.ContainsFunc(strings.Fields(value), func(word string) bool { return slices.Contains(strings.Fields(words), word) })
 }
 
-// noOutline returns the class that takes the outline away, and the one that should draw
-// another, or nil. There is no first one if a browser draws an outline.
-func (e *tabbed) noOutline(l *layout, lead string) (off, tried *classfind.Word) {
-	look, rank := map[string]string{}, map[string]int{}
+// drawn is what says how the outline of an element looks: the values of properties and
+// variables.
+type drawn map[string]drawnBy
+
+type drawnBy struct {
+	value string
+	rank  int
+	class int // which of the element's classes says so, or -1 for the browser
+}
+
+// set notes what a class sets.
+func (d drawn) set(s setting, class int) {
+	props := []string{s.prop}
+	if s.prop == "outline" {
+		props = []string{"outline-style", "outline-width", "outline-color"}
+	}
+	for _, prop := range props {
+		if was, ok := d[prop]; !ok || s.rank > was.rank {
+			d[prop] = drawnBy{s.value, s.rank, class}
+		}
+	}
+}
+
+// hiddenBy returns the class because of which there is no outline. ok is false if there is
+// one.
+func (d drawn) hiddenBy() (class int, ok bool) {
+	values := map[string]string{}
+	for name, one := range d {
+		values[name] = one.value
+	}
+	for _, prop := range []string{"outline-style", "outline-width", "outline-color"} {
+		one := d[prop]
+		if hasWord(resolve(one.value, values), map[string]string{"outline-style": "none hidden", "outline-width": "0 0px", "outline-color": "transparent #0000"}[prop]) {
+			if name, isVar := strings.CutPrefix(one.value, "var("); isVar { // outline-2 has its style from outline-none
+				if name, _, _ = strings.Cut(strings.TrimSuffix(name, ")"), ","); d[name].value != "" {
+					one = d[name]
+				}
+			}
+			return one.class, true
+		}
+	}
+	return 0, false
+}
+
+// outlines returns how the outline looks without these classes, at rest and when the keyboard
+// is at the element, and the class that should draw one for that. ok is false if it isn't
+// known.
+func (e *tabbed) outlines(l *layout, lead string, without []int) (rest, focus drawn, tried int, ok bool) {
+	rest, focus, tried = drawn{"outline-style": {"none", 0, -1}}, drawn{"outline-style": {"auto", 0, -1}}, -1
 	for i, w := range e.classes {
+		if slices.Contains(without, i) {
+			continue
+		}
 		variants := splitOutside(strings.TrimPrefix(w.Text, lead), ":")
 		isFocus := len(variants) > 1
 		if slices.ContainsFunc(variants[:len(variants)-1], func(v string) bool { return v != "focus" && v != "focus-visible" }) {
 			if strings.Contains(w.Text, "focus") {
-				return nil, nil
+				return nil, nil, 0, false
 			}
 			continue // such as hover:outline-2
 		}
 		for _, s := range l.own[w.Text] {
-			props := []string{s.prop}
-			switch {
-			case s.isUnsure && !isFocus:
+			if s.isUnsure && !isFocus {
 				if s.needsFocus {
-					return nil, nil // of a @utility or a plugin
+					return nil, nil, 0, false // of a @utility or a plugin
 				}
 				continue
-			case s.prop == "outline":
-				props = []string{"outline-style", "outline-width", "outline-color"}
-			case s.prop != "outline-width" || hasWord(s.value, "0 0px"):
-			case isFocus:
-				tried = &e.classes[i]
-			default:
-				return nil, nil // it goes away then, which somebody sees
 			}
-			for _, prop := range props {
-				if _, ok := look[prop]; !ok || s.rank > rank[prop] {
-					look[prop], rank[prop] = s.value, s.rank
-				}
+			if focus.set(s, i); !isFocus {
+				rest.set(s, i)
+			} else if s.prop == "outline-width" && !hasWord(s.value, "0 0px") {
+				tried = i
 			}
 		}
-		if noOutlineRe.MatchString(w.Text) && l.names[w.Text] && (off == nil || isFocus) {
-			off = &e.classes[i]
-		}
 	}
-	is := func(prop, words string) bool { return hasWord(resolve(look[prop], look), words) }
-	if is("outline-style", "none hidden") || is("outline-width", "0 0px") || is("outline-color", "transparent #0000") {
-		if !(setting{prop: "opacity", value: look["opacity"]}).hides() {
-			return off, tried
+	return rest, focus, tried, true
+}
+
+// noOutline returns the classes that take the outline away, and the one that should draw
+// another, or nil. There are none if a browser draws an outline.
+func (e *tabbed) noOutline(l *layout, lead string) (off []classfind.Word, tried *classfind.Word) {
+	var all []int
+	for {
+		rest, focus, by, ok := e.outlines(l, lead, all)
+		if !ok || (setting{prop: "opacity", value: focus["opacity"].value}).hides() {
+			return nil, nil
 		}
+		if _, isHidden := rest.hiddenBy(); !isHidden {
+			return nil, nil // it goes away then, which somebody sees, or it would always be there
+		}
+		class, isHidden := focus.hiddenBy()
+		if !isHidden {
+			break
+		}
+		if len(all) == 0 && by >= 0 {
+			tried = &e.classes[by]
+		}
+		if class < 0 || !strings.Contains(e.classes[class].Text, "outline-") {
+			return nil, nil // such as a class of a plugin, which does more than that
+		}
+		all = append(all, class)
 	}
-	return nil, nil
+	slices.Sort(all)
+	for _, i := range all {
+		off = append(off, e.classes[i])
+	}
+	return off, tried
 }
 
 // problems returns the problems in each file.
@@ -197,7 +258,7 @@ func (t *tabs) problems(c *checker) (map[string][]Problem, error) {
 	}
 	lead := c.lead()
 	isFine := func(e *tabbed) bool {
-		if off, _ := e.noOutline(l, lead); off == nil {
+		if off, _ := e.noOutline(l, lead); len(off) == 0 {
 			return true
 		}
 		for b := e.box; b != nil; b = b.around {
@@ -219,16 +280,23 @@ func (t *tabs) problems(c *checker) (map[string][]Problem, error) {
 			continue
 		}
 		off, tried := e.noOutline(l, lead)
-		p := Problem{File: display(e.file), Class: off.Text}
-		p.Line, p.Column = position(e.src, off.Pos)
-		p.Message = strconv.Quote(p.Class) + " hides the keyboard focus on this <" + e.tag + ">; leave it out"
+		var names []string
+		for _, w := range off {
+			names = append(names, strconv.Quote(w.Text))
+		}
+		p, all := Problem{File: display(e.file), Class: off[0].Text}, join(names, len(names))
+		p.Line, p.Column = position(e.src, off[0].Pos)
+		p.Message = all + " hides the keyboard focus on this <" + e.tag + ">; leave it out"
+		if len(off) > 1 {
+			p.Message = all + " hide the keyboard focus on this <" + e.tag + ">; leave them out"
+		}
 		if e.tag != "select" { // browsers draw one for that after a click too
 			p.Message += ", since a click shows no outline anyway"
 		}
 		if tried != nil {
 			p.Class = tried.Text
 			p.Line, p.Column = position(e.src, tried.Pos)
-			p.Message = strconv.Quote(p.Class) + " draws nothing next to " + strconv.Quote(off.Text) + ", so nobody sees the keyboard focus on this <" + e.tag + ">; leave " + strconv.Quote(off.Text) + " out"
+			p.Message = strconv.Quote(p.Class) + " draws nothing next to " + all + ", so nobody sees the keyboard focus on this <" + e.tag + ">; leave " + all + " out"
 		}
 		problems[e.file] = append(problems[e.file], p)
 	}
