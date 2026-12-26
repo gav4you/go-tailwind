@@ -217,7 +217,7 @@ func (s *stdio) buildText(req stdioRequest, a *stdioAnswer) error {
 	}
 	_, err := s.buildSheet(b, a)
 	if b.isForVite() {
-		a.Files = slices.DeleteFunc(a.Files, crashesVite.MatchString)
+		a.Files = slices.DeleteFunc(a.Files, crashesVite)
 	}
 	a.fail(err)
 	return err
@@ -238,9 +238,11 @@ func (a *stdioAnswer) fail(err error) {
 // which leaves one as it is that has only functions like `theme(…)`.
 var webpackRules = lazyregexp.New(`@(import|reference|theme|variant|config|plugin|apply|tailwind)\b`)
 
-// crashesVite matches a file that npm @tailwindcss/vite does not watch, because Vite
-// can't: https://github.com/tailwindlabs/tailwindcss/issues/16877
-var crashesVite = lazyregexp.New(`[#?].*\.svg$`)
+// crashesVite reports whether it is a file that npm @tailwindcss/vite does not watch,
+// because Vite can't: https://github.com/tailwindlabs/tailwindcss/issues/16877
+func crashesVite(file string) bool {
+	return strings.HasSuffix(file, ".svg") && strings.ContainsAny(file, "#?")
+}
 
 // give takes a new version of the stylesheet.
 func (b *Builder) give(given []byte, tree *tailwind4.Tree) {

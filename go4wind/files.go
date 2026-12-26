@@ -40,6 +40,18 @@ func statFile(path string) entry {
 	return entry{path: path, size: st.Size(), mod: st.ModTime().UnixNano()}
 }
 
+// statAll does it for many files, several at a time. Files that are not there are left out.
+func statAll(paths []string) []entry {
+	entries := make([]entry, len(paths))
+	const some = 100 // for one goroutine
+	parallel((len(paths)+some-1)/some, func(part int) {
+		for i := part * some; i < min((part+1)*some, len(paths)); i++ {
+			entries[i] = stat(paths[i])
+		}
+	})
+	return slices.DeleteFunc(entries, func(e entry) bool { return e.size < 0 })
+}
+
 // endsInSlash reports whether a path means the names in a folder. The reader of configs
 // asks for a folder with a slash at the end when a plugin lists it.
 func endsInSlash(path string) bool { return path != "" && os.IsPathSeparator(path[len(path)-1]) }

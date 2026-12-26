@@ -195,11 +195,7 @@ func (b *Builder) look(everywhere bool) listing {
 		}
 		if l.err == nil {
 			b.found, b.scan = f, f.scan
-			for _, file := range f.files {
-				if e := stat(file); e.size >= 0 {
-					l.found = append(l.found, e)
-				}
-			}
+			l.found = statAll(f.files)
 			b.libs.list(&l)
 		}
 	}

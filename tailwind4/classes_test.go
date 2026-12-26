@@ -146,6 +146,49 @@ func TestHasClass(t *testing.T) {
 	}
 }
 
+// TestIsWord leaves out the names that are only words, of which the CSS is the same.
+func TestIsWord(t *testing.T) {
+	var data recordedClasses
+	readRecorded(t, "../testdata/tailwind4/classes.json.gz", &data)
+	names := strings.Fields("Words of a page, flexible or not: my-class bar-1 barn https://go.dev x:y tw:flex tw:nix [a] -- --color-red-500 --x")
+	for _, list := range data.Lists[2:] {
+		names = append(names, list.Classes...)
+	}
+	var last *Compiler
+	for i, tt := range []struct{ css, word, no string }{
+		{`@import "tailwindcss";`, "Words of a page, flexible not bar-1 barn [a] nix", "my-class or: flex x:y tw:flex -- --x text-nix foo:nix"},
+		{`@import "tailwindcss" prefix(tw);`, "Words flex text-red-500 bar-1", "tw:flex tw:nix flex: --x"},
+		{`@import "tailwindcss"; @utility bar-* { width: --value(integer) }`, "Words barn barn-1 bar1", "bar-1 bar-x"},
+		{`@import "tailwindcss"; @utility bar-* { height: --value(integer) }`, "Words barn", "bar-1"},
+	} {
+		compile := func() *Compiler {
+			c, err := Compile(tt.css, Options{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			return c
+		}
+		c := compile()
+		if last != nil && c.HasSameWords(last) != (i == 3) || !c.HasSameWords(compile()) {
+			t.Errorf("%s: other words", tt.css)
+		}
+		last = c
+		for _, name := range append(strings.Fields(tt.word), strings.Fields(tt.no)...) {
+			if want := slices.Contains(strings.Fields(tt.word), name); c.IsWord(name) != want {
+				t.Errorf("%s: IsWord(%q) = %v", tt.css, name, !want)
+			}
+		}
+		all, err := compile().Build(names)
+		if err != nil {
+			t.Fatal(err)
+		}
+		classes := slices.DeleteFunc(slices.Clone(names), c.IsWord)
+		if css, err := c.Build(classes); err != nil || css != all {
+			t.Errorf("%s: error %v, %s", tt.css, err, difference(css, all))
+		}
+	}
+}
+
 // TestThemePaths looks up every path into the theme of Tailwind 3.
 func TestThemePaths(t *testing.T) {
 	var data struct {
