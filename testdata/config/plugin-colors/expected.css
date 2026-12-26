@@ -1,0 +1,77 @@
+.glow-brand {
+  box-shadow: 0 0 4px rgb(var(--brand))
+}
+
+.glow-brand\/50 {
+  box-shadow: 0 0 4px rgb(var(--brand) / 0.5)
+}
+
+.glow-brand\/\[0\.3\] {
+  box-shadow: 0 0 4px rgb(var(--brand) / 0.3)
+}
+
+.glow-paper {
+  box-shadow: 0 0 4px rgb(7 8 9 / 1)
+}
+
+.glow-paper\/50 {
+  box-shadow: 0 0 4px rgb(7 8 9 / 0.5)
+}
+
+.glow-red-500\/75 {
+  box-shadow: 0 0 4px rgb(239 68 68 / 0.75)
+}
+
+.glow-shop-sale {
+  box-shadow: 0 0 4px rgb(var(--sale))
+}
+
+.glow-shop-sale\/25 {
+  box-shadow: 0 0 4px rgb(var(--sale) / 0.25)
+}
+
+.edge {
+  border-color: #e5e7eb
+}
+
+.edge-brand {
+  border-color: rgb(var(--brand))
+}
+
+.edge-brand\/50 {
+  border-color: rgb(var(--brand) / 0.5)
+}
+
+.edge-paper\/\[\.33\] {
+  border-color: rgb(7 8 9 / .33)
+}
+
+.mark {
+  background-color: rgb(var(--mark))
+}
+
+.mark-none {
+  background-color: transparent
+}
+
+.mark-none\/50 {
+  background-color: rgb(0 0 0 / 0.5)
+}
+
+.mark-own {
+  background-color: rgb(var(--own))
+}
+
+.mark-own\/50 {
+  background-color: rgb(var(--own) / 0.5)
+}
+
+.hover\:glow-brand\/10:hover {
+  box-shadow: 0 0 4px rgb(var(--brand) / 0.1)
+}
+
+@media (prefers-color-scheme: dark) {
+  .dark\:mark-own\/5 {
+    background-color: rgb(var(--own) / 0.05)
+  }
+}

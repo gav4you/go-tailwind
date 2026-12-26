@@ -481,10 +481,7 @@ func colorFuncs(v any, copied func(from, to any)) (out any, changed bool) {
 		}
 		return o, changed
 	case ConfigFunc:
-		return ColorFunc(func(o ColorOptions) (c any, err error) {
-			defer catchBuildError(&err)
-			return x(&FuncArgs{ColorOptions: o}), nil
-		}), true
+		return colorFunc(x)
 	}
 	return v, false
 }

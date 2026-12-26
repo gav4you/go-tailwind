@@ -106,6 +106,7 @@
 - `go4wind` stopped at rare forms of types in a config in TypeScript: type arguments without a call, as in `const rem = toRem<string>`, or with a function in them, as in `Array<<T>(x: T) => T>`, a type such as `string[]` inside a template, and `x as number < 6`. It also stopped at `debugger`. And `go4windjs` runs configs with async generators now. Random tests found these.
 - `go4wind -i in.css -oout.css`, without a space behind the `-o`, printed the stylesheet and wrote no file. Now it is an error that says so.
 - A config that never ends stops the build with an error. With some, such as `while (!list.includes(name)) {}` and a long list, the build went on all the same.
+- With Tailwind 3, a class with an opacity, such as `glow-brand/50`, was missing if a plugin has the function for that color in its own list of values, as in `values: { brand: ({ opacityValue }) => … }`.
 
 ## v1.1.0 (2026-12-25)
 
