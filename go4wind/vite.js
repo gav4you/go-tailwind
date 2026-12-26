@@ -125,7 +125,7 @@ export default (options = {}) => {
       order: 'post', // others can write files here
       sequential: true,
       handler() {
-        builtAt = Date.now()
+        builtAt = Date.now() + 100 // on Windows, the date of a file can be ahead of this clock
         if (isWatched(this)) lookLater(1000)
       },
     },

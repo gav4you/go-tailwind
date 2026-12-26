@@ -206,7 +206,9 @@ async function buildAndWatch(plugin) {
     name: 'counter',
     async closeBundle() {
       await sleep(50)
-      fs.writeFileSync(path.join(folder, 'web/dist/count.txt'), `p-[${Math.min(++count, 6)}px]`)
+      const file = path.join(folder, 'web/dist/count.txt'), date = Date.now() / 1000 + 0.016
+      fs.writeFileSync(file, `p-[${Math.min(++count, 6)}px]`)
+      fs.utimesSync(file, date, date) // as can happen on Windows
     },
   }
   const watcher = await vite.build(settings(path.join(folder, 'web'), {}, { plugins: [plugin, counter], build: { watch: {}, emptyOutDir: false } }))
