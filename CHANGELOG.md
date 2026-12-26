@@ -35,6 +35,7 @@
 - When `go4wind check` finds more than 20 problems, it says what most of them have in common, such as `41 of the 48 problems have one cause: the theme in input.css lacks the colors "muted", "border" and "card"`. In half of the public projects with that many, this explains more than 91% of them.
 - In a workflow on GitHub, `go4wind check` and `go4wind -diff` show each problem at its line in the pull request, and a build that fails shows its error there. GitHub did that by itself only for Go files, and 95% of what `go4wind check` finds in public projects is in templates.
 - With Tailwind 4, `go4wind -map` also works with `-minify`, `-optimize` and `-browsers`, and `SourceMap` in Go with `Minify` and the like. The source map says which rule of which file a part of the minified stylesheet comes from. The places in it are those from Tailwind's command. But they are also right with `-optimize`, and in a minified stylesheet behind a character such as `é`, where Tailwind's are off.
+- On Windows, files that you write with `>` in PowerShell work, as in `'@import "tailwindcss";' > input.css`. They are in UTF-16. Tailwind's own command stops at such a stylesheet with an error such as "Invalid declaration", and finds no classes in such a page.
 
 ### Fixed
 
@@ -74,6 +75,9 @@
 - In watch mode, the reason why a stylesheet has no classes no longer counts pages that are gone.
 - When the messages of `go4wind -watch` go into a file of the project, as with `nohup`, each message was a change to that file and led to the next message, without end, as with Tailwind's own command. Only a name with `.log` at its end prevented it. Now `go4wind` sees that the change is its own message.
 - With Tailwind 4, an app that writes to its SQLite database in the project no longer makes watch mode build the stylesheet each time, nor Vite update the page. Tailwind ignores `app.db`, but it scans `app.db-wal`, `app.db-shm` and `app.db-journal`, which SQLite keeps beside it, and takes words of the data for class names.
+- With Tailwind 3, a mistake in a stylesheet that you import into a layer, as in `@import "./card.css" layer(components)`, is reported with the name of that file. It was `<css input>`. And an `@import` finds the stylesheet of a package whose `package.json` has an empty `style`.
+- In a stylesheet that isn't in UTF-8, a character such as an `é` from an old editor becomes `�`, as with Tailwind's command. Browsers show it like that anyway.
+- With Tailwind 4, some rare things in the files that a config or a plugin imports are as with Tailwind's command now: what `require()` gives in a file that Node runs for a config in TypeScript, and `export *` from a file that is a text. Random tests found both.
 
 ## v1.1.0 (2026-12-25)
 

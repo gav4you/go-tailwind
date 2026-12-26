@@ -226,7 +226,7 @@ type jsRun struct {
 	nodeOnly        bool            // Node runs all files, see JSReader.load
 	loaded          bool            // all files that it needs at once have run
 	tries           int             // the try statements and async functions that run
-	failed          bool            // Node has stopped at a mistake, see inBoth
+	failed          bool            // Node has stopped at a mistake, so that jiti runs the first file, see byJiti
 	required        map[string]bool // see findFile
 	wrapped         map[any]bool    // see wrap
 	ofConfig        bool            // see fromConfig
@@ -275,6 +275,7 @@ type jsModule struct {
 	isES       bool // and as an ES module, see howInNode
 	strictFile bool // all of it is in strict mode
 	done       bool // it has run
+	failed     bool // Node has stopped at a mistake in it or in a file that it needs, see byJiti
 }
 
 // Tailwind 3 hands a config to Node's require(). That fails if Node can't run the
@@ -361,7 +362,7 @@ func (r *jsRun) parse(abs, shown string, src []byte) *jsread.File {
 	f := r.parsed[abs]
 	if f == nil {
 		var err error
-		if f, err = jsread.Parse(shown, string(src)); err != nil {
+		if f, err = jsread.Parse(shown, jsmodule.Text(src)); err != nil {
 			panic(err)
 		}
 		if r.parsed == nil {
@@ -387,6 +388,7 @@ func (r *jsRun) load(abs, shown string, src []byte, byNode bool) *jsModule {
 	}()
 	exports := ownObj()
 	m := &jsModule{run: r, path: abs, module: ownObj("exports", exports), exports: exports, byNode: byNode}
+	m.failed = r.failed && len(r.modules) == 0
 	r.modules[abs] = m
 	if strings.EqualFold(filepath.Ext(abs), ".json") {
 		m.json, done = r.jsonFile(shown, src), true

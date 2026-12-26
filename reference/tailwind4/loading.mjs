@@ -250,6 +250,13 @@ export default { theme: { spacing: { a, b } } }
     'same.mjs': `export const alpha = '4px'\nexport const mid = '9px'\nexport const Beta = '10px'\n`,
     'named.mjs': `import { Beta } from './same.mjs'\nexport { Beta }\nexport { mid } from './es.mjs'\n`,
   }))),
+  // With jiti also the characters of a text
+  ...['', `import './empty'\n`].map((first) => config('main.mjs', {
+    'main.mjs': `${first}import * as m0 from './pass.mjs'\nexport default { theme: { spacing: { m0: { ...m0 } } } }\n`,
+    'empty.mjs': '',
+    'pass.mjs': `export * from './text.cjs'\nexport const alpha = '1px'\n`,
+    'text.cjs': `module.exports = '234'\n`,
+  })),
   // Files run in the order of the statements, also when a statement only passes on
   ...['main.mjs', 'main.js'].flatMap((main) => [
     `import './change.mjs'\nexport { default } from './config.mjs'\n`,
@@ -568,15 +575,25 @@ const USES = [
   text(`[x.hasOwnProperty('default'), Object.hasOwn(x, '__esModule')].join('-')`), text(`typeof x + Object.prototype.toString.call(x)`),
   text('Object.getPrototypeOf(x) === Object.prototype'), text('x === x.default'),
 ]
+const USES_IN_ANOTHER = [text('x.default'), text('x.__esModule'), `{ ...${DEFAULT}(x) }`, `{ ...${STAR}(x) }`]
 export const TABLE = FILES.flatMap(([name, body]) => {
   // Node does not find this file without its extension, and then jiti runs all of it.
   // Some versions of Node can't load an ES module like that, so jiti does it there too.
   const inJiti = `require('./empty')\n`
-  return (name === 'x.mjs' ? [inJiti] : ['', inJiti]).flatMap((first) =>
-    USES.map((use) =>
-      config('main.cjs', { 'main.cjs': `${first}const x = require('./${name}')\nmodule.exports = { theme: { spacing: { a: '3px', m0: ${use} } } }\n`, [name]: body, 'empty.mjs': '' }),
+  const files = { [name]: body, 'empty.mjs': '' }
+  return (name === 'x.mjs' ? [inJiti] : ['', inJiti]).flatMap((first) => [
+    ...USES.map((use) =>
+      config('main.cjs', { 'main.cjs': `${first}const x = require('./${name}')\nmodule.exports = { theme: { spacing: { a: '3px', m0: ${use} } } }\n`, ...files }),
     ),
-  )
+    // When jiti runs the config, it still lets Node run the files that this needs, if Node can
+    ...USES_IN_ANOTHER.map((use) =>
+      config('main.cjs', {
+        'main.cjs': `${inJiti}module.exports = { theme: { spacing: { a: '3px', m0: require('./another.cjs').value } } }\n`,
+        'another.cjs': `${first}const x = require('./${name}')\nexports.value = ${use}\n`,
+        ...files,
+      }),
+    ),
+  ])
 })
 
 /** Returns count random projects, the same ones each time. */

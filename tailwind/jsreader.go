@@ -306,8 +306,12 @@ func (m *jsModule) findIn(dir, name string, at jsread.Node, isCall bool) (string
 	// came to the file.
 	other, b := files.Find4(dir, name, !isCall && !r.required[m.path])
 	switch {
+	case m.byJiti():
+		return other, b
 	case src == nil:
-		file, src = other, b
+		if file, src = other, b; src != nil && !files.DependsOnNode(dir, name, isCall) {
+			m.stopNode(at, name)
+		}
 	case b != nil && other != file:
 		m.unsupported(at, fmt.Sprintf("the package %q, which has several files for this,", name))
 	}
@@ -531,7 +535,7 @@ type jsOnlyInJiti struct {
 func (m *jsModule) onlyInJiti(at jsread.Stmt, from any, name string) (v, this any, ok bool) {
 	e, ok := from.(*jsExports)
 	if !ok {
-		if name == "default" && m.run.isWrapped(from) && !m.run.failed && !m.has(at, from, name) {
+		if name == "default" && m.run.isWrapped(from) && !m.byJiti() && !m.has(at, from, name) {
 			return &jsOnlyInJiti{describeNode(at), from}, from, true
 		}
 		return nil, nil, false
@@ -547,20 +551,41 @@ func (m *jsModule) onlyInJiti(at jsread.Stmt, from any, name string) (v, this an
 }
 
 // inBoth is v, or its value if only jiti has it. This is fine if the code reads something
-// of v or calls it: in Node that is a mistake, and then jiti runs the file. But Node can go
-// on after it, in a try statement or when Tailwind calls a function of the config later.
+// of v or calls it: in Node that is a mistake, and then jiti runs the file.
 func (m *jsModule) inBoth(at jsread.Stmt, v any, isUsed bool) any {
 	only, ok := v.(*jsOnlyInJiti)
 	switch {
 	case !ok:
 		return v
-	case m.run.failed: // so jiti runs this too
-	case !isUsed || m.run.tries > 0 || m.run.loaded:
+	case m.byJiti():
+		return only.value
+	case !isUsed || !m.canStop():
 		m.unsupported(at, only.name)
 	}
-	m.run.failed = true
+	m.stopNode(at, only.name)
 	return only.value
 }
+
+// canStop reports whether a mistake now stops Node. It goes on after one in a try statement,
+// and when Tailwind calls a function of the config later, it is too late for jiti.
+func (m *jsModule) canStop() bool { return m.run.tries == 0 && !m.run.loaded }
+
+// stopNode stops Node at a mistake in the code. From here on it is jiti that runs this file,
+// and those that wait for it.
+func (m *jsModule) stopNode(at jsread.Stmt, what string) {
+	if !m.canStop() {
+		m.unsupported(at, what+", for which the versions of Node differ,")
+	}
+	m.run.failed = true
+	for _, m := range m.run.modules {
+		m.failed = m.failed || !m.done
+	}
+}
+
+// byJiti reports whether jiti runs this file, whatever the version of Node. When Node has
+// stopped, jiti runs the first file, and still lets Node run what that needs. It does more
+// itself only if Node can't: a file with a mistake, types or the syntax of an ES module.
+func (m *jsModule) byJiti() bool { return m.run.failed && (m.failed || !m.byNode) }
 
 // function is v, or the function that a CommonJS file exports if v is such a file.
 func function(v any) any {
@@ -593,7 +618,7 @@ func (e *jsExports) property(m *jsModule, name string, at jsread.Stmt) any {
 	def := m.run.get(e.props, "default")
 	_, _, ok := m.own(at, e.raw, name)
 	switch {
-	case m.run.failed && (name == "__esModule" || name == "default"): // so this is jiti's
+	case m.byJiti() && (name == "__esModule" || name == "default"):
 		if o := m.run.props(def); name == "__esModule" {
 			return true
 		} else if isNullish(def) {
@@ -665,11 +690,11 @@ func (m *jsModule) ofProxy(at jsread.Stmt, v any, name string) (value any, ok bo
 	}
 	if !m.run.isWrapped(v) {
 		from := m.run.exportsOf(v)
-		if from == nil || from.file == nil && name != "default" || from == m && m.run.failed {
+		if from == nil || from.file == nil && name != "default" || from == m && m.byJiti() {
 			return nil, false
 		}
 	}
-	if !m.run.failed {
+	if !m.byJiti() {
 		m.unsupported(at, "."+name+" of all that a file exports")
 	}
 	if name == "default" {

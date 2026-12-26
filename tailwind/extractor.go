@@ -191,6 +191,7 @@ func (e *Extractor) transform(ext, content string) string {
 	if filekind.HasNoClasses(content) {
 		return ""
 	}
+	content = jsmodule.Decode(content)
 	for _, key := range []string{ext, "DEFAULT"} {
 		if f := e.cfg.Transform[key]; f != nil {
 			return f(content)
@@ -387,7 +388,7 @@ func ExtractFiles(cfg *Config, files []string) (set map[string]bool, err error) 
 		if err != nil {
 			return nil, err
 		}
-		e.AddFile(extension(f), string(b), set)
+		e.AddFile(extension(f), string(jsmodule.FromUTF16(b)), set)
 	}
 	return set, nil
 }

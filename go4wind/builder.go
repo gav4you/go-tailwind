@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/gav4you/go4wind/internal/filekind"
+	"github.com/gav4you/go4wind/internal/jsmodule"
 	"github.com/gav4you/go4wind/internal/lightningcss"
 	"github.com/gav4you/go4wind/tailwind"
 	"github.com/gav4you/go4wind/tailwind4/scanner"
@@ -414,7 +415,7 @@ func (b *Builder) read(files []entry, reads map[string]*reading) {
 		var text []byte
 		text, r.changed, r.err = r.refresh(e)
 		if r.err == nil && r.changed {
-			if b.all && bytes.IndexByte(text, 0) >= 0 {
+			if text = jsmodule.FromUTF16(text); b.all && bytes.IndexByte(text, 0) >= 0 {
 				text = nil // it is no text, but a program for example
 			}
 			r.source.loads3 = b.isGuess() && !filekind.IsDocument(e.path) && bytes.Contains(text, []byte("cdn.tailwindcss.com"))

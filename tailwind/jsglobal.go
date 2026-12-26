@@ -28,10 +28,7 @@ func (m *jsModule) global(id *jsread.Ident) (any, bool) {
 			return nil, false
 		}
 		if m.maybeES() && !m.run.loaded {
-			if m.run.tries > 0 {
-				m.unsupported(id, id.Name+", for which the versions of Node differ,")
-			}
-			m.run.failed = true
+			m.stopNode(id, id.Name)
 		}
 	}
 	switch id.Name {

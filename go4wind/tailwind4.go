@@ -354,7 +354,7 @@ func (d deps) readStylesheet(sheet *tailwind4.Stylesheet, id, base string) error
 		return nil
 	}
 	content, err := d.read(sheet.Path)
-	sheet.Content = string(content)
+	sheet.Content = jsmodule.Text(content)
 	return err
 }
 

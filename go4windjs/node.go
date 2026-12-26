@@ -970,7 +970,7 @@ func (e *engine) bytes(v goja.Value) []byte {
 func (e *engine) decode(b []byte, encoding string) string {
 	switch strings.ToLower(encoding) {
 	case "utf8", "utf-8":
-		return string(b)
+		return jsmodule.Decode(string(b))
 	case "base64":
 		return base64.StdEncoding.EncodeToString(b)
 	case "base64url":
