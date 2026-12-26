@@ -40,6 +40,7 @@ const lines = [
   '--minify -i in.css -o out.css',
   '-mi in.css -o out.css',
   '-i in.css -mo out.css',
+  '-i in.css -oout.css',
   '-i in.css -o out.css --minify --minify',
   '-i in.css -i web/in.css -o out.css',
   '-i in.css -o out.css --optimize',
