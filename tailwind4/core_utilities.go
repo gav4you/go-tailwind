@@ -772,7 +772,7 @@ func (u *utilities) backgrounds() {
 					}
 					value = "calc(" + value + " * -1)"
 				}
-				return gradient(value, "linear-gradient(var(--tw-gradient-stops,"+value+"))")
+				return gradient(value, "linear-gradient(var(--tw-gradient-stops, "+value+"))")
 			}
 
 			direction, ok := directions[value]
@@ -807,7 +807,7 @@ func (u *utilities) backgrounds() {
 				if c.modifier != nil {
 					return nil
 				}
-				return gradient(v.value, "conic-gradient(var(--tw-gradient-stops,"+v.value+"))")
+				return gradient(v.value, "conic-gradient(var(--tw-gradient-stops, "+v.value+"))")
 			case !isPositiveInteger(v.value):
 				return nil
 			case negative:
@@ -827,7 +827,7 @@ func (u *utilities) backgrounds() {
 		if !c.value.arbitrary || c.modifier != nil {
 			return nil
 		}
-		return gradient(c.value.value, "radial-gradient(var(--tw-gradient-stops,"+c.value.value+"))")
+		return gradient(c.value.value, "radial-gradient(var(--tw-gradient-stops, "+c.value.value+"))")
 	})
 
 	u.typed("bg", func(c *candidate) []*node {
