@@ -33,6 +33,16 @@ var (
 	asChildRe = lazyregexp.New(`\s(?:asChild|as-child|:?as=(?:\{(?:React\.)?Fragment\}|"template"))`)
 )
 
+// boxes returns the elements of a file, and its text without the comments. It is asked for
+// the same file several times in a row.
+func (c *checker) boxes(file, src string) (plain string, all []*box) {
+	if c.boxed.file != file || c.boxed.all == nil {
+		c.boxed.file, c.boxed.plain = file, classfind.WithoutComments(src)
+		c.boxed.all = boxes(file, c.boxed.plain)
+	}
+	return c.boxed.plain, c.boxed.all
+}
+
 // boxes returns the elements of a page.
 func boxes(page, src string) (all []*box) {
 	ext := filepath.Ext(page)

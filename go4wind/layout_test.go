@@ -176,6 +176,9 @@ func TestSelectors(t *testing.T) {
 		`a:hover:not(.b, i) :root`:          "a:hover:not…  html:root…",
 		`#top [data-x="y z"] p[title]`:      "#top…  @data-x[y z]…  p@title…",
 		`.a, `:                              ".a",
+		`>, a > , :is(>)`:                   "a",
+		`p[type='text' i]:focus`:            "p@type=text:focus…",
+		`p:has(> a:focus):not(b) i`:         "p:has(> a:focus):not…  i",
 	} {
 		var got []string
 		for _, parts := range selectors(list) {
@@ -193,6 +196,9 @@ func TestSelectors(t *testing.T) {
 				}
 				for _, name := range p.attrs {
 					out += "@" + name
+				}
+				if p.typeIs != "" {
+					out += "=" + p.typeIs
 				}
 				if p.words != nil {
 					out += "[" + strings.Join(p.words, "|") + "]"

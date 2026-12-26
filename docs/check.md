@@ -117,6 +117,18 @@ With Tailwind 3 a tap on the list item did what the mouse does. Tailwind 4 has `
 @custom-variant hover (&:hover);
 ```
 
+Who works with the keyboard has to see where on the page it is. Browsers draw an outline for that, and `focus:outline-none` takes it away:
+
+```templ
+<button class="rounded bg-blue-600 px-4 text-white focus:outline-none">Save</button>
+```
+
+    views/form.templ:4:52: "focus:outline-none" hides the keyboard focus on this <button>; leave it out, since a click shows no outline anyway
+
+Many templates have this class, because browsers once drew the outline after a click on a button too. They [no longer do](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Selectors/:focus-visible). For an outline of your own write `focus-visible:outline-2 focus-visible:outline-blue-600`, with Tailwind 3 `focus-visible:outline` as well. But with Tailwind 4 this draws nothing next to `outline-none`, so the check reports that too. A ring does: `outline-hidden focus-visible:ring-2`, with Tailwind 3 `outline-none focus-visible:ring-2`.
+
+The check looks at buttons, links, checkboxes and the like, and not at text fields, because these show a caret. It says nothing when another class, a script or your own CSS may show where the keyboard is. By the [rules for accessible pages](https://www.w3.org/WAI/WCAG22/Techniques/failures/F78) something has to. If you want to leave it as it is, use `-ignore "*outline-none"`.
+
 It checks the files that a [build](command.md) scans, without tests and bundled scripts. With Tailwind 4 it also leaves out documents and data, such as Markdown and JSON. To check other files, name them after the options. `-c`, `-content`, `-cwd`, `-frontend`, `-i`, `-plugins` and `-tailwind` work as they do for a build. Without `-i` it uses the stylesheet in the project that has `@import "tailwindcss"`, if there is just one. The exit status is 1 when there are problems and 2 when it could not check, because the stylesheet doesn't build or [no classes are found](command.md#when-no-classes-are-found).
 
 Tailwind 4 takes class names from every text file of the project. When a file that is no page makes a large part of the stylesheet, such as a plugin or instructions for an AI assistant, there is a remark with the line that leaves it out:

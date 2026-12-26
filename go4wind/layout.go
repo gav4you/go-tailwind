@@ -30,10 +30,13 @@ type layout struct {
 
 // topic is what a layout is read for.
 type topic struct {
-	props   map[string]bool              // the properties that decide about it
+	props   map[string]bool              // the properties that decide about it, or nil for all
 	matters func(setting, compound) bool // whether a rule for this that isn't for a class of Tailwind can change it
 	applied func(text string) []setting  // what "@apply flex hidden" sets, roughly
 }
+
+// isAbout reports whether a property decides about the topic.
+func (t topic) isAbout(prop string) bool { return t.props == nil || t.props[prop] }
 
 // setting is a declaration for the elements that have a class.
 type setting struct {
@@ -41,6 +44,7 @@ type setting struct {
 	from, to    float64 // the widths of the screens that it is for, in pixels
 	isUnsure    bool    // it goes by something else as well, such as hover
 	needsMouse  bool    // it is in @media (hover: hover)
+	needsFocus  bool    // it is for :focus or the like
 	isWeak      bool    // it is in a layer that loses against Tailwind's classes
 	rank        int     // of two for the same the higher one wins
 }
@@ -106,7 +110,25 @@ func (l *layout) addAll(c *checker) error {
 			return err
 		}
 	}
+	if c.styles == nil {
+		if err := c.readStyles(); err != nil {
+			return err
+		}
+	}
 	clear(l.reached)
+	for _, s := range c.styles {
+		l.readRoughly(s.page, s.css)
+	}
+	return nil
+}
+
+// style is a stylesheet of the project, or a <style> element in a page.
+type style struct{ page, css string }
+
+// readStyles reads all of them. Each topic needs them, and to go through a whole project
+// takes a while.
+func (c *checker) readStyles() error {
+	c.styles = []style{}
 	visit := func(file string, _ bool) {
 		isSheet := filekind.IsStylesheet(file)
 		if !isSheet && !filekind.IsCode(file) {
@@ -116,12 +138,12 @@ func (l *layout) addAll(c *checker) error {
 		switch {
 		case err != nil:
 		case filepath.Ext(file) == ".css":
-			l.readRoughly("", string(text))
+			c.styles = append(c.styles, style{"", string(text)})
 		case isSheet:
-			l.readRoughly("", lineCommentRe.ReplaceAllString(string(text), ""))
+			c.styles = append(c.styles, style{"", lineCommentRe.ReplaceAllString(string(text), "")})
 		default:
 			for _, m := range styleRe.FindAllStringSubmatch(string(text), -1) {
-				l.readRoughly(file, m[1])
+				c.styles = append(c.styles, style{file, m[1]})
 			}
 		}
 	}
@@ -171,7 +193,7 @@ func (l *layout) readNodes(nodes []*tailwind4.TreeNode, in at) {
 	for _, n := range nodes {
 		now := in
 		switch {
-		case n.Type == "decl" && in.depth > 0 && in.from < in.to && l.props[n.Prop]: // else it is for printing
+		case n.Type == "decl" && in.depth > 0 && in.from < in.to && l.isAbout(n.Prop): // else it is for printing
 			l.count++
 			s := in.with(setting{prop: n.Prop, value: n.Value, rank: l.count})
 			if n.Important {
@@ -215,9 +237,10 @@ func (l *layout) add(sets []setting, in at) {
 		if i := slices.IndexFunc(last.classes, func(name string) bool { return l.names[name] }); i >= 0 {
 			class = last.classes[i]
 		}
+		needsFocus := slices.ContainsFunc(parts, compound.needsFocus)
 		var others []setting
 		for _, s := range sets {
-			s.isUnsure = s.isUnsure || !isPlain
+			s.isUnsure, s.needsFocus = s.isUnsure || !isPlain, needsFocus
 			switch {
 			case class != "" && in.isTailwinds && (len(parts) == 1 || strings.Contains(class, ":")):
 				l.own[class] = append(l.own[class], s)
@@ -311,7 +334,7 @@ func (l *layout) readRoughly(page, css string) {
 			for _, s := range l.applied(text) {
 				in.sets = append(in.sets, in.at.with(s))
 			}
-		case l.props[prop]:
+		case prop != "" && l.isAbout(prop):
 			value, _, isImportant := strings.Cut(strings.ToLower(value), "!")
 			s := in.at.with(setting{prop: prop, value: strings.TrimSpace(value)})
 			s.isWeak = s.isWeak && !isImportant
@@ -336,7 +359,7 @@ func screens(query string) (from, to float64, ok bool) {
 		switch part = strings.TrimSpace(part); part {
 		case "all", "screen", "only screen":
 			continue
-		case "print":
+		case "print", "(forced-colors: active)":
 			return 0, 0, true
 		}
 		m := screenRe.FindStringSubmatch(part)
@@ -378,9 +401,17 @@ type compound struct {
 	classes []string
 	id      string
 	attrs   []string // the names of attributes
-	words   []string // these are in its start tag as well, such as their values
+	typeIs  string   // the value of the one for the type
+	words   []string // these are in its start tag as well, such as the values of others
 	states  []string // hover, disabled
 	isPlain bool     // there is nothing more to it
+}
+
+// needsFocus reports whether the keyboard has to be at an element, or in it.
+func (p compound) needsFocus() bool {
+	return slices.ContainsFunc(slices.Concat(p.states, p.attrs), func(name string) bool {
+		return strings.Contains(name, "focus") && name != "-moz-focusring" // which is there for the browser's outline
+	})
 }
 
 // nested returns the selector of a rule in another one.
@@ -423,7 +454,9 @@ func selectors(list string) (all [][]compound) {
 			}
 			at := listRe.FindStringIndex(one)
 			if at == nil || len(all) >= maxSelectors {
-				all = append(all, compounds(one))
+				if parts := compounds(one); parts != nil { // else it is no more than ">"
+					all = append(all, parts)
+				}
 				continue
 			}
 			before := one[:at[0]+strings.IndexByte(one[at[0]:], ':')] // :is(.a, .b) > p
@@ -483,7 +516,14 @@ func compoundOf(text string) compound {
 			p.classes = append(p.classes, classfind.Unescape(name))
 		case c == '[' || c == '(':
 			end := closing(text, i, true)
-			if p.isPlain = false; c == '[' {
+			p.isPlain = false
+			switch is, n := typeIsRe.FindStringSubmatch(text[i:end]), len(p.states); {
+			case c == '(' && n > 0 && p.states[n-1] == "has":
+				p.states[n-1] += text[i:end] + ")" // :has(:focus)
+			case c == '(':
+			case is != nil:
+				p.attrs, p.typeIs = append(p.attrs, "type"), is[1]
+			default:
 				words := strings.FieldsFunc(text[i:end], func(r rune) bool { return strings.ContainsRune(`[]="'~|^$*`, r) })
 				p.attrs, p.words = append(p.attrs, words[:min(1, len(words))]...), append(p.words, words[min(1, len(words)):]...)
 			}
@@ -517,6 +557,11 @@ func (p compound) fits(b *box, isSure bool) bool {
 	}
 	if p.id != "" {
 		if is := idRe.FindStringSubmatch(b.text); is == nil || is[1] != p.id {
+			return false
+		}
+	}
+	if p.typeIs != "" {
+		if is := fieldTypeRe.FindStringSubmatch(b.text); is != nil && is[1] != "" && is[1] != p.typeIs {
 			return false
 		}
 	}
