@@ -15,13 +15,14 @@ templ Page(name, class, url string, busy bool, attrs templ.Attributes) {
 	<button class="rounded bg-blue-600 text-white focus:outline-none">Save</button>
 	<button class="outline-none focus-visible:outline-2 focus-visible:outline-blue-500" disabled?={ busy }>Save</button>
 	<button class="outline-hidden focus:outline-hidden hover:underline hover:outline-2 active:opacity-50">Save</button>
-	<button class="outline-0! md:hidden { attrs... }">Menu</button>
+	<button class="outline-0! md:hidden" { attrs... }>Menu</button>
 	<a class="flex outline-none focus:outline-offset-2" href={ templ.URL(url) }>Home</a>
 	<select class="border focus:outline-none" name="year"></select>
 	<input class="focus:outline-none" type="checkbox"/>
 	<details><summary class="outline-none">More</summary></details>
 	<div class="outline-none" tabindex="0" @click="open = true">Open</div>
 	<div tabindex="-1" class="focus:outline-none" x-data="{ close() { $refs.button.focus() } }"><button class="outline-none">Close</button></div>
+	<button { attrs... } class="outline-none">Close</button>
 }
 -- Save.tsx --
 export const Save = () => <button className="outline-none focus:outline-[3px]" onClick={() => save()}>Save</button>
@@ -65,6 +66,7 @@ Save.tsx:1:59: "focus:outline-[3px]" draws nothing next to "outline-none", so no
 page.templ:4:48: "focus:outline-none" hides the keyboard focus on this <button>; leave it out, since a click shows no outline anyway
 page.templ:5:30: "focus-visible:outline-2" draws nothing next to "outline-none", so nobody sees the keyboard focus on this <button>; leave "outline-none" out
 page.templ:6:17: "outline-hidden" and "focus:outline-hidden" hide the keyboard focus on this <button>; leave them out, since a click shows no outline anyway
+page.templ:7:17: "outline-0!" hides the keyboard focus on this <button>; leave it out, since a click shows no outline anyway
 page.templ:8:17: "outline-none" hides the keyboard focus on this <a>; leave it out, since a click shows no outline anyway
 page.templ:9:24: "focus:outline-none" hides the keyboard focus on this <select>; leave it out
 page.templ:10:16: "focus:outline-none" hides the keyboard focus on this <input>; leave it out, since a click shows no outline anyway
@@ -74,6 +76,7 @@ page.templ:13:109: "outline-none" hides the keyboard focus on this <button>; lea
 `)
 	want(t, problems(t, o, CheckOptions{Ignore: []string{"focus:shadow-outline", "*outline-none"}}), `
 page.templ:6:17: "outline-hidden" and "focus:outline-hidden" hide the keyboard focus on this <button>; leave them out, since a click shows no outline anyway
+page.templ:7:17: "outline-0!" hides the keyboard focus on this <button>; leave it out, since a click shows no outline anyway
 `)
 }
 
@@ -116,7 +119,7 @@ module.exports = { content: ["./*.html"], prefix: "tw-", corePlugins: { prefligh
 
 // TestCheckKeyboardOwn has CSS of the project's own, which can show the focus in another way.
 func TestCheckKeyboardOwn(t *testing.T) {
-	const page = `<nav class="menu"><button class="item text-sm outline-none" type="button">Save</button></nav>`
+	const page = `<nav class="menu"><button class="item text-sm outline-none" type="button"><b class="key">S</b>ave</button><i class="lamp"></i></nav>`
 	for name, tt := range map[string]struct {
 		css, files string
 		isSilent   bool
@@ -132,6 +135,10 @@ func TestCheckKeyboardOwn(t *testing.T) {
 		"what is around it":        {css: `.menu:focus-within { color: red }`, isSilent: true},
 		"what has it":              {css: `.menu:has(:focus-visible) { color: red }`, isSilent: true},
 		"what has something else":  {css: `.menu:has(:hover) { color: red }`},
+		"only what is around it":   {css: `.menu:focus, body:focus .menu { color: red }`},
+		"what is in it":            {css: `.item:focus .key { color: red }`, isSilent: true},
+		"what is next to it":       {css: `button:focus-visible + .lamp { color: red }`, isSilent: true},
+		"what isn't there":         {css: `.item:focus .light { color: red } .menu:focus .key { color: red }`},
 		"an outline for all":       {css: `:focus-visible { outline: 2px solid red }`, isSilent: true},
 		"one in a layer":           {css: `@layer base { :focus-visible { outline: 2px solid red } }`},
 		"an important one":         {css: `@layer base { :focus-visible { outline: 2px solid red !important } }`, isSilent: true},

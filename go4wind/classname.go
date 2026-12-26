@@ -16,7 +16,7 @@ const className = "className"
 // classNameAt returns where the element has its classes in className while nothing makes
 // a class of it, or -1.
 func (b *box) classNameAt() int {
-	switch ext := filepath.Ext(b.page); ext {
+	switch ext := filepath.Ext(b.file); ext {
 	case ".jsx", ".ts", ".mts", ".cts", ".tsx", ".mdx", ".vue", ".svelte", ".astro", ".go": // a program can write files for React
 		return -1
 	default:

@@ -83,6 +83,24 @@ With Tailwind 4 it can also be `hidden` that loses. Next to `inline-flex`, `inli
 
 HTML's attribute `hidden` always works there, and so does `hidden!`. Use one of them, too, when a script hides such an element, because the check doesn't see that.
 
+In templ the check also knows which classes a page gives to a component. This button stays as wide as it was:
+
+```templ
+templ Button(class string) {
+	<button class={ "rounded bg-blue-600 px-4 text-white", class }>{ children... }</button>
+}
+
+templ Toolbar() {
+	@Button("px-2") { Save }
+}
+```
+
+    views/toolbar.templ:8:11: "px-2" has no effect on the <button> of Button, because its own "px-4" in line 4 comes later in Tailwind's CSS; write "px-2!"
+
+It finds that for fields such as `Props.Class` too, for constants, and for functions that choose the classes for a size. In a component that [merges its classes](go.md#merge-conflicting-classes) the ones from the page win without the `!`, and the check knows that as well.
+
+To do this it puts the components of the project together to whole pages, without running any code. So the rules below also find what no file shows by itself, such as a long text in one component inside a flex row in another. The check doesn't know what is around a page that other Go code puts together, as in `Layout(Home(user))`.
+
 Classes for form fields are often written for Tailwind's plugin `@tailwindcss/forms`. Without it a field has no border and no ring, and a browser draws checkboxes in a color of its own:
 
     views/login.templ:9:31: "border-gray-300" and "focus:ring-blue-500" have no effect, because nothing gives this <input> a border or a ring; add "border" and "focus:ring-2", or load the plugin @tailwindcss/forms
@@ -102,7 +120,7 @@ A text with `truncate` ends in three dots when it is too long, but only if nothi
 
     views/user.templ:5:3: "truncate" in line 6 cuts nothing off, because this <div> is never narrower than the text in it; add "min-w-0"
 
-With a short name all looks well, so this shows with the first long one. The place is that of the element to change. Items of a flex row or a grid are like that, the columns of a table, and what is laid out as a part of a line, such as a `<span>`. The check only names what it is sure of: it says nothing when a component, a class that is put together or your own CSS has a say in how something around the text is laid out.
+With a short name all looks well, so this shows with the first long one. The place is that of the element to change. Items of a flex row or a grid are like that, the columns of a table, and what is laid out as a part of a line, such as a `<span>`. The check only names what it is sure of: it says nothing when a component that it can't read, a class that is put together or your own CSS has a say in how something around the text is laid out.
 
 With Tailwind 4 this button never shows on a phone:
 

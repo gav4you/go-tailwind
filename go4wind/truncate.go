@@ -26,34 +26,36 @@ import (
 type cuts struct {
 	all   []*cutText
 	names map[string]bool // the classes on them and around them
+	seen  map[placed]bool
+	inFiles
 }
 
 type cutText struct {
 	*box
-	class     string // truncate or the like
-	file, src string
+	class string // truncate or the like
 }
 
-// look notes the texts in a file.
-func (t *cuts) look(c *checker, file, src string) {
-	if !strings.Contains(src, "truncate") && !strings.Contains(src, "ellipsis") || filepath.Ext(file) == ".go" || c.missing.isApart(file) {
+// look notes the texts in a file or a page.
+func (t *cuts) look(c *checker, d *doc) {
+	if !strings.Contains(d.src, "truncate") && !strings.Contains(d.src, "ellipsis") || filepath.Ext(d.file) == ".go" || d.isApart {
 		return
 	}
-	plain, all := c.boxes(file, src)
+	plain, all := c.boxes(d)
 	for _, b := range all {
+		if t.has(b) && !b.isUnsure && !b.isFixed(plain) {
+			t.drop(b)
+		}
 		i := slices.IndexFunc(b.classes, func(w classfind.Word) bool {
 			return (strings.Contains(w.Text, "truncate") || strings.Contains(w.Text, "ellipsis")) && c.Has(w.Text) && !c.isIgnored(w.Text)
 		})
-		if i < 0 || b.isUnsure || b.isFixed(plain) {
+		if i < 0 || b.isUnsure || b.isFixed(plain) || t.seen[b.placed()] {
 			continue
 		}
-		t.all = append(t.all, &cutText{b, b.classes[i].Text, file, src})
+		t.seen[b.placed()] = true
+		t.all = append(t.all, &cutText{b, b.classes[i].Text})
+		t.add(b)
 		for ; b != nil && !b.isUnsure; b = b.around {
-			for _, w := range b.classes {
-				if c.Has(w.Text) && c.Exists(w.Text) {
-					t.names[w.Text] = true
-				}
-			}
+			c.addNames(t.names, b)
 		}
 	}
 }
@@ -341,8 +343,8 @@ func (l *layout) found(text *box) (all []uncut) {
 // ---- what to change ----
 
 // problems returns the problems in each file.
-func (t *cuts) problems(c *checker) (map[string][]Problem, error) {
-	if len(t.all) == 0 {
+func (t *cuts) problems(c *checker) (findings, error) {
+	if t.all = slices.DeleteFunc(t.all, func(text *cutText) bool { return t.isOut(text.box) }); len(t.all) == 0 {
 		return nil, nil
 	}
 	l, err := c.layout(t.names, widths)
@@ -355,24 +357,33 @@ func (t *cuts) problems(c *checker) (map[string][]Problem, error) {
 	if err := l.addAll(c); err != nil { // this takes longer
 		return nil, err
 	}
+	type key struct { // of the same cause in several pages
+		spot
+		growth
+		by string
+	}
+	keyOf := func(u uncut) key { return key{u.spot(u.start), u.growth, u.by} }
 	var all []uncut
-	texts := map[cause][]*cutText{}
+	texts := map[key][]*cutText{}
 	for _, text := range t.all {
 		for _, u := range l.found(text.box) {
-			if texts[u.cause] = append(texts[u.cause], text); len(texts[u.cause]) == 1 {
+			key := keyOf(u)
+			if !slices.ContainsFunc(texts[key], func(o *cutText) bool { return o.isPlaceOf(text.box) }) {
+				texts[key] = append(texts[key], text)
+			}
+			i := slices.IndexFunc(all, func(one uncut) bool { return keyOf(one) == key })
+			if i < 0 {
 				all = append(all, u)
 				continue
 			}
-			i := slices.IndexFunc(all, func(one uncut) bool { return one.cause == u.cause })
 			for _, one := range u.on {
 				all[i].on = all[i].on.add(one[0], one[1])
 			}
 		}
 	}
-	problems := map[string][]Problem{}
+	problems := findings{}
 	for _, u := range all {
-		text := texts[u.cause][0]
-		problems[text.file] = append(problems[text.file], u.problem(c, l, texts[u.cause]))
+		problems.add(c, u.doc, u.start, u.problem(c, l, texts[keyOf(u)]))
 	}
 	return problems, nil
 }
@@ -444,20 +455,13 @@ func (c *checker) advised(name string) string {
 // problem says why these texts are not cut off.
 func (u uncut) problem(c *checker, l *layout, texts []*cutText) Problem {
 	text, to := texts[0], u.change(c, l, texts[0])
-	p := Problem{File: display(text.file), Class: text.class}
-	p.Line, p.Column = position(text.src, u.start)
 	what, in := "its text", ""
-	if len(texts) > 1 || text.box != u.box {
-		var lines []string
+	if len(texts) > 1 || !text.isPlaceOf(u.box) {
+		var at []spot
 		for _, text := range texts {
-			line, _ := position(text.src, text.start)
-			lines = append(lines, strconv.Itoa(line))
+			at = append(at, text.spot(text.start))
 		}
-		what, in = "the text in it", " in line "
-		if lines = slices.Compact(lines); len(lines) > 1 {
-			in = " in lines "
-		}
-		in += join(lines, 3)
+		what, in = "the text in it", " in "+c.lines(u.doc, u.spot(u.start).file, at)
 	}
 	tag := "<" + u.tag + ">"
 	because := map[growth]string{
@@ -481,13 +485,12 @@ func (u uncut) problem(c *checker, l *layout, texts []*cutText) Problem {
 	case to.box != u.box:
 		advice += " to the <" + to.tag + "> around it"
 	}
-	p.Message = strconv.Quote(text.class) + in + " cuts nothing off" + u.on.String() + ", because " + because + "; " + advice
-	return p
+	return Problem{Class: text.class, Message: strconv.Quote(text.class) + in + " cuts nothing off" + u.on.String() + ", because " + because + "; " + advice}
 }
 
 // isAlone reports whether nothing that is a part of a line is next to a text.
 func (t *cutText) isAlone(c *checker, l *layout, width float64) bool {
-	src, all := c.boxes(t.file, t.src)
+	src, all := c.boxes(t.doc)
 	before, after := src[t.around.end:t.start], src[t.inside:max(t.inside, t.around.inside)]
 	var last, next *box
 	for _, b := range all {
