@@ -61,19 +61,38 @@ var mathFunctions = []string{
 	"acos", "atan", "atan2", "pow", "sqrt", "hypot", "log", "exp", "round",
 }
 
+func isMathFunction(name string) bool { return slices.Contains(mathFunctions, asciiLower(name)) }
+
+// identStart returns where the identifier that ends at end starts.
+func identStart(input string, end int) int {
+	for end > 0 && isIdentByte(input[end-1]) {
+		end--
+	}
+	return end
+}
+
 // hasMathFunction reports whether a value calls a math function.
 func hasMathFunction(input string) bool {
 	for i := 1; i < len(input); i++ {
-		if input[i] != '(' {
-			continue
-		}
-		for _, name := range mathFunctions {
-			if strings.HasSuffix(input[:i], name) {
-				return true
-			}
+		// `--my-calc(…)` is none
+		if input[i] == '(' && isMathFunction(input[identStart(input, i):i]) {
+			return true
 		}
 	}
 	return false
+}
+
+// startsMathFunction reports whether the name of a math function at start is that of a
+// function. A `-` before it can be an operator (`1px-min(…)`) or a sign (`-min(…)`), or
+// it is a part of a name (`--my-calc(…)`).
+func startsMathFunction(input string, start int) bool {
+	if start == 0 {
+		return true
+	}
+	if input[start-1] != '-' {
+		return !isIdentByte(input[start-1])
+	}
+	return !strings.HasPrefix(input[identStart(input, start-1):], "--")
 }
 
 func addWhitespaceAroundMathOperators(input string) string {
@@ -102,12 +121,12 @@ func addWhitespaceAroundMathOperators(input string) string {
 		case c == '(':
 			result = append(result, c)
 			start := i
-			for start > 0 && (isDigit(input[start-1]) || isLower(input[start-1])) {
+			for start > 0 && (isDigit(input[start-1]) || isLower(input[start-1]) || isUpper(input[start-1])) {
 				start--
 			}
 			name := input[start:i]
 			// Parens without a name belong to the function they are in
-			format = append(format, slices.Contains(mathFunctions, name) || formatting() && name == "")
+			format = append(format, isMathFunction(name) && startsMathFunction(input, start) || formatting() && name == "")
 
 		case c == ')':
 			result = append(result, c)
