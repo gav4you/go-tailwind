@@ -74,9 +74,13 @@ func (c *Checker) withoutShade(class string) string {
 var plugins = [...]struct{ name, starts, sign string }{
 	{"tailwindcss-animate", "animate-in animate-out fade- zoom- spin- slide- fill-mode- direction- repeat- running paused", "animate-in"},
 	{"@tailwindcss/typography", "prose", "-headings"},
+	{Forms, "form-input form-textarea form-select form-multiselect form-checkbox form-radio", "form-input"},
 	{"@tailwindcss/aspect-ratio", "aspect-w- aspect-h- aspect-none", "aspect-none"},
 	{"@tailwindcss/container-queries", "@", "@container"},
 }
+
+// Forms is the plugin that gives form fields a look.
+const Forms = "@tailwindcss/forms"
 
 // plugin returns the plugin that has a class and that is not loaded, or "". The
 // class is without variants and prefix.

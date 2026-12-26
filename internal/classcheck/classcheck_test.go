@@ -415,6 +415,9 @@ func TestReasons3(t *testing.T) {
 		aspect-w-16 @tailwindcss/aspect-ratio
 		aspect-none @tailwindcss/aspect-ratio
 		aspect-w-17 -
+		form-input @tailwindcss/forms
+		md:form-multiselect @tailwindcss/forms
+		form-group -
 		@container @tailwindcss/container-queries
 		@container/main @tailwindcss/container-queries
 		@lg:flex @lg of @tailwindcss/container-queries

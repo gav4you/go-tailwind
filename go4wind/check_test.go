@@ -676,6 +676,7 @@ func TestCheckReasons(t *testing.T) {
 -- a.html --
 <div class="prose prose-lg max-w-none bg-muted animate-in fade-in">Add the class <code class="prose">prose</code>.</div>
 <p class="text-brand-600 prose-headings:underline hover:bg-muted/50"></p>
+<input class="form-input w-full"><input class="form-input">
 `
 	o := writeProject(t, `
 -- a.html --
@@ -711,6 +712,7 @@ a.html:1:48: unknown class "animate-in": it is in the plugin tailwindcss-animate
 a.html:2:11: unknown class "text-brand-600": the theme has no color "brand-600"; did you mean "text-brand"?
 a.html:2:26: unknown variant "prose-headings" in "prose-headings:underline": it is in the plugin @tailwindcss/typography, which IT
 a.html:2:51: unknown class "hover:bg-muted/50": the theme has no color "muted"
+a.html:3:15: unknown class "form-input": it is in the plugin @tailwindcss/forms, which IT
 `, "IT", tt.which))
 	}
 }
