@@ -248,6 +248,12 @@ func (t *cssText) parse() (ast []*node, unclosed *Place) {
 			parent = above
 			buffer = buffer[:0]
 
+		// An unquoted `url(…)` is taken as a whole: a `/*` in it is no comment
+		case c == '(' && unquotedURLEnd(input, i) >= 0:
+			end := unquotedURLEnd(input, i)
+			buffer = append(buffer, input[i:end+1]...)
+			i = end
+
 		case c == '(':
 			open(')', i)
 			buffer = append(buffer, '(')
@@ -320,6 +326,8 @@ func (t *cssText) customPropertyEnd(start int) (end, colon, valueEnd int) {
 			colon = j - start
 		case (c == ';' || c == '}') && len(brackets) == 0:
 			return j, colon, valueEnd
+		case c == '(' && unquotedURLEnd(input, j) >= 0:
+			j = unquotedURLEnd(input, j)
 		case c == '(' || c == '[' || c == '{':
 			if len(brackets) == maxNesting {
 				t.fail(j, j, tooDeep)
@@ -407,6 +415,56 @@ func isEscaped(value string, i int) bool {
 		n++
 	}
 	return n%2 == 1
+}
+
+// unquotedURLEnd returns the index of the `)` that ends an unquoted `url(…)`, when the
+// `(` at i starts one, and else -1. It is a token of its own in CSS:
+// https://www.w3.org/TR/css-syntax-3/#consume-ident-like-token
+func unquotedURLEnd(input string, i int) int {
+	if i < 3 || !strings.EqualFold(input[i-3:i], "url") {
+		return -1
+	}
+	// The name has to start there: `my-url(…)`, `my\+url(…)` and `#url(…)` are none
+	if i > 3 {
+		c := input[i-4]
+		if isIdentByte(c) || c == '\\' || c == '#' || c == '@' || isEscaped(input, i-4) || endsHexEscape(input, i-4) {
+			return -1
+		}
+	}
+	for j := i + 1; j < len(input); j++ {
+		switch input[j] {
+		case '\\':
+			j++
+		case ')':
+			return j
+		case '(', '\'', '"':
+			return -1 // `url("…")` is a function, and `url(var(--x))` read as one
+		}
+	}
+	return -1
+}
+
+// endsHexEscape reports whether the whitespace at i ends an escape, as the space in
+// `\31 ` does. It is a part of the escape, so the name goes on after it.
+func endsHexEscape(input string, i int) bool {
+	switch input[i] {
+	case '\n':
+		if i > 0 && input[i-1] == '\r' {
+			i--
+		}
+	case ' ', '\t', '\f', '\r':
+	default:
+		return false
+	}
+	for j := i - 1; j >= 0 && j >= i-7; j-- {
+		if input[j] == '\\' {
+			return j < i-1 && !isEscaped(input, j)
+		}
+		if !isHex(input[j]) {
+			return false
+		}
+	}
+	return false
 }
 
 // parseString returns the index of the quote that closes the string that

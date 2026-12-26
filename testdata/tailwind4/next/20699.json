@@ -1,0 +1,143 @@
+{
+  "what": "A `/*` in an unquoted `url(…)` starts no comment in a stylesheet",
+  "version": "0.0.0-insiders.Xe4b450a",
+  "cases": [
+    {
+      "test": "in a declaration",
+      "css": "\n    .a { background-image: url(/b/*.png); } .b { background: URL(/b/*.png), url( /c/*.png ),url(a.png),url(/d/*.png) no-repeat; }\n    .c { background: url(\n      /b/*.png\n    ); } .d { mask: Url(a\\)/*.png); } .e { background: url(data:image/png;base64,a/*{}b}) }\n   .z { color: blue; } /* x */ @tailwind utilities;",
+      "base": "/base",
+      "builds": [
+        {
+          "candidates": [],
+          "css": "/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */\n.a {\n  background-image: url(/b/*.png);\n}\n.b {\n  background: URL(/b/*.png), url( /c/*.png ),url(a.png),url(/d/*.png) no-repeat;\n}\n.c {\n  background: url(\n      /b/*.png\n    );\n}\n.d {\n  mask: Url(a\\)/*.png);\n}\n.e {\n  background: url(data:image/png;base64,a/*{}b});\n}\n.z {\n  color: blue;\n}\n"
+        }
+      ],
+      "features": 16,
+      "root": null,
+      "sources": []
+    },
+    {
+      "test": "in a custom property",
+      "css": ".a { --a: url(/b/*.png); --b:url(/b/*.png) /* c */ ; --c: url(a;/*b}) !important } .z { color: blue; } /* x */ @tailwind utilities;",
+      "base": "/base",
+      "builds": [
+        {
+          "candidates": [],
+          "css": "/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */\n.a {\n  --a: url(/b/*.png);\n  --b: url(/b/*.png) /* c */;\n  --c: url(a;/*b}) !important;\n}\n.z {\n  color: blue;\n}\n"
+        }
+      ],
+      "features": 16,
+      "root": null,
+      "sources": []
+    },
+    {
+      "test": "in an at-rule and a selector",
+      "css": "\n    @media screen { @supports (background: url(/b/*.png)) { .a { color: red; } } }\n    .a[href=url(/b/*.png)] { color: red; }\n   .z { color: blue; } /* x */ @tailwind utilities;",
+      "base": "/base",
+      "builds": [
+        {
+          "candidates": [],
+          "css": "/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */\n@media screen {\n  @supports (background: url(/b/*.png)) {\n    .a {\n      color: red;\n    }\n  }\n}\n.a[href=url(/b/*.png)] {\n  color: red;\n}\n.z {\n  color: blue;\n}\n"
+        }
+      ],
+      "features": 16,
+      "root": null,
+      "sources": []
+    },
+    {
+      "test": "in an import",
+      "css": "@import url(/b/*.css); @import url(//a.com/*b) print; .a { color: red; } /* x */ @tailwind utilities;",
+      "base": "/base",
+      "builds": [
+        {
+          "candidates": [],
+          "css": "/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */\n@import url(/b/*.css);\n@import url(//a.com/*b) print;\n.a {\n  color: red;\n}\n"
+        }
+      ],
+      "features": 16,
+      "root": null,
+      "sources": []
+    },
+    {
+      "test": "comments next to one",
+      "css": ".a { background: /* x */url(/b.png)/* y */,url(/c.png)/* z */; } .z { color: blue; } /* x */ @tailwind utilities;",
+      "base": "/base",
+      "builds": [
+        {
+          "candidates": [],
+          "css": "/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */\n.a {\n  background: url(/b.png),url(/c.png);\n}\n.z {\n  color: blue;\n}\n"
+        }
+      ],
+      "features": 16,
+      "root": null,
+      "sources": []
+    },
+    {
+      "test": "a function whose name ends in url",
+      "css": "\n    .a { background: my-url(/b/* x */.png); } .b { background: my\\+url(/b/* x */.png); x: \\+url(a/* ) */b); } .c { x: é-url(a/* ) */b) _url(a/* ) */b) 1url(a/* ) */b); }\n    .d { --x: \\+url(a/* ; */b); color: red; y: #url(a/* ) */b) @url(a/* ) */b); }\n   .z { color: blue; } /* x */ @tailwind utilities;",
+      "base": "/base",
+      "builds": [
+        {
+          "candidates": [],
+          "css": "/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */\n.a {\n  background: my-url(/b.png);\n}\n.b {\n  background: my\\+url(/b.png);\n  x: \\+url(ab);\n}\n.c {\n  x: é-url(ab) _url(ab) 1url(ab);\n}\n.d {\n  --x: \\+url(a/* ; */b);\n  color: red;\n  y: #url(ab) @url(ab);\n}\n.z {\n  color: blue;\n}\n"
+        }
+      ],
+      "features": 16,
+      "root": null,
+      "sources": []
+    },
+    {
+      "test": "a name with an escape in it",
+      "css": ".a { x: \\31 url(a/* ) */b); y: \\000031\turl(a/* ) */b); --z: \\31\nurl(a/* ; */b); color: red; } .b { x: \\\\31 url(a/*b); y: \\0000031 url(a/*b); z: \\g url(a/*b); } .z { color: blue; } /* x */ @tailwind utilities;",
+      "base": "/base",
+      "builds": [
+        {
+          "candidates": [],
+          "css": "/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */\n.a {\n  x: \\31 url(ab);\n  y: \\000031\turl(ab);\n  --z: \\31\nurl(a/* ; */b);\n  color: red;\n}\n.b {\n  x: \\\\31 url(a/*b);\n  y: \\0000031 url(a/*b);\n  z: \\g url(a/*b);\n}\n.z {\n  color: blue;\n}\n"
+        }
+      ],
+      "features": 16,
+      "root": null,
+      "sources": []
+    },
+    {
+      "test": "a quote or a bracket in it",
+      "css": ".a { background: url( \"a)b\"); mask: url(var(--foo)); x: url(a'/* x */b'); --x: url(var(--y, './b.png')); --y: url(a\"b)c\"); } .z { color: blue; } /* x */ @tailwind utilities;",
+      "base": "/base",
+      "builds": [
+        {
+          "candidates": [],
+          "css": "/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */\n.a {\n  background: url( \"a)b\");\n  mask: url(var(--foo));\n  x: url(a'/* x */b');\n  --x: url(var(--y, './b.png'));\n  --y: url(a\"b)c\");\n}\n.z {\n  color: blue;\n}\n"
+        }
+      ],
+      "features": 16,
+      "root": null,
+      "sources": []
+    },
+    {
+      "test": "one that never ends",
+      "css": ".a { background: url(/b/*.png; } .z { color: blue; }",
+      "base": "/base",
+      "builds": [
+        {
+          "candidates": []
+        }
+      ],
+      "error": "Missing closing } at .a"
+    },
+    {
+      "test": "with the line ends of Windows",
+      "css": ".a { background: url(\r\n/b/*.png\r\n); --x: \\31\r\nurl(a/* ; */b); }\r\n .z { color: blue; } /* x */ @tailwind utilities;",
+      "base": "/base",
+      "builds": [
+        {
+          "candidates": [],
+          "css": "/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */\n.a {\n  background: url(\r\n/b/*.png\r\n);\n  --x: \\31\r\nurl(a/* ; */b);\n}\n.z {\n  color: blue;\n}\n"
+        }
+      ],
+      "features": 16,
+      "root": null,
+      "sources": []
+    }
+  ]
+}
