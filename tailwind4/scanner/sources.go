@@ -43,10 +43,11 @@ func readSources(sources []tailwind4.Source, read readFile) []entry {
 			switch {
 			case s.Negated:
 				e.kind = ignoring
-			case e.pattern != allFiles && !isFolder(e.pattern):
+			case e.pattern != allFiles && !isFolder(inFolder(e.base, e.pattern)):
 				// (The second condition is an oversight in Tailwind: it was meant to
 				// see whether the pattern is a folder in the base, but the pattern
-				// starts with a `/`, so this looks in the root of the file system.)
+				// starts with a `/`, so this looks in the root of the file system,
+				// or of the drive on Windows.)
 				e.kind = matching
 			case inIgnoredFolder(e.base) || ignoredByGit(e.base, read):
 				e.kind = external
@@ -95,6 +96,9 @@ func resolve(path string) (string, error) {
 		}
 		// Not filepath.Join, because `link/..` is not the folder of the link
 		path = current + string(filepath.Separator) + path
+	}
+	if filepath.Separator == '\\' {
+		path = filepath.Clean(path) // but on Windows it is, and `missing/..` exists
 	}
 	return filepath.EvalSymlinks(path)
 }

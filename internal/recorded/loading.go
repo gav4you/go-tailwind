@@ -1,12 +1,14 @@
 package recorded
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
 
+	"github.com/gav4you/go4wind/tailwind"
 	"github.com/gav4you/go4wind/tailwind4"
 )
 
@@ -33,20 +35,11 @@ func Loading(testdata string, load LoadModule) ([]Case, error) {
 	cases := make([]Case, len(data.Projects))
 	for i, p := range data.Projects {
 		cases[i] = Case{Name: fmt.Sprint(i), Want: p.Want, Error: p.Error, Build: func() (string, error) {
-			folder, err := os.MkdirTemp("", "loading")
+			folder, err := writeProject(p.Files)
 			if err != nil {
 				return "", err
 			}
 			defer os.RemoveAll(folder)
-			for name, text := range p.Files {
-				file := filepath.Join(folder, filepath.FromSlash(name))
-				if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
-					return "", err
-				}
-				if err := os.WriteFile(file, []byte(text), 0o644); err != nil {
-					return "", err
-				}
-			}
 			c, err := tailwind4.Compile(p.CSS, tailwind4.Options{Base: folder, LoadModule: load})
 			if err != nil {
 				return "", err
@@ -55,6 +48,82 @@ func Loading(testdata string, load LoadModule) ([]Case, error) {
 		}}
 	}
 	return cases, nil
+}
+
+// Loading3 returns projects whose config for Tailwind 3 imports other files, recorded by
+// reference/fuzz/loading3.mjs. What is compared is the spacing in the theme, as JSON: it shows
+// what each import gives. The variable TAILWIND3_LOADING can name another recording.
+//
+// As in [Loading], it only counts that there is an error. A project that only later versions
+// of Node load has no spacing, but must be without an error.
+func Loading3(testdata string, readConfig ReadConfig) ([]Case, error) {
+	path := os.Getenv("TAILWIND3_LOADING")
+	if path == "" {
+		path = filepath.Join(testdata, "random/loading3.json.gz")
+	}
+	var data struct {
+		Projects []struct {
+			Config, Want, Error string
+			Newer               bool // only later versions of Node load it
+			Files               map[string]string
+		}
+	}
+	if err := read(path, tailwind.Version, &data); err != nil {
+		return nil, err
+	}
+	cases := make([]Case, len(data.Projects))
+	for i, p := range data.Projects {
+		cases[i] = Case{Name: fmt.Sprint(i), Want: p.Want, Error: p.Error, Build: func() (string, error) {
+			folder, err := writeProject(p.Files)
+			if err != nil {
+				return "", err
+			}
+			defer os.RemoveAll(folder)
+			name := filepath.Join(folder, p.Config)
+			user, err := readConfig(name, nil)
+			if err != nil {
+				return "", err
+			}
+			cfg, err := tailwind.ResolveConfigFile(name, user)
+			if err != nil || p.Newer {
+				return "", err
+			}
+			spacing, _ := cfg.Theme.Get("spacing")
+			text, err := json.Marshal(defined(spacing))
+			return string(text), err
+		}}
+	}
+	return cases, nil
+}
+
+// defined returns a value without what is undefined in its objects, which JSON leaves out.
+func defined(v any) any {
+	o, ok := v.(*tailwind.Obj)
+	if !ok {
+		return v
+	}
+	all := tailwind.NewObj()
+	for name, v := range o.All() {
+		if v != nil {
+			all.Set(name, defined(v))
+		}
+	}
+	return all
+}
+
+// writeProject writes files to a new folder.
+func writeProject(files map[string]string) (folder string, err error) {
+	folder, err = os.MkdirTemp("", "loading")
+	for name, text := range files {
+		file := filepath.Join(folder, filepath.FromSlash(name))
+		if err == nil {
+			err = os.MkdirAll(filepath.Dir(file), 0o755)
+		}
+		if err == nil {
+			err = os.WriteFile(file, []byte(text), 0o644)
+		}
+	}
+	return folder, err
 }
 
 var pluginName = regexp.MustCompile(`@plugin "(.+?)"`)

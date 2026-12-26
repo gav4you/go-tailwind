@@ -756,7 +756,10 @@ func getAllConfigs(config *Obj, depth int) []*Obj {
 		}
 		o, ok := preset.(*Obj)
 		if !ok {
-			fail("config: presets[%d] is not a config", i)
+			if isNullish(preset) {
+				fail("config: presets[%d] is not a config", i)
+			}
+			o = NewObj() // such as the false in [isProduction && preset]
 		}
 		out = append(out, getAllConfigs(o, depth+1)...)
 	}

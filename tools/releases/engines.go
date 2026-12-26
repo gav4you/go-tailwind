@@ -92,6 +92,7 @@ var engines = []engine{
 			{{file: "fuzz/extractor.mjs", args: []string{"1000", "1", "../testdata/random/extractor.json.gz"}}},
 			{{file: "fuzz/globs.mjs", args: []string{"40", "1", "../testdata/random/globs.json.gz"}}},
 			{{file: "fuzz/imports.mjs", args: []string{"200", "1", "../testdata/random/imports.json.gz"}}},
+			{{file: "fuzz/loading3.mjs", args: []string{"200", "1", "../testdata/random/loading3.json.gz", "examples"}}},
 			// The same random projects, stylesheets and images as before
 			{{file: "fuzz/tailwind3.mjs", args: []string{"../testdata/random/tailwind3.json.gz", "../testdata/random/tailwind3.json.gz"}}},
 			{{file: "fuzz/cssnano.mjs", args: []string{"../testdata/minify.json", "../testdata/random/cssnano.json.gz"}}},

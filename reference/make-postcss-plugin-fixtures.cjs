@@ -196,9 +196,20 @@ async function random() {
       'tailwind.config.js': config ? config.replace('./index.html', page) : `module.exports = { content: ['${page}'] }`,
       [page]: content,
     })
-    await compare(`random/${name}`, undefined, { css, from: path.join(dir, 'in.css'), postcss: i % 2 ? '8.4.31' : undefined }, [], true)
+    await compare(`random/${name}`, undefined, { css, from: path.join(dir, 'in.css'), postcss: i % 2 && !isRefused(css) ? '8.4.31' : undefined }, [], true)
     remove(dir)
   }
+}
+
+// isRefused reports whether the newest PostCSS stops at a stylesheet, as go4wind does. The
+// older one takes some brackets that nothing closes, as in (a (b[)).
+function isRefused(css) {
+  try {
+    newest.parse(css)
+  } catch {
+    return true
+  }
+  return false
 }
 
 // inParts runs this script for all of them, and returns whether they are the same.

@@ -48,6 +48,7 @@ const LIKE = [
   (name) => `@(${name}|app)`,
   (name) => `+(${name}|qu)`,
   (name) => `(${name}|app)`,
+  (name) => (name.includes('{') ? name : `(${name})`),
   (name) => `?(q)${name}`,
   () => '!(foo|dist)',
   (name) => `!(foo).${name.split('.').at(-1)}`,
@@ -99,14 +100,16 @@ function tree(seed, index) {
     if (r.chance(0.2)) return `./${r.chance(0.5) ? `${folder}/` : ''}**/${r.chance(0.3) ? `${r.pick([folder2, r.pick(WILD)])}/` : ''}${r.pick(r.chance(0.8) ? WILD : NAMES)}`
     let glob = r.chance(0.7) ? like() : [...r.list(1, 4, segment), ...(r.chance(0.5) ? [r.pick(TAILS)] : [])].join('/')
     if (r.chance(0.05)) glob += '/'
+    if (r.chance(0.04)) glob = r.pick([`${glob}/{,a}`, `{${glob}/,q}`, `${glob}{/,}`])
     if (r.chance(0.03)) glob = glob.replace('/', '//')
     if (r.chance(0.06)) return `../${r.pick(['w', 'a'])}/${glob}`
     if (r.chance(0.06)) return `/ROOT/${r.pick(['w', 'a'])}/${glob}`
-    return (r.chance(0.6) || glob.startsWith('{,') ? './' : '') + glob
+    return (r.chance(0.6) || /^\{+,/.test(glob) ? './' : '') + glob
   }
   const not = () => {
     const [folder, folder2] = [r.pick(FOLDERS), r.pick(FOLDERS)]
-    return r.pick([`./${folder}`, `**/${folder}`, `./**/${folder}/**`, `./${folder}/${folder2}`, `**/${r.pick(WILD)}`, `./${like()}`, glob().replace(/^!+/, '')])
+    const shapes = [`./${folder}`, `**/${folder}`, `./**/${folder}/**`, `./${folder}/${folder2}`, `**/${r.pick(WILD)}`, `./${like()}`, glob().replace(/^!+/, '')]
+    return r.pick(r.chance(0.05) ? [`./${folder}/{,${folder2}}`, `./{${folder}/,${folder2}/}`, `./**/{${folder}/,${folder2}}`] : shapes)
   }
   const list = () => {
     const content = [glob()]
@@ -114,10 +117,8 @@ function tree(seed, index) {
     while (r.chance(0.35)) content.push(`!${not()}`)
     return ['w', ...content]
   }
-  // Some differences are left on purpose. After a wildcard fast-glob only opens a folder that
-  // is called (app), and then looks for files in one called app. It also finds others with
-  // brackets that nothing closes, with (( and with ${a,b}
-  const isKnown = (glob) => /[*?[{|].*\/\(app\)(\/|$)|\(\(|\$\{/.test(glob) || !isClosed(glob)
+  // Some differences are left on purpose: with brackets that nothing closes, with (( and with ${a,b}
+  const isKnown = (glob) => /\(\(|\$\{/.test(glob) || !isClosed(glob)
   return { files: [...files].sort(), links, cases: r.list(LISTS, LISTS, list).filter((content) => !content.some(isKnown)) }
 }
 

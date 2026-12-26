@@ -32,7 +32,11 @@ func (e *engine) installedPostCSS() *goja.Object {
 func (e *engine) tailwind() *module {
 	from := e.files[0]
 	if file, src := e.find(from, "tailwindcss/package.json", false); src != nil {
-		return &module{file: filepath.Join(filepath.Dir(file), "index.js"), name: from.name}
+		m := &module{file: filepath.Join(filepath.Dir(file), "index.js"), name: from.name}
+		if !e.v4 {
+			m.loader = node
+		}
+		return m
 	}
 	return from
 }

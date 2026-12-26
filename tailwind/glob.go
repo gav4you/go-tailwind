@@ -22,9 +22,11 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"math"
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -110,6 +112,7 @@ func EscapeGlob(path string) string {
 var (
 	globCharRe    = lazyregexp.New(`[()\[\]{}*?|\\]`)
 	globBracketRe = lazyregexp.New(`(?s)\\.|\[.[^\]]*\]`)
+	bracketRe     = lazyregexp.New(`[()\[\]{}]`)
 )
 
 // literalBrackets writes [(] as \(, which is the same.
@@ -129,8 +132,12 @@ type glob struct {
 	root string // what the path starts with: "" on Unix, a drive on Windows
 	segs []globSeg
 	base int    // how many leading segments name the folder it starts in
-	real string // the real path of that folder
+	dir  string // the path of that folder
+	real string // and its real path
 	dot  bool   // wildcards also match names that start with a dot
+
+	opensOnly, findsOnly bool // see withOpener
+	deep                 int  // how many segments there are before the first with "**"
 }
 
 // step moves the states on by one name of the path.
@@ -164,7 +171,7 @@ func (g *glob) skipAny(states uint64) uint64 {
 	return states
 }
 
-func (g *glob) matched(states uint64) bool { return states>>len(g.segs) != 0 }
+func (g *glob) matched(states uint64) bool { return states>>len(g.segs) != 0 && !g.opensOnly }
 func (g *glob) open(states uint64) bool    { return states&(1<<len(g.segs)-1) != 0 }
 
 // GlobFiles resolves content globs relative to dir and returns absolute,
@@ -195,11 +202,16 @@ func GlobInfo(dir string, patterns []string) ([]FileInfo, error) {
 	}
 	var want, linked, skip, prune []*glob
 	reals := map[string]string{}
+	realOf := func(path string) string {
+		real, ok := reals[path]
+		if !ok {
+			real = realPath(path)
+			reals[path], reals[real] = real, real
+		}
+		return real
+	}
 	for _, raw := range patterns {
 		for _, p := range expandBraces(literalBrackets(strings.TrimRight(filepath.ToSlash(raw), "/"))) {
-			if strings.HasSuffix(p, "/") {
-				continue // src/{,lib}: src/ is a folder, not a file
-			}
 			if braceRangeRe.MatchString(p) {
 				return nil, fmt.Errorf("content pattern %q: a range such as {1..3} is not supported, write {1,2,3}", raw)
 			}
@@ -208,34 +220,37 @@ func GlobInfo(dir string, patterns []string) ([]FileInfo, error) {
 				p = p[1:]
 			}
 			base, rest := globStart(dir, p)
-			real, ok := reals[base]
-			if !ok {
-				real = realPath(base)
-				reals[base] = real
-			}
 			// Like Tailwind, also start from the real path of a linked
 			// folder, which "!" patterns can treat differently.
 			bases := []string{base}
-			if real != filepath.ToSlash(base) {
+			if real := realOf(base); real != filepath.ToSlash(base) {
 				bases = append(bases, real)
 			}
-			for i, b := range bases {
-				g, err := newGlob(b, rest, negated)
+			for i, base := range bases {
+				if strings.HasSuffix(p, "/") && len(rest) > 0 && (negated || isDynamic(base, rest)) {
+					continue // src/*/{,lib}: no file matches src/*/, but src/{,lib} is also src
+				}
+				start, names := base, rest
+				if runtime.GOOS == "windows" {
+					start, names = splitQuestionMark(base, rest, negated)
+				}
+				g, err := newGlob(start, names, negated)
 				if err != nil {
 					return nil, fmt.Errorf("content pattern %q: %w", raw, err)
 				}
-				g.real = real
-				switch {
-				case negated:
+				g.dir, g.real = start, realOf(start)
+				if negated {
 					skip = append(skip, g)
-					if prunes(g, rest) {
-						g, _ = newGlob(b, rest, false)
+					if len(g.segs) > 0 && prunes(base, rest) {
+						g, _ = newGlob(start, names, false)
 						prune = append(prune, g)
 					}
-				case i == 0:
-					want = append(want, g)
-				default:
-					linked = append(linked, g)
+					continue
+				}
+				if i == 0 {
+					want = append(want, g.withOpener(names)...)
+				} else {
+					linked = append(linked, g.withOpener(names)...)
 				}
 			}
 		}
@@ -265,6 +280,25 @@ func globStart(dir, p string) (base string, rest []string) {
 	return jsmodule.From(dir, drive+base), rest
 }
 
+// splitQuestionMark is for Windows, where no file has a "?" in its name, and fast-glob
+// does not escape one in the literal start of a pattern. So it can stand for any character
+// there too: in a "!" pattern, and in the last name of one without other wildcards. Before
+// those, fast-glob opens a folder by that name, and finds nothing.
+func splitQuestionMark(base string, rest []string, negated bool) (string, []string) {
+	drive := filepath.VolumeName(base)
+	names := strings.Split(filepath.ToSlash(base[len(drive):]), "/")
+	first := slices.IndexFunc(names, func(name string) bool { return strings.Contains(name, "?") })
+	if first < 0 || !negated && (len(rest) > 0 || first < len(names)-1) {
+		return base, rest
+	}
+	base = filepath.Clean(drive + strings.Join(names[:first], "/") + "/")
+	names = names[first:]
+	for i, name := range names {
+		names[i] = bracketRe.ReplaceAllString(name, `\$0`)
+	}
+	return base, append(names, rest...)
+}
+
 var braceRangeRe = lazyregexp.New(`(^|[^\\])\{[^{},/]*\.\.[^{},/]*\}`)
 
 func newGlob(base string, rest []string, dot bool) (*glob, error) {
@@ -292,16 +326,51 @@ func newGlob(base string, rest []string, dot bool) (*glob, error) {
 	return g, nil
 }
 
+// withOpener returns g, whose segments after the base are rest, and a second glob if it takes
+// one. For a segment without wildcards fast-glob only opens the folder that is called like it.
+// But (app) stands for app, so src/*/(app)/*.tsx opens folders in which it finds nothing. What
+// it could find is in folders such as src/x/app, and it does if another pattern that starts in
+// src opens them. One with a "**" opens all that are deeper than this, wherever they are.
+func (g *glob) withOpener(rest []string) []*glob {
+	n := slices.IndexFunc(rest, func(s string) bool { return strings.Contains(s, "**") })
+	if g.deep = g.base + n; n < 0 {
+		g.deep, n = math.MaxInt, len(rest)
+	}
+	o := *g
+	o.segs, o.opensOnly = slices.Clone(g.segs), true
+	for i, s := range rest[:min(n, max(0, len(rest)-1))] {
+		if seg := &o.segs[g.base+i]; seg.test != nil && !dynamicSegRe.MatchString(s) {
+			seg.lit, seg.test = s, nil
+			g.findsOnly = true
+		}
+	}
+	if g.findsOnly {
+		return []*glob{g, &o}
+	}
+	return []*glob{g}
+}
+
+// isDynamic reports whether fast-glob takes a pattern for one with wildcards. It does so when
+// Tailwind had to escape something in the folder that the pattern starts with, too.
+func isDynamic(base string, rest []string) bool {
+	return strings.ContainsAny(base, "()*?[]{|}") || slices.ContainsFunc(rest, dynamicSegRe.MatchString)
+}
+
 // prunes reports whether a "!" pattern leaves out a folder that it matches,
 // with everything in it. fast-glob does that when the pattern ends in "/**" or
 // in a plain name (isAffectDepthOfReadingPattern); a name with characters that
-// Tailwind escapes isn't plain.
-func prunes(g *glob, rest []string) bool {
-	if len(rest) == 0 {
-		return g.base > 0 && !strings.ContainsAny(g.segs[g.base-1].lit, "()*?[]{|}")
+// Tailwind escapes isn't plain. On Windows, fast-glob takes the backslash before
+// the last of them for the end of a folder, and only looks at what follows it.
+func prunes(base string, rest []string) bool {
+	if len(rest) > 0 {
+		last := rest[len(rest)-1]
+		return last == "**" || !dynamicSegRe.MatchString(last)
 	}
-	last := rest[len(rest)-1]
-	return last == "**" || !dynamicSegRe.MatchString(last)
+	name := filepath.Base(base)
+	if runtime.GOOS == "windows" {
+		name = name[strings.LastIndexAny(name, "()[]{}")+1:]
+	}
+	return !strings.ContainsAny(name, "()*?[]{|}")
 }
 
 // globWalk is one walk with several globs: the first len(want) states belong
@@ -373,10 +442,15 @@ func (w *globWalk) dir(path, real string, depth int, states []uint64) {
 
 func (w *globWalk) entry(path, real string, e fs.DirEntry, depth int, states []uint64) {
 	next := make([]uint64, len(states))
-	matched, open := false, false
 	for i, g := range w.want {
 		next[i] = g.step(states[i], e.Name())
+	}
+	matched, open := false, false
+	for i, g := range w.want {
 		matched = matched || g.matched(next[i])
+		if g.findsOnly && !w.opens(g.dir, depth, next) {
+			next[i] = 0
+		}
 		open = open || g.open(next[i])
 	}
 	if !matched && !open {
@@ -426,6 +500,17 @@ func (w *globWalk) entry(path, real string, e fs.DirEntry, depth int, states []u
 		}
 		w.dir(path, real, depth+1, next)
 	}
+}
+
+// opens reports whether one of the patterns that start in dir opens a folder with depth names
+// above it, for which the states are next.
+func (w *globWalk) opens(dir string, depth int, next []uint64) bool {
+	for i, g := range w.want {
+		if g.dir == dir && (depth >= g.deep || !g.findsOnly && g.open(next[i])) {
+			return true
+		}
+	}
+	return false
 }
 
 // leftOut reports whether one of the "!" patterns from..to matched.
