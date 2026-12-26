@@ -16,7 +16,8 @@ import { createRequire } from 'node:module'
 import os from 'node:os'
 import path from 'node:path'
 import { gzipSync } from 'node:zlib'
-import { numbers as random } from '../fuzz/random.mjs'
+import { numbers, random } from '../fuzz/random.mjs'
+import { typescript } from '../fuzz/typescript.mjs'
 
 const NAMES = ['zeta', 'alpha', 'mid', 'Beta', '_x']
 
@@ -727,7 +728,7 @@ export const TABLE = [...REQUIRED, ...IMPORTED, ...INSIDE]
 
 /** Returns count random projects, the same ones each time. */
 export function randomProjects(count, seed) {
-  const next = random(seed)
+  const next = numbers(seed)
   const chance = (p) => next() < p
   const upTo = (max) => Math.floor(next() * (max + 1))
   const pick = (list) => list[upTo(list.length - 1)]
@@ -855,8 +856,17 @@ export function randomProjects(count, seed) {
     if (texts.includes('export * from') && Object.values(files).some((text) => text.startsWith(`module.exports = '`))) return project()
     return (isPlugin ? plugin : config)(chance(0.9) ? 'main' + extension : 'main', files)
   }
-  return Array.from({ length: count }, project)
+
+  // One in eight is a single file with types in all the places where they can be
+  function typed(i) {
+    const type = pick(['module', 'commonjs', undefined])
+    return config('typed.ts', { 'package.json': JSON.stringify({ name: 'me', type }), 'typed.ts': typescript(random(seed, i)) })
+  }
+  return Array.from({ length: count }, (_, i) => (i % 8 === 7 ? typed(i) : project()))
 }
+
+/** Reports whether a project has a mistake in its types, or a form of them that Tailwind can't read. */
+export const isMistyped = ({ files, error }) => error !== undefined && 'typed.ts' in files
 
 // npm's Tailwind takes all exports of a CommonJS module. Its standalone program
 // takes the default export where a file was compiled to CommonJS, because its
@@ -903,7 +913,7 @@ export async function record(projects) {
     hasCrashed = false
     const result = await build(project, path.join(root, String(i)))
     await new Promise(setImmediate)
-    if (!hasCrashed && !CRASHES.includes(result.error)) recorded.push(result)
+    if (!hasCrashed && !CRASHES.includes(result.error) && !isMistyped(result)) recorded.push(result)
   }
   fs.rmSync(root, { recursive: true })
   return { candidates: CANDIDATES, projects: recorded }

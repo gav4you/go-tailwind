@@ -1,6 +1,7 @@
 // Random configs for Tailwind 3, as the source of a tailwind.config.js. They
 // use what go4wind reads without a JavaScript engine.
 import { createRequire } from 'node:module'
+import { daisyUI } from './daisyui.mjs'
 import { variant } from './nodes.mjs'
 import { lines, words } from './random.mjs'
 
@@ -304,9 +305,12 @@ export function config(r, { packages: all = PACKAGES, addedBy = add, functions =
 
   // What the plugins from npm add
   const settingsOf = {}
+  const daisy = packages.includes('daisyui') && daisyUI(r)
+  if (daisy) names.values.push([ROOTS.colors, daisy.colors], [ROOTS.borderRadius, ['box', 'btn', 'badge']])
   for (const name of packages) {
     const { classes, variants } = addedBy(name)
-    names.classes.push(...r.list(5, 25, () => r.pick(classes)))
+    const prefix = () => (name === 'daisyui' && r.chance(0.9) ? daisy.prefix : '')
+    names.classes.push(...r.list(5, 25, () => prefix() + r.pick(classes)))
     if (variants.length) names.variants.push(...r.list(2, 6, () => r.pick(variants)))
     for (const [section, roots] of Object.entries(PACKAGES[name].sections ?? {})) {
       const list = r.chance(0.1)
@@ -332,7 +336,7 @@ export function config(r, { packages: all = PACKAGES, addedBy = add, functions =
   if (r.chance(0.8)) settings.push(['theme', theme()])
   const plugins = [...packages.map((name) => `require('${name}')${r.pick(PACKAGES[name].options)}`), ...(r.chance(0.35) ? r.list(1, 2, plugin) : [])]
   if (plugins.length) settings.push(['plugins', `[${plugins.join(', ')}]`])
-  if (packages.includes('daisyui')) settings.push(['daisyui', object([['logs', 'false'], ['themes', r.pick(['true', 'false', "['light', 'dark', 'cupcake']", "[{ mine: { primary: '#123456', '--rounded-btn': '3px' } }]"])], ['prefix', r.pick(["''", "'d-'"])]].filter(([name]) => name === 'logs' || r.chance(0.5)))])
+  if (daisy) settings.push(['daisyui', daisy.options])
   if (r.chance(0.05)) settings.push(['presets', r.pick(['[]', "[{ theme: { extend: { spacing: { foo: '7px' } } }, darkMode: 'class' }]"])])
   names.values = names.values.map(([roots, list]) => [roots, list.map(String)])
   const source = `module.exports = {\n${settings.map(([name, value]) => `  ${key(name)}: ${value},\n`).join('')}}\n`

@@ -63,13 +63,15 @@ func minifySVGAddress(s, quote string) (address, newQuote string, err error) {
 		return "data:image/svg+xml;base64," + base64.StdEncoding.EncodeToString([]byte(svg)) + hash, quote, err
 	}
 	svg, encoded, err := minifySVG(s[:prefix[0]] + s[prefix[1]:])
+	endsEarly := func(s string) bool { return strings.ContainsAny(cssEscapeRe.ReplaceAllString(s, ""), "\n\r\f") }
+	wasBroken := quote != "" && endsEarly(s)
 	quote = "'"
 	if encoded {
 		quote = `"`
 		svg = strings.NewReplacer(`"`, "'", "%", "%25", "<", "%3C", ">", "%3E", "&", "%26").Replace(svg)
 		svg = strings.Join(strings.FieldsFunc("|"+svg+"|", isJSSpaceRune), " ")
 		svg = svg[1 : len(svg)-1]
-	} else if strings.ContainsAny(cssEscapeRe.ReplaceAllString(svg, ""), "'\n\r\f") {
+	} else if strings.Contains(cssEscapeRe.ReplaceAllString(svg, ""), "'") || !wasBroken && endsEarly(svg) {
 		return "", "", errSVG // The original would write a string that ends in the middle.
 	}
 	return "data:image/svg+xml;charset=utf-8," + strings.ReplaceAll(svg, "#", "%23"), quote, err

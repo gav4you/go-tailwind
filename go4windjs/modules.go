@@ -330,7 +330,7 @@ func (e *engine) compileES(m *module, id, src string) goja.Value {
 		Banner:         banner,
 		Footer:         footer,
 		Define:         define,
-		Supported:      map[string]bool{"dynamic-import": false, "exponent-operator": false},
+		Supported:      map[string]bool{"async-generator": false, "dynamic-import": false, "exponent-operator": false},
 		TsconfigRaw:    tsconfig,
 		LogLevel:       api.LogLevelSilent,
 	})
