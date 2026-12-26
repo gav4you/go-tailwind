@@ -56,6 +56,11 @@ export function buildProgram(option, name) {
   return program
 }
 
+/** Returns the file that version 1.1.0 writes. Projects keep it, so it has to work with every newer go4wind. */
+export function olderPlugin(name) {
+  return path.join(top, 'testdata', 'plugins', '1.1.0', name)
+}
+
 /** Runs a script once for each processor, with the number of its part. */
 export async function runParts(script, args) {
   const parts = os.availableParallelism()

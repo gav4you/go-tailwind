@@ -23,7 +23,7 @@ import { pathToFileURL } from 'node:url'
 import tailwindcss from '@tailwindcss/vite'
 import * as vite from 'vite'
 import { writeFixture } from './lib.mjs'
-import { buildProgram, check, CRASH, finish, isForRecords, others, projects, recorded, runParts, saveEdit, shortener, shortMessage, talk, top, undoEdits, UNKNOWN, withoutFolders, write } from './node-builds.mjs'
+import { buildProgram, check, CRASH, finish, isForRecords, olderPlugin, others, projects, recorded, runParts, saveEdit, shortener, shortMessage, talk, top, undoEdits, UNKNOWN, withoutFolders, write } from './node-builds.mjs'
 import { SITES, VITE_CASES } from './vite-cases.mjs'
 
 /** The config of a case for Vite, which must not look for other configs. */
@@ -292,7 +292,12 @@ const go4wind = (options) => plugin({ ...options, command: program })
 const WAYS = [{ command: 'serve', config: { css: { devSourcemap: true } } }, { command: 'build' }, { command: 'build', options: { optimize: { minify: false } } }]
 let ok = true
 if (parts) {
-  for (const [i, c] of recorded().entries()) if (i % parts === Number(part)) await compare(go4wind, { ...c, ...WAYS[i % 3] })
+  const { default: older } = await import(pathToFileURL(olderPlugin('go4wind.mjs')))
+  for (const [i, c] of recorded().entries()) {
+    if (i % parts !== Number(part)) continue
+    await compare(go4wind, { ...c, ...WAYS[i % 3] })
+    if (i % 11 === 0) await compare((options) => older({ ...options, command: program }), { ...c, ...WAYS[i % 3], name: `with the plugin of 1.1.0: ${c.name}` })
+  }
 } else if (others) {
   ok = await runParts(import.meta.url, [program])
 } else {

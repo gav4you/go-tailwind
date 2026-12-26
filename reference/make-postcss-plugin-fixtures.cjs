@@ -249,12 +249,28 @@ async function recorded() {
     if (!fs.statSync(dir).isDirectory()) continue
     process.chdir(dir)
     const from = [path.join(dir, 'input.css'), path.join(dir, '..', 'input.css')].find((f) => fs.existsSync(f))
-    await compare(`config/${name}`, undefined, { from, css: fs.readFileSync(from, 'utf8') })
+    const sheet = { from, css: fs.readFileSync(from, 'utf8') }
+    await compare(`config/${name}`, undefined, sheet)
+    await withOlderPlugins(`config/${name}`, sheet)
   }
   for (const { name, css, content = '', config } of json('layers', 'cases.json')) {
     dir = project({ 'tailwind.config.js': `module.exports = ${JSON.stringify({ content: [{ raw: content }], ...config })}` })
     await compare(`layers/${name}`, undefined, { css, from: path.join(dir, 'in.css') })
     remove(dir)
+  }
+}
+
+// withOlderPlugins compares the CSS that the plugins of older versions make. Projects keep
+// the files with these, so they have to work with every newer go4wind.
+async function withOlderPlugins(name, sheet) {
+  const want = await build(tailwindcss(), sheet)
+  if (isRefused(want.css)) return // These plugins read what go4wind makes with PostCSS
+  for (const version of ['1.0.0', '1.1.0']) {
+    const got = await build(require(path.join(td, 'plugins', version, 'go4wind.cjs'))({ command }), sheet)
+    count++
+    if (got.css === want.css) continue
+    differing.push(`${name} with the plugin of ${version}`)
+    console.log(`${name} with the plugin of ${version}\n  ${got.reason ?? got.css}`)
   }
 }
 
