@@ -192,7 +192,11 @@ func (m *jsModule) remove(at jsread.Stmt, v any, name string) bool {
 			bound = true
 		} else if isAnyObject(v) {
 			if _, _, ok := m.own(at, v, name); ok {
-				m.unsupported(at, "this delete")
+				h, _ := v.(*jsHost)
+				if h == nil || marked(h) == nil || slices.Contains(cssNames, name) {
+					m.unsupported(at, "this delete")
+				}
+				delete(marked(h).marks, name)
 			}
 			return true
 		}
