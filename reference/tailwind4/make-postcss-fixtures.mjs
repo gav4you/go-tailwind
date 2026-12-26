@@ -104,7 +104,9 @@ async function compare(go4wind, { name, files, css, dir = '.', imports, options 
   const { css: output, nodes, warnings, ...recorded } = want
   if (options.optimize && !want.unchanged) recorded.css = output
   else if (!want.unchanged && !want.error) recorded.nodes = nodes // which have the places too
-  return { css: output, test: { name, files, requests: withoutFolders(talk, folder).map(({ id, ...request }) => request), want: recorded } }
+  // The version of PostCSS changes with every update of it, and only Tailwind 3 needs it
+  const requests = withoutFolders(talk, folder).map(({ id, postcss, ...request }) => request)
+  return { css: output, test: { name, files, requests, want: recorded } }
 }
 
 const [program = buildProgram('-postcss-plugin', 'go4wind.cjs'), part, parts] = process.argv.slice(2)

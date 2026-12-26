@@ -334,6 +334,11 @@
   {
    "name": "only a comment and a string name Tailwind's rules",
    "css": "/* for a page with @tailwind utilities */\n.a { content: '@tailwind base'; color: theme('colors.brand') }\n"
+  },
+  {
+   "name": "PostCSS from before 8.5.19",
+   "postcss": "8.4.31",
+   "css": "@import url('https://example.com/a.css');\n@tailwind base;\n@tailwind components;\n@layer components {\n\n  /* a card */\n  .card { color: red }\n    .btn { @apply p-1 md:m-1 }\n}\n@tailwind utilities;\n\n.last { top: 0 }\n"
   }
  ]
 }
