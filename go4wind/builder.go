@@ -239,7 +239,7 @@ func (b *Builder) inputs() []string {
 	for _, d := range []deps{b.versionOf, b.config, b.input} {
 		for path, s := range d {
 			if s.isForServer(path) {
-				files = append(files, filepath.ToSlash(path))
+				files = append(files, filepath.ToSlash(jsmodule.OnDisk(path)))
 			}
 		}
 	}
@@ -679,7 +679,7 @@ func leftOut(skipped []lightningcss.Skipped, places []string) (warnings []string
 // note records that a file changed.
 func (b *Builder) note(path string) {
 	b.stale = true
-	b.changed[filepath.ToSlash(path)] = b.rev
+	b.changed[filepath.ToSlash(jsmodule.OnDisk(path))] = b.rev
 }
 
 // changedSince lists the files that changed after an update.

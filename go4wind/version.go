@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/gav4you/go4wind/internal/filekind"
+	"github.com/gav4you/go4wind/internal/jsmodule"
 	"github.com/gav4you/go4wind/internal/lazyregexp"
 	"github.com/gav4you/go4wind/tailwind4"
 )
@@ -147,17 +148,11 @@ func (o Options) versionOfSheet(css, file string) int {
 	if is3 && !is4 {
 		return 3
 	}
-	for dir := o.Dir; ; dir = filepath.Dir(dir) {
-		text, err := files.read(filepath.Join(dir, "node_modules", "tailwindcss", "package.json"))
-		if err == nil && versionBefore4.Match(text) {
+	if version, ok := jsmodule.ReadFile(files.read).Installed(o.Dir, "tailwindcss"); ok {
+		if versionBefore4.MatchString(version) {
 			return 3
 		}
-		if err == nil {
-			return 4
-		}
-		if dir == filepath.Dir(dir) {
-			break
-		}
+		return 4
 	}
 	if s.Kind != filekind.Stops3 && (strings.Contains(css, "@config") || o.findConfig(files.read) != "") {
 		return 3
@@ -165,12 +160,12 @@ func (o Options) versionOfSheet(css, file string) int {
 	return 4
 }
 
-// These match a package.json: one that asks for Tailwind 3 or older, one that
-// asks for 4, and that of Tailwind 3 or older itself.
+// These match a package.json that asks for Tailwind 3 or older, one that asks for 4,
+// and the version of Tailwind 3 or older itself.
 var (
 	packageWith3   = lazyregexp.New(`"tailwindcss"\s*:\s*"[^"\d]*[0-3]\b`)
 	packageWith4   = lazyregexp.New(`"tailwindcss"\s*:\s*"[^"\d]*([4-9]|\d\d)|"@tailwindcss/(postcss|vite|cli|webpack|turbopack|node)"\s*:`)
-	versionBefore4 = lazyregexp.New(`"version"\s*:\s*"[0-3]\.`)
+	versionBefore4 = lazyregexp.New(`^[0-3]\.`)
 )
 
 // versionFiles are the files that tell the version of Tailwind CSS.

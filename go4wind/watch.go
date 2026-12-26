@@ -9,6 +9,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/gav4you/go4wind/internal/jsmodule"
 	"github.com/gav4you/go4wind/internal/notify"
 )
 
@@ -306,7 +307,7 @@ func (b *Builder) toFollow(l listing) notify.Files {
 	}
 	for _, list := range [][]entry{l.content, l.deps, l.sources} {
 		for _, e := range list {
-			path := filepath.FromSlash(e.path)
+			path := jsmodule.OnDisk(filepath.FromSlash(e.path))
 			if e.size >= 0 && !endsInSlash(path) {
 				f.Files = append(f.Files, path)
 			}

@@ -226,8 +226,8 @@ func (own *ownClasses) styles(file, css string, seen map[string]bool) error {
 }
 
 // findImport returns the file that a stylesheet in dir means by name: one next
-// to it or, as bundlers have it, in a node_modules folder here or further up.
-// "" when there is none, as for a web address or tailwindcss/base.
+// to it or, as bundlers have it, in a node_modules folder here or further up, or
+// where Yarn has it. "" when there is none, as for a web address or tailwindcss/base.
 func findImport(dir, name string) string {
 	dir, err := filepath.Abs(dir)
 	if err != nil {
@@ -242,12 +242,21 @@ func findImport(dir, name string) string {
 			break
 		}
 	}
+	names := []string{name, name + ".css", name + ".scss", partial}
+	isFile := func(p string) bool {
+		fi, err := jsmodule.Stat(p)
+		return err == nil && fi.Mode().IsRegular()
+	}
 	for _, folder := range folders {
-		for _, p := range []string{name, name + ".css", name + ".scss", partial} {
-			p = filepath.Join(folder, p)
-			if fi, err := os.Stat(p); err == nil && fi.Mode().IsRegular() {
+		for _, p := range names {
+			if p = filepath.Join(folder, p); isFile(p) {
 				return p
 			}
+		}
+	}
+	for _, p := range names {
+		if p = jsmodule.ReadFile(nil).FromYarn(dir, filepath.ToSlash(p)); p != "" && isFile(p) {
+			return p
 		}
 	}
 	return ""

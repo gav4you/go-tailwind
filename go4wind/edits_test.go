@@ -173,6 +173,7 @@ func FuzzEdits(f *testing.F) {
 			}
 		}
 		os.Symlink("src/deep", p.path("linked"))
+		inYarn := map[string]string{} // the folders of packages
 		different := kind.compare(p, kind.version, kind.tool, next(16))
 
 		aside := t.TempDir()
@@ -221,6 +222,24 @@ func FuzzEdits(f *testing.F) {
 					return "take away node_modules/" + pkg
 				}
 				return "link node_modules/" + pkg + " to store/" + pkg + version
+			case 7: // with Yarn's Plug'n'Play, it is in a zip file, or its folder has another path
+				pkg, version := pick("pkg", "own"), pick("1", "2")
+				files := map[string]string{
+					"index.css": "@theme { --spacing-pkg: " + version + "ex; }",
+					"index.js":  "module.exports = ({ addUtilities }) => addUtilities({ '.own': { top: '" + version + "ex' } })",
+				}
+				folder := "yarn/" + pkg + version
+				if inYarn[pkg] = "./" + folder + ".zip/node_modules/" + pkg + "/"; next(2) == 0 {
+					p.write(folder+".zip", zipped(t, pkg, files))
+				} else {
+					inYarn[pkg] = "./yarn/__virtual__/" + pkg + "/1/" + folder + "/"
+					for name, text := range files {
+						p.write(folder+"/"+name, text)
+					}
+				}
+				takeAway("node_modules/" + pkg)
+				p.write(".pnp.cjs", plugAndPlay(inYarn))
+				return "take away node_modules/" + pkg + " and have it in " + inYarn[pkg]
 			}
 			text, how := pick(g.texts...), pick("write ", "write ", "remove and write ", "replace ", "replace by an older ")
 			path := p.path(name)
