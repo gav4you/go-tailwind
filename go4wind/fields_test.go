@@ -28,6 +28,7 @@ templ Form(on bool, attrs templ.Attributes) {
 	<input type="radio" class="checked:text-[#123456]"/>
 	<input type="checkbox" class="rounded border-gray-300"/>
 	<input type="checkbox" class="text-blue-600 outline-2 outline-gray-300"/>
+	<input type="checkbox" class="text-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-500"/>
 }
 
 templ Fine(on bool, kind string, attrs templ.Attributes) {
@@ -44,6 +45,9 @@ templ Fine(on bool, kind string, attrs templ.Attributes) {
 	<input type="checkbox" class="appearance-none text-blue-600"/>
 	<input type="checkbox" class="text-blue-600 accent-blue-600"/>
 	<input type="checkbox" class="text-blue-600 outline-2"/>
+	<input type="checkbox" class="text-blue-600 focus:outline-dashed outline-offset-2 hover:outline-blue-500"/>
+	<input type="checkbox" class="text-blue-600 ring-2 ring-current"/>
+	<input type="checkbox" class="text-blue-600 shadow shadow-current"/>
 	<input type="checkbox" class="text-transparent"/>
 	<p class="border-gray-300 text-blue-600"></p>
 }
@@ -66,6 +70,7 @@ form.templ:13:42: "text-blue-600" has no effect, because a browser draws checkbo
 form.templ:15:29: "checked:text-[#123456]" has no effect, because a browser draws radio buttons itself; write "checked:accent-[#123456]", or load the plugin @tailwindcss/forms
 form.templ:16:40: "border-gray-300" has no effect, because a browser draws checkboxes itself; load the plugin @tailwindcss/forms
 form.templ:17:32: "text-blue-600" has no effect, because a browser draws checkboxes itself; write "accent-blue-600", or load the plugin @tailwindcss/forms
+form.templ:18:32: "text-blue-600" has no effect, because a browser draws checkboxes itself; write "accent-blue-600", or load the plugin @tailwindcss/forms
 `
 	three := writeProject(t, pages+`
 -- in.css --
@@ -94,6 +99,22 @@ form.templ:5:63: "focus:ring-red-500" has no effect, because nothing gives this 
 			t.Errorf("%s: suggestions %q", p.Class, p.Suggestions)
 		}
 	}
+}
+
+// TestCheckFieldsRing has a ring without a color, which is blue in version 3, and in the color
+// of the text in version 4.
+func TestCheckFieldsRing(t *testing.T) {
+	const page = `
+-- a.html --
+<input type="checkbox" class="text-blue-600 ring-2 focus:ring-red-500">
+-- in.css --
+`
+	three := writeProject(t, page+"@tailwind utilities;\n-- tailwind.config.js --\nmodule.exports = { content: ['./*.html'] }\n")
+	want(t, problems(t, Options{Dir: three.Dir, Input: filepath.Join(three.Dir, "in.css")}, CheckOptions{}), `
+a.html:1:31: "text-blue-600" has no effect, because a browser draws checkboxes itself; write "accent-blue-600", or load the plugin @tailwindcss/forms
+`)
+	four := writeProject(t, page+"@import \"tailwindcss\";\n")
+	want(t, problems(t, Options{Dir: four.Dir, Input: filepath.Join(four.Dir, "in.css")}, CheckOptions{}), "\n")
 }
 
 // TestCheckFieldsPrefix has a prefix for Tailwind's classes.

@@ -25,8 +25,9 @@ const root = path.join(here, '../..')
 // packages, both have a test of that name. (With two tests, only go4windjs has the second,
 // which migrates the configs.) Those with builders have scripts in place of
 // the test, which build the recorded cases in Node with go4wind's plugins and the real ones.
-// The others are Go fuzz tests, which mostly look for crashes. minimize is how much
-// Go does to make each new input shorter: by default it spends up to a minute.
+// With a seed, the Go test makes the cases itself, from the seed in that variable, and has a
+// browser judge them. The others are Go fuzz tests, which mostly look for crashes. minimize
+// is how much Go does to make each new input shorter: by default it spends up to a minute.
 const HUNTS = {
   projects: { title: 'Tailwind 3: projects', script: 'tailwind3.mjs', count: 2000, cases: 'cases', pkg: ['go4wind', 'go4windjs'], test: '(TestRandomProjects|TestRandomMigrate)', variable: 'TAILWIND3_CASES' },
   extractor: { title: 'Tailwind 3: class names in texts', script: 'extractor.mjs', count: 60000, cases: 'texts', pkg: 'tailwind', test: 'TestExtractorRandom', variable: 'EXTRACTOR_CASES' },
@@ -51,6 +52,7 @@ const HUNTS = {
   plugin3: { title: 'Tailwind 3: the plugin for PostCSS', script: 'tailwind3.mjs', count: 2000, cases: 'cases', builders: ['make-postcss-plugin-fixtures.cjs'], variable: 'TAILWIND3_CASES' },
   plugins4: { title: 'Tailwind 4: the plugins for PostCSS, Vite and webpack', script: '../tailwind4/stylesheets.mjs', count: 6000, cases: 'cases', builders: ['tailwind4/make-postcss-fixtures.mjs', 'tailwind4/make-vite-fixtures.mjs', 'tailwind4/make-webpack-fixtures.mjs'], variable: 'TAILWIND4_STYLESHEETS' },
   programs: { title: 'Configs: programs', script: 'programs.mjs', count: 20000, cases: 'cases', pkg: ['tailwind', 'go4windjs'], test: 'TestConfigPrograms', variable: 'CONFIG_PROGRAMS' },
+  browser: { title: 'go4wind check: what a browser says', pkg: 'go4wind', test: 'TestInBrowser', seed: 'BROWSER_SEED' },
   build: { title: 'Crashes: Tailwind 3', pkg: 'tailwind', test: 'FuzzBuild' },
   config: { title: 'Crashes: tailwind.config.js', pkg: 'tailwind', test: 'FuzzReadConfig' },
   minify: { title: 'Crashes: minifier', pkg: 'internal/lightningcss', test: 'FuzzRun' },
@@ -75,11 +77,11 @@ fs.mkdirSync(folder, { recursive: true })
 /**
  * Runs a program and returns {ok, output}. memory is the most that it may use,
  * as a part of what the machine has: without a limit, input that needs ever
- * more would take the machine down, and the results with it.
+ * more would take the machine down, and the results with it. 0 is for no limit.
  */
 function run(program, args, { memory = 1, env, cwd = root } = {}) {
   const limit = Math.floor(os.totalmem() * 0.8 * memory)
-  if (process.platform === 'linux') [program, args] = ['prlimit', [`--as=${limit}`, program, ...args]]
+  if (process.platform === 'linux' && limit) [program, args] = ['prlimit', [`--as=${limit}`, program, ...args]]
   const { status, error, stdout, stderr } = spawnSync(program, args,
     { cwd, env: { ...process.env, ...env }, encoding: 'utf8', maxBuffer: 1 << 30 })
   if (error) throw error
@@ -137,6 +139,19 @@ function compare(result, seed) {
   result.differences.push({ different, repeat, output: output.slice(0, 5000) })
 }
 
+/** One round of a test that makes its own cases. */
+function judge(result, seed) {
+  const { pkg, test, seed: variable } = HUNTS[result.name]
+  const { ok, output } = run(binary(pkg), ['-test.run', `^${test}$`, '-test.v', '-test.timeout', '15m'],
+    { cwd: path.join(root, pkg), env: { [variable]: seed }, memory: 0 }) // a browser takes far more addresses than memory
+  const count = (what) => Array.from(output.matchAll(new RegExp(`(\\d+) ${what}`, 'g')), (m) => +m[1]).reduce((a, b) => a + b, 0)
+  result.compared += count('compared, ')
+  if (ok) return
+  const lines = output.replace(/^=== .*\n/gm, '')
+  fs.writeFileSync(path.join(folder, `${result.name}-${seed}.txt`), lines)
+  result.differences.push({ different: count('wrong, ') || 1, repeat: `${variable}=${seed} go test -run ${test} ./${pkg}`, output: lines.slice(0, 5000) })
+}
+
 /** Has Go look for input that crashes a program, for some milliseconds. */
 function fuzz(result, time) {
   const { pkg, test, minimize = '1000x' } = HUNTS[result.name]
@@ -153,16 +168,17 @@ function fuzz(result, time) {
   result.differences.push({ different: 1, repeat: `go test -run ${test}/${path.basename(input)} ./${pkg}`, output: `${pkg}/${input}:\n${text}\n${found}` })
 }
 
-const comparisons = results.filter(({ name }) => HUNTS[name].script)
-const fuzzers = results.filter(({ name }) => !HUNTS[name].script)
+const comparisons = results.filter(({ name }) => HUNTS[name].script || HUNTS[name].seed)
+const fuzzers = results.filter((result) => !comparisons.includes(result))
 fuzzers.forEach((result, i) => fuzz(result, (end - Date.now()) / (fuzzers.length - i + comparisons.length)))
 
 for (let round = 0, longest = 0, failed = 0; failed < ENOUGH && Date.now() + longest < end; round++) {
   const open = comparisons.filter(({ differences }) => differences.length < ENOUGH)
   if (!open.length) break
   const start = Date.now()
+  const result = open[round % open.length], once = HUNTS[result.name].seed ? judge : compare
   try {
-    compare(open[round % open.length], +seed + round)
+    once(result, +seed + round)
   } catch (error) {
     // The other rounds count, and the job is red in the end
     console.error(error.message)

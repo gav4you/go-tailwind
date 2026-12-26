@@ -276,6 +276,8 @@ func TestTailwind4(t *testing.T) {
 		{"mask-t-from-50% mask-none", "mask-none"},
 		{"inset-shadow-sm shadow-lg"},
 		{"text-shadow-lg text-shadow-none", "text-shadow-none"},
+		{"drop-shadow-lg drop-shadow-red-500 blur-sm"},
+		{"drop-shadow-lg drop-shadow-red-500 blur-sm drop-shadow-xl", "drop-shadow-red-500 blur-sm drop-shadow-xl"},
 		{"*:p-2 **:p-4"},
 		{"*:p-2 *:p-4", "*:p-4"},
 		{"not-hover:p-2 hover:p-4"},
