@@ -291,40 +291,51 @@ func (g *migration) samePlugin(got, want any) bool {
 	if v.Handler == nil || w.Handler == nil {
 		return w.Handler == nil
 	}
-	calls, _ := g.record(w)
-	defer func() { g.before = 0 }()
+	calls, changing := g.record(w)
+	defer func() { g.among = 0 }()
 	r := g.reference(w.Handler, calls...)
-	if g.asRead != nil { // for a plugin that asks for the other ones
+	var after map[string]any
+	if changing {
+		after, _ = g.after(g.with(w.Handler))
+	}
+	if g.asRead != nil { // all of the config has been read, and a plugin can ask for the rest of it
 		defer func(cfg *tailwind.Config) { g.cfg = cfg }(g.cfg)
 		g.cfg = g.asRead
 	}
-	return g.build(g.with(r.before, v.Handler), r.classes) == r.css
-}
-
-// with is the first plugins of the config, as many as this one needs, and this one.
-func (g *migration) with(before int, plugin tailwind.Plugin) []tailwind.Plugin {
-	return append(slices.Clone(g.cfg.Plugins[:min(before, len(g.cfg.Plugins))]), plugin)
+	if changing {
+		if now, _ := g.after(g.with(v.Handler)); !g.sameSettings(now, after) {
+			return false
+		}
+	}
+	return g.build(r.with(g, v.Handler), r.classes) == r.css
 }
 
 // reference is the CSS of a plugin for some classes.
 type reference struct {
 	classes []string
-	before  int // how many plugins of the config it needs before it
+	others  bool // it needs classes of the other plugins
 	css     string
+}
+
+func (r *reference) with(g *migration, plugin tailwind.Plugin) []tailwind.Plugin {
+	if r.others && g.among == 0 {
+		return append(slices.Clone(g.cfg.Plugins), plugin)
+	}
+	return g.with(plugin)
 }
 
 // reference tries the classes of these calls with a plugin. A plugin can fail
 // for some value in brackets, and it can need classes of the other plugins. The
 // CSS says so when it fails in the project itself too.
 func (g *migration) reference(h tailwind.Plugin, calls ...*apiCall) *reference {
-	r := &reference{classes: g.names(calls), before: g.before}
-	if r.css = g.build(g.with(r.before, h), r.classes); !strings.HasPrefix(r.css, failed) {
+	r := &reference{classes: g.names(calls)}
+	if r.css = g.build(r.with(g, h), r.classes); !strings.HasPrefix(r.css, failed) {
 		return r
 	}
 	r.classes = slices.DeleteFunc(r.classes, func(c string) bool { return strings.Contains(strings.ReplaceAll(c, "[--a:b]", ""), "[") })
-	if r.css = g.build(g.with(r.before, h), r.classes); strings.HasPrefix(r.css, failed) {
-		r.before = len(g.cfg.Plugins)
-		r.css = g.build(g.with(r.before, h), r.classes)
+	if r.css = g.build(r.with(g, h), r.classes); strings.HasPrefix(r.css, failed) {
+		r.others = true
+		r.css = g.build(r.with(g, h), r.classes)
 	}
 	return r
 }
@@ -333,29 +344,48 @@ func (g *migration) reference(h tailwind.Plugin, calls ...*apiCall) *reference {
 // false when go4wind can't use that.
 func (g *migration) others(x any, r *reference) (classes []string, ok bool) {
 	var css string
-	err := catch(func() {
-		config, err := g.readConfig(g.withConfig(g.style.text(x, "", 0), inPlugin))
-		if err != nil {
-			panic(err)
-		}
-		list, _ := config.Get("plugins")
-		plugins, _ := list.([]any)
-		css = g.build(g.with(r.before, plugins[0].(*tailwind.PluginDef).Handler), r.classes)
-	})
+	err := catch(func() { css = g.build(r.with(g, g.inPlace(g.asWritten(x))), r.classes) })
 	if err != nil || css != r.css && (strings.HasPrefix(css, failed) || strings.HasPrefix(r.css, failed)) {
 		return nil, false
 	}
 	return otherClasses(css, r.css, r.classes), true
 }
 
+// inPlace is what a build has in the place of the plugin that is being written, to try h. What
+// that one changes it changes first itself, because the other plugins are still the engine's.
+func (g *migration) inPlace(h tailwind.Plugin) tailwind.Plugin {
+	change := g.changer
+	if change == nil {
+		return h
+	}
+	return func(api *tailwind.PluginAPI) {
+		change(api)
+		h(api)
+	}
+}
+
+// asWritten is the plugin x as go4wind reads it.
+func (g *migration) asWritten(x any) tailwind.Plugin {
+	config, err := g.readConfig(g.withConfig(g.style.text(x, "", 0), inPlugin))
+	if err != nil {
+		panic(err)
+	}
+	list, _ := config.Get("plugins")
+	plugins, _ := list.([]any)
+	return plugins[0].(*tailwind.PluginDef).Handler
+}
+
 // otherClasses returns the classes that have rules that are not the same in two
-// stylesheets for these classes, or the selectors of such rules.
+// stylesheets for these classes, or the selectors of such rules. A rule is no use
+// with "undefined" in it: that is what a function makes of a text in brackets when
+// it needs an object.
 func otherClasses(got, want string, of []string) (classes []string) {
 	if got == want {
 		return nil
 	}
 	r := cssdiff.Compare(want, got)
-	blocks := slices.Concat(r.Missing, r.Extra, r.Misordered)
+	useless := func(b cssdiff.Block) bool { return strings.Contains(b.Body, "undefined") }
+	blocks := slices.Concat(slices.DeleteFunc(r.Missing, useless), r.Extra, r.Misordered)
 	for _, b := range r.Changed {
 		blocks = append(blocks, b[0])
 	}
@@ -381,11 +411,38 @@ func otherClasses(got, want string, of []string) (classes []string) {
 
 // replay is a plugin that makes one call.
 func (g *migration) replay(c *apiCall) tailwind.Plugin {
+	if c.plugin != nil {
+		return g.replayAmong(c)
+	}
 	return func(api *tailwind.PluginAPI) {
 		g.e.run(func() {
 			f, _ := goja.AssertFunction(g.e.pluginAPI(api).(*goja.Object).Get(c.name))
 			g.e.call(f, c.args...)
 		})
+	}
+}
+
+// replayAmong is the plugin that makes the call without its other ones. All the rest of it runs,
+// as it can change the theme and what is in the call.
+func (g *migration) replayAmong(c *apiCall) tailwind.Plugin {
+	return func(api *tailwind.PluginAPI) {
+		number := 0
+		g.e.filter = func(name string, args []goja.Value) []goja.Value {
+			if !adds(name) {
+				return args
+			}
+			if number++; number != c.number {
+				return nil
+			}
+			if all, ok := args[0].(*goja.Object); ok && c.only != "" {
+				one := g.e.vm.NewObject()
+				set(one, c.only, all.Get(c.only))
+				return append([]goja.Value{one}, args[1:]...)
+			}
+			return args
+		}
+		defer func() { g.e.filter = nil }()
+		c.plugin(api)
 	}
 }
 
@@ -402,9 +459,13 @@ func (g *migration) build(plugins []tailwind.Plugin, classes []string) string {
 }
 
 func (g *migration) buildCSS(css string, plugins []tailwind.Plugin, classes []string) (string, error) {
-	defer g.e.run(g.e.twins.Restore) // the config is read after it
+	defer g.e.run(func() { g.e.twins.Restore(); g.restore() }) // the config is read after it
 	cfg := *g.cfg
-	cfg.Plugins = plugins
+	cfg.Plugins = append(slices.Clone(plugins), func(api *tailwind.PluginAPI) {
+		if own := api.Config().Object(); own != g.cfg.Object() { // a plugin changed something
+			own.Set("safelist", []any{})
+		}
+	})
 	cfg.Safelist, cfg.SafelistPatterns = nil, nil
 	return tailwind.BuildWith(&cfg, css, classes, tailwind.Options{PostCSS: true})
 }
@@ -443,7 +504,11 @@ func (g *migration) names(calls []*apiCall) []string {
 			fns, _ := c.x[0].(object)
 			for _, p := range fns {
 				name := string(p.key.(str))
-				for _, k := range append(keysOf(c, 1), inBrackets...) {
+				values, modifiers := valuesOf(c, 1), keysOf(c, 1, "modifiers")
+				for i, k := range append(keysOf(c, 1, "values"), inBrackets...) {
+					if slices.ContainsFunc(values, func(v namedValue) bool { return isObject(v) && k == "["+v.as+"]" }) {
+						continue // this text can stand for v in the new config
+					}
 					full := name + "-" + k
 					if k == "DEFAULT" {
 						full = name
@@ -451,13 +516,21 @@ func (g *migration) names(calls []*apiCall) []string {
 					for _, n := range []string{full, "-" + full, full + "/50", full + "/[0.3]"} {
 						add(n)
 					}
+					for _, m := range modifiers[:min(len(modifiers), 1)] {
+						add(full + "/" + m)
+					}
+					if i == 0 {
+						for _, m := range modifiers {
+							add(full + "/" + m)
+						}
+					}
 				}
 			}
 		case "addVariant":
 			variants = append(variants, c.args[0].String())
 		case "matchVariant":
 			name := c.args[0].String()
-			for _, k := range append(keysOf(c, 2), inVariants...) {
+			for _, k := range append(keysOf(c, 2, "values"), inVariants...) {
 				full := name + "-" + k
 				if name == "@" {
 					full = name + k
@@ -482,11 +555,11 @@ func (g *migration) names(calls []*apiCall) []string {
 	return names
 }
 
-// keysOf are the names of the values that an option of a call has.
-func keysOf(c *apiCall, i int) []string {
+// keysOf are the names in one of the options of a call.
+func keysOf(c *apiCall, i int, option string) []string {
 	if i < len(c.args) {
 		if options, ok := c.args[i].(*goja.Object); ok {
-			if o, ok := options.Get("values").(*goja.Object); ok {
+			if o, ok := options.Get(option).(*goja.Object); ok {
 				return o.Keys()
 			}
 		}

@@ -732,7 +732,11 @@ func colorFunc(v any) (ColorFunc, bool) {
 	case ConfigFunc:
 		return func(o ColorOptions) (c any, err error) {
 			defer catchBuildError(&err)
-			return f(&FuncArgs{ColorOptions: o}), nil
+			a := &FuncArgs{ColorOptions: o}
+			if o.own != nil {
+				a.Theme = noTheme
+			}
+			return f(a), nil
 		}, true
 	}
 	return nil, false

@@ -166,6 +166,8 @@ type engine struct {
 	made       map[*goja.Object]*goja.Object // plugins, by which function of options
 	// watch gets each call that plugins make to the plugin API.
 	watch func(name string, args []goja.Value, result goja.Value)
+	// filter gets it before, and returns the arguments to call it with, or nil to leave it out.
+	filter func(name string, args []goja.Value) []goja.Value
 	// handler is the function of the plugin that ran last, and handlers has the one of each.
 	handler  goja.Value
 	handlers map[*tailwind.PluginDef]goja.Value
