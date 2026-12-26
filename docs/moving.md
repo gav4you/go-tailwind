@@ -91,7 +91,7 @@ It keeps the file with its names, comments and order. Only what `go4wind` can't 
 Then it builds the project with the old and the new config and says whether the CSS is the same. If it isn't, it lists the rules that differ, and the exit status is 1.
 
 - **`-o`** is the file to write: the config itself, or another name in its directory, because paths in a config are relative to it. Without `-o`, the new config is printed.
-- **Node can use the new config too,** for example while a front end is still built there.
+- **Node can use the new config too,** for example while a front end is still built there. From version 1.2 on, that also holds for a config that is an ES module, and a new config in TypeScript passes TypeScript's checks, which `next build` runs for it, for example.
 - **What was replaced stays as it is.** It no longer follows the environment, the date or files that the old code read. When one of those changes, migrate the old config again.
 - **Some plugins stay.** From version 1.2 on, a plugin stays in the config if what it does can't be written down in full, or only in more than 5,000 lines, and `go4wind` can read its code. So does an older version of a plugin that `go4wind` has itself, such as typography 0.5.10, if it gives other CSS. A note names the packages that the new config needs for this. Keep their folders in your repository, as with [any plugin from npm](config.md#plugins-from-npm), and the build still needs neither Node nor npm.
 - **What needs an engine is left out,** with a note that says where, such as what a plugin does for some classes. Functions for `content.extract` and `content.transform` stay from version 1.2 on, because `go4wind` can run them then.

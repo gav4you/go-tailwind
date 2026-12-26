@@ -162,7 +162,7 @@ func (g *migration) ofValue(f *goja.Object, values []namedValue, named bool, oth
 		if isNothing(x) || isNothing(ofMark) {
 			return nil
 		}
-		return returning(either(ofMark, x, func(x, y any) any { return choice{code("isNaN(value)"), x, y} }))
+		return returning(either(ofMark, x, func(x, y any) any { return choice{code("isNaN(+value)"), x, y} }))
 	}
 	ways := []func() any{
 		func() any { return returning(ofMark) },
@@ -174,7 +174,7 @@ func (g *migration) ofValue(f *goja.Object, values []namedValue, named bool, oth
 		withUnit,
 	}
 	if !named {
-		ways = append(ways, func() any { return g.source(f) })
+		ways = append(ways, func() any { return g.source(f, ofPlugins...) })
 	}
 	if len(values) > quickValues && !g.patient {
 		g.tooMuch = fmt.Sprintf("has a utility with %d values", len(values))

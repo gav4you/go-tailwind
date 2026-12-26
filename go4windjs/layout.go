@@ -43,6 +43,8 @@ type (
 		name string
 	}
 	assign struct{ to, value any }
+	// cast is a value that TypeScript doesn't check.
+	cast   struct{ of any }
 	remove struct{ of any }
 	// commented has a comment on the line before.
 	commented struct {
@@ -141,10 +143,14 @@ func (s *style) text(x any, indent string, col int) string {
 		text = strings.TrimSpace(text[1 : len(text)-1])
 		return strings.TrimSuffix(text, ",")
 	case arrow:
-		if _, ok := x.body.(object); ok {
-			return x.head + " (" + s.text(x.body, indent, col+len(x.head)+2) + ")"
+		body, after := x.body, ""
+		if c, ok := body.(cast); ok && !c.inBrackets() {
+			body, after = c.of, " as any"
 		}
-		return x.head + " " + s.text(x.body, indent, col+len(x.head)+1)
+		if _, ok := body.(object); ok {
+			return x.head + " (" + s.text(body, indent, col+len(x.head)+2) + ")" + after
+		}
+		return x.head + " " + s.text(body, indent, col+len(x.head)+1) + after
 	case function:
 		b.WriteString(x.head + " {\n")
 		lines(x.body, s.semi)
@@ -173,6 +179,11 @@ func (s *style) text(x any, indent string, col int) string {
 	case assign:
 		to, _ := s.line(x.to)
 		return to + " = " + s.text(x.value, indent, col+len(to)+3)
+	case cast:
+		if x.inBrackets() {
+			return "(" + s.text(x.of, indent, col+1) + ") as any"
+		}
+		return s.text(x.of, indent, col) + " as any"
 	case commented:
 		text := s.text(x.of, indent, col)
 		if col > len(indent) { // not the first on its line
@@ -192,6 +203,28 @@ func (s *style) text(x any, indent string, col int) string {
 	return b.String()
 }
 
+// unnoted is what a note is about, and any other x itself.
+func unnoted(x any) any {
+	for {
+		n, ok := x.(noted)
+		if !ok {
+			return x
+		}
+		x = n.of
+	}
+}
+
+// inBrackets reports whether a cast needs brackets around what it is of.
+func (x cast) inBrackets() bool {
+	switch x := unnoted(x.of).(type) {
+	case arrow, function, choice, lookup:
+		return true
+	case code:
+		return !identifier.MatchString(string(x))
+	}
+	return false
+}
+
 // opens reports whether x starts with a bracket when it needs several lines.
 func opens(x any) bool {
 	switch x := x.(type) {
@@ -201,6 +234,8 @@ func opens(x any) bool {
 		return len(x) > 0
 	case function, arrow:
 		return true
+	case cast:
+		return opens(x.of)
 	}
 	return false
 }
@@ -278,12 +313,16 @@ func (s *style) short(x any, most int) (line string, ok bool) {
 		}
 		return join(x.of.(list))
 	case arrow:
-		in, ok := s.short(x.body, most)
-		switch x.body.(type) {
+		body, after := x.body, ""
+		if c, ok := body.(cast); ok && !c.inBrackets() {
+			body, after = c.of, " as any"
+		}
+		in, ok := s.short(body, most)
+		switch body.(type) {
 		case object, choice:
 			in = "(" + in + ")"
 		}
-		return x.head + " " + in, ok
+		return x.head + " " + in + after, ok
 	case function:
 		return x.head + " {}", len(x.body) == 0
 	case call:
@@ -320,6 +359,12 @@ func (s *style) short(x any, most int) (line string, ok bool) {
 	case remove:
 		of, ok := s.line(x.of)
 		return "delete " + of, ok
+	case cast:
+		of, ok := s.line(x.of)
+		if x.inBrackets() {
+			of = "(" + of + ")"
+		}
+		return of + " as any", ok
 	case noted:
 		return s.line(x.of)
 	}
@@ -378,6 +423,8 @@ func each(x any, f func(x any)) {
 	case assign:
 		in = list{x.to, x.value}
 	case remove:
+		in = list{x.of}
+	case cast:
 		in = list{x.of}
 	case commented:
 		in = list{x.of}

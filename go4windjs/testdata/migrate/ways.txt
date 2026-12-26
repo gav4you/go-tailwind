@@ -71,7 +71,7 @@ module.exports = {
       matchUtilities(
         {
           wait: (value) => ({
-            animationDelay: isNaN(value) ? value : `${value}ms`,
+            animationDelay: isNaN(+value) ? value : `${value}ms`,
           }),
         },
         { values: { 3: '300', slow: '1s' } },

@@ -1,0 +1,193 @@
+Tailwind's types lack some of what Tailwind takes. The new config has other code for that, so that
+it passes the type checks of a project, such as those of next build. That includes the arguments of
+functions that stay as they are.
+-- tailwind.config.ts --
+import type { Config } from 'tailwindcss'
+import cards from 'tw-cards'
+import { layers, tints } from 'tw-layers'
+
+export default {
+  content: [{ raw: 'card card-wide card-open:p-4 lift-2 lift-top lift-[3px] glow-md glow-[red] glow-[2px] tone-1 tone-10 tone-[4] z-top text-lead text-brand/50 sheet part:p-1 sun sun-3 fade:p-2' }],
+  corePlugins: { preflight: false },
+  presets: [layers],
+  theme: {
+    extend: {
+      colors: { brand: tints('brand') },
+    },
+  },
+  plugins: [cards],
+} satisfies Config
+-- node_modules/tw-cards/package.json --
+{ "name": "tw-cards", "version": "3.0.0", "license": "MIT" }
+-- node_modules/tw-cards/index.js --
+const next = (f) => new Function('f', 'return f()')(f)
+module.exports = ({ addBase, addComponents, addUtilities, addVariant, matchUtilities, matchVariant, theme }) => next(() => {
+  addBase({
+    '@font-face': [
+      { fontFamily: 'Cards', src: 'url(cards.woff2)', fontWeight: 400 },
+      { fontFamily: 'Cards', src: 'url(cards-bold.woff2)', fontWeight: 700 },
+    ],
+  })
+  addComponents({
+    '.card': { padding: 12, opacity: 0.9, zIndex: 0, color: undefined, border: false, '--card-gap': 4, margin: [0, '1em'] },
+    '.card-wide': { '@apply block': true, '&:hover': { lineHeight: 1.5, flexGrow: 1 } },
+  }, { respectPrefix: false, variants: ['hover'] })
+  addUtilities([[{ '.sheet': { order: 2 } }], []], {}, {})
+  addUtilities(() => ({ '.sun': { width: 7 } }))
+  matchUtilities(
+    { lift: (value) => ({ transform: `translateY(-${value})`, zIndex: 3 }) },
+    { values: { 2: '2px', top: '9px' }, type: ['length', 'any'], arbitrary: true },
+  )
+  matchUtilities(
+    { tone: (value) => value > 5 ? { opacity: 1 } : { opacity: value / 10, order: value } },
+    { values: { 1: 1, 10: 10 } },
+  )
+  matchUtilities({ sun: (value) => ({ width: value * 2 }) }, { values: { 3: 3, 4: 4 } })
+  matchUtilities(
+    { glow: (value) => isNaN(value) ? { color: value } : { height: `${value}px` } },
+    { values: { ...theme('blur'), tiny: '2' } },
+  )
+  addVariant('card-open', ({ modifySelectors, separator }) => {
+    const names = {}
+    const parts = ['.card.open']
+    modifySelectors(({ className }) => {
+      if (parts.length === 1) parts.push(' .card-open')
+      names[className] = `${parts.join('')}${separator}${className}`.replace(/:/g, '\\:')
+      return names[className]
+    })
+  })
+  matchVariant('part', (value) => `&::part(${value})`, { values: { DEFAULT: 'main', side: 'side' } })
+  matchVariant('fade', (value) => `&:nth-child(${value + 1})`, { values: { DEFAULT: 1, 2: 2 } })
+})
+-- node_modules/tw-layers/package.json --
+{ "name": "tw-layers", "version": "1.1.0" }
+-- node_modules/tw-layers/index.js --
+const scale = [1, 2]
+const next = (f) => new Function('f', 'return f()')(f)
+exports.tints = (name) => next(() => ({ opacityValue }) => `rgb(var(--${name}) / ${opacityValue ?? 1})`)
+exports.layers = next(() => ({
+  content: {},
+  darkMode: false,
+  theme: {
+    extend: {
+      zIndex: { top: 60, layers: (n) => n.map((i) => scale[i]) },
+      fontSize: { lead: ['20px', { lineHeight: 1.4, textTransform: 'uppercase' }], sub: ['12px', '16px'] },
+      boxShadow: { deep: ['0 1px 2px #000', '0 2px 4px #000'] },
+      sizes: { small: 1 },
+    },
+  },
+  steps: () => scale.map((n) => n * 2),
+  more: { a: (n) => scale[n], b: () => scale, c: (n) => n + scale.length, d: scale.at, e: (n) => n },
+}))
+-- new --
+// tailwind.config.ts:8: steps is left out, because it is a function that needs more than its arguments
+// tailwind.config.ts:8: layers is left out, because it is a function that needs more than its arguments
+// tailwind.config.ts:8: a, b, c and another one are left out, because they are functions that need more than their arguments
+import type { Config } from 'tailwindcss'
+import plugin from 'tailwindcss/plugin'
+
+export default {
+  content: [{ raw: 'card card-wide card-open:p-4 lift-2 lift-top lift-[3px] glow-md glow-[red] glow-[2px] tone-1 tone-10 tone-[4] z-top text-lead text-brand/50 sheet part:p-1 sun sun-3 fade:p-2' }],
+  corePlugins: { preflight: false },
+  presets: [
+    // tw-layers 1.1.0
+    {
+      content: {} as any,
+      darkMode: false as any,
+      theme: {
+        extend: {
+          zIndex: { top: 60 } as any,
+          fontSize: {
+            lead: ['20px', { lineHeight: 1.4, textTransform: 'uppercase' }],
+            sub: ['12px', '16px'],
+          } as any,
+          boxShadow: { deep: ['0 1px 2px #000', '0 2px 4px #000'] },
+          sizes: { small: 1 },
+        },
+      },
+      more: { e: (n: any) => n },
+    },
+  ],
+  theme: {
+    extend: {
+      colors: {
+        brand: (({ opacityValue }: any) => opacityValue === undefined
+          ? 'rgb(var(--brand) / 1)'
+          : `rgb(var(--brand) / ${opacityValue})`) as any,
+      },
+    },
+  },
+  plugins: [
+    // tw-cards 3.0.0 (MIT)
+    plugin(({ addBase, addComponents, addUtilities, addVariant, matchUtilities, matchVariant, theme }) => {
+      addBase({
+        '@font-face': [
+          { fontFamily: 'Cards', src: 'url(cards.woff2)', fontWeight: 400 },
+          { fontFamily: 'Cards', src: 'url(cards-bold.woff2)', fontWeight: 700 },
+        ] as any,
+      })
+      addComponents(
+        {
+          '.card': {
+            padding: '12px',
+            opacity: '0.9',
+            zIndex: '0',
+            '--card-gap': '4px',
+            margin: ['0', '1em'],
+          },
+          '.card-wide': {
+            '@apply block': '',
+            '&:hover': { lineHeight: '1.5', flexGrow: '1' },
+          },
+        },
+        { respectPrefix: false },
+      )
+      addUtilities([{ '.sheet': { order: '2' } }])
+      addUtilities((() => ({ '.sun': { width: 7 } })) as any)
+      matchUtilities(
+        {
+          lift: (value) => ({ transform: `translateY(-${value})`, zIndex: '3' }),
+        },
+        { values: { 2: '2px', top: '9px' }, type: ['length', 'any'] },
+      )
+      matchUtilities(
+        {
+          tone: ((value: any) => value > 5 ? { opacity: 1 } : { opacity: value / 10, order: value }) as any,
+        },
+        { values: { 1: 1, 10: 10 } as any },
+      )
+      matchUtilities(
+        { sun: ((value: any) => ({ width: value * 2 })) as any },
+        { values: { 3: 3, 4: 4 } as any },
+      )
+      matchUtilities(
+        {
+          glow: (value) => (isNaN(+value)
+            ? { color: value }
+            : { height: `${value}px` }) as any,
+        },
+        { values: { ...theme<any>('blur'), tiny: '2' } },
+      )
+      addVariant(
+        'card-open',
+        (({ modifySelectors, separator }: any) => {
+          const names: any = {}
+          const parts: any = ['.card.open']
+          modifySelectors(({ className }: any) => {
+            if (parts.length === 1) parts.push(' .card-open')
+            names[className] = `${parts.join('')}${separator}${className}`.replace(/:/g, '\\:')
+            return names[className]
+          })
+        }) as any,
+      )
+      matchVariant(
+        'part',
+        (value) => `&::part(${value})`,
+        { values: { DEFAULT: 'main', side: 'side' } },
+      )
+      matchVariant('fade', (value: any) => `&:nth-child(${value + 1})`, {
+        values: { 2: 2, DEFAULT: 1 } as any,
+      })
+    }),
+  ],
+} satisfies Config

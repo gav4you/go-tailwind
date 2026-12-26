@@ -6,35 +6,9 @@ package tailwind
 import (
 	"strings"
 
-	"github.com/gav4you/go4wind/internal/jsmath"
+	"github.com/gav4you/go4wind/internal/jsstyle"
 	"github.com/gav4you/go4wind/internal/lazyregexp"
 )
-
-var unitless = map[string]bool{
-	"box-flex": true, "box-flex-group": true, "column-count": true, "flex": true, "flex-grow": true,
-	"flex-positive": true, "flex-shrink": true, "flex-negative": true, "font-weight": true,
-	"line-clamp": true, "line-height": true, "opacity": true, "order": true, "orphans": true,
-	"tab-size": true, "widows": true, "z-index": true, "zoom": true, "fill-opacity": true,
-	"stroke-dashoffset": true, "stroke-opacity": true, "stroke-width": true,
-}
-
-func dashify(s string) string {
-	var b strings.Builder
-	for i := 0; i < len(s); i++ {
-		c := s[i]
-		if c >= 'A' && c <= 'Z' {
-			b.WriteByte('-')
-			b.WriteByte(c + 32)
-		} else {
-			b.WriteByte(c)
-		}
-	}
-	out := b.String()
-	if strings.HasPrefix(out, "ms-") {
-		out = "-" + out
-	}
-	return out
-}
 
 var importantRe = lazyregexp.New(jsRe(`(?i)\s*!important\s*$`))
 
@@ -45,24 +19,13 @@ func jsDecl(parent *Node, name string, value any) {
 	if b, ok := value.(bool); ok && !b {
 		return
 	}
-	if !strings.HasPrefix(name, "--") {
-		name = dashify(name)
-	}
+	name = jsstyle.Property(name)
 	var v string
 	switch x := value.(type) {
 	case float64:
-		if x == 0 || unitless[name] {
-			v = jsmath.Format(x)
-		} else {
-			v = jsmath.Format(x) + "px"
-		}
+		v = jsstyle.Number(name, x)
 	case int:
-		f := float64(x)
-		if f == 0 || unitless[name] {
-			v = jsmath.Format(f)
-		} else {
-			v = jsmath.Format(f) + "px"
-		}
+		v = jsstyle.Number(name, float64(x))
 	default:
 		v = jsString(value)
 	}

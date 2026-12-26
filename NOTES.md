@@ -457,6 +457,9 @@ The module `go4windjs/` runs a config in a JavaScript engine. `go4windjs.ReadCon
 - Each build of a comparison starts with the same random numbers, so that a plugin whose names are random can be compared at all.
 - What a plugin changes in the theme, the safelist, the blocklist or the dark mode becomes statements in front of its calls, such as `theme('borderRadius').card = '12px'` (`writechanges.go`): what is there before the plugin runs is compared with what is there after it. If one of the plugins does this, each of them is looked at while all of them run, and a function in a call and its values as they are when all have run, because Tailwind uses them for each class later. While the new calls of one are tried, the plugins around it are still the old ones, which don't see what `go4wind` changes. So the old plugin makes its changes there too. In the end all new ones run together, and a note stays only if a class has other CSS then, or a setting another value.
 - Where a statement can't be read at all, such as a loop over the files in a folder, the whole config is written anew as data, below the comment that the file starts with.
+- A function is only copied if the new config has all names that it uses (`names.go`). Else it is written anew, or left out with a note if it is one that Tailwind never calls, such as a function that a preset keeps in its theme for others.
+- What Tailwind itself has, such as `flattenColorPalette`, is imported in an ES module, because Node has no `require()` there.
+- In a config in TypeScript, everything new has the types that Tailwind asks for (`typed.go`): numbers in styles are texts, with the unit that they would get, the arguments of a function that is copied are `any`, and `as any` stands behind what Tailwind takes but its types don't, such as a list of font faces.
 - The new text has the layout of Prettier with the quotes, indentation and semicolons of the file (`layout.go`). Imports, variables and functions that nothing uses any more are removed.
 
 **What it can't write**, always with a note if the plugin can't stay either:
@@ -471,7 +474,7 @@ Comments inside replaced code are lost, without a note.
 
 **Checks that stay** (no Node needed to run them):
 - `TestMigrate`: the 50 sample projects. The core's 43 have to stay as they are, except for one with a plugin in a package. The new configs of the 7 that need an engine are in `go4windjs/testdata/migrated/`, and have to give the CSS of the real Tailwind CLI with the plain reader. One of them differs in two rules, because of a function for the content that can't be written. Migrating a new config again has to change nothing.
-- `TestMigrateCases`: 23 small configs with the new one next to them, in `go4windjs/testdata/migrate/`. `go test -run TestMigrate -update` writes these and the ones above anew.
+- `TestMigrateCases`: 25 small configs with the new one next to them, in `go4windjs/testdata/migrate/`. `go test -run TestMigrate -update` writes these and the ones above anew.
 - `TestRandomMigrate` and `TestLoadingMigrate`: [random configs](#random-input-every-night), some with other files that they import, with one to four expressions in each that only an engine can run. The CSS has to be the one of the real Tailwind. `hunt.mjs projects,loading3` does this with new ones. Of the first 3,500 (2026-12-26), one new config stopped the build, because of a function in `darkMode`. In one of 50 a note says that a variant gives other CSS, which changes rules by hand and needs the engine for that. Of 2,700 whose plugins change the theme, the settings or their own values, all give the same CSS, and one of 40 has a note, mostly about modifiers that are objects.
 - `TestMigrateErrors`, and the command itself in `go4windjs/cmd/go4windjs`.
 
@@ -479,8 +482,9 @@ Comments inside replaced code are lost, without a note.
 - The 143 public configs of the section above: all give the same CSS afterwards, byte for byte. 87 stay as they are; besides the 38 that run code, 18 change because they have plugins or presets from npm.
 - The 109 and the 650 packages with plugins and presets from ["Config without Node"](#config-without-node), each with all of its classes: 723 build with Tailwind 3, and 720 of them give the same CSS after it, 669 with version 1.1. 81 stay in the config. Of the other three, two make random names or steps, so that the old config gives other CSS each time too, and `@designbycode/tailwindcss-stripes` works out the colours of `stripes-[red]` in a way of its own.
 - The versions of forms, typography, aspect-ratio, line-clamp and container-queries that work with Tailwind 3, 60 of them, and 83 of daisyUI: the same CSS.
-- The new configs of 43 plugins in Tailwind 3.4.17 on Node: the same CSS as from the old ones, except for `tailwindcss-children` 2.1.0 and `nativewind` 4.2.7. These two stay in the config now.
-- The 16 TypeScript configs with `tsc --strict`: no new errors. (A plugin that uses Tailwind's colour functions gets a `require` for them, which needs `@types/node`.)
+- The 550 new configs of the 650 packages with Tailwind's own command on Node 24, and the same 550 in TypeScript: of 547 that build, 543 give the rules of the old config. The others are two of the three above, and two for which `go4windjs` itself gives other CSS than Node: `tailwindcss-clip-path-utils`, which has a `Proxy` as its values, and `tailwind-preset`, which brings an older Tailwind along.
+- `tsc --strict` on the 548 TypeScript ones that need no package any more: no errors. (A plugin that uses Tailwind's colour functions gets a `require` for them, which needs `@types/node`.) 148 had some before `typed.go`.
+- The 25 small configs, old and new, with Tailwind's own command on Node 18, 20, 22 and 24: the same CSS, except for three whose notes say so.
 - The tests as a Windows program under Wine.
 
 ## Config settings
