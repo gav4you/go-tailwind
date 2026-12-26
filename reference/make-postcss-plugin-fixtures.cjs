@@ -26,6 +26,7 @@
 const fs = require('fs'), path = require('path'), os = require('os'), { execFileSync, spawn } = require('child_process')
 const { gunzipSync } = require('zlib')
 const postcss = require('postcss'), atImport = require('postcss-import')
+const { version } = require('tailwindcss/package.json')
 
 const top = path.join(__dirname, '..'), modules = path.join(__dirname, 'node_modules'), td = path.join(top, 'testdata')
 const others = process.env.TAILWIND3_CASES
@@ -175,7 +176,7 @@ async function random() {
     if (/<(!--|\/style)/i.test(css)) continue // PostCSS doesn't print this as it is, but with an escape
     const page = `./index.${extension}`
     const dir = project({
-      'package.json': '{"devDependencies": {"tailwindcss": "3.4.19"}}', // some stylesheets don't show for which version they are
+      'package.json': JSON.stringify({ devDependencies: { tailwindcss: version } }), // some stylesheets don't show for which one they are
       'tailwind.config.js': config ? config.replace('./index.html', page) : `module.exports = { content: ['${page}'] }`,
       [page]: content,
     })
