@@ -109,6 +109,7 @@
 - `go4wind -i in.css -oout.css`, without a space behind the `-o`, printed the stylesheet and wrote no file. Now it is an error that says so.
 - A config that never ends stops the build with an error. With some, such as `while (!list.includes(name)) {}` and a long list, the build went on all the same.
 - With Tailwind 3, a class with an opacity, such as `glow-brand/50`, was missing if a plugin has the function for that color in its own list of values, as in `values: { brand: ({ opacityValue }) => … }`.
+- `go4wind check` kept quiet about some unknown classes when any page in the project loads Tailwind or Bootstrap from a CDN. A page that stands alone, such as a mock-up or a `404.html`, no longer has a say in the others.
 
 ## v1.1.0 (2026-12-25)
 

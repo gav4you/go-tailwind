@@ -645,7 +645,7 @@ func (c *checker) check(file, src string) (problems []Problem, classes int) {
 			if l.Kind != classfind.Attr && l.exist == 0 && bracketRe.MatchString(class) && !bracketedRe.MatchString(class) {
 				continue // it can be anything: "[text](url)"
 			}
-			if !ok && (c.isPartOf(class, f.Suggestions) || c.others.has(class, f)) {
+			if !ok && (c.isPartOf(class, f.Suggestions) || c.others.has(file, class, f)) {
 				continue
 			}
 			all = append(all, found{w.Pos, Problem{Class: class, Message: c.message(class, f), Suggestions: f.Suggestions}, f.Cause})

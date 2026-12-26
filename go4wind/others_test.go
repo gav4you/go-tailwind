@@ -35,6 +35,11 @@ func TestCheckOthers(t *testing.T) {
 		{"a config from a call", "\n-- static/theme.js --\ntailwind.config = load(" + brand + ")", all},
 		{"half a config", "\n-- static/theme.js --\ntailwind.config = { theme: { colors: {", all},
 		{"a theme in a page", "\n-- b.html --\n<script src=\"https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4\"></script>\n<style type=\"text/tailwindcss\">\n" + theme + "\n</style>", "hover:bg-base-200 hover:btn-xl focus:input-bordered text-cente"},
+		{"a page that stands alone", "\n-- b.html --\n<html><script src=\"https://cdn.tailwindcss.com\"></script><script>tailwind.config = " + brand + "</script><p class=\"flex gap-2 p-4 bg-brand-500 bg-brand-600\">", all},
+		{"a page with a script of the project's", "\n-- b.html --\n<html><script src=\"https://cdn.tailwindcss.com\"></script><script src=\"app.js\"></script><script>tailwind.config = " + brand + "</script>", "p-13 hover:bg-base-200 hover:btn-xl focus:input-bordered text-cente"},
+		{"a page that is a template", "\n-- b.html --\n<html><script src=\"https://cdn.tailwindcss.com\"></script><script>tailwind.config = " + brand + "</script>{{template \"a\"}}", "p-13 hover:bg-base-200 hover:btn-xl focus:input-bordered text-cente"},
+		{"a page with a module", "\n-- b.html --\n<html><script src=\"https://cdn.tailwindcss.com\"></script><script>tailwind.config = " + brand + "</script><script type=\"module\">import { a } from './a.js'</script>", "p-13 hover:bg-base-200 hover:btn-xl focus:input-bordered text-cente"},
+		{"a page with parts from the server", "\n-- b.html --\n<html><script src=\"https://cdn.tailwindcss.com\"></script><script>tailwind.config = " + brand + "</script><div hx-get=\"/a\">", "p-13 hover:bg-base-200 hover:btn-xl focus:input-bordered text-cente"},
 		{"a page in a test", "\n-- b_test.go --\nconst page = `<script src=\"https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4\"></script>`", all},
 
 		{"daisyUI 4 from a server", link + `"https://cdn.jsdelivr.net/npm/daisyui@4.12.10/dist/full.min.css">`, "p-13 bg-brand-500 hover:btn-xl text-cente"},
@@ -44,6 +49,7 @@ func TestCheckOthers(t *testing.T) {
 		{"semantic-ui from a server", link + `'//cdn.jsdelivr.net/npm/semantic-ui-css@2.5/semantic.min.css'>`, "hover:bg-base-200 hover:btn-xl focus:input-bordered text-cente"},
 		{"Tailwind 2 from a server", link + `"https://cdn.jsdelivr.net/npm/tailwindcss@2.2.19/dist/tailwind.min.css">`, all},
 		{"icons from a server", link + `"https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">`, all},
+		{"Bootstrap in a page that stands alone", "\n-- b.html --\n<html><link rel=\"stylesheet\" href=\"https://stackpath.bootstrapcdn.com/bootstrap/4.5.2/css/bootstrap.min.css\">", all},
 		{"a link to Bootstrap", "\n-- b.html --\n<a href=\"https://github.com/twbs/bootstrap\">", all},
 
 		{"a copy of a stylesheet", "\n-- static/vendor/a.css --\n.bg-brand-500, .a { color: red }\n@import \"tailwindcss\";", "p-13 hover:bg-base-200 hover:btn-xl focus:input-bordered text-cente"},
@@ -107,7 +113,7 @@ func TestCheckUnreadConfig(t *testing.T) {
 			}
 			got := make([]string, len(res.Problems))
 			for i, p := range res.Problems {
-				got[i] = p.Message
+				got[i] = filepath.ToSlash(p.Message)
 			}
 			if !slices.EqualFunc(got, tt.want, strings.HasPrefix) {
 				t.Errorf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(tt.want, "\n"))

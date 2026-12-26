@@ -24,12 +24,20 @@ import (
 //   - the project's other stylesheets, each with a theme of its own
 //   - Tailwind's script, for the pages that make their CSS in the browser
 //   - daisyUI and the like, from a server
+//
+// What a page loads that stands alone is only for that page.
 type others struct {
 	*missing
-	looked    bool
-	have      []func(class string) bool
-	framework bool // there is one whose classes are not known
-	unread    []unread
+	looked bool
+	have   []origin
+	isFor  func(file string) bool // for the page that find is at
+	unread []unread
+}
+
+// origin has classes from elsewhere.
+type origin struct {
+	isFor func(file string) bool  // nil if every page can have them
+	has   func(class string) bool // nil for a framework whose classes are not known
 }
 
 // unread is a config that Tailwind 4 does not read, because no stylesheet names it.
@@ -38,12 +46,18 @@ type unread struct {
 	has  func(class string) bool
 }
 
-func (ot *others) has(class string, f classcheck.Finding) bool {
+// has reports whether a class in a file can be from elsewhere.
+func (ot *others) has(file, class string, f classcheck.Finding) bool {
 	ot.find()
-	if ot.framework && !f.Slip && !strings.ContainsAny(class, ":[(") {
-		return true
-	}
-	return slices.ContainsFunc(ot.have, func(has func(string) bool) bool { return has(class) })
+	return slices.ContainsFunc(ot.have, func(from origin) bool {
+		if from.isFor != nil && !from.isFor(file) {
+			return false
+		}
+		if from.has == nil {
+			return !f.Slip && !strings.ContainsAny(class, ":[(")
+		}
+		return from.has(class)
+	})
 }
 
 // config returns the config that has a class and that Tailwind 4 does not read, or "".
@@ -77,6 +91,7 @@ func (ot *others) find() {
 			return
 		}
 		text, err := os.ReadFile(file)
+		ot.isFor = nil
 		switch {
 		case err != nil:
 		case config && !filekind.HasLongLine(text):
@@ -91,10 +106,14 @@ func (ot *others) find() {
 			case filekind.Loads4:
 				ot.add(func() (*classcheck.Checker, error) { return ot.checker4(string(text), filepath.Dir(file)) })
 			}
+		case isAlone(name, string(text)):
+			ot.isFor = func(file string) bool { return filepath.ToSlash(file) == name }
+			ot.page(name, string(text), map[string]bool{})
 		default:
 			ot.page(name, string(text), pages)
 		}
 	})
+	ot.isFor = nil
 	if !has3 { // a project that moved to Tailwind 4 can have a config that is left over
 		for _, file := range configs {
 			if c, err := try(func() (*classcheck.Checker, error) { return ot.checkerWith(file) }); err == nil {
@@ -114,7 +133,7 @@ func (ot *others) find() {
 // add adds the classes of a stylesheet. One that cannot be made has none.
 func (ot *others) add(load func() (*classcheck.Checker, error)) {
 	if c, err := try(load); err == nil {
-		ot.have = append(ot.have, exists(c))
+		ot.have = append(ot.have, origin{ot.isFor, exists(c)})
 	}
 }
 
@@ -212,6 +231,20 @@ var (
 	frameworkRe = lazyregexp.New(`//[\w.:-]+/(?:[^\s"'<>]*/)?(` + strings.Join(frameworks, "|") + `)(?:-css)?(@[^\s"'<>/]*)?(/[^\s"'<>]*\.css)?["'\s>?)]`)
 )
 
+var (
+	documentRe = lazyregexp.New(`(?i)<html[\s>]`)
+	// partsRe matches templates, and scripts that get something: htmx, Datastar, fetch and import.
+	partsRe     = lazyregexp.New(`\{\{|\{%|<%|\bhx-|@(?:get|post|put|patch|delete)\(|\bfetch\(|\binnerHTML\b|\bimport\b[^;"'` + "`" + `]*["'` + "`" + `]\.`)
+	scriptSrcRe = lazyregexp.New(`(?i)<script\b[^>]*\ssrc\s*=\s*["']?([^\s"'>]*)`)
+)
+
+// isAlone reports whether a page is a whole document that gets nothing from the other files
+// of the project, as a mock-up is: it is no template, and no script adds something to it.
+func isAlone(name, text string) bool {
+	return (strings.HasSuffix(name, ".html") || strings.HasSuffix(name, ".htm")) && documentRe.MatchString(text) && !partsRe.MatchString(text) &&
+		!slices.ContainsFunc(scriptSrcRe.FindAllStringSubmatch(text, -1), func(m []string) bool { return !strings.Contains(m[1], "//") })
+}
+
 // page adds what a page loads. seen has what others load.
 func (ot *others) page(name, text string, seen map[string]bool) {
 	isNew := func(what string) bool {
@@ -254,7 +287,7 @@ func (ot *others) page(name, text string, seen map[string]bool) {
 		case "daisyui":
 			ot.daisyUI(version)
 		default:
-			ot.framework = true
+			ot.have = append(ot.have, origin{isFor: ot.isFor})
 		}
 	}
 }
@@ -264,7 +297,7 @@ func (ot *others) daisyUI(version string) {
 	add := func(with, without func() (*classcheck.Checker, error)) {
 		if c, err := try(with); err == nil {
 			if tailwinds, err := try(without); err == nil {
-				ot.have = append(ot.have, func(class string) bool { return c.Exists(class) && !tailwinds.Exists(class) })
+				ot.have = append(ot.have, origin{ot.isFor, func(class string) bool { return c.Exists(class) && !tailwinds.Exists(class) }})
 			}
 		}
 	}
