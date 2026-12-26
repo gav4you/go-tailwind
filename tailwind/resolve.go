@@ -472,6 +472,9 @@ func colorFuncs(v any, copied func(from, to any)) (out any, changed bool) {
 			if f, ok := colorFuncs(e, copied); ok {
 				if !changed {
 					o, changed = x.Clone(), true
+					if x.run != 0 {
+						o.twin, o.run, x.twin.twin = x.twin, x.run, o
+					}
 				}
 				o.Set(k, f)
 			}
@@ -984,7 +987,7 @@ func (r *configResolver) newConfig(o *Obj) *Config {
 				return l
 			}
 		}
-		return nil
+		return makeList(0)
 	}
 	safelist := firstList(o.lookup("safelist"), content.lookup("safelist"), purge.lookup("safelist"), purgeOptions.lookup("safelist"))
 	r.addSafelist(c, safelist)

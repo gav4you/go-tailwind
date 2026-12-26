@@ -70,7 +70,7 @@ The Go tests compare the output with recorded output of the npm packages, byte f
 | `TestPlugins` | the CSS of the four official plugins and `tailwindcss-animate`, with their options, a prefix, `important` and other themes |
 | `TestPackages` in `go4windjs` | those with `tailwindcss-animate` or `@tailwindcss/container-queries` alone once more, with the npm packages, which the engine runs |
 | `TestLoading`, here and in `go4windjs` | the CSS for 2,648 projects whose plugin or config imports other files: it shows what each import gives. 200 of them are random, and most of the others are a table of what a file can export and what is done with it. In 110 the presets, the plugins or the content are of a wrong kind. Without an engine 2,077 of them are read, and the others are an `UnsupportedError`. |
-| `TestConfigs`, here and in `go4windjs` | the CSS for 1,379 projects, each with one of 22 values, such as `null`, a list or a number, in one of 87 places of a config for Tailwind 3 or of a plugin; and for 265 random ones with configs and plugins of their own |
+| `TestConfigs`, here and in `go4windjs` | the CSS for 1,401 projects, each with one of 22 values, such as `null`, a list or a number, in one of 88 places of a config for Tailwind 3 or of a plugin; and for 273 random ones with configs and plugins of their own, 28 of which change the theme, their values or the settings |
 | `TestDaisyUI` | every class of daisyUI 5, with and without a prefix, and 70 stylesheets with its options, themes and variants |
 | `TestPackageStylesheets` | every class of `tw-animate-css` and of shadcn's stylesheet, and 22 more stylesheets that import them: with a prefix, variants, other values, a theme of shadcn/ui or in another order |
 | `TestClasses` | the 23,286 utilities that Tailwind suggests in editors, alone and with every modifier (336,085 class names); the 398 suggested variants with 12 utilities each; 52,000 unusual class names, most of them not valid |
@@ -83,7 +83,7 @@ The Go tests compare the output with recorded output of the npm packages, byte f
 | `TestTrees` in `scanner` | the files that sources name, in 47 folders of the tests of Tailwind's scanner, and in 2,000 random ones with links, git repositories and ignore files |
 | `TestPatterns` in `scanner` | the files that 4,000 random patterns name in one folder, in `@source` and in `.gitignore` files, valid or not |
 | `TestFindFiles` | the files that 7,329 imports and 2,529 plugins find in 452 projects, most of them random, with packages and links; or the error |
-| `TestTailwind4Projects` in `go4wind` | the file that the command writes for seventeen small projects, or its error. Two are web apps with templ files, and two have the options `--minify` and `--optimize`. |
+| `TestTailwind4Projects` in `go4wind` | the file that the command writes for nineteen small projects, or its error. Two are web apps with templ files, and two have the options `--minify` and `--optimize`. |
 | `TestBuilderEdits` in `go4wind` | what watch mode has after each of 200 random edits of a project, next to a new build |
 
 The scripts in `reference/tailwind4` make the recordings in `testdata/tailwind4`. For the scanner and the imports they also have examples of what random input misses. These were found by changing the Go code in one place at a time, to see which changes no test noticed.
@@ -143,6 +143,7 @@ The goal is the same CSS, so these are the same as in 4.3.5. Each but the last h
 - When an installed plugin that is here in Go too stops with an error, or needs an engine, that in Go takes its place, with a warning.
 - With a config that has `screens` or `containers`, `Variants` lists `max-tablet`, `@card` and the like. Tailwind suggests those of the theme as it was before the config, though the ones of the config work as well.
 - daisyUI prints its name when it runs, and the option `logs` turns that off. Here it never does. For an option of the wrong kind, such as `themes: true`, the error says what is wrong with it, where daisyUI has "includes is not a function".
+- A plugin that changes something inside of Tailwind's own theme, as in `theme('keyframes').spin.to = {}`, changes it in Node for all stylesheets that the same process builds afterwards. Here it is for the one stylesheet. And `__CSS_VALUES__`, which Tailwind puts into the colors for itself, is one object for all sections that are made of the colors.
 - Tailwind crashes at some of the objects that stand for a module or a JSON file, when a config passes one on as a whole: "Cannot convert a Symbol value to a string", or "Maximum call stack size exceeded". Here they are like other objects.
 - An `await` outside of a function is an error in `go4windjs`.
 - A plugin or a config that was compiled to CommonJS, such as `daisyui.js`, is in `exports.default`. npm's Tailwind stops at such a plugin and finds no setting in such a config, because Node has all exports as the default. Tailwind's standalone program takes them, and so do `go4wind` and `go4windjs`. With `daisyui.js` of five releases (5.0.35 to 5.8.3) it gives the same styles as the program.

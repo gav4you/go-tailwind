@@ -217,12 +217,16 @@ func (s *stylesheet) applyConfigs(files []configFile) {
 		ds.findGuilty(files, s.replaced, err)
 		panic(thrown{err: err})
 	}
+	places := tailwind.NewPlaces(config.theme.sections, func() []*tailwind.Obj {
+		config.fixSettings()
+		return []*tailwind.Obj{config.theme.object(), user.theme.object(), config.fixed}
+	})
 	for i, p := range config.plugins {
 		if p.Warning != "" && !slices.Contains(s.warnings, p.Warning) {
 			s.warnings = append(s.warnings, p.Warning)
 		}
 		if p.Handler != nil {
-			s.runPlugin(i, p, config)
+			s.runPlugin(i, p, config, places)
 		}
 	}
 	warn := func(text string) { s.warnings = append(s.warnings, text) }
@@ -284,8 +288,8 @@ func (s *stylesheet) applyConfigs(files []configFile) {
 	}
 }
 
-// runPlugin runs plugin number i of the config.
-func (s *stylesheet) runPlugin(i int, p configPlugin, config *resolvedConfig) {
+// runPlugin runs plugin number i of the config. It can change what is in places.
+func (s *stylesheet) runPlugin(i int, p configPlugin, config *resolvedConfig, places *tailwind.Places) {
 	defer locate(p.src)
 	s.budget.spend(pluginSize)
 	api := pluginAPI{s.ds, &s.ast, config, &s.features, p.reference, p.src}
@@ -298,7 +302,9 @@ func (s *stylesheet) runPlugin(i int, p configPlugin, config *resolvedConfig) {
 		if p.Port != nil {
 			defer catch(&err)
 		}
-		p.Handler(tailwind.NewPluginAPI(api.functions(), defaults().colors, warn))
+		a := tailwind.NewPluginAPI(api.functions(), defaults().colors, warn)
+		a.SetPlaces(places)
+		p.Handler(a)
 		return nil
 	}()
 	if err == nil {
@@ -323,7 +329,8 @@ type usePort struct {
 // Tailwind 3 and of the stylesheet.
 func (ds *designSystem) resolveConfigs(files []configFile, replaced map[int]*tailwind.PluginDef) (user, all *resolvedConfig, err error) {
 	defer catch(&err)
-	return resolveConfig(ds.theme, replaced, files...), ds.useConfigs(files, replaced), nil
+	all = ds.useConfigs(files, replaced)
+	return resolveConfig(ds.theme, replaced, files...), all, nil
 }
 
 // findGuilty ends the compilation with usePort if a plugin's part of the theme is the

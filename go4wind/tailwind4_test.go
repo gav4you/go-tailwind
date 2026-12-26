@@ -13,6 +13,7 @@ import (
 	"testing/fstest"
 
 	"github.com/gav4you/go4wind/go4wind"
+	"github.com/gav4you/go4wind/internal/recorded"
 	"github.com/gav4you/go4wind/tailwind"
 )
 
@@ -61,44 +62,14 @@ func ExampleBuild_tailwind4() {
 
 // readProject writes the files of a project in testdata/tailwind4/projects to a
 // new folder, and returns it with the options for the build and what npm
-// @tailwindcss/cli makes of the project: want.css, or the file error. See
-// reference/tailwind4/make-cli-fixtures.mjs.
-func readProject(t *testing.T, path string) (folder string, options go4wind.Options, want map[string]string) {
+// @tailwindcss/cli makes of the project.
+func readProject(t *testing.T, path string) (folder string, options go4wind.Options, want recorded.Project) {
 	t.Helper()
-	content, err := os.ReadFile(path)
+	folder, err := filepath.EvalSymlinks(t.TempDir()) // messages have it like this
 	must(t, err)
-	text := strings.ReplaceAll(string(content), "\r\n", "\n")
-	starts := regexp.MustCompile(`(?m)^-- (.+) --\n`).FindAllStringSubmatchIndex(text, -1)
-	folder, err = filepath.EvalSymlinks(t.TempDir()) // messages have it like this
+	want, err = recorded.ReadProject(path, folder)
 	must(t, err)
-	want = map[string]string{}
-	for i, at := range starts {
-		end := len(text)
-		if i+1 < len(starts) {
-			end = starts[i+1][0]
-		}
-		name, content := text[at[2]:at[3]], text[at[1]:end]
-		if name == "want.css" || name == "error" {
-			want[name] = content
-			continue
-		}
-		file := filepath.Join(folder, name)
-		must(t, os.MkdirAll(filepath.Dir(file), 0o755))
-		must(t, os.WriteFile(file, []byte(content), 0o644))
-	}
-
-	options.Dir = folder
-	for _, line := range strings.Split(text[:starts[0][0]], "\n") {
-		if dir, ok := strings.CutPrefix(line, "dir: "); ok {
-			options.Dir = filepath.Join(folder, dir)
-		}
-		if input, ok := strings.CutPrefix(line, "input: "); ok {
-			options.Input = filepath.Join(folder, input)
-		}
-		options.Minify = options.Minify || line == "flag: --minify"
-		options.Optimize = options.Optimize || line == "flag: --optimize"
-	}
-	return folder, options, want
+	return folder, go4wind.Options{Dir: want.Dir, Input: want.Input, Minify: want.Minify, Optimize: want.Optimize}, want
 }
 
 func TestTailwind4Projects(t *testing.T) {
@@ -120,13 +91,13 @@ func TestTailwind4Projects(t *testing.T) {
 				got = regexp.MustCompile("(unknown utility class `[^`]+`)\\. .*|(Can't resolve '[^']+' in '[^']+'): .*").ReplaceAllString(got, "$1$2")
 				// npm's command says only for a mistake in the syntax where it is
 				place := regexp.MustCompile(`^/ROOT/\S+\.css:\d+:\d+: `).FindString(got)
-				if place == "" || got != want["error"] && got != place+want["error"] {
-					t.Errorf("error: %swant:  %s", got, want["error"])
+				if place == "" || got != want.Error && got != place+want.Error {
+					t.Errorf("error: %swant:  %s", got, want.Error)
 				}
 				return
 			}
-			if res.CSS != want["want.css"] {
-				t.Errorf("wrong CSS:\n%s\n%s", res.CSS, want["error"])
+			if res.CSS != want.CSS {
+				t.Errorf("wrong CSS:\n%s\n%s", res.CSS, want.Error)
 			}
 		})
 	}

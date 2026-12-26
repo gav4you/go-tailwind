@@ -42,6 +42,7 @@ type resolvedConfig struct {
 	replaced map[int]*tailwind.PluginDef // some of the plugins, see usePort
 	content  []contentFile
 	theme    *mergedTheme
+	fixed    *tailwind.Obj // see fixSettings
 }
 
 func resolveConfig(t *theme, replaced map[int]*tailwind.PluginDef, files ...configFile) *resolvedConfig {
@@ -155,9 +156,17 @@ func asPlugin(entry any) *tailwind.PluginDef {
 	return nil
 }
 
+// fixSettings puts the settings that a plugin can change in one place.
+func (c *resolvedConfig) fixSettings() {
+	c.fixed = tailwind.NewObj("blocklist", c.setting("blocklist"), "darkMode", c.setting("darkMode"))
+}
+
 // setting returns one of the settings at the top level, nil when no config has
 // it.
 func (c *resolvedConfig) setting(key string) any {
+	if v, ok := c.fixed.Get(key); ok {
+		return orNil(v)
+	}
 	for _, config := range slices.Backward(c.configs) {
 		if v, _ := config.Get(key); v != nil {
 			return orNil(v)
@@ -216,9 +225,11 @@ type mergedTheme struct {
 // sectionFunc makes a section of the theme.
 type sectionFunc struct {
 	make func(theme func(path string, def any) any) any
-	// lazy means that it calls nothing of the user's. When it is called makes no
-	// difference then, so that is when something needs the section.
-	lazy bool
+	// lazy means that it calls nothing of the user's, except for the sections that
+	// it reads. When it is called makes no difference then, so that is when something
+	// needs the section.
+	lazy  bool
+	reads []string
 }
 
 func mergeThemes(t *theme, configs []*tailwind.Obj) *mergedTheme {
@@ -246,8 +257,15 @@ func mergeThemes(t *theme, configs []*tailwind.Obj) *mergedTheme {
 	for key, list := range extensions.All() {
 		section, _ := m.sections.Get(key)
 		parts := append([]any{section}, list.([]any)...)
+		var reads []string
+		for _, part := range parts {
+			if f, ok := part.(sectionFunc); ok {
+				reads = append(reads, f.reads...)
+			}
+		}
 		m.sections.Set(key, sectionFunc{
-			lazy: !slices.ContainsFunc(parts, isEager),
+			lazy:  !slices.ContainsFunc(parts, isEager),
+			reads: reads,
 			make: func(func(string, any) any) any {
 				values := make([]any, len(parts))
 				for i, part := range parts {
@@ -258,13 +276,17 @@ func mergeThemes(t *theme, configs []*tailwind.Obj) *mergedTheme {
 		})
 	}
 
-	for key := range m.sections.All() {
-		m.order[key] = len(m.order)
-	}
+	eager := false
 	for key, section := range m.sections.All() {
-		m.turn = m.order[key]
-		if isEager(section) {
-			m.sections.Set(key, m.resolve(section))
+		m.order[key] = len(m.order)
+		eager = eager || isEager(section)
+	}
+	if eager {
+		for key, section := range m.sections.All() {
+			m.turn = m.order[key]
+			if m.callsUser(section) {
+				m.sections.Set(key, m.resolve(section))
+			}
 		}
 	}
 	m.turn = m.sections.Len()
@@ -272,12 +294,17 @@ func mergeThemes(t *theme, configs []*tailwind.Obj) *mergedTheme {
 	// `{ min: '640px' }` is the same as `640px`
 	if section, _ := m.section("screens"); section != nil {
 		if screens, ok := section.(*tailwind.Obj); ok {
-			simple := screens.Clone()
+			simple := screens
 			for key, value := range screens.All() {
 				screen, _ := value.(*tailwind.Obj)
-				if min, ok := screen.Get("min"); ok && !screen.Has("raw") && !screen.Has("max") {
-					simple.Set(key, min)
+				min, ok := screen.Get("min")
+				if !ok || screen.Has("raw") || screen.Has("max") || screens.Simplify(key, "min") {
+					continue
 				}
+				if simple == screens {
+					simple = screens.Clone()
+				}
+				simple.Set(key, min)
 			}
 			m.sections.Set("screens", simple)
 		}
@@ -285,8 +312,19 @@ func mergeThemes(t *theme, configs []*tailwind.Obj) *mergedTheme {
 	return m
 }
 
-// isEager reports whether a section is a function that has to be called when it
-// is its turn.
+// callsUser reports whether something of the user's is called when a section is
+// worked out now. `borderColor` does if `colors` is a function: that is a later one,
+// so Tailwind calls the function for each section that reads it before.
+func (m *mergedTheme) callsUser(section any) bool {
+	f, _ := section.(sectionFunc)
+	return isEager(section) || slices.ContainsFunc(f.reads, func(key string) bool {
+		other, _ := m.sections.Get(key)
+		return m.order[key] > m.turn && m.callsUser(other)
+	})
+}
+
+// isEager reports whether a section is a function of the user's, which has to be
+// called when it is its turn.
 func isEager(section any) bool {
 	switch section := section.(type) {
 	case tailwind.JSFunc, tailwind.ConfigFunc:
@@ -335,7 +373,13 @@ func (m *mergedTheme) object() *tailwind.Obj {
 
 // deepMerge merges objects into a new one. The last one that has a value counts.
 func deepMerge(objects ...any) *tailwind.Obj {
-	merged := tailwind.NewObj()
+	most := 0
+	for _, object := range objects {
+		if o, ok := object.(*tailwind.Obj); ok {
+			most = max(most, o.Len())
+		}
+	}
+	merged := tailwind.SizedObj(most)
 	for _, object := range objects {
 		switch object.(type) {
 		case nil:
@@ -389,19 +433,23 @@ var defaultThemeJSON []byte
 
 // defaults are compat/default-theme.ts and compat/colors.ts. The sections that
 // are functions there are functions here too.
-var defaults = sync.OnceValue(func() (d struct{ theme, colors *tailwind.Obj }) {
+var defaults = sync.OnceValue(func() (d struct {
+	theme, colors *tailwind.Obj
+	reads         map[string][]string // the section that a function copies
+}) {
 	v, err := tailwind.ParseJSON(defaultThemeJSON)
 	if err != nil {
 		panic(err)
 	}
 	get := func(key string) *tailwind.Obj { v, _ := own(v, key); return v.(*tailwind.Obj) }
-	d.colors, d.theme = get("colors"), get("theme")
+	d.colors, d.theme, d.reads = get("colors"), get("theme"), map[string][]string{}
 	for name, section := range d.theme.All() {
 		values := section.(*tailwind.Obj)
 		if format, ok := values.Get("__BARE_VALUE__"); ok {
 			values.Set("__BARE_VALUE__", bareValue(format.(string)))
 		}
-		if values.Has("...") {
+		if other, ok := values.Get("..."); ok {
+			d.reads[name] = []string{other.(string)}
 			d.theme.Set(name, copySection(values))
 		}
 	}
@@ -414,13 +462,19 @@ var defaults = sync.OnceValue(func() (d struct{ theme, colors *tailwind.Obj }) {
 func copySection(values *tailwind.Obj) tailwind.JSFunc {
 	return func(args ...any) any {
 		theme := themeArgument(arguments(args).at(0))
-		section := tailwind.NewObj()
+		name, _ := values.Get("...")
+		others := theme(name.(string), nil)
+		n := values.Len()
+		if o, ok := others.(*tailwind.Obj); ok {
+			n += o.Len()
+		}
+		section := tailwind.SizedObj(n)
 		for key, value := range values.All() {
 			if key != "..." {
 				section.Set(key, value)
 				continue
 			}
-			for key, value := range entries(theme(value.(string), nil)) {
+			for key, value := range entries(others) {
 				section.Set(key, value)
 			}
 		}
@@ -475,13 +529,13 @@ func compatConfig(t *theme) *tailwind.Obj {
 	sections := defaults().theme.Clone()
 	for name, section := range sections.All() {
 		if f, ok := section.(tailwind.JSFunc); ok {
-			sections.Set(name, sectionFunc{lazy: true, make: func(theme func(string, any) any) any {
+			sections.Set(name, sectionFunc{lazy: true, reads: defaults().reads[name], make: func(theme func(string, any) any) any {
 				return f(&tailwind.FuncArgs{Theme: theme})
 			}})
 		}
 	}
 	namespace := func(name string) sectionFunc {
-		return sectionFunc{lazy: true, make: func(theme func(string, any) any) any {
+		return sectionFunc{lazy: true, reads: []string{name}, make: func(theme func(string, any) any) any {
 			return theme(name, tailwind.NewObj())
 		}}
 	}

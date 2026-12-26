@@ -213,7 +213,14 @@ func (e *engine) configFunc(o *goja.Object) tailwind.ConfigFunc {
 		if e.answers(o) {
 			return o
 		}
-		e.run(func() { out = e.toGo(e.call(f, e.sectionArgs(a)...)) })
+		e.run(func() {
+			call := func() any { return e.call(f, e.sectionArgs(a)...) }
+			if a.Theme == nil {
+				out = e.toGo(call().(goja.Value))
+			} else {
+				out = e.section(call)
+			}
+		})
 		return out
 	}
 }
@@ -228,7 +235,19 @@ func (e *engine) jsFunc(o *goja.Object) tailwind.JSFunc {
 		e.run(func() {
 			js := make([]goja.Value, len(args))
 			for i, a := range args {
+				if f, ok := a.(tailwind.JSFunc); ok { // from the values of a utility
+					if own := e.origin(func() { f() }); own != nil {
+						js[i] = own
+						continue
+					}
+				}
 				js[i] = e.toJS(a)
+			}
+			if len(args) > 0 {
+				if a, ok := args[0].(*tailwind.FuncArgs); ok && a.Theme != nil {
+					out = e.section(func() any { return e.call(f, js...) })
+					return
+				}
 			}
 			open := len(e.containers)
 			v := e.call(f, js...)
@@ -239,6 +258,18 @@ func (e *engine) jsFunc(o *goja.Object) tailwind.JSFunc {
 		})
 		return out
 	}
+}
+
+// section is what call returns, which calls a function that makes a section of the theme.
+func (e *engine) section(call func() any) any {
+	if e.resolving {
+		return e.toGo(call().(goja.Value))
+	}
+	out, ok := e.twins.Section(call)
+	if !ok {
+		e.throw("a value contains itself")
+	}
+	return out
 }
 
 func (e *engine) call(f goja.Callable, args ...goja.Value) goja.Value {
@@ -363,6 +394,9 @@ func (e *engine) toJS(v any) goja.Value {
 	case tailwind.JSFunc:
 		return e.named("", x)
 	case tailwind.ConfigFunc:
+		if own := e.origin(func() { x(&tailwind.FuncArgs{}) }); own != nil {
+			return own
+		}
 		return e.goFunction(x, func(c goja.FunctionCall) any {
 			return e.themeCall(c, func() any { return x(e.funcArgs(c.Arguments)) })
 		})
@@ -398,13 +432,19 @@ func (e *engine) toJS(v any) goja.Value {
 
 // named is the function f of the core for JavaScript, with the name that it has in its object.
 func (e *engine) named(name string, f tailwind.JSFunc) goja.Value {
-	if own := e.origin(f); own != nil {
-		return own
+	if e.giving4 {
+		if own := e.origin(func() { f() }); own != nil {
+			return own
+		}
 	}
 	o := e.goFunction(f, func(c goja.FunctionCall) any {
 		list := make([]any, len(c.Arguments))
 		for i, a := range c.Arguments {
 			styles := i == 0 && (name == "addBase" || name == "addComponents" || name == "addUtilities")
+			if v, ok := e.twins.Argument(name, i, a); ok {
+				list[i] = v
+				continue
+			}
 			list[i] = (&converter{e: e, api: true, styles: styles}).convert(a)
 		}
 		return f(list...)
@@ -418,18 +458,15 @@ func (e *engine) named(name string, f tailwind.JSFunc) goja.Value {
 	return o
 }
 
-// origin is the function of JavaScript that f is, if give() has it from the config for
-// Tailwind 4. A plugin gets the same function, which can use this.
-func (e *engine) origin(f tailwind.JSFunc) *goja.Object {
-	if !e.giving4 {
-		return nil
-	}
+// origin is the function of JavaScript behind one of a config that call calls. A plugin gets
+// that same function, which can use this, and whose text it can read.
+func (e *engine) origin(call func()) (own *goja.Object) {
 	e.asking, e.answer = true, nil
 	defer func() {
 		e.asking = false
 		_ = recover() // it is one of Tailwind that wants an argument
 	}()
-	f()
+	call()
 	return e.answer
 }
 
@@ -441,12 +478,12 @@ func (e *engine) goFunction(v any, call func(c goja.FunctionCall) any) *goja.Obj
 }
 
 // withDefault is f for JavaScript, which is theme() or config() of the plugin API.
-func (e *engine) withDefault(f tailwind.JSFunc) goja.Value {
+func (e *engine) withDefault(api *tailwind.PluginAPI, name string, f tailwind.JSFunc) goja.Value {
 	o := e.function("", func(c goja.FunctionCall) goja.Value {
 		path, def := e.argument(c.Argument(0)), c.Argument(1)
 		o, isObject := def.(*goja.Object)
 		if !isObject && !goja.IsNull(def) {
-			return e.give(f(path, e.argument(def)))
+			return e.toJS(e.twins.Given(api, name, path, func() any { return f(path, e.argument(def)) }))
 		}
 		var like any
 		switch {
@@ -455,11 +492,15 @@ func (e *engine) withDefault(f tailwind.JSFunc) goja.Value {
 		case isObject && o.ClassName() == "Array":
 			like = []any(nil)
 		}
-		v, own := f.WithDefault(path, like, func() any { return e.argument(def) })
+		own := false
+		v := e.twins.Given(api, name, path, func() (v any) {
+			v, own = f.WithDefault(path, like, func() any { return e.argument(def) })
+			return v
+		})
 		if own {
 			return def
 		}
-		return e.give(v)
+		return e.toJS(v)
 	})
 	e.setGoValue(o, f)
 	return o

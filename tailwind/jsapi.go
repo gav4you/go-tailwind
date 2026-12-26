@@ -57,7 +57,7 @@ func (r *jsRun) pluginDef(m *jsModule, at jsread.Node, handler, config any) *Plu
 		}
 		d.Handler = func(api *PluginAPI) {
 			r.warn = api.warn
-			r.invoke(h, r.pluginAPI(api))
+			r.handle(api, func() { r.invoke(h, r.pluginAPI(api)) })
 		}
 	}
 	if !isNullish(config) {
@@ -226,11 +226,19 @@ const maxConfigDepth = 200
 
 // value converts what a config file evaluates to into config values:
 // functions become ConfigFunc, null becomes nil.
-func (r *jsRun) value(v any) any { return r.convert(v, r.reader != nil, false, 0) }
+func (r *jsRun) value(v any) any { return r.convert(v, jsForm{api: r.reader != nil}, 0) }
 
 // toGo makes a value of a config file one for the plugin API: its functions
 // become JSFunc.
-func (r *jsRun) toGo(v any) any { return r.convert(v, true, false, 0) }
+func (r *jsRun) toGo(v any) any { return r.convert(v, jsForm{api: true}, 0) }
+
+// jsForm says for what convert makes a value.
+type jsForm struct {
+	api    bool // for the plugin API: as toGo, else as value
+	styles bool // for addBase() and similar functions
+	twins  bool // for a place that Tailwind looks at again after a change, see jstheme.go
+	own    bool // and that only one Context has: the values of a utility
+}
 
 // notInherited stops for an object that inherits from another one: Tailwind would not take
 // it for a plain object.
@@ -240,9 +248,8 @@ func (r *jsRun) notInherited(o *Obj) {
 	}
 }
 
-// convert makes a Go value of one of a config file. api is as for value and toGo, and styles is
-// for what addBase() and similar functions get.
-func (r *jsRun) convert(v any, api, styles bool, depth int) any {
+// convert makes a Go value of one of a config file.
+func (r *jsRun) convert(v any, as jsForm, depth int) any {
 	if depth > maxConfigDepth {
 		fail("config: a value contains itself")
 	}
@@ -251,20 +258,32 @@ func (r *jsRun) convert(v any, api, styles bool, depth int) any {
 		r.steps += len(x) / 16
 		return v
 	case jsread.Null:
-		if api {
+		if as.api {
 			return x
 		}
 		return nil
 	case *jsList, []any:
+		own, _ := x.(*jsList)
+		if as.twins && own != nil && own.twin != nil && !own.stale {
+			return *own.twin
+		}
 		items, _ := listOf(x)
 		r.steps += len(items)
 		out := makeList(len(items))
 		for i, e := range items {
-			out[i] = r.convert(e, api, styles, depth+1)
+			out[i] = r.convert(e, as, depth+1)
+		}
+		if as.twins && own != nil {
+			out = r.pairLists(out, own)
 		}
 		r.madeOf(out, x)
 		return out
 	case *Obj:
+		if as.twins && x.run != 0 {
+			return x // it is the engine's
+		} else if as.twins && x.twin != nil {
+			return x.twin
+		}
 		if x.js != nil && x.js.odd != nil {
 			panic(x.js.odd)
 		}
@@ -272,12 +291,15 @@ func (r *jsRun) convert(v any, api, styles bool, depth int) any {
 		r.steps += 4 * x.Len()
 		out := sizedObj(x.Len())
 		for k, e := range r.all(x) {
-			if styles && isFunction(e) { // JavaScript makes a text of it
+			if as.styles && isFunction(e) { // JavaScript makes a text of it
 				if text, ok := textOfFunction(e); ok {
 					e = text
 				}
 			}
-			out.Set(k, r.convert(e, api, styles, depth+1))
+			out.Set(k, r.convert(e, as, depth+1))
+		}
+		if as.twins {
+			r.pair(out, x, as.own)
 		}
 		r.madeOf(out, x)
 		return out
@@ -285,7 +307,7 @@ func (r *jsRun) convert(v any, api, styles bool, depth int) any {
 		fail("config: a %s is where Tailwind needs a value", jsTypeof(x))
 	case *jsExports:
 		if v := together(function(x)); v != any(x) {
-			return r.convert(v, api, styles, depth)
+			return r.convert(v, as, depth)
 		}
 		x.whole()
 	case *jsMap, *jsIter, *jsArguments:
@@ -296,20 +318,33 @@ func (r *jsRun) convert(v any, api, styles bool, depth int) any {
 		if x == r.env {
 			fail("config: all of process.env can't be a value, only process.env.NODE_ENV")
 		}
-		if css, ok := x.node.(*jsCSS); ok && api {
+		if css, ok := x.node.(*jsCSS); ok && as.api {
 			return css.n
 		}
 	case *jsFunc, *jsNative:
-		if !api {
+		n, _ := x.(*jsNative)
+		ours := n != nil && n.f != nil // from a function of Tailwind's, such as flattenColorPalette()
+		if ours && as.api {
+			return n.f
+		} else if ours {
+			return fromJS(n.f)
+		}
+		if !as.api {
 			return ConfigFunc(func(a *FuncArgs) any {
 				if a.own != nil {
 					return a.own(x)
 				}
-				return r.value(r.invoke(x, r.funcArgs(a)...))
+				if a.Theme != nil {
+					r.twins.resolving++
+					defer func() { r.twins.resolving-- }()
+				}
+				v := r.invoke(x, r.funcArgs(a)...)
+				r.sync()
+				if a.Theme != nil {
+					return r.inTheme(v)
+				}
+				return r.value(v)
 			})
-		}
-		if n, ok := x.(*jsNative); ok && n.f != nil {
-			return n.f
 		}
 		warn := r.warn // several stylesheets can have the same config
 		return JSFunc(func(args ...any) any {
@@ -324,9 +359,19 @@ func (r *jsRun) convert(v any, api, styles bool, depth int) any {
 			}
 			js := make([]any, len(args))
 			for i, a := range args {
+				if f, ok := a.(JSFunc); ok { // from the values of a utility
+					a = r.known(f)
+				}
 				js[i] = r.fromGo(a)
 			}
-			return r.toGo(r.invoke(x, js...))
+			v := r.invoke(x, js...)
+			r.sync()
+			if len(args) == 1 {
+				if a, ok := args[0].(*FuncArgs); ok && a.Theme != nil {
+					return r.inTheme(v)
+				}
+			}
+			return r.toGo(v)
 		})
 	}
 	return v
@@ -405,7 +450,10 @@ func (r *jsRun) config(o *Obj) *Obj {
 			out.Set(k, r.content(v))
 			continue
 		case "darkMode": // a function in it is one for addVariant()
-			out.Set(k, r.toGo(v))
+			out.Set(k, r.convert(v, jsForm{api: true, twins: r.owners == nil}, 0))
+			continue
+		case "theme", "safelist", "blocklist":
+			out.Set(k, r.inTheme(v))
 			continue
 		}
 		out.Set(k, r.value(v))
@@ -419,7 +467,7 @@ func (r *jsRun) config(o *Obj) *Obj {
 func (r *jsRun) content(v any) any {
 	o, ok := v.(*Obj)
 	if !ok {
-		return r.value(v)
+		return r.inTheme(v)
 	}
 	r.notInherited(o)
 	out := NewObj()
@@ -445,7 +493,7 @@ func (r *jsRun) content(v any) any {
 		case "options":
 			out.Set(k, r.content(e))
 		default:
-			out.Set(k, r.value(e))
+			out.Set(k, r.inTheme(e))
 		}
 	}
 	return out
@@ -459,7 +507,11 @@ func (r *jsRun) ofText(f any, text string) any {
 	} else if n, ok := f.(*jsNative); ok && n.f != nil {
 		return n.f(text) // from Tailwind's defaultExtractor()
 	}
-	return r.invoke(f, text)
+	found := r.invoke(f, text)
+	for _, c := range r.twins.stale {
+		r.refuse(c, changedLate)
+	}
+	return found
 }
 
 // listFrom is the list that a function of the content returned. From Node 22 on Tailwind takes a
@@ -701,7 +753,7 @@ func (r *jsRun) resolved(o *Obj) (*Obj, error) {
 	part = func(v any) any {
 		key := partKey(v)
 		if key == nil || defaultParts()[key] {
-			return r.fromConfig(v)
+			return r.fromConfig("function", v)
 		} else if own, ok := r.owners[key]; ok {
 			return own
 		}
@@ -788,7 +840,13 @@ func (r *jsRun) funcArgs(a *FuncArgs) []any {
 		"breakpoints", &jsNative{name: "breakpoints", call: func(c *jsCall) any { return Breakpoints(c.value(0)) }},
 	)
 	theme := &jsNative{name: "theme", props: utils.Clone(), call: func(c *jsCall) any {
-		return a.Theme(c.path(), c.arg(1))
+		r.sync()
+		def := c.arg(1)
+		v := a.Theme(c.path(), def)
+		if o, ok := v.(*Obj); ok && o != def {
+			return ownCopy(o) // Tailwind gives a copy
+		}
+		return v
 	}}
 	theme.props.Set("theme", theme)
 	return []any{theme, utils}
@@ -825,7 +883,8 @@ func (r *jsRun) pluginAPI(api *PluginAPI) *Obj {
 
 // native makes a function of Go callable in a config file.
 func (r *jsRun) native(name string, f JSFunc) *jsNative {
-	return &jsNative{name: name, f: f, call: func(c *jsCall) any {
+	n := &jsNative{name: name, f: f}
+	n.call = func(c *jsCall) any {
 		defer func() {
 			switch e := recover().(type) {
 			case nil:
@@ -840,6 +899,7 @@ func (r *jsRun) native(name string, f JSFunc) *jsNative {
 				panic(e)
 			}
 		}()
+		r.sync()
 		if (name == "theme" || name == "config") && (isAnyObject(c.arg(1)) || c.arg(1) == jsread.Null{}) {
 			def := c.arg(1)
 			var like any
@@ -852,17 +912,47 @@ func (r *jsRun) native(name string, f JSFunc) *jsNative {
 			if own {
 				return def
 			}
-			return r.fromConfig(v)
+			return r.fromTheme(name, c.arg(0), v)
 		}
 		args := make([]any, len(c.args))
 		for i, a := range c.args {
-			args[i] = r.convert(a, true, i == 0 && (name == "addBase" || name == "addComponents" || name == "addUtilities"), 0)
+			if v, ok := r.argument(name, i, a); ok {
+				args[i] = v
+				continue
+			}
+			args[i] = r.convert(a, jsForm{api: true, styles: i == 0 && (name == "addBase" || name == "addComponents" || name == "addUtilities")}, 0)
 		}
 		if name == "theme" || name == "config" {
-			return r.fromConfig(f(args...))
+			return r.fromTheme(name, c.arg(0), f(args...))
 		}
-		return r.fromGo(f(args...))
-	}}
+		v := f(args...)
+		if n.helper {
+			return r.fromHelper(v)
+		}
+		return r.fromGo(v)
+	}
+	return n
+}
+
+// fromHelper is fromGo for what a helper of Tailwind returns, such as flattenColorPalette(): a
+// new object, which a config can change, with the functions that the config gave it.
+func (r *jsRun) fromHelper(v any) any {
+	if o, ok := v.(*Obj); ok {
+		for k, e := range o.All() {
+			if f, ok := e.(JSFunc); ok {
+				o.Set(k, r.known(f))
+			}
+		}
+	}
+	return ownCopy(r.fromGo(v))
+}
+
+// known is the function of this config file that f is, or f.
+func (r *jsRun) known(f JSFunc) any {
+	if from := origin(f); from.run == r {
+		return from.f
+	}
+	return f
 }
 
 // jsAsk is what a JSFunc is called with to find out which function of a config file it is.
@@ -887,12 +977,14 @@ func functionOf(color ColorFunc) (f any) {
 }
 
 // fromConfig is fromGo for a value of the config, in which a function of a file is still that
-// one. With Tailwind 3 a plugin gets the same object each time.
-func (r *jsRun) fromConfig(v any) any {
+// one. With Tailwind 3 a plugin gets the same object each time. name is that of the value where
+// it is, or "function".
+func (r *jsRun) fromConfig(name string, v any) any {
 	was := r.ofConfig
 	r.ofConfig = true
 	defer func() { r.ofConfig = was }()
-	return r.fromGo(v)
+	v, _ = r.convertGo(name, v)
+	return v
 }
 
 // fromGo is what a config file gets for a value of the plugin API: functions
@@ -940,8 +1032,16 @@ func (r *jsRun) convertGo(name string, v any) (out any, changed bool) {
 		return v, true
 	case *FuncArgs:
 		return r.reader.theme(r, x), true
-	case ColorFunc:
-		if f := functionOf(x); r.ofConfig && f != nil {
+	case ColorFunc, ConfigFunc:
+		color, _ := colorFunc(x)
+		switch f := functionOf(color).(type) {
+		case nil:
+		case JSFunc:
+			if from := origin(f); from.f != nil {
+				return from.f, true
+			}
+			return r.native(name, f), true
+		default:
 			return f, true
 		}
 	case *PluginDef:
@@ -961,6 +1061,9 @@ func (r *jsRun) convertGo(name string, v any) (out any, changed bool) {
 	case *Node:
 		return cssNode(x), true
 	case []any:
+		if own := r.twinOfList(x); own != nil {
+			return own, true
+		}
 		r.steps += len(x)
 		list := x
 		for i, e := range x {
@@ -973,6 +1076,11 @@ func (r *jsRun) convertGo(name string, v any) (out any, changed bool) {
 		}
 		return list, changed
 	case *Obj:
+		if own := r.twinOf(x); own != nil {
+			return own, true
+		} else if r.isTheme(x) {
+			return r.part(name, x), true
+		}
 		r.steps += x.Len()
 		o := x
 		for k, e := range x.All() {

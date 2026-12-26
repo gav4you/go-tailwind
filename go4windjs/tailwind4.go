@@ -45,7 +45,7 @@ func LoadModule(r tailwind4.ModuleRequest) (tailwind4.Module, error) {
 
 func newEngine4(readFile func(string) ([]byte, error)) *engine {
 	e := newEngine(readFile)
-	e.v4, e.natives = true, map[string]*module{}
+	e.v4, e.natives, e.twins = true, map[string]*module{}, tailwind.NewTwins(twinValues{e}, true)
 	e.proxied, e.namespaces = map[*goja.Object]*goja.Object{}, map[*goja.Object]bool{}
 	return e
 }
@@ -118,6 +118,8 @@ func (e *engine) builtin4(name string) goja.Value {
 		return nil
 	case tailwind.PluginWithOptions:
 		return e.goPlugin(name, v)
+	case tailwind.JSFunc:
+		return e.flattenColors(v)
 	default:
 		return e.toJS(v)
 	}

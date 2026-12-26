@@ -121,13 +121,21 @@ var suggestedFraction = lazyregexp.New(`^\d+/\d+$`)
 func (c *Compiler) Variants() []string {
 	vs := c.ds.variants
 	named := func(namespace string) []string {
-		return slices.DeleteFunc(vs.theme.namespace(namespace).keys(), func(name string) bool { return name == "" })
+		var names []string
+		for name := range vs.theme.namespace(namespace) {
+			if name != itself && name != "" {
+				names = append(names, name)
+			}
+		}
+		return names
 	}
 	var all []string
 	for _, name := range vs.names {
-		values, ok := vs.suggested[name]
+		var values []string
+		suggested := vs.suggested[name]
 		switch {
-		case ok:
+		case suggested != nil:
+			values = suggested()
 		case vs.get(name).kind == compoundVariant:
 			with := vs.get(name).compoundsWith
 			values = slices.DeleteFunc(slices.Clone(vs.names), func(name string) bool { return vs.get(name).compounds&with == 0 })

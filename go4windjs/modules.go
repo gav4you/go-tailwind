@@ -875,6 +875,10 @@ func (e *engine) newBuiltin(name string) goja.Value {
 		exports := e.toJS(v)
 		if o, ok := v.(*tailwind.Obj); ok && o.Has("default") {
 			e.markES(exports.(*goja.Object))
+			if strings.TrimSuffix(name, ".js") == flattenColors {
+				f, _ := o.Get("default")
+				set(exports.(*goja.Object), "default", e.flattenColors(f.(tailwind.JSFunc)))
+			}
 		}
 		return exports
 	}
@@ -885,6 +889,18 @@ func (e *engine) newBuiltin(name string) goja.Value {
 		return e.postcssPlugin(name)
 	}
 	return nil
+}
+
+const flattenColors = "tailwindcss/lib/util/flattenColorPalette"
+
+// flattenColors is that helper of Tailwind, whose result has the functions that it gets.
+func (e *engine) flattenColors(flatten tailwind.JSFunc) goja.Value {
+	return e.function("default", func(c goja.FunctionCall) goja.Value {
+		colors := flatten(e.argument(c.Argument(0)))
+		defer func(was bool) { e.giving4 = was }(e.giving4)
+		e.giving4 = true
+		return e.toJS(colors)
+	})
 }
 
 // markES marks exports as those of an ES module, as compilers do.

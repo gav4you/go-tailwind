@@ -66,6 +66,36 @@
   background-color: rgb(var(--own) / 0.5)
 }
 
+.flat-brand {
+  color: rgb(var(--brand));
+  --same: true
+}
+
+.flat-brand\/50 {
+  color: rgb(var(--brand) / 0.5);
+  --same: false
+}
+
+.flat-late {
+  color: rgb(var(--late));
+  --same: false
+}
+
+.flat-late\/40 {
+  color: rgb(var(--late) / 0.4);
+  --same: false
+}
+
+.flat-paper\/20 {
+  color: rgb(7 8 9 / 0.2);
+  --same: false
+}
+
+.flat-red-500 {
+  color: #ef4444;
+  --same: false
+}
+
 .hover\:glow-brand\/10:hover {
   box-shadow: 0 0 4px rgb(var(--brand) / 0.1)
 }
