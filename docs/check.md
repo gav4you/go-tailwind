@@ -129,6 +129,18 @@ Many templates have this class, because browsers once drew the outline after a c
 
 The check looks at buttons, links, checkboxes and the like, and not at text fields, because these show a caret. It says nothing when another class, a script or your own CSS may show where the keyboard is. By the [rules for accessible pages](https://www.w3.org/WAI/WCAG22/Techniques/failures/F78) something has to. If you want to leave it as it is, use `-ignore "*outline-none"`.
 
+The classes with `dark:` go by the setting of the system, not by the page. So this button for a dark theme changes nothing about them:
+
+```js
+button.onclick = () => document.documentElement.classList.toggle("dark")
+```
+
+    web/theme.js:1:67: "dark" doesn't switch the classes with dark:, because these go by the setting of the system; add "@custom-variant dark (&:where(.dark, .dark *));" to input.css
+
+With Tailwind 3 it is `darkMode` in the config, which Tailwind 4 only reads if the stylesheet names it with `@config`. The check finds such scripts, and pages with `class="dark"` or `data-theme="light"`. It says nothing about scripts that only do what the system says, nor when your config or your stylesheet has a line that asks for the system: `darkMode: "media"`, or `@custom-variant dark (@media (prefers-color-scheme: dark));`.
+
+It also reports `className="…"` in templ and HTML, which stays when you copy a component from React. Browsers know only `class`, so the element has none of these classes.
+
 It checks the files that a [build](command.md) scans, without tests and bundled scripts. With Tailwind 4 it also leaves out documents and data, such as Markdown and JSON. To check other files, name them after the options. `-c`, `-content`, `-cwd`, `-frontend`, `-i`, `-plugins` and `-tailwind` work as they do for a build. Without `-i` it uses the stylesheet in the project that has `@import "tailwindcss"`, if there is just one. The exit status is 1 when there are problems and 2 when it could not check, because the stylesheet doesn't build or [no classes are found](command.md#when-no-classes-are-found).
 
 Tailwind 4 takes class names from every text file of the project. When a file that is no page makes a large part of the stylesheet, such as a plugin or instructions for an AI assistant, there is a remark with the line that leaves it out:

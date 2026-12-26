@@ -350,18 +350,15 @@ func (c *checker) values(css string, names []string) (*values, error) {
 	for _, name := range names {
 		v.classes[name] = &classRule{isPlain: true}
 	}
-	sheet, err := tailwind4.Compile("@theme{}"+css, tailwind4.Options{}) // without a theme it has no tree
+	nodes, err := nodesOf(css)
 	if err != nil {
-		return nil, err
-	}
-	if _, err := sheet.Build(nil); err != nil {
 		return nil, err
 	}
 	depth := 0
 	if c.missing.version == 3 {
 		depth = 1 // it has no layers
 	}
-	v.read(sheet.Tree().Nodes, depth, true)
+	v.read(nodes, depth, true)
 	for _, class := range v.classes {
 		class.findVariables()
 	}

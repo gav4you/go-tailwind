@@ -176,15 +176,24 @@ func (in at) with(s setting) setting {
 	return s
 }
 
-func (l *layout) read(css string, in at) error {
+// nodesOf returns the rules of a finished stylesheet.
+func nodesOf(css string) ([]*tailwind4.TreeNode, error) {
 	sheet, err := tailwind4.Compile("@theme{}"+css, tailwind4.Options{}) // without a theme it has no tree
+	if err != nil {
+		return nil, err
+	}
+	if _, err := sheet.Build(nil); err != nil {
+		return nil, err
+	}
+	return sheet.Tree().Nodes, nil
+}
+
+func (l *layout) read(css string, in at) error {
+	nodes, err := nodesOf(css)
 	if err != nil {
 		return err
 	}
-	if _, err := sheet.Build(nil); err != nil {
-		return err
-	}
-	l.readNodes(sheet.Tree().Nodes, in)
+	l.readNodes(nodes, in)
 	return nil
 }
 
@@ -575,19 +584,23 @@ func (p compound) fits(b *box, isSure bool) bool {
 }
 
 // hasAttr reports whether an element has an attribute, or one like :hidden that can set it.
-func (b *box) hasAttr(name string) bool {
+func (b *box) hasAttr(name string) bool { return b.attrAt(name) >= 0 }
+
+// attrAt returns where that is in the start tag, or -1.
+func (b *box) attrAt(name string) int {
 	if !strings.Contains(b.text, name) {
-		return false
+		return -1
 	}
 	isPart := func(text string) bool { return nameRe.MatchString(text) }
-	text := quotesRe.ReplaceAllString(b.text, `""`) // hidden is a class as well
+	blank := func(quoted string) string { return strings.Repeat(" ", len(quoted)) } // hidden is a class as well
+	text := quotesRe.ReplaceAllStringFunc(b.text, blank)
 	for at := 0; ; at += len(name) {
 		i := strings.Index(text[at:], name)
 		if i < 0 {
-			return false
+			return -1
 		}
 		if at += i; at > 0 && !isPart(text[at-1:]) && !isPart(text[at+len(name):]) {
-			return true
+			return at
 		}
 	}
 }
