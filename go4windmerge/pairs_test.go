@@ -167,6 +167,8 @@ var stays4 = []difference{
 	{`outline-hidden`, `outline-.*`, 5, "outline-hidden is also for forced colors"},
 	{`(ease|duration)-.*`, `(ease|duration)-initial`, 7, "that only takes the variable away"},
 	{`sr-only`, `not-sr-only`, 1, "sr-only takes the border away, too"},
+	{`justify-baseline`, `(justify|place-content)-.*`, 20, "Tailwind has no such class any more"},
+	{`justify-.*`, `justify-baseline`, 10, "the same, the other way round"},
 }
 
 var goes4 = []difference{
