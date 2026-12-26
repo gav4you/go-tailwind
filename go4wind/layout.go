@@ -20,12 +20,13 @@ import (
 
 type layout struct {
 	topic
-	names   map[string]bool        // the classes of Tailwind that this is about
-	own     map[string][]setting   // what they set
-	rules   map[string][]otherRule // those that go by something else, by what the element has: ".card", "li" or "*"
-	reached map[*box]bool          // what isReached found out
-	count   int                    // of the settings
-	tries   int                    // to fit a rule to an element
+	hasLayers bool                   // as Tailwind 4 has, where these decide which rule wins
+	names     map[string]bool        // the classes of Tailwind that this is about
+	own       map[string][]setting   // what they set
+	rules     map[string][]otherRule // those that go by something else, by what the element has: ".card", "li" or "*"
+	reached   map[*box]bool          // what isReached found out
+	count     int                    // of the settings
+	tries     int                    // to fit a rule to an element
 }
 
 // topic is what a layout is read for.
@@ -45,8 +46,9 @@ type setting struct {
 	isUnsure    bool    // it goes by something else as well, such as hover
 	needsMouse  bool    // it is in @media (hover: hover)
 	needsFocus  bool    // it is for :focus or the like
-	isWeak      bool    // it is in a layer that loses against Tailwind's classes
-	rank        int     // of two for the same the higher one wins
+	isImportant bool
+	isWeak      bool // it loses against Tailwind's classes, because of its layer or its selector
+	rank        int  // of two for the same the higher one wins
 }
 
 // otherRule is one that classes of Tailwind don't tell about. With one an element can be
@@ -91,7 +93,7 @@ func (c *checker) layout(names map[string]bool, about topic) (*layout, error) {
 	if err != nil {
 		return nil, err
 	}
-	l := &layout{topic: about, names: names, own: map[string][]setting{}, rules: map[string][]otherRule{}, reached: map[*box]bool{}}
+	l := &layout{topic: about, hasLayers: c.missing.version == 4, names: names, own: map[string][]setting{}, rules: map[string][]otherRule{}, reached: map[*box]bool{}}
 	in := at{to: math.Inf(1), isTailwinds: true}
 	if c.missing.version == 3 {
 		in.depth = 1 // it has no layers
@@ -207,7 +209,7 @@ func (l *layout) readNodes(nodes []*tailwind4.TreeNode, in at) {
 			l.count++
 			s := in.with(setting{prop: n.Prop, value: n.Value, rank: l.count})
 			if n.Important {
-				s.rank, s.isWeak = s.rank+1<<30, false
+				s.rank, s.isImportant, s.isWeak = s.rank+1<<30, true, false
 			}
 			if in.depth > 1 {
 				s.rank -= 1 << 29 // rules in no layer of their own win
@@ -248,9 +250,10 @@ func (l *layout) add(sets []setting, in at) {
 			class = last.classes[i]
 		}
 		needsFocus := slices.ContainsFunc(parts, compound.needsFocus)
+		isWeak := (!l.hasLayers || in.isTailwinds || in.depth > 1) && isWeaker(in.selector, parts)
 		var others []setting
 		for _, s := range sets {
-			s.isUnsure, s.needsFocus = s.isUnsure || !isPlain, needsFocus
+			s.isUnsure, s.needsFocus, s.isWeak = s.isUnsure || !isPlain, needsFocus, s.isWeak || isWeak && !s.isImportant
 			switch {
 			case class != "" && in.isTailwinds && (len(parts) == 1 || strings.Contains(class, ":")):
 				l.own[class] = append(l.own[class], s)
@@ -270,6 +273,14 @@ func (l *layout) add(sets []setting, in at) {
 		}
 		l.rules[key] = append(l.rules[key], otherRule{parts, others, in.isElsewhere, in.page})
 	}
+}
+
+// isWeaker reports whether a rule loses against any class in the same layer, because its
+// selector has only the names of elements or is one :where(…).
+func isWeaker(selector string, parts []compound) bool {
+	const where = ":where"
+	return strings.HasPrefix(selector, where+"(") && closing(selector, len(where), true) == len(selector)-1 ||
+		!slices.ContainsFunc(parts, func(p compound) bool { return !p.isPlain || len(p.classes) > 0 })
 }
 
 // isLike reports whether two settings say the same.
@@ -292,13 +303,19 @@ func (s setting) isWide() bool {
 	case "overflow", "overflow-x", "overflow-y", "white-space", "text-wrap", "text-wrap-mode", "table-layout":
 		return s.value != "visible" && s.value != "nowrap" && s.value != "auto"
 	}
-	return !strings.HasPrefix(s.prop, "margin") || strings.Contains(s.value, "auto")
+	return true
 }
 
 // isPlace reports whether it says where something is that is placed with "absolute". That
 // decides how wide it gets, and does nothing for others.
 func (s setting) isPlace() bool {
 	return s.prop == "left" || s.prop == "right" || strings.HasPrefix(s.prop, "inset")
+}
+
+// isMargin reports whether it is a margin that isn't "auto". It does nothing for how wide
+// something gets either, unless it wins against a class that makes the margin "auto".
+func (s setting) isMargin() bool {
+	return strings.HasPrefix(s.prop, "margin") && !strings.Contains(s.value, "auto")
 }
 
 // lineCommentRe matches the comments that Sass and Less have as well.
@@ -350,7 +367,7 @@ func (l *layout) readRoughly(page, css string) {
 			}
 		case prop != "" && l.isAbout(prop):
 			value, _, isImportant := strings.Cut(strings.ToLower(value), "!")
-			s := in.at.with(setting{prop: prop, value: strings.TrimSpace(value)})
+			s := in.at.with(setting{prop: prop, value: strings.TrimSpace(value), isImportant: isImportant})
 			s.isWeak = s.isWeak && !isImportant
 			in.sets = append(in.sets, s)
 		}
@@ -622,14 +639,13 @@ func (l *layout) isFor(b *box, r otherRule, i int) bool {
 	if l.tries++; l.tries > maxTries {
 		return true
 	}
-	by := r.parts[i].by
 	for i > 0 && (r.parts[i].by == '+' || r.parts[i].by == '~') {
 		i-- // it isn't known what is next to an element
 	}
 	if i == 0 {
 		return true
 	}
-	outer := b
+	by, outer := r.parts[i].by, b
 	for up := b.around; up != nil; up = up.around {
 		if up.text == "" { // a component has more in it
 			if by == '>' {
@@ -678,7 +694,7 @@ func (b *box) isStray() bool {
 func (l *layout) isReached(b *box) bool {
 	is, ok := l.reached[b]
 	if !ok {
-		is = l.canSet(b, func(s setting) bool { return !s.isPlace() })
+		is = l.canSet(b, func(s setting) bool { return !s.isPlace() && !s.isMargin() })
 		l.reached[b] = is
 	}
 	return is
@@ -948,6 +964,19 @@ var plainColumnRe = lazyregexp.New(`^(?:auto|\d*\.?\d+fr|repeat\(\s*\d+\s*,\s*(?
 // hasShares reports whether a grid has columns that share the place, with fr. An element that
 // spans two or more columns doesn't make these any wider.
 func (s shape) hasShares() bool { return strings.Contains(s["grid-template-columns"], "fr") }
+
+// openColumnRe matches the columns that get as wide as what is in them, if there is room.
+var openColumnRe = lazyregexp.New(`^$|fr\b|auto|max-content|none|subgrid`)
+
+// hasFixedColumn reports whether a grid has a column with a width of its own, or with the
+// least that is possible.
+func (s shape) hasFixedColumn() bool {
+	columns := s["grid-template-columns"]
+	if s.is("grid-template-columns", "", "none") {
+		columns = s["grid-auto-columns"]
+	}
+	return slices.ContainsFunc(splitOutside(columns, " "), func(column string) bool { return !openColumnRe.MatchString(column) })
+}
 
 // spans reports whether an item of a grid can be in two or more columns.
 func (s shape) spans() bool {

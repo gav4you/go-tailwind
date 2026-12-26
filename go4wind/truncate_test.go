@@ -82,6 +82,7 @@ export const Grid = ({ users }) => <>
 <table class="table-fixed"><tr><td><div class="flex"><p class="w-full truncate">{{.Name}}</p></div></td></tr></table>
 <table class="block w-full"><tr><td><i><b class="truncate">{{.Name}}</b></i></td></tr></table>
 <div class="table"><p class="truncate">{{.Name}}</p></div>
+<div class="flex flex-col items-start md:items-stretch lg:items-end"><p class="truncate">{{.Name}}</p></div>
 -- fine.templ --
 package main
 
@@ -120,8 +121,11 @@ templ Fine(name, class string, attrs templ.Attributes) {
 	<div class="grid grid-cols-[1fr_2fr]"><div class="col-span-2"><p class="truncate">{ name }</p></div></div>
 	<div class="inline-block"><div class="grid"><p class="truncate">{ name }</p></div></div>
 	<div class="flex"><div class="grid w-fit shrink-0"><p class="truncate">{ name }</p></div></div>
+	<div class="flex"><div class="grid max-w-fit shrink-0"><p class="truncate">{ name }</p></div></div>
+	<div class="flex"><div class="grid grid-cols-[10rem_1fr] shrink-0"><div class="grid"><p class="truncate">{ name }</p></div></div></div>
 	<div class="inline-flex"><p class="basis-64 truncate">{ name }</p></div>
 	<table class="w-full table-fixed"><tr><td><p class="truncate">{ name }</p></td></tr></table>
+	<table class="w-fit table-fixed"><tr><td><p class="truncate">{ name }</p></td></tr></table>
 	<table><tr><td class="max-w-xs"><p class="truncate">{ name }</p></td></tr></table>
 	<table class="block"><tbody class="block"><tr class="flex"><td class="min-w-0"><p class="truncate">{ name }</p></td></tr></tbody></table>
 	<tr><td><p class="truncate">{ name }</p></td></tr>
@@ -162,6 +166,7 @@ more.html:11:54: "truncate" cuts nothing off, because the columns of a table are
 more.html:12:40: "truncate" cuts nothing off, because this <b> is a part of a line of text; add "block"
 more.html:12:40: "truncate" cuts nothing off, because the columns of a table are never narrower than the text in them; add "max-w-xs" or another width
 more.html:13:20: "truncate" cuts nothing off, because the columns of a table are never narrower than the text in them; add "max-w-xs" or another width
+more.html:14:70: "truncate" cuts nothing off on screens narrower than 768px and from 1024px on, because this <p> gets as wide as its text; add "max-w-full"
 row.templ:5:3: "truncate" in lines 6 and 7 cuts nothing off, because this <div> is never narrower than the text in it; add "min-w-0"
 row.templ:10:3: "truncate" cuts nothing off, because "shrink-0" keeps this <span> as wide as its text; leave it out
 row.templ:11:3: "truncate" in line 11 cuts nothing off, because "flex-none" keeps this <div> as wide as the text in it; write "min-w-0" in its place
@@ -228,6 +233,25 @@ a.html:1:22: "tw:truncate" in line 1 cuts nothing off, because "tw:shrink-0" kee
 a.html:2:4: "tw:truncate" cuts nothing off, because this <b> is a part of a line of text; write "tw:md:block" in place of "tw:md:inline"
 a.html:3:12: "tw:truncate" cuts nothing off, because the columns of a table are never narrower than the text in them; add "tw:max-w-[20rem]" or another width
 `)
+}
+
+// TestCheckTruncateMargin has margins for all that is in an element. In version 3 those from
+// left to right win against mx-auto.
+func TestCheckTruncateMargin(t *testing.T) {
+	const pages = `
+-- a.html --
+<div class="flex flex-col"><i>1</i><p class="truncate mx-auto">{{.Name}}</p></div>
+<div class="flex flex-col space-y-2"><i>1</i><p class="truncate mx-auto">{{.Name}}</p></div>
+<div class="flex flex-col space-x-2"><i>1</i><p class="truncate mx-auto">{{.Name}}</p></div>
+-- in.css --
+`
+	const because = `: "truncate" cuts nothing off, because this <p> gets as wide as its text; add "max-w-full"`
+	three := writeProject(t, pages+"@tailwind base; @tailwind utilities;\n-- tailwind.config.js --\nmodule.exports = { content: ['./*.html'] }\n")
+	want(t, problems(t, Options{Dir: three.Dir, Input: filepath.Join(three.Dir, "in.css")}, CheckOptions{}),
+		"\na.html:1:36"+because+"\na.html:2:46"+because+"\n")
+	four := writeProject(t, pages+"@import \"tailwindcss\";\n")
+	want(t, problems(t, Options{Dir: four.Dir, Input: filepath.Join(four.Dir, "in.css")}, CheckOptions{}),
+		"\na.html:1:36"+because+"\na.html:2:46"+because+"\na.html:3:46"+because+"\n")
 }
 
 // TestCheckTruncateShared has a page with a look of its own in a folder that the stylesheet

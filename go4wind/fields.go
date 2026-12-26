@@ -173,29 +173,37 @@ func (f *field) pluginClass(c *checker) string {
 
 // problem returns what is wrong with the classes of a field, if anything is.
 func (f *field) problem(c *checker, v *values) (p Problem, ok bool) {
-	var hasBorder, hasRing, hasOutline, hasOutlineColor, hasLook bool
+	var hasBorder, hasRing, hasLook, usesText bool
 	colors := map[string]classfind.Word{} // the class with the color of the border, the ring and the text
-	variants := func(w classfind.Word) int { return len(splitOutside(w.Text, ":")) }
+	variants := func(w classfind.Word) []string { all := splitOutside(w.Text, ":"); return all[:len(all)-1] }
+	type line struct{ of, on string }                  // the ring or the outline, with these variants
+	lines, colored := map[line]bool{}, map[line]bool{} // true for those that are in the color of the text without another
 	for _, w := range f.classes {
+		on, of := strings.Join(variants(w), ":"), v.classes[w.Text].colorOf()
 		for _, d := range v.classes[w.Text].sets {
 			switch {
+			case strings.EqualFold(d.Value, "currentcolor") && !borderColorRe.MatchString(d.Prop) && d.Prop != "background-color":
+				usesText = true // as ring-current does
 			case borderWidthRe.MatchString(d.Prop):
 				hasBorder = true
 			case strings.Contains(d.Value, "var(--tw-ring-color"):
-				hasRing = true
-			case d.Prop == "outline-width":
-				hasOutline = true
-			case d.Prop == "outline-color":
-				hasOutlineColor = true
+				hasRing, lines[line{"ring", on}] = true, strings.Contains(d.Value, "currentcolor") // in version 3 it is blue
+			case d.Prop == "outline-width" || d.Prop == "outline-style" && d.Value != "none":
+				lines[line{"outline", on}] = true
+			case d.Prop == "outline-color" || of == "ring":
+				colored[line{cmp.Or(of, "outline"), on}] = true
 			case strings.HasSuffix(d.Prop, "appearance") || d.Prop == "accent-color":
 				hasLook = true
 			}
 		}
-		if of := v.classes[w.Text].colorOf(); of != "" && !c.isIgnored(w.Text) {
-			if first, ok := colors[of]; !ok || variants(w) < variants(first) {
+		if of != "" && !c.isIgnored(w.Text) {
+			if first, ok := colors[of]; !ok || len(variants(w)) < len(variants(first)) {
 				colors[of] = w
 			}
 		}
+	}
+	for l, isInText := range lines {
+		usesText = usesText || isInText && !colored[l] && !colored[line{l.of, ""}]
 	}
 	report := func(w classfind.Word, message string) (Problem, bool) {
 		if class := f.pluginClass(c); class != "" {
@@ -210,8 +218,8 @@ func (f *field) problem(c *checker, v *values) (p Problem, ok bool) {
 
 	if f.drawn != "" {
 		w := colors["text"]
-		if hasOutline && !hasOutlineColor || hasRing && colors["ring"].Text == "" {
-			w = classfind.Word{} // these are in the color of the text
+		if usesText {
+			w = classfind.Word{}
 		}
 		if w = cmp.Or(w, colors["border"]); w.Text == "" || hasLook {
 			return p, false

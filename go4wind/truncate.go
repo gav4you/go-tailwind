@@ -130,7 +130,9 @@ func (l *layout) causes(text *box, width float64) (all []cause, isHidden bool) {
 			return all, false
 		}
 		isStretched := func(align string) bool {
-			return slices.Contains([]string{"", "auto", "normal", "stretch"}, align) && !e.is("margin-left", "auto") && !e.is("margin-right", "auto")
+			winsMargin := func(s setting) bool { return s.isMargin() && !s.isWeak } // as space-x-2 around it does in version 3
+			hasAuto := (e.is("margin-left", "auto") || e.is("margin-right", "auto")) && !l.canSet(e.box, winsMargin)
+			return slices.Contains([]string{"", "auto", "normal", "stretch"}, align) && !hasAuto
 		}
 		isContent := e.width("width") == widthContent
 		switch {
@@ -206,8 +208,8 @@ func limitsTable(chain []laid) (rest []laid, is bool) {
 		switch {
 		case e.shape == nil || e.is("display", "table-cell") && e.width("max-width") == widthFixed:
 			return nil, true
-		case !e.isInTable(): // table-fixed does nothing for one without a width
-			return chain[i:], e.isTable() && e.is("table-layout", "fixed") && e.width("width") >= widthPart
+		case !e.isInTable(): // table-fixed does nothing for one that is as wide as what is in it
+			return chain[i:], e.isTable() && e.is("table-layout", "fixed") && !e.is("width", "", "auto", "max-content")
 		}
 	}
 	return nil, true // the table is in another file
@@ -226,11 +228,14 @@ func stiff(chain []laid) (all []cause) {
 			if e.hasBasis() {
 				return all
 			}
-			if e.isStiff() && !e.is("width", "fit-content") {
+			if e.isStiff() && !e.is("width", "fit-content") && !e.is("max-width", "fit-content") {
 				all = append(all, e.because(asStiff))
 			}
 		case e.is("width", "max-content") && !e.isPart():
 			return append(all, e.because(asWide))
+		}
+		if chain[i+1].isGrid() && chain[i+1].hasFixedColumn() {
+			return all // the text can be in that one
 		}
 	}
 	return all
@@ -239,8 +244,50 @@ func stiff(chain []laid) (all []cause) {
 // uncut is a cause on some screens.
 type uncut struct {
 	cause
-	from, to float64 // the widths of the screens, in pixels
-	at       float64 // one of them with the text, which can be hidden on others
+	on screenWidths
+	at float64 // one of these widths with the text, which can be hidden on others
+}
+
+// screenWidths are widths of screens in pixels, from one up to another. They are in order,
+// and there is something between any two.
+type screenWidths [][2]float64
+
+// add returns the widths with these too.
+func (w screenWidths) add(from, to float64) screenWidths {
+	w = slices.DeleteFunc(slices.Clone(w), func(one [2]float64) bool {
+		if one[1] < from || to < one[0] {
+			return false
+		}
+		from, to = min(from, one[0]), max(to, one[1])
+		return true
+	})
+	w = append(w, [2]float64{from, to})
+	slices.SortFunc(w, func(a, b [2]float64) int { return cmp.Compare(a[0], b[0]) })
+	return w
+}
+
+func (w screenWidths) has(width float64) bool {
+	return slices.ContainsFunc(w, func(one [2]float64) bool { return one[0] <= width && width < one[1] })
+}
+
+// String returns " on screens from 768px on". For all screens it is "".
+func (w screenWidths) String() string {
+	px := func(width float64) string { return strconv.FormatFloat(width, 'f', -1, 64) + "px" }
+	var all []string
+	for _, one := range w {
+		from, to := one[0], one[1]
+		switch isOpen := math.IsInf(to, 1); {
+		case from == 0 && isOpen:
+			return ""
+		case from == 0:
+			all = append(all, "narrower than "+px(to))
+		case isOpen:
+			all = append(all, "from "+px(from)+" on")
+		default:
+			all = append(all, "from "+px(from)+" to "+px(to-1))
+		}
+	}
+	return " on screens " + join(all, len(all))
 }
 
 // steps returns the widths of the screens on which something changes for an element or for
@@ -272,20 +319,19 @@ func (l *layout) found(text *box) (all []uncut) {
 		}
 		causes, isHidden := l.causes(text, from)
 		if isHidden {
-			for j := range all {
-				if all[j].to == from {
-					all[j].to = to
+			for j, u := range all {
+				if slices.ContainsFunc(u.on, func(one [2]float64) bool { return one[1] == from }) {
+					all[j].on = u.on.add(from, to)
 				}
 			}
 			continue
 		}
 		for _, one := range causes {
-			j := slices.IndexFunc(all, func(u uncut) bool { return u.cause == one && u.to == from })
-			if j >= 0 {
-				all[j].to = to
-				continue
+			j := slices.IndexFunc(all, func(u uncut) bool { return u.cause == one })
+			if j < 0 {
+				j, all = len(all), append(all, uncut{cause: one, at: from})
 			}
-			all = append(all, uncut{one, hiddenFrom, to, from})
+			all[j].on = all[j].on.add(hiddenFrom, to)
 		}
 		hiddenFrom = to
 	}
@@ -318,7 +364,9 @@ func (t *cuts) problems(c *checker) (map[string][]Problem, error) {
 				continue
 			}
 			i := slices.IndexFunc(all, func(one uncut) bool { return one.cause == u.cause })
-			all[i].from, all[i].to = min(all[i].from, u.from), max(all[i].to, u.to)
+			for _, one := range u.on {
+				all[i].on = all[i].on.add(one[0], one[1])
+			}
 		}
 	}
 	problems := map[string][]Problem{}
@@ -354,7 +402,7 @@ func (u uncut) change(c *checker, l *layout, text *cutText) change {
 	case asLine:
 		isItem := u.by == "" && !text.isAlone(c, l, u.at) // else what is next to it gets a line of its own
 		for _, width := range l.steps(u.box) {
-			if isItem && u.from <= width && width < u.to {
+			if isItem && u.on.has(width) {
 				s, _ := l.shape(u.box, width)
 				up, ok := l.shape(u.around, width)
 				isItem = ok && s.canShrink() && !s.is("flex-shrink", "0") && s.width("width") != widthContent && (up["display by"] == "" && !up.is("display", "inline", "table-cell") || up.is("display", "none"))
@@ -433,22 +481,8 @@ func (u uncut) problem(c *checker, l *layout, texts []*cutText) Problem {
 	case to.box != u.box:
 		advice += " to the <" + to.tag + "> around it"
 	}
-	p.Message = strconv.Quote(text.class) + in + " cuts nothing off" + u.screens() + ", because " + because + "; " + advice
+	p.Message = strconv.Quote(text.class) + in + " cuts nothing off" + u.on.String() + ", because " + because + "; " + advice
 	return p
-}
-
-// screens says which screens this is about, if it isn't all of them.
-func (u uncut) screens() string {
-	px := func(width float64) string { return strconv.FormatFloat(width, 'f', -1, 64) + "px" }
-	switch {
-	case u.from == 0 && math.IsInf(u.to, 1):
-		return ""
-	case u.from == 0:
-		return " on screens narrower than " + px(u.to)
-	case math.IsInf(u.to, 1):
-		return " on screens from " + px(u.from) + " on"
-	}
-	return " on screens from " + px(u.from) + " to " + px(u.to-1)
 }
 
 // isAlone reports whether nothing that is a part of a line is next to a text.
