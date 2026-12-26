@@ -37,6 +37,9 @@ func (c *Checker) unprefix(name string) (sign, bare string, prefixed bool) {
 
 func (c *Checker) full(sign, bare string) string { return sign + c.prefix + bare }
 
+// Full returns the class with the prefix that all of Tailwind's classes have here.
+func (c *Checker) Full(name string) string { return c.lead + c.full("", name) }
+
 func (c *Checker) judgeBare(sign, bare string, likely bool) Finding {
 	f := c.suggest(sign, bare, likely)
 	if f.Plugin = c.plugin(sign + bare); f.Plugin != "" {
