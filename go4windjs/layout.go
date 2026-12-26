@@ -4,6 +4,7 @@ package go4windjs
 // with the quotes, indentation and semicolons of the file.
 
 import (
+	"math"
 	"regexp"
 	"strconv"
 	"strings"
@@ -49,11 +50,13 @@ type (
 		of      any
 	}
 	// noted is what does not do quite the same as before. now is for a note that depends on the
-	// rest of the new config: what it says of all of that, or "".
+	// rest of the new config: what it says of all of that, or "". A minor one is no reason for a
+	// plugin to stay, see inFull.
 	noted struct {
-		note string
-		of   any
-		now  func(m *Migration) string
+		note  string
+		of    any
+		now   func(m *Migration) string
+		minor bool
 	}
 	// document is a config file that has only the config.
 	document struct {
@@ -106,7 +109,7 @@ var indented = regexp.MustCompile(`(?m)^\S.*[{\[(]\r?\n(\t| {2,8})\S`)
 
 // text lays out x. indent is that of its line, col where it starts there.
 func (s *style) text(x any, indent string, col int) string {
-	if line, ok := s.line(x); ok && col+len(line) <= lineWidth {
+	if line, ok := s.short(x, lineWidth-col); ok && col+len(line) <= lineWidth {
 		return line
 	}
 	deeper := indent + s.indent
@@ -230,13 +233,20 @@ func (x object) items() list {
 }
 
 // line is x on one line. ok is false when it needs more.
-func (s *style) line(x any) (line string, ok bool) {
+func (s *style) line(x any) (line string, ok bool) { return s.short(x, math.MaxInt) }
+
+// short is line for a text that is of use up to a length only. It can give up when
+// there is more: a plugin with 100,000 classes is no line, and neither is its half.
+func (s *style) short(x any, most int) (line string, ok bool) {
 	join := func(items list) (string, bool) {
-		parts := make([]string, len(items))
-		for i, v := range items {
-			if parts[i], ok = s.line(v); !ok {
+		var parts []string
+		room := most
+		for _, v := range items {
+			part, ok := s.short(v, room)
+			if room -= len(part); !ok || room < 0 {
 				return "", false
 			}
+			parts = append(parts, part)
 		}
 		return strings.Join(parts, ", "), true
 	}
@@ -257,15 +267,18 @@ func (s *style) line(x any) (line string, ok bool) {
 		in, ok := join(x)
 		return "[" + in + "]", ok
 	case property:
-		in, ok := s.line(x.value)
-		return s.before(x) + in, ok
+		in, ok := s.short(x.value, most)
+		if !ok {
+			return "", false
+		}
+		return s.before(x) + in, true
 	case inner:
 		if o, ok := x.of.(object); ok {
 			return join(o.items())
 		}
 		return join(x.of.(list))
 	case arrow:
-		in, ok := s.line(x.body)
+		in, ok := s.short(x.body, most)
 		switch x.body.(type) {
 		case object, choice:
 			in = "(" + in + ")"

@@ -5,6 +5,7 @@ package go4windjs
 // they add.
 
 import (
+	"math/rand/v2"
 	"regexp"
 	"slices"
 	"strconv"
@@ -459,6 +460,8 @@ func (g *migration) build(plugins []tailwind.Plugin, classes []string) string {
 }
 
 func (g *migration) buildCSS(css string, plugins []tailwind.Plugin, classes []string) (string, error) {
+	// Math.random() gives the same numbers in each build, for plugins that make names of them.
+	g.e.vm.SetRandSource(rand.New(rand.NewPCG(1, 2)).Float64)
 	defer g.e.run(func() { g.e.twins.Restore(); g.restore() }) // the config is read after it
 	cfg := *g.cfg
 	cfg.Plugins = append(slices.Clone(plugins), func(api *tailwind.PluginAPI) {
@@ -479,8 +482,26 @@ var (
 	inVariants = []string{"[1px]", "[10rem]", "[&>p]", "[a=b]", "[(width:10px)]", "[1]", "[a]"}
 )
 
+const (
+	// manyValues is how many values of a utility are tried in each way. Of more, only one in ten is.
+	manyValues = 200
+	// mostNames is how many classes of a plugin are tried. Of more, these are taken evenly.
+	mostNames = 50_000
+)
+
 // names are classes that these calls add, with other variants too.
 func (g *migration) names(calls []*apiCall) []string {
+	names := g.allNames(calls)
+	if n := len(names); n > mostNames {
+		for i := range mostNames {
+			names[i] = names[i*n/mostNames]
+		}
+		names = names[:mostNames]
+	}
+	return names
+}
+
+func (g *migration) allNames(calls []*apiCall) []string {
 	var names, variants []string
 	add := func(name string) {
 		names = append(names, name, g.cfg.Prefix+name)
@@ -490,7 +511,7 @@ func (g *migration) names(calls []*apiCall) []string {
 	}
 	for _, c := range calls {
 		switch c.name {
-		case "addUtilities", "addComponents":
+		case "addBase", "addUtilities", "addComponents":
 			each(c.x[0], func(x any) {
 				o, _ := x.(object)
 				for _, p := range o {
@@ -513,7 +534,11 @@ func (g *migration) names(calls []*apiCall) []string {
 					if k == "DEFAULT" {
 						full = name
 					}
-					for _, n := range []string{full, "-" + full, full + "/50", full + "/[0.3]"} {
+					add(full)
+					if i > manyValues && i%10 != 0 {
+						continue
+					}
+					for _, n := range []string{"-" + full, full + "/50", full + "/[0.3]"} {
 						add(n)
 					}
 					for _, m := range modifiers[:min(len(modifiers), 1)] {
@@ -544,7 +569,7 @@ func (g *migration) names(calls []*apiCall) []string {
 	}
 	sep := g.cfg.Separator
 	for _, v := range variants {
-		for _, class := range []string{"[--a:b]", g.cfg.Prefix + "underline", g.cfg.Prefix + "space-x-1", "hover" + sep + "[--a:b]", "group-hover" + sep + "[--a:b]", "before" + sep + "[--a:b]"} {
+		for _, class := range []string{"[--a:b]", g.cfg.Prefix + "underline", g.cfg.Prefix + "p-4", g.cfg.Prefix + "space-x-1", "hover" + sep + "[--a:b]", "group-hover" + sep + "[--a:b]", "before" + sep + "[--a:b]"} {
 			names = append(names, v+sep+class)
 		}
 		names = append(names, "hover"+sep+v+sep+"[--a:b]", "md"+sep+v+sep+"[--a:b]")

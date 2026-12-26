@@ -39,7 +39,7 @@ module.exports = {
 // Gives f(), in a way that go4wind can't.
 exports.next = (f) => new Function('f', 'return f()')(f)
 -- new --
-// tailwind.config.js:7: the plugin gives other CSS for d:space-x-1, i:space-x-1, i:p-1 and another one
+// tailwind.config.js:7: the plugin gives other CSS for d:space-x-1, i:space-x-1, i:p-1 and 2 more
 module.exports = {
   content: [{ raw: 'a:p-1 b:p-1 c:p-1 d:p-1 e:p-1 f:p-1 g-1:p-1 g-2/x:p-1 g-[3]:p-1 min-1:p-1 min-2:p-1 min-[3px]:p-1 @sm:p-1 @[5rem]/x:p-1 w-[3]:p-1 w-[3px]:p-1 h:p-1 i:p-1' }],
   corePlugins: { preflight: false },

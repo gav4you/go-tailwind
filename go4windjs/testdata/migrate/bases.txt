@@ -1,0 +1,56 @@
+Classes in addBase() are only there when they are used, and a variant can change what it does with
+the property that a class sets. What the config has instead is tried with such classes too.
+-- tailwind.config.ts --
+import type { Config } from 'tailwindcss'
+import boxes from 'tw-boxes'
+import collapse from 'tw-collapse'
+
+export default {
+  content: [{ raw: 'box-input collapse:p-4 collapse:underline' }],
+  corePlugins: { preflight: false },
+  plugins: [boxes({ strategy: 'class' }), collapse],
+} satisfies Config
+-- node_modules/tw-boxes/package.json --
+{ "name": "tw-boxes", "version": "1.2.0", "license": "MIT" }
+-- node_modules/tw-boxes/index.js --
+const next = (f) => new Function('f', 'return f()')(f)
+module.exports = ({ strategy }) => ({ addBase }) => next(() => {
+  addBase({ [strategy === 'class' ? '.box-input' : 'input']: { padding: '1px' } })
+  addBase({ '.box-other': { padding: '2px' } })
+})
+-- node_modules/tw-collapse/package.json --
+{ "name": "tw-collapse", "version": "1.0.0" }
+-- node_modules/tw-collapse/index.js --
+module.exports = ({ addVariant }) => {
+  addVariant('collapse', ({ container }) => {
+    container.walkDecls(/^padding/, (decl) => {
+      decl.value = `calc(${decl.value} - 1px)`
+    })
+  })
+}
+-- new --
+import type { Config } from 'tailwindcss'
+import plugin from 'tailwindcss/plugin'
+
+export default {
+  content: [{ raw: 'box-input collapse:p-4 collapse:underline' }],
+  corePlugins: { preflight: false },
+  plugins: [
+    // tw-boxes 1.2.0 (MIT)
+    plugin(({ addBase }) => {
+      addBase({ '.box-input': { padding: '1px' } })
+      addBase({ '.box-other': { padding: '2px' } })
+    }),
+    // tw-collapse 1.0.0
+    plugin(({ addVariant }) => {
+      addVariant(
+        'collapse',
+        ({ container }) => {
+          container.walkDecls(/^padding/, (decl) => {
+            decl.value = `calc(${decl.value} - 1px)`
+          })
+        },
+      )
+    }),
+  ],
+} satisfies Config

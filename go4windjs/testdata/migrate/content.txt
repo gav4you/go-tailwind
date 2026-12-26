@@ -13,7 +13,7 @@ module.exports = {
 -- node_modules/trim-text/package.json --
 { "name": "trim-text" }
 -- node_modules/trim-text/index.js --
-exports.trim = (text) => text.trim()
+exports.trim = new Function('text', 'return text.trim()')
 -- new --
 // tailwind.config.js:6: go4wind can't read content.transform, so it is left out
 module.exports = {

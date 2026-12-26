@@ -479,10 +479,12 @@ func (e *engine) pluginObject(name string, d *tailwind.PluginDef, options goja.V
 			return goja.Undefined()
 		}
 		api, ok := e.goValueOf(c.Argument(0)).(*tailwind.PluginAPI)
-		if !ok {
+		port := tailwind.FindPort(name)
+		sameCalls := port == nil || port.SameCalls()
+		if !ok || sameCalls && e.watch != nil { // which has to see the calls
 			// A plugin can call it with functions of its own.
 			functions, isObject := e.argument(c.Argument(0)).(*tailwind.Obj)
-			if port := tailwind.FindPort(name); !isObject || port != nil && !port.SameCalls() {
+			if !isObject || !sameCalls {
 				e.throw("%s needs Tailwind's own plugin API", name)
 			}
 			colors, _ := e.toGo(e.builtin(nil, "tailwindcss/colors").exports).(*tailwind.Obj)

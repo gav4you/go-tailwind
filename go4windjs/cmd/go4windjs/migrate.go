@@ -19,8 +19,9 @@ import (
 const usage = `Usage: go4windjs migrate [options]
 
 Runs a Tailwind config and writes one that go4wind can read: what needed a
-JavaScript engine, or a package from npm, is replaced by what it gave. Then it
-builds the project with both and compares the CSS.
+JavaScript engine, or a package from npm, is replaced by what it gave. A plugin
+that can't be written down in full stays if go4wind can read its code, and a
+note says so. Then it builds the project with both and compares the CSS.
 
 `
 
@@ -90,13 +91,22 @@ func migrate(args []string, stdout, stderr io.Writer) int {
 		reader = "go4wind"
 	}
 
+	old := o
 	o.ReadConfig = m.ReadConfig
 	after, err := go4wind.Build(o)
-	switch {
-	case err != nil:
+	if err != nil {
 		return fail("%s fails: %v", reader, err)
+	}
+	others := differences(before.CSS, after.CSS)
+	switch {
+	case others != "":
+		also := ""
+		if again, err := go4wind.Build(old); err == nil && again.CSS != before.CSS { // it has random names, for example
+			also = ", and so does the old one each time that it runs"
+		}
+		return fail("%s gives other CSS for this project%s:\n%s", reader, also, others)
 	case after.CSS != before.CSS:
-		return fail("%s gives other CSS for this project:\n%s", reader, differences(before.CSS, after.CSS))
+		say("%s gives the same rules for this project, with other comments or spaces (%d files, %d candidates)", reader, len(after.Files), after.Candidates)
 	case len(after.Files) == 0:
 		say("%s gives the same base styles, but no content files were found to compare the classes of (see -cwd)", reader)
 	default:
@@ -105,7 +115,7 @@ func migrate(args []string, stdout, stderr io.Writer) int {
 	return 0
 }
 
-// differences lists the rules that are not the same in two stylesheets.
+// differences lists the rules that are not the same in two stylesheets. It is "" when there are none.
 func differences(before, after string) string {
 	const most = 10
 	r := cssdiff.Compare(before, after)

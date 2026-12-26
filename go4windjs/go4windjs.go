@@ -162,7 +162,7 @@ type engine struct {
 	missing bool
 
 	// For Migrate (migrate.go):
-	ownPlugins bool                          // Tailwind's official ones and daisyUI in Go, also when they are installed: go4wind decides that
+	ownPlugins bool                          // Tailwind's official ones and daisyUI in Go, also when that version of them is installed
 	made       map[*goja.Object]*goja.Object // plugins, by which function of options
 	// watch gets each call that plugins make to the plugin API.
 	watch func(name string, args []goja.Value, result goja.Value)

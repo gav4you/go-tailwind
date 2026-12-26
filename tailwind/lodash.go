@@ -44,7 +44,7 @@ var lodashNames = strings.Fields(`after ary assign assignIn assignInWith assignW
 // lodashVersions are the versions of lodash that these functions are the same for. Before them
 // merge() put the properties of an object into a function that was there, where Tailwind
 // doesn't see them.
-var lodashVersions = lazyregexp.New(`^4\.(17\.(1[1-9]|[2-9]\d)|1[89]\.|[2-9]\d\.)|^$`)
+var lodashVersions = lazyregexp.New(`^4\.(17\.(1[1-9]|[2-9]\d)|1[89]\.|[2-9]\d\.)`)
 
 // lodashPackages are the packages with one function, and their versions that give the same.
 var lodashPackages = strings.Fields(`add@3.7.0 assign@4.2.0 assignin@4.2.0 camelcase@4.3.0 capitalize@4.2.1 castarray@4.4.0 ceil@4.0.4 chunk@4.2.0 clamp@4.0.3
@@ -84,12 +84,13 @@ func (m *jsModule) lodash(name string) (any, bool) {
 	switch {
 	case single:
 		if !slices.ContainsFunc(lodashPackages, func(p string) bool {
-			return p == of+"@"+version || version == "" && strings.HasPrefix(p, of+"@")
+			v, ok := strings.CutPrefix(p, of+"@")
+			return ok && npmGets(v, version)
 		}) {
 			return nil, false
 		}
 		function = lodashNames[slices.IndexFunc(lodashNames, func(name string) bool { return strings.ToLower(name) == of })]
-	case !lodashVersions.MatchString(version):
+	case !lodashVersions.MatchString(version) && !npmGets("4.17.21", version) && !npmGets("4.18.1", version):
 		return nil, false
 	case function == "", function == "lodash":
 		return m.run.lodashModule(), true
@@ -99,6 +100,28 @@ func (m *jsModule) lodash(name string) (any, bool) {
 		f = singleFunction(function, f)
 	}
 	return lodashNative(function, f), f != nil
+}
+
+// npmGets reports whether npm installs a version, if there is no later one, for what a package.json
+// asks for: ^4.6.1, ~4.6.0, 4.x, latest and nothing for 4.6.2.
+func npmGets(version, asked string) bool {
+	if !strings.ContainsAny(asked, "0123456789") {
+		return true
+	}
+	same := 3 // how many of the numbers can't be others
+	switch asked[0] {
+	case '^', '>':
+		same = 1
+	case '~':
+		same = 2
+	}
+	have := strings.Split(version, ".")
+	for i, n := range strings.Split(strings.TrimLeft(asked, "^~>= "), ".") {
+		if i < same && n != have[i] && n != "x" && n != "*" {
+			return false
+		}
+	}
+	return true
 }
 
 // lodashTexts are the functions that make texts of what they get. In their own packages null in a
