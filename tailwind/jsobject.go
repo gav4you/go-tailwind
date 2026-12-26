@@ -185,6 +185,10 @@ func (r *jsRun) props(v any) *Obj {
 		return x
 	case *jsList:
 		return x.props
+	case *jsHost:
+		if x == globalThis {
+			return r.made
+		}
 	}
 	if key := identity(v); key != nil {
 		return r.extras[key]
@@ -208,6 +212,9 @@ func identity(v any) any {
 // addProps is props for a value that gets a property. It is nil if v can't have
 // one here.
 func (r *jsRun) addProps(v any) *Obj {
+	if v == any(globalThis) && r.made == nil {
+		r.made = ownObj()
+	}
 	key := identity(v)
 	if o := r.props(v); o != nil || key == nil {
 		return o
@@ -424,7 +431,10 @@ func (m *jsModule) own(at jsread.Stmt, v any, name string) (value any, attrs jsA
 			return m.boundTo(at, x.bound, name), hidden | readOnly, true
 		}
 	case *jsHost:
-		if x.library && x != globalThis {
+		if x == globalThis {
+			return m.ownGlobal(at, name)
+		}
+		if x.library {
 			return m.libraryOwn(at, v, name)
 		}
 		if value, ok = x.props.Get(name); ok {
@@ -755,7 +765,7 @@ func (m *jsModule) assign(at jsread.Stmt, v any, name string, value any, attrs j
 		p.prototype, p.made, p.fixed = value, true, attrs&readOnly != 0
 		return
 	}
-	if _, isObj := v.(*Obj); !isObj && (isIndex(name) || slices.Contains([]string{"arguments", "caller", "prototype"}, name) || !isFunction(v) && (name == "length" || name == "constructor")) {
+	if _, isObj := v.(*Obj); !isObj && v != any(globalThis) && (isIndex(name) || slices.Contains([]string{"arguments", "caller", "prototype"}, name) || !isFunction(v) && (name == "length" || name == "constructor")) {
 		m.unsupported(at, "this assignment")
 	}
 	o := m.run.addProps(v)

@@ -622,6 +622,12 @@ func (r *jsRun) toPlugin(v any) any {
 			}
 		}
 	}
+	if p, ok := v.(*jsHost); ok && p.name == promiseName {
+		if r.reader != nil {
+			fail("config: %s", jsread.PluginPromise)
+		}
+		return &PluginDef{Warning: jsread.PluginPromise}
+	}
 	if r.reader != nil {
 		v = r.value(v)
 		name := v
