@@ -46,6 +46,12 @@ export default (options = {}) => {
     configResolved(resolved) {
       config = resolved
     },
+    // Vitest 5 keeps what plugins return for a file until that file changes, and version 4
+    // does if it is told to. But a stylesheet comes from other files too
+    configureVitest({ defineCacheKeyGenerator, experimental_defineCacheKeyGenerator }) {
+      const define = defineCacheKeyGenerator ?? experimental_defineCacheKeyGenerator
+      define?.(({ id }) => (isStylesheet(id) ? false : undefined))
+    },
     // These two names are in pieces because they are class names too. Tailwind would
     // find them here, and make CSS for them in every project with this file.
     ['trans' + 'form']: {

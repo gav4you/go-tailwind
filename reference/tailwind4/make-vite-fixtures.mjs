@@ -232,6 +232,9 @@ if (parts) {
     'in Vite 5: app.css',
   ]
   check('new files in the dev server', wanted, await addFiles(go4wind()))
+  const isKept = []
+  go4wind().configureVitest({ defineCacheKeyGenerator: (keyOf) => isKept.push(...['app.css?inline', 'app.vue?vue&type=style&index=0&lang.css', 'app.vue'].map((id) => keyOf({ id }) !== false)) })
+  check('what Vitest keeps on the disk', [false, false, true], isKept)
   ok = await runParts(import.meta.url, [program])
 }
 finish(ok)
