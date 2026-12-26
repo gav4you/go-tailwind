@@ -87,7 +87,7 @@ func (g *migration) value(v goja.Value, p place, depth int) any {
 	case "Object":
 		x, keys := object{}, o.Keys()
 		if from, n := g.fromTheme(o, keys); from != nil && p == inCall {
-			if n == len(keys) {
+			if n == len(keys) && (g.among == 0 || g.isOfTheme(o)) { // else others can change it later
 				return from
 			}
 			x, keys = object{{nil, from}}, keys[n:]
@@ -107,7 +107,7 @@ func (g *migration) value(v goja.Value, p place, depth int) any {
 			x = append(x, property{str(k), g.value(v, p.in(k), depth+1)})
 		}
 		if note != "" {
-			return noted{note, x}
+			return noted{note: note, of: x}
 		}
 		return x
 	}
@@ -164,7 +164,7 @@ func (g *migration) function(o *goja.Object, p place) any {
 			func() any {
 				x := g.value(g.e.call(f, args...), inColors, 0)
 				if !reflect.DeepEqual(g.value(g.e.call(f, args...), inColors, 0), x) {
-					return noted{"a function that gives something else each time always gives the same now", x}
+					return noted{note: "a function that gives something else each time always gives the same now", of: x}
 				}
 				return x
 			})
@@ -218,7 +218,7 @@ func (g *migration) first(v goja.Value, p place, note string, ways ...func() any
 	case note == "":
 		return x
 	}
-	return noted{note, x}
+	return noted{note: note, of: x}
 }
 
 // source is the text of a function. It is of use when the function needs

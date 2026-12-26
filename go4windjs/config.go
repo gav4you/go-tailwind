@@ -338,8 +338,14 @@ func (e *engine) pluginAPI(api *tailwind.PluginAPI) goja.Value {
 		for _, name := range o.Keys() {
 			f, _ := goja.AssertFunction(o.Get(name))
 			set(o, name, e.function(name, func(c goja.FunctionCall) goja.Value {
-				v := e.call(f, c.Arguments...)
-				e.watch(name, c.Arguments, v)
+				args := c.Arguments
+				if e.filter != nil {
+					if args = e.filter(name, args); args == nil {
+						return goja.Undefined()
+					}
+				}
+				v := e.call(f, args...)
+				e.watch(name, args, v)
 				return v
 			}))
 		}
