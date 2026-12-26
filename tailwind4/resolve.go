@@ -23,8 +23,8 @@ import (
 //
 // base is the folder of the other stylesheet. "./button.css" starts from there.
 // "ui" and "ui/button.css" are in the package ui, in a node_modules folder there
-// or above. When there is none, LoadFile returns the one of [PackageStylesheet], if
-// that has it.
+// or above, or where Yarn's Plug'n'Play has it. When there is none, LoadFile returns
+// the one of [PackageStylesheet], if that has it.
 func LoadFile(id, base string) (sheet Stylesheet, err error) {
 	path, err := stylesheets.find(id, base)
 	if err != nil {
@@ -157,7 +157,7 @@ func (r *resolver) file(path string, isFolder bool) string {
 
 func (kind fileKind) fileAt(path string) string {
 	for _, extension := range append([]string{""}, kind.extensions...) {
-		if info, err := os.Stat(path + extension); err == nil && info.Mode().IsRegular() {
+		if info, err := jsmodule.Stat(path + extension); err == nil && info.Mode().IsRegular() {
 			return path + extension
 		}
 	}
@@ -165,7 +165,7 @@ func (kind fileKind) fileAt(path string) string {
 }
 
 func isFolderAt(path string) bool {
-	info, err := os.Stat(path)
+	info, err := jsmodule.Stat(path)
 	return err == nil && info.IsDir()
 }
 
@@ -201,6 +201,9 @@ func (r *resolver) module(name string, isFolder bool) string {
 		if path := r.inPackage(filepath.Join(folder, pkg), "."+name[len(pkg):], isFolder); path != "" {
 			return path
 		}
+	}
+	if folder := jsmodule.ReadFile(nil).FromYarn(r.folders[0], pkg); folder != "" {
+		return r.inPackage(folder, "."+name[len(pkg):], isFolder)
 	}
 	return ""
 }

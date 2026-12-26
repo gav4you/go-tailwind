@@ -395,10 +395,10 @@ func (e *engine) fsModule() goja.Value {
 			if isNullish(c.Argument(0)) {
 				return e.vm.ToValue(false)
 			}
-			_, err := os.Stat(name(c))
+			_, err := jsmodule.Stat(name(c))
 			return e.vm.ToValue(err == nil)
 		},
-		"statSync":  stat("stat", os.Stat),
+		"statSync":  stat("stat", jsmodule.Stat),
 		"lstatSync": stat("lstat", os.Lstat),
 		"readdirSync": func(c goja.FunctionCall) goja.Value {
 			recursive, types := false, false
@@ -411,7 +411,7 @@ func (e *engine) fsModule() goja.Value {
 			items := []any{}
 			for dirs := []string{root}; len(dirs) > 0; dirs = dirs[1:] {
 				dir := dirs[0]
-				entries, err := os.ReadDir(dir)
+				entries, err := jsmodule.ReadDir(dir)
 				if i, e := os.Stat(dir); err != nil && e == nil && !i.IsDir() {
 					err = syscall.ENOTDIR // Windows has several errors for this
 				}
@@ -435,7 +435,7 @@ func (e *engine) fsModule() goja.Value {
 						items = append(items, rel)
 					}
 					if recursive {
-						if i, err := os.Stat(file); err == nil && i.IsDir() {
+						if i, err := jsmodule.Stat(file); err == nil && i.IsDir() {
 							dirs = append(dirs, file)
 						}
 					}

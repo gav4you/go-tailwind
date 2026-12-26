@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/gav4you/go4wind/internal/jsmodule"
 	"github.com/gav4you/go4wind/tailwind4"
 )
 
@@ -64,7 +65,7 @@ const allFiles = "/**/*"
 // locate moves the folders at the start of a pattern to the base, up to the
 // first one with a `*`.
 func locate(base, pattern string) entry {
-	resolved, err := resolve(base)
+	resolved, err := resolve(jsmodule.OnDisk(base))
 	if err != nil {
 		return entry{base: base, pattern: pattern}
 	}
@@ -81,7 +82,7 @@ func locate(base, pattern string) entry {
 		if strings.Contains(part, "*") || last && part != ".." && !isFolder(filepath.Join(base, part)) {
 			return entry{base: base, pattern: "/" + strings.Join(parts[i:], "/")}
 		}
-		base = filepath.Join(base, part)
+		base = jsmodule.OnDisk(filepath.Join(base, part))
 	}
 	return entry{base: base, pattern: allFiles}
 }

@@ -137,7 +137,7 @@ Plugins written in the config work too, and so do those installed from npm whose
 
 ### Plugins from npm
 
-A plugin that isn't in the table has to be in `node_modules`. `npm install tailwindcss-animated` puts it there, and so do two lines without npm:
+A plugin that isn't in the table has to be in `node_modules`, or from version 1.2 on where [Yarn without that folder](front-ends.md#in-a-node-build) has it. `npm install tailwindcss-animated` puts it there, and so do two lines without npm:
 
     mkdir -p node_modules/tailwindcss-animated
     curl -fsSL https://registry.npmjs.org/tailwindcss-animated/-/tailwindcss-animated-2.1.0.tgz | tar -xz --strip-components 1 -C node_modules/tailwindcss-animated

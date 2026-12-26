@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -292,7 +291,7 @@ func isFolder(root *tailwind4.Root) error {
 		return nil
 	}
 	path := jsmodule.From(root.Base, root.Pattern)
-	if info, err := os.Stat(path); err != nil || !info.IsDir() {
+	if info, err := jsmodule.Stat(path); err != nil || !info.IsDir() {
 		message := fmt.Sprintf("The path given to `source(…)` must be a directory but got `source(%s)` instead.", filepath.ToSlash(path))
 		return &tailwind4.Error{Message: message, Place: root.Place}
 	}

@@ -30,7 +30,7 @@ var (
 )
 
 func statFile(path string) entry {
-	st, err := os.Stat(path)
+	st, err := jsmodule.Stat(path)
 	if err != nil || st.IsDir() != endsInSlash(path) {
 		return entry{path: path, size: -1}
 	}
@@ -58,7 +58,7 @@ func endsInSlash(path string) bool { return path != "" && os.IsPathSeparator(pat
 
 // readNames lists what is in a folder, as the content that it has for refresh.
 func readNames(folder string) (names []byte, err error) {
-	entries, err := os.ReadDir(folder)
+	entries, err := jsmodule.ReadDir(folder)
 	for _, e := range entries {
 		names = append(append(names, e.Name()...), 0)
 	}
@@ -103,8 +103,9 @@ func (s *source) refresh(e entry) (data []byte, changed bool, err error) {
 }
 
 // isForServer reports whether a dev server should watch the file, which a build has read.
+// That is not so for packages, nor for the list that Yarn has of them.
 func (s *source) isForServer(path string) bool {
-	return s.read && !endsInSlash(path) && !strings.Contains(filepath.ToSlash(path), "/node_modules/")
+	return s.read && !endsInSlash(path) && !strings.Contains(filepath.ToSlash(path), "/node_modules/") && !strings.HasPrefix(filepath.Base(path), ".pnp.")
 }
 
 // settled reports whether a file last written at mod and read at now gets a
