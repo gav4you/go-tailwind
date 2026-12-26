@@ -29,6 +29,10 @@ type (
 		isError bool               // new Error() made it, or a class that extends that
 		frozen  bool               // by Object.freeze()
 		odd     error              // why it is no value for a config: Tailwind would not take it for a plain object
+		gen     *jsGen             // for a generator
+		// left are the fields without a value in its class. In Node they are there from the
+		// start. Tailwind's loader leaves them out, so they come when something sets them.
+		left []string
 	}
 	jsAttrs int
 
@@ -123,8 +127,8 @@ func (o *Obj) put(name string, v any, attrs jsAttrs) {
 		s.names.set(name, nil)
 	case s.hidden.Has(name):
 		s.hidden.Delete(name)
-		o.values[name] = v
-		o.names = slices.DeleteFunc(slices.Clone(s.names.names), s.hidden.Has)
+		o.set(name, v)
+		o.order(slices.DeleteFunc(slices.Clone(s.names.names), s.hidden.Has))
 	default:
 		o.set(name, v)
 	}
@@ -166,7 +170,7 @@ func (r *jsRun) get(o *Obj, name string) any {
 func (r *jsRun) all(o *Obj) iter.Seq2[string, any] {
 	return func(yield func(string, any) bool) {
 		for _, k := range slices.Clone(o.keys()) {
-			if !yield(k, r.read(o, o.values[k])) {
+			if !yield(k, r.read(o, o.lookup(k))) {
 				return
 			}
 		}
@@ -176,8 +180,11 @@ func (r *jsRun) all(o *Obj) iter.Seq2[string, any] {
 // props returns the object that holds the properties of v: for an object that is
 // v, and for a function, a list or a plugin what a config gave it, or nil.
 func (r *jsRun) props(v any) *Obj {
-	if o, ok := v.(*Obj); ok {
-		return o
+	switch x := v.(type) {
+	case *Obj:
+		return x
+	case *jsList:
+		return x.props
 	}
 	if key := identity(v); key != nil {
 		return r.extras[key]
@@ -188,7 +195,7 @@ func (r *jsRun) props(v any) *Obj {
 // identity is a key for the object, list or function that v is, or nil.
 func identity(v any) any {
 	switch x := v.(type) {
-	case *Obj, *jsList, *jsFunc, *jsNative, *jsNamedPlugin, *jsPluginWithOptions, *PluginDef:
+	case *Obj, *jsList, *jsFunc, *jsNative, *jsNamedPlugin, *jsPluginWithOptions:
 		return x
 	case []any:
 		if len(x) > 0 {
@@ -201,14 +208,19 @@ func identity(v any) any {
 // addProps is props for a value that gets a property. It is nil if v can't have
 // one here.
 func (r *jsRun) addProps(v any) *Obj {
-	o := r.props(v)
-	if key := identity(v); o == nil && key != nil {
-		if r.extras == nil {
-			r.extras = map[any]*Obj{}
-		}
-		o = ownObj()
-		r.extras[key] = o
+	key := identity(v)
+	if o := r.props(v); o != nil || key == nil {
+		return o
 	}
+	o := ownObj()
+	if l, ok := v.(*jsList); ok {
+		l.props = o
+		return o
+	}
+	if r.extras == nil {
+		r.extras = map[any]*Obj{}
+	}
+	r.extras[key] = o
 	return o
 }
 
@@ -217,11 +229,11 @@ func (r *jsRun) addProps(v any) *Obj {
 // functionNames are the properties that a function has from the start.
 func (m *jsModule) functionNames(at jsread.Stmt, f *jsFunc) []string {
 	switch m.notClass(at, f); {
-	case f.fn.Yields:
-		m.unsupported(at, "listing what a generator function has")
-	case !f.isConstructor():
+	case f.fn.Yields && f.fn.Async:
+		m.unsupported(at, "listing what an async generator function has")
+	case !f.hasPrototype():
 		return []string{"length", "name"}
-	case f.fn.Class || m.strict(f.scope, f.fn):
+	case f.fn.Class || f.fn.Yields || m.strict(f.scope, f.fn):
 		return strictFunction
 	}
 	return sloppyFunction
@@ -230,23 +242,30 @@ func (m *jsModule) functionNames(at jsread.Stmt, f *jsFunc) []string {
 var (
 	strictFunction = []string{"length", "name", "prototype"}
 	sloppyFunction = []string{"length", "name", "arguments", "caller", "prototype"}
-	pluginNames    = []string{"handler", "config"}
 	optionsPlugin  = append(slices.Clip(strictFunction), "__isOptionsFunction", "__pluginFunction", "__configFunction")
 )
 
-// npmPluginNames are the properties that the plugins ported to Go have on npm: a
-// function has those that plugin.withOptions() gives it.
+// npmPluginNames are the properties of the plugins ported to Go that are functions on npm:
+// those that plugin.withOptions() gives them.
 var npmPluginNames = map[string][]string{
-	"@tailwindcss/aspect-ratio":      pluginNames,
-	"@tailwindcss/container-queries": pluginNames,
-	"@tailwindcss/forms":             optionsPlugin,
-	"@tailwindcss/line-clamp":        pluginNames,
-	"@tailwindcss/typography":        optionsPlugin,
-	"daisyui":                        pluginNames,
-	"flowbite/plugin":                optionsPlugin,
-	"tailwind-scrollbar":             optionsPlugin,
-	"tailwindcss-animate":            pluginNames,
-	"tailwindcss-rtl":                pluginNames,
+	"@tailwindcss/forms":      optionsPlugin,
+	"@tailwindcss/typography": optionsPlugin,
+	"flowbite/plugin":         optionsPlugin,
+	"tailwind-scrollbar":      optionsPlugin,
+}
+
+// npmPluginObjects are the ported plugins that are what plugin() returns.
+var npmPluginObjects = []string{
+	"@tailwindcss/aspect-ratio", "@tailwindcss/container-queries", lineClampName, "daisyui", "tailwindcss-animate", "tailwindcss-rtl",
+}
+
+// sure stops where Node and Tailwind's loader would give an object other properties, or in
+// another order. With a name only that one counts.
+func (m *jsModule) sure(at jsread.Stmt, v any, name string) {
+	o, ok := v.(*Obj)
+	if ok && o.js != nil && o.js.left != nil && (name == "" || slices.Contains(o.js.left, name) && !o.Has(name)) {
+		m.unsupported(at, "asking for the properties of an object whose class has fields without a value")
+	}
 }
 
 // ownNames is Object.getOwnPropertyNames(v).
@@ -268,8 +287,11 @@ func (m *jsModule) ownNames(at jsread.Stmt, v any) []string {
 
 // firstNames is ownNames without what a config gave a function, a list or a plugin.
 func (m *jsModule) firstNames(at jsread.Stmt, v any) (names []string) {
-	switch x := v.(type) {
+	switch x := unboxed(v).(type) {
+	case float64, bool, jsSymbol, jsread.BigInt, *jsMap:
+		return nil
 	case *Obj:
+		m.sure(at, x, "")
 		if x.js == nil || x.js.names == nil {
 			return slices.Clone(x.names)
 		}
@@ -293,13 +315,17 @@ func (m *jsModule) firstNames(at jsread.Stmt, v any) (names []string) {
 			}
 		}
 	case *jsHost:
+		if t, ok := x.node.(*jsTyped); ok {
+			for _, kv := range t.listed(m, at) {
+				names = append(names, kv.k)
+			}
+			return names
+		}
 		names = x.names
-	case *PluginDef:
-		names = pluginNames
 	case *jsPluginWithOptions:
 		names = optionsPlugin
 	case *jsNamedPlugin:
-		names = npmPluginNames[x.name]
+		names = x.names
 	}
 	if m.run.reader != nil && len(names) == len(optionsPlugin) && isFunction(v) {
 		names = optionsPlugin[:len(strictFunction)+1] // Tailwind 4 adds only __isOptionsFunction
@@ -317,7 +343,7 @@ func isIndex(name string) bool {
 
 // own finds a property that v itself has. Its value can be a jsGetter.
 func (m *jsModule) own(at jsread.Stmt, v any, name string) (value any, attrs jsAttrs, ok bool) {
-	v = m.targetOf(at, v, "getOwnPropertyDescriptor")
+	v = unboxed(m.targetOf(at, v, "getOwnPropertyDescriptor"))
 	if o := m.run.props(v); o != nil {
 		if value, ok = o.prop(name); ok {
 			return value, o.attrs(name), true
@@ -326,7 +352,7 @@ func (m *jsModule) own(at jsread.Stmt, v any, name string) (value any, attrs jsA
 	m.ownInJiti(at, v, name)
 	unknown := func() any { return &jsGetter{m: m, at: jsread.At(at.Offset()), no: "." + name} }
 	switch x := v.(type) {
-	case *Obj:
+	case *Obj, float64, bool, jsSymbol, jsread.BigInt, *jsMap, *jsIter:
 		return nil, 0, false
 	case *RegExp:
 		if name == "lastIndex" {
@@ -350,9 +376,6 @@ func (m *jsModule) own(at jsread.Stmt, v any, name string) (value any, attrs jsA
 			if l.holes && l.left == nil {
 				m.unsupported(at, "this of a list with items left out")
 			}
-			if value, ok = l.props.Get(name); ok {
-				return value, attrs, true
-			}
 		}
 		items, _ := listOf(x)
 		if name == "length" {
@@ -372,14 +395,14 @@ func (m *jsModule) own(at jsread.Stmt, v any, name string) (value any, attrs jsA
 			return x.callee, hidden, true
 		case name == "callee":
 			return &jsGetter{m: m, at: jsread.At(at.Offset()), f: throwTypeError, set: throwTypeError}, hidden | permanent, true
-		case isSymbol(name):
-			m.unsupported(at, "this of the arguments of a function")
+		case name == iteratorName:
+			return m.iterator(x), hidden, true
 		}
 		return nil, 0, false
 	case *jsFunc:
 		m.notClass(at, x)
 		switch {
-		case name == "prototype" && x.isConstructor():
+		case name == "prototype" && x.hasPrototype():
 			attrs = hidden | permanent
 			if x.more != nil && x.more.fixed {
 				attrs |= readOnly
@@ -394,8 +417,8 @@ func (m *jsModule) own(at jsread.Stmt, v any, name string) (value any, attrs jsA
 		if x.v8 && x.bound == nil {
 			return m.libraryOwn(at, v, name)
 		}
-		if value, ok = x.props.Get(name); ok {
-			return value, 0, true
+		if value, ok = x.props.Get(name); ok || name == tagName {
+			return value, 0, ok
 		}
 		if x.bound != nil && (name == "name" || name == "length") {
 			return m.boundTo(at, x.bound, name), hidden | readOnly, true
@@ -406,6 +429,19 @@ func (m *jsModule) own(at jsread.Stmt, v any, name string) (value any, attrs jsA
 		}
 		if value, ok = x.props.Get(name); ok {
 			return value, 0, true
+		}
+		if x == m.run.env && !isSymbol(name) {
+			value, ok = m.environment(at, name)
+			return value, 0, ok
+		}
+		if t, ok := x.node.(*jsTyped); ok {
+			if i, isIndex := isArrayIndex(name); isIndex && i < uint64(len(t.items)) {
+				return t.items[i], 0, true
+			}
+			return nil, 0, false
+		}
+		if x.tag() != "" && (x.name != bufferName || isSymbol(name)) {
+			return nil, 0, false
 		}
 	}
 	if !slices.Contains(m.firstNames(at, v), name) {
@@ -440,7 +476,17 @@ func (m *jsModule) functionName(at jsread.Stmt, f *jsFunc) any {
 
 // symbols are the symbols among the names of what v has.
 func (m *jsModule) symbols(at jsread.Stmt, v any) []string {
-	v = m.targetOf(at, v, "ownKeys")
+	v = unboxed(m.targetOf(at, v, "ownKeys"))
+	switch x := v.(type) {
+	case float64, bool, string, jsSymbol, jsread.BigInt, *jsMap, *RegExp:
+		return nil
+	case *jsArguments:
+		return []string{iteratorName}
+	case *jsHost:
+		if _, known := libraryNames[x.name]; x.tag() != "" || x.library && known && librarySymbols[x.name] == "" {
+			return nil
+		}
+	}
 	if !isObject(v) && !isFunction(v) {
 		m.unsupported(at, "listing the symbols of "+describeNode(at))
 	}
@@ -458,20 +504,51 @@ func (m *jsModule) symbolProperty(v any, name string, at jsread.Stmt) any {
 			return f
 		}
 	}
-	switch x := v.(type) {
-	case *Obj, *jsList, []any, string, float64, bool, *PluginDef, *jsNamedPlugin, *jsPluginWithOptions:
+	switch x := unboxed(v).(type) {
+	case *Obj:
+		if m.endsAt(at, x) == any(generatorPrototype) {
+			switch name {
+			case iteratorName:
+				return m.ownIterator(x)
+			case tagName:
+				return "Generator"
+			}
+		}
 		return nil
+	case *jsList, []any, *jsArguments, string, float64, bool, *jsNamedPlugin, *jsPluginWithOptions:
+		return nil
+	case jsSymbol, jsread.BigInt, *jsMap, *RegExp:
+		value, _, _ := m.libraryOwn(at, prototypes[classOf(x)], name)
+		return value
 	case *jsHost:
 		if x.library {
 			value, _, _ := m.libraryOwn(at, v, name)
 			return value
 		}
+		switch tag := x.tag(); {
+		case tag == "":
+		case name == tagName:
+			return tag
+		case prototypes[tag] != nil || typedArrays[tag].size > 0 && name != iteratorName && x.name != bufferName:
+			return nil
+		}
 	case *jsNative:
-		if x.v8 && name != hasInstance {
+		switch {
+		case name == tagName && x.bound != nil:
+			return m.symbolProperty(x.bound.fn, name, at)
+		case x.v8 && name != hasInstance || name == tagName:
 			return nil // libraryOwn has what they have
 		}
 	case *jsFunc:
-		if !x.fn.Yields && !x.fn.Async && name != hasInstance {
+		switch {
+		case name == hasInstance:
+		case name == tagName && x.fn.Async && x.fn.Yields:
+			return "AsyncGeneratorFunction"
+		case name == tagName && x.fn.Async:
+			return "AsyncFunction"
+		case name == tagName && x.fn.Yields:
+			return generatorFunction
+		default:
 			return nil
 		}
 	}
@@ -481,11 +558,11 @@ func (m *jsModule) symbolProperty(v any, name string, at jsread.Stmt) any {
 
 // iterator is the function that gives the iterator of a value of JavaScript.
 func (m *jsModule) iterator(v any) any {
-	switch x := v.(type) {
+	switch x := unboxed(v).(type) {
 	case *jsArguments:
 		return m.iteratorOf(v, "Array")
 	case *jsIter:
-		return m.method(iterators, v, "[Symbol.iterator]", func(c *jsCall) any { return c.this }, isAnyObject)
+		return m.ownIterator(v)
 	case *jsList, []any, string, *jsMap:
 		return m.iteratorOf(v, classOf(x))
 	}
@@ -495,8 +572,10 @@ func (m *jsModule) iterator(v any) any {
 	return nil
 }
 
-// iterators stands for what all iterators inherit from.
-var iterators = &jsHost{name: "Iterator.prototype", library: true}
+// ownIterator is the function that iterators have, which gives the iterator itself.
+func (m *jsModule) ownIterator(v any) any {
+	return m.method(iterators, v, "[Symbol.iterator]", func(c *jsCall) any { return c.this }, isAnyObject)
+}
 
 func (m *jsModule) iteratorOf(v any, class string) any {
 	name := ""
@@ -506,7 +585,7 @@ func (m *jsModule) iteratorOf(v any, class string) any {
 	case "Map":
 		name = "entries"
 	case "String":
-		return m.method(stringPrototype, v, "[Symbol.iterator]", func(c *jsCall) any { return &jsIter{c.m.values(c.at, c.this)} }, isText)
+		return m.method(stringPrototype, v, "[Symbol.iterator]", func(c *jsCall) any { return &jsIter{c.m.values(c.at, c.this).next} }, isText)
 	default:
 		return nil
 	}
@@ -516,7 +595,7 @@ func (m *jsModule) iteratorOf(v any, class string) any {
 
 // inherits reports whether v has a property from its prototype.
 func (m *jsModule) inherits(at jsread.Stmt, v any, name string) bool {
-	v = m.targetOf(at, v, "has", "getPrototypeOf")
+	v = unboxed(m.targetOf(at, v, "has", "getPrototypeOf"))
 	end := above(v)
 	if inheritsMore(v) {
 		if _, _, end = m.inherited(at, v, name); end == nil {
@@ -539,6 +618,12 @@ func (m *jsModule) inherits(at jsread.Stmt, v any, name string) bool {
 	if c, ok := isPrototype(end); ok {
 		class = c
 	}
+	if h, ok := v.(*jsHost); ok && h.tag() != "" && objectPrototypeMethod(name) == nil {
+		if isIndex(name) {
+			return false
+		}
+		m.unsupported(at, "the in operator here")
+	}
 	if name == "constructor" || name == "__proto__" || name == "length" && class == "Array" || name == "name" && class == "Function" {
 		return true
 	}
@@ -559,6 +644,13 @@ func (m *jsModule) inherits(at jsread.Stmt, v any, name string) bool {
 
 // define is Object.defineProperty(v, name, desc).
 func (m *jsModule) define(at jsread.Node, v any, name string, desc any) {
+	if why := m.canDefine(at, v, name, desc); why != "" {
+		m.fail(at, "%q %s", name, why)
+	}
+}
+
+// canDefine is Reflect.defineProperty(v, name, desc). If that is false, it says why.
+func (m *jsModule) canDefine(at jsread.Node, v any, name string, desc any) (why string) {
 	d, ok := desc.(*Obj)
 	if !ok {
 		m.unsupported(at, "defining a property with "+describeNode(at))
@@ -631,16 +723,17 @@ func (m *jsModule) define(at jsread.Node, v any, name string, desc any) {
 		_, getsGetter := value.(*jsGetter)
 		if attrs&permanent == 0 || attrs&hidden != was&hidden || isGetter != (getsGetter && value.(*jsGetter).no == "") ||
 			was&readOnly != 0 && (attrs&readOnly == 0 || !sameKey(value, old)) {
-			m.fail(at, "%q can't be defined again", name)
+			return "can't be defined again"
 		}
 	}
 	if o, ok := v.(*Obj); ok && o.js != nil && o.js.frozen {
 		if !had {
-			m.fail(at, "%q can't be added to a frozen object", name)
+			return "can't be added to a frozen object"
 		}
-		return
+		return ""
 	}
 	m.assign(at, v, name, value, attrs)
+	return ""
 }
 
 // defineAll is Object.defineProperties(v, descs).
@@ -657,7 +750,7 @@ func (m *jsModule) assign(at jsread.Stmt, v any, name string, value any, attrs j
 	if isSymbol(name) {
 		m.namesWith(at, name)
 	}
-	if f, ok := v.(*jsFunc); ok && name == "prototype" && f.isConstructor() {
+	if f, ok := v.(*jsFunc); ok && name == "prototype" && f.hasPrototype() {
 		p := f.parts()
 		p.prototype, p.made, p.fixed = value, true, attrs&readOnly != 0
 		return
@@ -713,26 +806,25 @@ func (m *jsModule) descriptor(at jsread.Stmt, v any, name string) any {
 
 // prototype is Object.getPrototypeOf(v).
 func (m *jsModule) prototype(at jsread.Stmt, v any) any {
-	switch x := m.targetOf(at, v, "getPrototypeOf").(type) {
+	switch x := unboxed(m.targetOf(at, v, "getPrototypeOf")).(type) {
 	case *Obj:
 		return above(x)
 	case *jsList, []any:
 		return arrayPrototype
-	case *PluginDef:
-		return objectPrototype
-	case *jsNamedPlugin:
-		if !isFunction(x) {
-			return objectPrototype
-		}
 	case *jsHost:
 		switch x {
 		case objectPrototype:
 			return jsread.Null{}
+		case generatorPrototype:
+			return iterators
 		case m.run.fs, pathModule, urlModule:
 			return objectPrototype
 		}
 		if x.library {
 			return objectPrototype
+		}
+		if p := prototypes[x.tag()]; p != nil {
+			return p
 		}
 	case *jsNative:
 		if x.library && slices.Contains(jsErrors[1:], x.name) {
@@ -771,88 +863,72 @@ func (m *jsModule) create(at jsread.Stmt, proto any) *Obj {
 func objectPrototypeMethod(name string) func(c *jsCall) any {
 	switch name {
 	case "hasOwnProperty":
-		return func(c *jsCall) any { return c.m.has(c.at, c.this, c.str(0)) }
+		return func(c *jsCall) any { return c.m.has(c.at, c.this, c.m.propertyKey(c.at, c.arg(0))) }
 	case "isPrototypeOf":
 		return func(c *jsCall) any { return c.m.isPrototypeOf(c.at, c.this, c.arg(0)) }
 	case "propertyIsEnumerable":
 		return func(c *jsCall) any {
-			_, attrs, ok := c.m.own(c.at, c.this, c.str(0))
+			_, attrs, ok := c.m.own(c.at, c.this, c.m.propertyKey(c.at, c.arg(0)))
 			return ok && attrs&hidden == 0
 		}
 	case "valueOf":
 		return func(c *jsCall) any {
+			if isNullish(c.this) {
+				c.m.fail(c.at, "valueOf() can't be called for %s", jsToString(c.this))
+			}
 			if !isAnyObject(c.this) {
-				c.m.unsupported(c.at, "valueOf() of this value")
+				return boxed(c.this)
 			}
 			return c.this
 		}
 	case "toString":
-		return func(c *jsCall) any {
-			switch x := behind(c.this).(type) {
-			case nil:
-				return "[object Undefined]"
-			case jsread.Null:
-				return "[object Null]"
-			case bool:
-				return "[object Boolean]"
-			case float64:
-				return "[object Number]"
-			case string:
-				return "[object String]"
-			case *jsList, []any:
-				return "[object Array]"
-			case *RegExp:
-				return "[object RegExp]"
-			case *jsMap:
-				return "[object " + x.class() + "]"
-			case *jsArguments:
-				return "[object Arguments]"
-			case *Obj:
-				return c.m.tagged(c.at, x)
-			case *PluginDef:
-				return "[object Object]"
-			case jsSymbol:
-				return "[object Symbol]"
-			case jsread.BigInt:
-				return "[object BigInt]"
-			case *jsHost:
-				if tag := c.m.tagOf(x); tag != "" {
-					return "[object " + tag + "]"
-				}
-			case *jsNative:
-				tag, ok := c.m.custom(c.at, x, tagName)
-				if ok && isText(tag) {
-					return "[object " + tag.(string) + "]"
-				}
-				if x.bound != nil {
-					c.this = x.bound.fn
-					if o := c.m.run.props(c.this); o != nil {
-						if _, ok := o.prop(tagName); ok { // the bound function does not have that
-							break
-						}
-					}
-					return objectPrototypeMethod(name)(c)
-				}
-				if x.v8 || x.library {
-					return "[object Function]"
-				}
-			case *jsFunc:
-				c.m.notClass(c.at, x)
-				switch tag, ok := c.m.custom(c.at, x, tagName); {
-				case ok && isText(tag):
-					return "[object " + tag.(string) + "]"
-				case x.fn.Yields:
-				case x.fn.Async:
-					return "[object AsyncFunction]"
-				default:
-					return "[object Function]"
-				}
-			}
-			c.m.unsupported(c.at, "the text of "+describeNode(c.at))
-			return nil
-		}
+		return func(c *jsCall) any { return "[object " + c.m.kind(c.at, c.this) + "]" }
 	}
 	return nil
+}
+
+// kind is what Object.prototype.toString() calls a value.
+func (m *jsModule) kind(at jsread.Stmt, v any) string {
+	v = unboxed(behind(v))
+	if f, ok := v.(*jsFunc); ok {
+		m.notClass(at, f)
+	}
+	var tag any
+	if p, ok := v.(*jsProxy); ok {
+		tag = m.getFor(at, p, tagName, p)
+	} else if tag, ok = m.custom(at, v, tagName); !ok && isFunction(v) {
+		tag = m.symbolProperty(v, tagName, at)
+	}
+	if isText(tag) {
+		return tag.(string)
+	}
+	switch x := v.(type) {
+	case nil:
+		return "Undefined"
+	case jsread.Null:
+		return "Null"
+	case *Obj:
+		switch {
+		case x.js != nil && x.js.isError:
+			return "Error"
+		case m.endsAt(at, x) == any(generatorPrototype):
+			return "Generator"
+		}
+	case *jsArguments:
+		return "Arguments"
+	case *jsHost:
+		if tag := m.tagOf(x); tag != "" {
+			return tag
+		}
+		m.unsupported(at, "the text of "+describeNode(at))
+	case *jsProxy:
+		if _, isList := listOf(m.targetOf(at, x)); isList {
+			return "Array"
+		}
+	case *jsIter, *jsExports:
+		m.unsupported(at, "the text of "+describeNode(at))
+	}
+	return classOf(v)
 }
 
 // ---- functions ----
@@ -922,6 +998,12 @@ func (m *jsModule) boundTo(at jsread.Stmt, b *jsBound, name string) any {
 func (f *jsNative) run(c *jsCall) any {
 	if a, ok := c.this.(*jsArguments); ok && slices.Contains(changingMethods, f.name) {
 		return a.change(c, f.method)
+	}
+	if f.of == any(arrayPrototype) && !isList(c.this) {
+		c.like, c.this = c.this, c.m.likeList(c.at, c.this)
+		if isText(c.like) {
+			c.like = boxed(c.like)
+		}
 	}
 	result := f.method(c)
 	if l, ok := result.(*jsList); ok && result != c.this {
@@ -1000,7 +1082,7 @@ func (m *jsModule) arrayLike(at jsread.Node, v any) []any {
 		return items
 	}
 	if _, ok := v.(*Obj); ok {
-		return m.likeList(at, v)
+		return m.likeList(at, v).items
 	}
 	if isAnyObject(v) {
 		m.unsupported(at, "using "+describeNode(at)+" as a list")
@@ -1018,6 +1100,7 @@ type jsFrame struct {
 	args   []any
 	target any          // new.target
 	list   *jsArguments // arguments, once it was used
+	gen    *jsGen       // for the code of a generator
 }
 
 // frame finds the call that this and arguments belong to in a scope, and the scope
@@ -1053,18 +1136,18 @@ func (m *jsModule) strict(s *jsScope, f *jsread.Func) bool {
 
 // this is the value of the word this.
 func (m *jsModule) this(s *jsScope, at jsread.Node) any {
-	f, _ := s.frame()
+	f, own := s.frame()
 	if f.unset {
 		m.fail(at, "this is not there before super()")
 	}
 	switch f.this.(type) {
 	case nil, jsread.Null:
-		if !m.strict(s, nil) {
+		if !m.strict(own, nil) {
 			return globalThis
 		}
-	case bool, float64, string:
-		if !m.strict(s, nil) {
-			m.unsupported(at, "this")
+	case bool, float64, string, jsSymbol, jsread.BigInt:
+		if !m.strict(own, nil) {
+			f.this = boxed(f.this) // one object for the whole call
 		}
 	}
 	return f.this

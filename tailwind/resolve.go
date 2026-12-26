@@ -9,7 +9,6 @@ package tailwind
 import (
 	_ "embed"
 	"fmt"
-	"maps"
 	"slices"
 	"sort"
 	"strings"
@@ -63,6 +62,7 @@ func (r *RegExp) String() string { return "/" + r.Source + "/" + r.Flags }
 
 type defaultData struct {
 	config       *Obj // stubs/config.full.js
+	theme        *Obj // that of the config, with expressions in place of functions
 	colors       *Obj // tailwindcss/colors
 	colorAliases *Obj // deprecated name -> current name
 }
@@ -73,12 +73,13 @@ var loadDefaults = sync.OnceValue(func() *defaultData {
 		panic("default_config.json: " + err.Error())
 	}
 	o := v.(*Obj)
-	d := &defaultData{config: o.values["config"].(*Obj), colors: o.values["colors"].(*Obj), colorAliases: o.values["colorAliases"].(*Obj)}
+	d := &defaultData{config: o.lookup("config").(*Obj), colors: o.lookup("colors").(*Obj), colorAliases: o.lookup("colorAliases").(*Obj)}
 	for _, k := range d.colorAliases.names {
-		d.colors.Set(k, d.colors.values[d.colorAliases.values[k].(string)])
+		d.colors.Set(k, d.colors.lookup(d.colorAliases.lookup(k).(string)))
 	}
+	d.theme = o.lookup("theme").(*Obj)
 	theme := NewObj()
-	for k, v := range o.values["theme"].(*Obj).All() {
+	for k, v := range d.theme.All() {
 		theme.Set(k, decodeThemeExpr(v))
 	}
 	d.config.Set("theme", theme)
@@ -112,7 +113,27 @@ func isThemeExpr(o *Obj) bool {
 	return o.Len() == 1 && (o.Has("$theme") || o.Has("$breakpoints") || o.Has("$merge"))
 }
 
+func hasThemeExpr(v any) bool {
+	switch x := v.(type) {
+	case []any:
+		return slices.ContainsFunc(x, hasThemeExpr)
+	case *Obj:
+		if isThemeExpr(x) {
+			return true
+		}
+		for _, e := range x.All() {
+			if hasThemeExpr(e) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func evalThemeExpr(v any, a *FuncArgs) any {
+	if !hasThemeExpr(v) {
+		return v
+	}
 	switch x := v.(type) {
 	case []any:
 		out := makeList(len(x))
@@ -134,7 +155,7 @@ func evalThemeExpr(v any, a *FuncArgs) any {
 		if e, ok := x.Get("$breakpoints"); ok {
 			return Breakpoints(evalThemeExpr(e, a))
 		}
-		args, ok := x.values[x.names[0]].([]any)
+		args, ok := x.lookup(x.names[0]).([]any)
 		if !ok {
 			fail("config: %s needs a list", x.names[0])
 		}
@@ -170,7 +191,7 @@ func DefaultConfig() *Obj { return cloneDeep(loadDefaults().config).(*Obj) }
 // DefaultTheme returns a copy of Tailwind's default theme
 // (require('tailwindcss/defaultTheme')). Sections that follow other sections
 // are [ConfigFunc] values.
-func DefaultTheme() *Obj { return cloneDeep(loadDefaults().config.values["theme"]).(*Obj) }
+func DefaultTheme() *Obj { return cloneDeep(loadDefaults().config.lookup("theme")).(*Obj) }
 
 // Colors returns a copy of Tailwind's colour palette
 // (require('tailwindcss/colors')).
@@ -212,9 +233,12 @@ func cloneDeep(v any) any {
 		}
 		return out
 	case *Obj:
-		out := &Obj{names: append([]string(nil), x.names...), values: make(map[string]any, len(x.values))}
-		for k, e := range x.values {
-			out.values[k] = cloneDeep(e)
+		out := x.Clone()
+		for i, e := range out.few {
+			out.few[i] = cloneDeep(e)
+		}
+		for k, e := range out.many {
+			out.many[k] = cloneDeep(e)
 		}
 		return out
 	}
@@ -237,7 +261,7 @@ func forIn(v any) []keyVal {
 		keys := x.keys()
 		out = make([]keyVal, 0, len(keys))
 		for _, k := range keys {
-			out = append(out, keyVal{k, x.values[k]})
+			out = append(out, keyVal{k, x.lookup(k)})
 		}
 	case []any:
 		for i, e := range x {
@@ -271,7 +295,7 @@ func mergeExtensions(sources ...any) *Obj {
 	target := NewObj()
 	for _, s := range sources {
 		for _, kv := range forIn(s) {
-			old := target.values[kv.k]
+			old := target.lookup(kv.k)
 			target.Set(kv.k, mergeExtension(old, kv.v))
 		}
 	}
@@ -300,28 +324,31 @@ func mergeExtension(merged, value any) any {
 }
 
 // mergeThemes combines the themes of all configs (the first one wins, per
-// section) and their `extend`s.
-func mergeThemes(themes []*Obj) *Obj {
-	theme, extend := NewObj(), NewObj()
+// section) and their `extend`s. own has the sections without functions of a config.
+func mergeThemes(themes []*Obj) (theme *Obj, own map[string]bool) {
+	theme, own = NewObj(), map[string]bool{}
+	extend := NewObj()
 	for _, t := range themes {
 		for k, v := range t.All() {
 			if !theme.Has(k) {
 				theme.Set(k, v)
+				own[k] = t == loadDefaults().config.lookup("theme")
 			}
 		}
 		e, _ := t.Get("extend")
 		for _, kv := range forIn(e) {
-			list, _ := extend.values[kv.k].([]any)
+			list, _ := extend.lookup(kv.k).([]any)
 			extend.Set(kv.k, append([]any{kv.v}, list...))
 		}
 	}
 	theme.Delete("extend")
 	for k, v := range extend.All() {
-		sources := append([]any{theme.values[k]}, v.([]any)...)
+		sources := append([]any{theme.lookup(k)}, v.([]any)...)
 		hasFn := false
-		for _, s := range sources {
+		for i, s := range sources {
 			if _, ok := s.(ConfigFunc); ok {
 				hasFn = true
+				own[k] = own[k] && i == 0
 			}
 		}
 		if !hasFn {
@@ -339,7 +366,7 @@ func mergeThemes(themes []*Obj) *Obj {
 			return mergeExtensions(values...)
 		}))
 	}
-	return theme
+	return theme, own
 }
 
 // ---- resolving functions ----
@@ -352,28 +379,62 @@ type themeResolver struct {
 	theme *Obj
 	args  *FuncArgs
 	depth int
+
+	// Tailwind's own functions take all colours or spacings from another section, 40 of
+	// them. It is the same for each, unless a function of the config runs in between.
+	own   map[string]bool        // see mergeThemes
+	inOwn bool                   // a function of one of these is running
+	made  map[string]madeSection // nil when all are resolved
+	runs  int                    // of functions of the config, and of parts of them
+}
+
+type madeSection struct {
+	value any
+	runs  int // when it was made
 }
 
 // resolveThemeFunctions calls every section that is a function.
-func resolveThemeFunctions(theme *Obj) *Obj {
-	r := &themeResolver{theme: theme}
+func resolveThemeFunctions(theme *Obj, own map[string]bool) *Obj {
+	r := &themeResolver{theme: theme, own: own, made: map[string]madeSection{}}
 	r.args = &FuncArgs{Theme: r.resolvePath}
 	out := NewObj()
 	for k, v := range theme.All() {
 		if f, ok := v.(ConfigFunc); ok {
-			v = r.call(f, k)
+			v = r.section(f, k, k)
 		}
 		out.Set(k, v)
 	}
+	r.made = nil
 	return out
 }
 
-func (r *themeResolver) call(f ConfigFunc, path string) any {
+// section calls the function of a section, or returns what it gave before.
+func (r *themeResolver) section(f ConfigFunc, name, path string) any {
+	if m, ok := r.made[name]; ok && m.runs == r.runs {
+		return m.value
+	}
+	runs := r.runs
+	v := r.call(f, path, r.own[name])
+	if r.runs == runs && r.made != nil {
+		r.made[name] = madeSection{v, runs}
+	}
+	return v
+}
+
+func (r *themeResolver) call(f ConfigFunc, path string, own bool) any {
 	if r.depth++; r.depth > maxThemeDepth {
 		fail("config: theme('%s') refers to itself", path)
 	}
-	defer func() { r.depth-- }()
-	return goValue(f(r.args))
+	defer func(before bool) {
+		r.depth--
+		r.inOwn = before
+	}(r.inOwn)
+	r.inOwn = own
+	v := goValue(f(r.args))
+	if !own {
+		r.runs++
+	}
+	return v
 }
 
 // callColor calls a colour that is a function; ok is false for other values.
@@ -389,27 +450,34 @@ func callColor(v any, o ColorOptions) (result any, ok bool) {
 
 // colorFuncs makes ColorFuncs of the functions left in a resolved theme. The
 // objects around them are copied, because configs and the defaults share them.
-func colorFuncs(v any) (out any, changed bool) {
+// copied, if it is not nil, gets to know each copy.
+func colorFuncs(v any, copied func(from, to any)) (out any, changed bool) {
 	switch x := v.(type) {
 	case []any:
 		list := append([]any{}, x...)
 		for i, e := range x {
-			if f, ok := colorFuncs(e); ok {
+			if f, ok := colorFuncs(e, copied); ok {
 				list[i], changed = f, true
 			}
 		}
 		if changed {
+			if copied != nil {
+				copied(x, list)
+			}
 			return list, true
 		}
 	case *Obj:
 		o := x
 		for k, e := range x.All() {
-			if f, ok := colorFuncs(e); ok {
+			if f, ok := colorFuncs(e, copied); ok {
 				if !changed {
 					o, changed = x.Clone(), true
 				}
 				o.Set(k, f)
 			}
+		}
+		if changed && copied != nil {
+			copied(x, o)
 		}
 		return o, changed
 	case ConfigFunc:
@@ -423,7 +491,11 @@ func colorFuncs(v any) (out any, changed bool) {
 
 var themePathAlphaRe = lazyregexp.New(jsRe(`^(.*?)\s*/\s*([^/]+)$`))
 
+// resolvePath is theme(key, def) in a function of the theme.
 func (r *themeResolver) resolvePath(key string, def any) any {
+	if !r.inOwn {
+		r.runs++
+	}
 	type themePath struct {
 		parts    []string
 		alpha    string
@@ -435,8 +507,10 @@ func (r *themeResolver) resolvePath(key string, def any) any {
 	}
 	paths := []themePath{{parts: parts}}
 	// A path that was a list has no opacity. It starts with a bracket.
-	if m := themePathAlphaRe.FindStringSubmatch(key); m != nil && key[0] != '[' {
-		paths = append(paths, themePath{toPath(m[1]), m[2], true})
+	if strings.Contains(key, "/") && key[0] != '[' {
+		if m := themePathAlphaRe.FindStringSubmatch(key); m != nil {
+			paths = append(paths, themePath{toPath(m[1]), m[2], true})
+		}
 	}
 	for _, p := range paths {
 		var val any = r.theme
@@ -445,10 +519,13 @@ func (r *themeResolver) resolvePath(key string, def any) any {
 			if p.hasAlpha && i == len(p.parts)-1 {
 				continue
 			}
-			if f, ok := val.(ConfigFunc); ok {
-				val = r.call(f, key)
+			if f, ok := val.(ConfigFunc); ok && i == 0 {
+				val = r.section(f, p.parts[0], key)
+			} else if ok {
+				val = r.call(f, key, false)
 			} else if c, ok := callColor(val, ColorOptions{}); ok {
 				val = c
+				r.runs++
 			}
 		}
 		if val == nil {
@@ -456,6 +533,7 @@ func (r *themeResolver) resolvePath(key string, def any) any {
 		}
 		if p.hasAlpha {
 			if c, ok := callColor(val, ColorOptions{OpacityValue: p.alpha}); ok {
+				r.runs++
 				return c
 			}
 			color := parseColorFormat(val)
@@ -474,7 +552,9 @@ func (r *themeResolver) resolvePath(key string, def any) any {
 type configResolver struct {
 	configs  []*Obj // that of the user and its presets
 	plugins  map[*Obj][]*PluginDef
-	withPort []*PluginDef // those of the plugins that have a port
+	entries  map[*Obj][]any     // the plugins as JavaScript has them, see Config.JS
+	withPort []*PluginDef       // those of the plugins that have a port
+	copied   func(from, to any) // see colorFuncs
 	warnings []string
 	known    []string // the warnings before the config is resolved
 }
@@ -493,19 +573,23 @@ func (r *configResolver) warn(format string, a ...any) {
 // for plugins [Plugin], [*PluginDef], the name of a Go plugin ([PluginNames]) or
 // ["name", options]. plugins are enabled besides the config's own.
 func ResolveConfig(user *Obj, plugins ...any) (cfg *Config, err error) {
+	return resolveConfig(user, nil, plugins...)
+}
+
+func resolveConfig(user *Obj, copied func(from, to any), plugins ...any) (cfg *Config, err error) {
 	defer catchBuildError(&err)
 	if user == nil {
 		user = NewObj()
 	}
 	if len(plugins) > 0 {
-		list, ok := user.values["plugins"].([]any)
-		if !ok && user.values["plugins"] != nil {
+		list, ok := user.lookup("plugins").([]any)
+		if !ok && user.lookup("plugins") != nil {
 			fail("config: plugins is not a list")
 		}
 		user = user.Clone()
 		user.Set("plugins", append(list[:len(list):len(list)], plugins...))
 	}
-	r := &configResolver{configs: getAllConfigs(user, 0), plugins: map[*Obj][]*PluginDef{}}
+	r := &configResolver{configs: getAllConfigs(user, 0), plugins: map[*Obj][]*PluginDef{}, entries: map[*Obj][]any{}, copied: copied}
 	r.withPluginConfigs(r.configs, 0) // to find all plugins
 	r.known = r.warnings
 	for {
@@ -575,7 +659,7 @@ func (r *configResolver) resolve() (cfg *Config, defs []*PluginDef) {
 
 	var themes []*Obj
 	for _, c := range all {
-		t, _ := c.values["theme"].(*Obj)
+		t, _ := c.lookup("theme").(*Obj)
 		if v, ok := c.Get("theme"); ok && v != nil && t == nil {
 			fail("config: theme is not an object")
 		}
@@ -583,13 +667,17 @@ func (r *configResolver) resolve() (cfg *Config, defs []*PluginDef) {
 			themes = append(themes, t)
 		}
 	}
-	theme, _ := colorFuncs(resolveThemeFunctions(mergeThemes(themes)))
+	theme, _ := colorFuncs(resolveThemeFunctions(mergeThemes(themes)), r.copied)
 	resolved := NewObj("theme", theme)
 	enabled, changed := corePluginList, false
 	for i := len(all) - 1; i >= 0; i-- {
-		if v := all[i].values["corePlugins"]; v != nil {
+		if v := all[i].lookup("corePlugins"); v != nil {
 			enabled, changed = configurePlugins(v, enabled), true
 		}
+	}
+	corePlugins := make([]any, len(enabled))
+	for i, name := range enabled {
+		corePlugins[i] = name
 	}
 	resolved.Set("corePlugins", nil)
 	resolved.Set("plugins", nil)
@@ -601,15 +689,13 @@ func (r *configResolver) resolve() (cfg *Config, defs []*PluginDef) {
 		}
 	}
 	if changed {
-		list := make([]any, len(enabled))
-		for i, p := range enabled {
-			list[i] = p
-		}
-		resolved.Set("corePlugins", list)
+		resolved.Set("corePlugins", corePlugins)
 	}
 	cfg = r.newConfig(resolved)
 	// Preset plugins run before the plugins of the config that uses them.
+	entries := []any{}
 	for i := len(r.configs) - 1; i >= 0; i-- {
+		entries = append(entries, r.entries[r.configs[i]]...)
 		for _, p := range r.pluginsOf(r.configs[i]) {
 			defs = append(defs, p)
 			if p.Handler != nil {
@@ -629,6 +715,9 @@ func (r *configResolver) resolve() (cfg *Config, defs []*PluginDef) {
 		}
 	}
 	cfg.Warnings = r.warnings
+	cfg.js = resolved.Clone()
+	cfg.js.Set("plugins", entries)
+	cfg.js.Set("corePlugins", corePlugins)
 	return cfg, defs
 }
 
@@ -637,7 +726,7 @@ func getAllConfigs(config *Obj, depth int) []*Obj {
 		fail("config: a preset includes itself")
 	}
 	presets := []any{loadDefaults().config}
-	if v := config.values["presets"]; v != nil {
+	if v := config.lookup("presets"); v != nil {
 		list, ok := v.([]any)
 		if !ok {
 			fail("config: presets is not a list")
@@ -645,7 +734,7 @@ func getAllConfigs(config *Obj, depth int) []*Obj {
 		presets = list
 	}
 	out := []*Obj{config}
-	if future, all := flags(config.values["future"]); true {
+	if future, all := flags(config.lookup("future")); true {
 		if all || future["respectDefaultRingColorOpacity"] {
 			out = append(out, NewObj("theme", NewObj("ringColor", ConfigFunc(func(a *FuncArgs) any {
 				o := NewObj("DEFAULT", "#3b82f67f")
@@ -697,24 +786,31 @@ func (r *configResolver) pluginsOf(c *Obj) []*PluginDef {
 		return defs
 	}
 	var defs []*PluginDef
-	switch list := c.values["plugins"].(type) {
+	var entries []any
+	switch list := c.lookup("plugins").(type) {
 	case nil, float64: // a resolved config exported as JSON holds a count
 	case []any:
 		for i, v := range list {
-			if d := r.pluginDef(v, i); d != nil {
-				if d.Handler == nil && d.Config == nil {
-					r.warn("plugins[%d] in your Tailwind CSS configuration has neither a function nor a config, so it adds nothing.", i)
+			d := r.pluginDef(v, i)
+			if d == nil {
+				if name, ok := v.(jsread.PluginName); ok {
+					v = string(name)
 				}
-				defs = append(defs, d)
-				if d.Port != nil {
-					r.withPort = append(r.withPort, d)
-				}
+				entries = append(entries, v)
+				continue
+			}
+			if d.Handler == nil && d.Config == nil {
+				r.warn("plugins[%d] in your Tailwind CSS configuration has neither a function nor a config, so it adds nothing.", i)
+			}
+			defs, entries = append(defs, d), append(entries, d)
+			if d.Port != nil {
+				r.withPort = append(r.withPort, d)
 			}
 		}
 	default:
 		fail("config: plugins is not a list")
 	}
-	r.plugins[c] = defs
+	r.plugins[c], r.entries[c] = defs, entries
 	return defs
 }
 
@@ -757,7 +853,7 @@ func (r *configResolver) pluginDef(v any, i int) *PluginDef {
 	case *Obj:
 		h, _ := x.Get("handler")
 		d := &PluginDef{}
-		d.Config, _ = x.values["config"].(*Obj)
+		d.Config, _ = x.lookup("config").(*Obj)
 		switch f := h.(type) {
 		case Plugin:
 			d.Handler = f
@@ -821,8 +917,8 @@ var bogusBracesRe = lazyregexp.New(`\{([^,]*?)\}`)
 // everything but the plugins.
 func (r *configResolver) newConfig(o *Obj) *Config {
 	c := &Config{Important: false, Separator: ":", DarkMode: "media", resolved: o}
-	c.Theme, _ = o.values["theme"].(*Obj)
-	switch p := o.values["prefix"].(type) {
+	c.Theme, _ = o.lookup("theme").(*Obj)
+	switch p := o.lookup("prefix").(type) {
 	case nil:
 	case string:
 		c.Prefix = p
@@ -831,7 +927,7 @@ func (r *configResolver) newConfig(o *Obj) *Config {
 	default:
 		fail("config: prefix is not a string")
 	}
-	switch s := o.values["separator"].(type) {
+	switch s := o.lookup("separator").(type) {
 	case nil:
 	case string:
 		if s == "-" {
@@ -843,14 +939,14 @@ func (r *configResolver) newConfig(o *Obj) *Config {
 	default:
 		fail("config: separator is not a string")
 	}
-	switch i := o.values["important"].(type) {
+	switch i := o.lookup("important").(type) {
 	case nil:
 	case bool, string:
 		c.Important = i
 	default:
 		fail("config: important must be true, false or a selector")
 	}
-	if d := o.values["darkMode"]; d != nil {
+	if d := o.lookup("darkMode"); d != nil {
 		c.DarkMode = d
 	}
 	switch mode, selector := c.darkMode(); mode {
@@ -869,17 +965,17 @@ func (r *configResolver) newConfig(o *Obj) *Config {
 			}
 		}
 	}
-	c.future, c.allFuture = flags(o.values["future"])
-	c.experimental, c.allExperimental = flags(o.values["experimental"])
-	if on := experimentalFlags(o.values["experimental"]); len(on) > 0 {
+	c.future, c.allFuture = flags(o.lookup("future"))
+	c.experimental, c.allExperimental = flags(o.lookup("experimental"))
+	if on := experimentalFlags(o.lookup("experimental")); len(on) > 0 {
 		r.warn("You have enabled experimental features: %s. Experimental features in Tailwind CSS are not covered by semver, may introduce breaking changes, and can change at any time.", strings.Join(on, ", "))
 	}
-	if list, ok := o.values["corePlugins"].([]any); ok {
+	if list, ok := o.lookup("corePlugins").([]any); ok {
 		c.CorePlugins = configurePlugins(list, nil)
 	}
 
-	content, _ := o.values["content"].(*Obj)
-	purge, _ := o.values["purge"].(*Obj)
+	content, _ := o.lookup("content").(*Obj)
+	purge, _ := o.lookup("purge").(*Obj)
 	purgeOptions, _ := purge.lookup("options").(*Obj)
 	r.checkContent(o)
 	firstList := func(vs ...any) []any {
@@ -890,20 +986,20 @@ func (r *configResolver) newConfig(o *Obj) *Config {
 		}
 		return nil
 	}
-	safelist := firstList(o.values["safelist"], content.lookup("safelist"), purge.lookup("safelist"), purgeOptions.lookup("safelist"))
+	safelist := firstList(o.lookup("safelist"), content.lookup("safelist"), purge.lookup("safelist"), purgeOptions.lookup("safelist"))
 	r.addSafelist(c, safelist)
-	blocklist, ok := o.values["blocklist"].([]any)
+	blocklist, ok := o.lookup("blocklist").([]any)
 	for _, v := range blocklist {
 		s, isStr := v.(string)
 		ok = ok && isStr
 		c.Blocklist = append(c.Blocklist, s)
 	}
-	if !ok && o.values["blocklist"] != nil {
+	if !ok && o.lookup("blocklist") != nil {
 		c.Blocklist, blocklist = nil, nil
 		r.warn("The `blocklist` option must be an array of strings.")
 	}
 	c.contentRelative = content.lookup("relative") == true || c.flagEnabled("relativeContentPathsByDefault")
-	files := firstList(o.values["purge"], purge.lookup("content"), o.values["content"], content.lookup("content"), content.lookup("files"))
+	files := firstList(o.lookup("purge"), purge.lookup("content"), o.lookup("content"), content.lookup("content"), content.lookup("files"))
 	for _, f := range files {
 		switch x := f.(type) {
 		case string:
@@ -912,8 +1008,8 @@ func (r *configResolver) newConfig(o *Obj) *Config {
 				r.warn("The glob pattern %s in your Tailwind CSS configuration is invalid. Update it to %s to silence this warning.", x, bogusBracesRe.ReplaceAllString(x, "$1"))
 			}
 		case *Obj:
-			if raw, ok := x.values["raw"].(string); ok {
-				ext, _ := x.values["extension"].(string)
+			if raw, ok := x.lookup("raw").(string); ok {
+				ext, _ := x.lookup("extension").(string)
 				c.RawContent = append(c.RawContent, RawContent{raw, ext})
 			}
 		}
@@ -927,30 +1023,24 @@ func (r *configResolver) newConfig(o *Obj) *Config {
 		return nil
 	}
 	contentOptions, _ := content.lookup("options").(*Obj)
-	c.addContentFuncs("extract", firstOf(purgeOptions.lookup("defaultExtractor"), contentOptions.lookup("defaultExtractor")))
-	c.addContentFuncs("extract", firstOf(purge.lookup("extract"), content.lookup("extract"), purgeOptions.lookup("extractors"), contentOptions.lookup("extractors")))
-	c.addContentFuncs("transform", firstOf(purge.lookup("transform"), content.lookup("transform")))
+	extract, transform := NewObj(), NewObj()
+	c.addContentFuncs("extract", extract, firstOf(purgeOptions.lookup("defaultExtractor"), contentOptions.lookup("defaultExtractor")))
+	c.addContentFuncs("extract", extract, firstOf(purge.lookup("extract"), content.lookup("extract"), purgeOptions.lookup("extractors"), contentOptions.lookup("extractors")))
+	c.addContentFuncs("transform", transform, firstOf(purge.lookup("transform"), content.lookup("transform")))
 	// For config() in a plugin, which has these in one form, however they are written.
 	o.Set("safelist", safelist)
 	o.Set("blocklist", blocklist)
 	o.Set("prefix", c.Prefix)
-	o.Set("content", NewObj("relative", c.contentRelative, "files", files, "extract", byExtension(c.Extract), "transform", byExtension(c.Transform)))
+	o.Set("content", NewObj("relative", c.contentRelative, "files", files, "extract", extract, "transform", transform))
 	return c
-}
-
-func byExtension[F any](funcs map[string]F) *Obj {
-	o := NewObj()
-	for _, ext := range slices.Sorted(maps.Keys(funcs)) {
-		o.Set(ext, funcs[ext])
-	}
-	return o
 }
 
 // addContentFuncs reads content.extract and content.transform: a function, or
 // an object of functions by file extension. The extractors of Tailwind 2 are a
-// list of { extractor, extensions }.
-func (c *Config) addContentFuncs(name string, v any) {
+// list of { extractor, extensions }. They are in all by their extensions then.
+func (c *Config) addContentFuncs(name string, all *Obj, v any) {
 	add := func(ext string, f any) {
+		all.Set(ext, f)
 		if isNullish(f) {
 			return
 		}
@@ -989,7 +1079,7 @@ func (c *Config) addContentFuncs(name string, v any) {
 		for ext, f := range o.All() {
 			add(ext, f)
 		}
-	} else if !isList {
+	} else if !isList && v != nil {
 		add("DEFAULT", v)
 	}
 }
@@ -1011,9 +1101,9 @@ func (r *configResolver) addSafelist(c *Config, list []any) {
 			r.warn("Regular expressions in `safelist` work differently in Tailwind CSS v3.0: %s is ignored, write { pattern: %s } instead.", x, x)
 			continue
 		case *Obj:
-			if re, ok := x.values["pattern"].(*RegExp); ok {
+			if re, ok := x.lookup("pattern").(*RegExp); ok {
 				p := SafelistPattern{Pattern: re.Source, Flags: re.Flags}
-				vs, _ := x.values["variants"].([]any)
+				vs, _ := x.lookup("variants").([]any)
 				for _, v := range vs {
 					p.Variants = append(p.Variants, jsString(v))
 				}
@@ -1047,15 +1137,15 @@ func (r *configResolver) checkContent(o *Obj) {
 		}
 		return true
 	}
-	valid := o.values["purge"] == nil
-	switch x := o.values["content"].(type) {
+	valid := o.lookup("purge") == nil
+	switch x := o.lookup("content").(type) {
 	case []any:
 		valid = valid && allOK(x)
 	case *Obj:
 		for _, k := range x.names {
 			valid = valid && containsStr([]string{"files", "relative", "extract", "transform"}, k)
 		}
-		if files, ok := x.values["files"].([]any); ok {
+		if files, ok := x.lookup("files").([]any); ok {
 			rel, hasRel := x.Get("relative")
 			_, isBool := rel.(bool)
 			valid = valid && allOK(files) && (!hasRel || rel == nil || isBool)

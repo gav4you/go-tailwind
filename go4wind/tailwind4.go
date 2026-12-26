@@ -133,8 +133,9 @@ func (b *Builder) compile() error {
 		kind tailwind4.ModuleKind
 		name
 	}
-	modules, hasConfig := map[moduleName]*loadedModule{}, false
+	modules, hasConfig, runsOther := map[moduleName]*loadedModule{}, false, false
 	options.LoadModule = func(r tailwind4.ModuleRequest) (tailwind4.Module, error) {
+		runsOther = runsOther || b.o.LoadModule != nil || hasRegistered()
 		key := moduleName{r.Kind, name{r.ID, r.Base}}
 		m := modules[key]
 		if m == nil {
@@ -155,6 +156,7 @@ func (b *Builder) compile() error {
 		withMap:  b.o.SourceMap,
 		withTree: b.sheet != nil && b.sheet.tree != nil && !b.o.isOptimized(),
 		forNode:  b.sheet != nil,
+		inOrder:  b.o.Candidates != nil,
 	}
 	c, err := engine.compile()
 	if err != nil {
@@ -168,7 +170,7 @@ func (b *Builder) compile() error {
 	if b.sheet == nil { // Tailwind's own plugins go on without the folder
 		b.addNames(named{folder, func() (string, error) { return findRoot(c.Root()) }})
 	}
-	engine.compiled = c
+	engine.compiled, engine.isFixed = c, !runsOther
 	b.engine = engine
 	b.unused = ""
 	switch {
@@ -447,8 +449,16 @@ type tailwind4Engine struct {
 	withMap  bool
 	withTree bool
 	forNode  bool // a stylesheet of a Node build, where Vite and webpack move an `@import` to the top
+	inOrder  bool // the names have the order that they are used in
+	isFixed  bool // it always makes the same of the same names: no plugin of a program or JavaScript engine is in it
+
+	words   map[string]bool     // names that are no class names, so that a build only has to look at new ones
+	wordsOf *tailwind4.Compiler // for which they are that
 
 	// Of the last build
+	classes   []string
+	css       string
+	said      []string // its warnings
 	sourceMap *tailwind4.SourceMap
 	tree      *tailwind4.Tree
 	last      *tailwind4.Compiler
@@ -457,32 +467,30 @@ type tailwind4Engine struct {
 func (e *tailwind4Engine) Build(names []string) (css string, err error) {
 	c := e.compiled
 	e.compiled = nil
+	if c == nil && e.last != nil && e.isFixed && slices.Equal(e.classesIn(names, e.last), e.classes) {
+		e.say()
+		return e.css, nil
+	}
 	if c == nil {
 		if c, err = e.compile(); err != nil {
 			return "", err
 		}
 	}
 	before := len(c.Warnings())
-	css, err = c.Build(names)
-	warnings := c.Warnings()
+	classes := e.classesIn(names, c)
+	css, err = c.Build(classes)
 	if err != nil {
-		if said := warnings[before:]; len(said) > 0 { // by a plugin that was asked for a class
+		if said := c.Warnings()[before:]; len(said) > 0 { // by a plugin that was asked for a class
 			err = fmt.Errorf("%w. The plugin says: %s", err, strings.Join(said, " "))
 		}
 		return "", err
 	}
-	for _, message := range warnings {
-		e.warn(message)
-	}
-	e.last = c
-	for _, message := range slices.Concat(unclosed(c), openImports(c)) {
-		e.warn(message)
-	}
+	e.classes, e.css, e.last = classes, css, c
+	e.said = slices.Concat(c.Warnings(), unclosed(c), openImports(c), withoutEffect(c, css, classes))
 	if !e.forNode {
-		for _, message := range lateImports(c) {
-			e.warn(message)
-		}
+		e.said = append(e.said, lateImports(c)...)
 	}
+	e.say()
 	if e.withMap {
 		e.sourceMap = c.SourceMap()
 	}
@@ -490,6 +498,43 @@ func (e *tailwind4Engine) Build(names []string) (css string, err error) {
 		e.tree = c.Tree()
 	}
 	return css, nil
+}
+
+// say gives the warnings of the last build.
+func (e *tailwind4Engine) say() {
+	for _, message := range e.said {
+		e.warn(message)
+	}
+}
+
+// Tests replace it, because their program has plugins of its own.
+var hasRegistered = tailwind4.HasRegistered
+
+// maxWords is how many words an engine remembers besides twice the names that there are:
+// while files are edited, there are others all the time.
+const maxWords = 10_000
+
+// classesIn leaves out the names that are only words, and sorts the others.
+func (e *tailwind4Engine) classesIn(names []string, c *tailwind4.Compiler) []string {
+	if e.words == nil || !c.HasSameWords(e.wordsOf) || len(e.words) > 2*len(names)+maxWords {
+		e.words = map[string]bool{}
+	}
+	e.wordsOf = c
+	var classes []string
+	for _, name := range names {
+		if e.words[name] {
+			continue
+		}
+		if c.IsWord(name) {
+			e.words[name] = true
+		} else {
+			classes = append(classes, name)
+		}
+	}
+	if !e.inOrder {
+		slices.Sort(classes)
+	}
+	return classes
 }
 
 // unclosed returns a warning for each `(` that takes the rest of its file along.
@@ -580,5 +625,5 @@ func extension(file string) string {
 	return strings.TrimPrefix(path.Ext(strings.TrimPrefix(path.Base(file), ".")), ".")
 }
 
-// Candidates returns the names in all files, sorted.
-func (f foundNames) Candidates() []string { return slices.Sorted(slices.Values(f.Names())) }
+// Candidates returns the names in all files, in no order.
+func (f foundNames) Candidates() []string { return f.Names() }

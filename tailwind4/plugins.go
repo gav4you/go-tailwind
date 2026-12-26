@@ -53,6 +53,13 @@ func RegisterPlugin(name string, plugin tailwind.PluginWithOptions) {
 	registered[name] = plugin
 }
 
+// HasRegistered reports whether a program has called RegisterPlugin.
+func HasRegistered() bool {
+	pluginsLock.RLock()
+	defer pluginsLock.RUnlock()
+	return len(registered) > 0
+}
+
 // PluginNames returns the names of the plugins that are written in Go.
 func PluginNames() []string {
 	pluginsLock.RLock()
@@ -97,7 +104,7 @@ func namedPlugin(name string, options *tailwind.Obj) *tailwind.PluginDef {
 	}
 	d, err := plugin(options)
 	if err != nil {
-		panic(thrown{err})
+		panic(thrown{err: err})
 	}
 	return d
 }

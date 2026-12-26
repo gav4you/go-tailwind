@@ -106,7 +106,12 @@ func pathString(parts []string) string {
 	return b.String()
 }
 
-func quotedList(keys []string) string { return "'" + strings.Join(keys, "', '") + "'" }
+func quotedList(keys []string) string {
+	if len(keys) == 0 {
+		return ""
+	}
+	return "'" + strings.Join(keys, "', '") + "'"
+}
 
 // closestName returns the name that differs from s in fewer than 40% of its
 // letters, "" when there is none.

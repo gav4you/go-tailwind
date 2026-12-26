@@ -3,8 +3,10 @@ package tailwind4
 import (
 	"fmt"
 	"iter"
+	"math"
 	"strconv"
 	"strings"
+	"unicode/utf16"
 
 	"github.com/gav4you/go4wind/tailwind"
 )
@@ -19,6 +21,14 @@ func isNullish(v any) bool { return v == nil || v == tailwind.Null{} }
 func orNil(v any) any {
 	if isNullish(v) {
 		return nil
+	}
+	return v
+}
+
+// orNull is `v ?? null`.
+func orNull(v any) any {
+	if v == nil {
+		return tailwind.Null{}
 	}
 	return v
 }
@@ -49,6 +59,27 @@ func number(v any) (float64, bool) {
 		return v, true
 	}
 	return 0, false
+}
+
+// anyNumber is Number(value).
+func anyNumber(v any) float64 {
+	if n, ok := number(v); ok {
+		return n
+	}
+	switch v := v.(type) {
+	case tailwind.Null:
+		return 0
+	case bool:
+		if v {
+			return 1
+		}
+		return 0
+	case string:
+		return toNumber(v)
+	case []any:
+		return toNumber(jsString(v))
+	}
+	return math.NaN()
 }
 
 // jsString is String(value).
@@ -89,13 +120,15 @@ func joinValues(list []any, separator string) string {
 	return strings.Join(parts, separator)
 }
 
-// own returns a property of an object or a list.
+// own returns a property of an object, a list or a string.
 func own(v any, key string) (any, bool) {
 	switch v := v.(type) {
 	case *tailwind.Obj:
 		return v.Get(key)
 	case *mergedTheme:
 		return v.section(key)
+	case string:
+		return own(characters(v), key)
 	case []any:
 		if key == "length" {
 			return float64(len(v)), true
@@ -107,8 +140,18 @@ func own(v any, key string) (any, bool) {
 	return nil, false
 }
 
+// characters returns those of a string as JavaScript counts them.
+func characters(s string) []any {
+	units := utf16.Encode([]rune(s))
+	list := make([]any, len(units))
+	for i, unit := range units {
+		list[i] = string(rune(unit))
+	}
+	return list
+}
+
 // entries is Object.entries: the properties of an object, or the values of a
-// list by their index.
+// list or the characters of a string by their index.
 func entries(v any) iter.Seq2[string, any] {
 	return func(yield func(string, any) bool) {
 		switch v := v.(type) {
@@ -120,6 +163,8 @@ func entries(v any) iter.Seq2[string, any] {
 					return
 				}
 			}
+		case string:
+			entries(characters(v))(yield)
 		}
 	}
 }
@@ -155,7 +200,10 @@ func getPath(v any, keys []string) (any, bool) {
 				continue
 			}
 		}
-		inner, ok := own(v, path[start:end])
+		inner, ok := any(nil), false
+		if _, isString := v.(string); !isString { // Tailwind doesn't look for characters here
+			inner, ok = own(v, path[start:end])
+		}
 		switch {
 		case ok:
 			v, start, lengths = inner, end+1, nil

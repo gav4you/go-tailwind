@@ -6,9 +6,7 @@
 // where links maps a link to its target and a case's files are the real paths
 // found, relative to the tree, sorted, each once.
 // Run: cd reference && node make-glob-fixtures.cjs
-//      node make-glob-fixtures.cjs random SEED TREES CASES out.json
-//        -> the same for random trees and globs; to check the Go code against
-//           it: GLOB_FIXTURE=$PWD/out.json go test -run TestGlobFiles ../tailwind
+// fuzz/globs.mjs records random trees and globs with the same function.
 const fs = require('fs'), os = require('os'), path = require('path');
 const { parseCandidateFiles } = require('tailwindcss/lib/lib/content');
 const fg = require('fast-glob');
@@ -20,8 +18,10 @@ function makeTree(root, { files, links }) {
   for (const [l, to] of Object.entries(links)) fs.symlinkSync(to, at(l));
 }
 
-function find(root, dir, files) {
+// find returns the files for a list of globs, which starts in dir. /ROOT is the folder of the tree.
+function find(root, dir, globs) {
   process.chdir(path.join(root, dir));
+  const files = globs.map((glob) => glob.replace(/^(!?)\/ROOT\//, `$1${root}/`));
   const patterns = parseCandidateFiles({ tailwindConfig: {} }, { content: { files } }).map((p) => p.pattern);
   const real = (f) => path.relative(root, fs.realpathSync(f));
   return [...new Set(fg.sync(patterns, { absolute: true }).map(real))].sort();
@@ -200,57 +200,10 @@ const workspace = {
   ],
 };
 
-// randomTree makes a tree and globs out of the names and wildcards below.
-function randomTree(name, cases, rnd) {
-  const int = (n) => Math.floor(rnd() * n), pick = (a) => a[int(a.length)], chance = (p) => rnd() < p;
-  const folders = ['src', 'app', 'lib', 'a', 'b', 'ab', 'foo', 'foobar', '(app)', '[slug]', '[...rest]', 'node_modules', 'dist', 'generated', '.client', '.next', 's', '@acme', 'ui', 'pages', 'a b', '_x'];
-  const names = ['Card.tsx', 'Card.ts', 'Card.stories.tsx', 'Card.spec.ts', 'Card.test.tsx', 'App.tsx', 'index.html', 'x.vue', 'x.svelte', '.hidden.tsx', '+page.svelte', 'a b.tsx', '_draft.tsx', 'é.tsx', '😀.tsx',
-    'a.b.c', '!x.tsx', '@x.tsx', 'home.templ', 'main.go', 'foo', 'a.', 'x.', '.env', 'ts', 'tsx', '(app).tsx', '[slug].tsx', 'a.tsx', 'b.tsx', 'aa.tsx', 'ab.tsx', 'Button.d.ts', 'x.min.js', 'x.js', '$x.ts', 'x,y.ts', 's.tsx', 'l.tsx'];
-  const wild = ['**', '**', '**', '**', '*', '*', '*.tsx', '*.ts', '*.{ts,tsx}', '*.{js,ts,jsx,tsx}', '*.{html,vue,svelte}', '!(*.stories|*.spec).tsx', '!(*.stories|*.spec|*.test).{ts,tsx}', '*!(*.stories|*.spec).{ts,tsx}',
-    '!(*.d).ts', '!(foo)', '!(foo|app)', '!(node_modules|dist)', '!(*.min).js', '?(a)b.tsx', '?(Card|App).tsx', '+(a|b).tsx', '+(a|b)', '@(src|app)', '@(src|app|lib)', '(src|app)', '(app)', '(a|b).tsx', '[a-f]*', '[!_]*.tsx',
-    '[^_]*', '[slug]', '[...rest]', '[slug].tsx', '[a-cs]', '[ab]', '[ab]+', 'Card.*', '*.*.tsx', '*.stories.*', '.*', '.*.tsx', '*(Card|App).{tsx,ts}', 'Card?(.stories).tsx', 'Card*(.stories|.test).tsx', '!(a|b)*', '*foo*',
-    'foo*', '*oo', '?.tsx', '??.tsx', '*.t?', 'C?rd.*', '{**,.client}', '{src,app}', '{src,app/lib}', '{,a}', '*.@(ts|tsx)', '*.(ts|tsx)', '*.+(ts|x)', '*+(b|c).tsx', '@(*.stories|App).tsx', '!(*)', '!(*.tsx)', '**.tsx', 'a**',
-    '*.!(ts|tsx)', '!(Card).*', '!(Card.*)', '*-!(x).ts', '$*.ts', '*,*.ts', '!x.tsx', '@x.tsx', '+page.svelte', '*.vue', '{*.vue,*.svelte}', '.{client,next}', '[.]client', '[!.]*', 'x.min.!(css)', '!(*.stories|*.spec).@(ts|tsx)',
-    '!(+(a|b)|foo).tsx', '@(!(a)|b).tsx', '(*).tsx'];
-  const tails = ['*.tsx', '*.{ts,tsx}', '*', '**', '*.svelte', '!(*.stories|*.spec).{ts,tsx}', '**/*.tsx', '**/*'];
-  const some = (n, f) => Array.from({ length: n }, f);
-  const files = new Set(), links = {}, dirs = ['w', 'a'];
-  const used = (p) => files.has(p) || p in links || dirs.includes(p);
-  some(14, () => { const d = pick(dirs) + '/' + pick(folders); if (!used(d)) dirs.push(d); });
-  some(45, () => { const f = pick(dirs) + '/' + pick(names); if (!used(f)) files.add(f); });
-  files.add('w/x'); // an empty folder isn't recorded
-  if (chance(0.6)) some(3, () => { // to a folder without links in it that isn't above the link
-    const to = pick(dirs), l = pick(dirs) + '/' + pick([...folders, ...names]);
-    if (!used(l) && !l.startsWith(to + '/') && !Object.keys(links).some((k) => k.startsWith(to + '/')) && [...files].some((f) => f.startsWith(to + '/'))) links[l] = path.relative(path.dirname(l), to);
-  });
-  if (chance(0.3)) links[pick(dirs) + '/broken.tsx'] = './nope';
-  if (chance(0.15)) links[pick(dirs) + '/loop'] = '.';
-  const segment = () => (chance(0.35) ? pick(chance(0.6) ? folders : names) : pick(wild));
-  const glob = () => {
-    if (chance(0.45)) return './' + (chance(0.5) ? pick(folders) + '/' : '') + '**/' + (chance(0.3) ? pick(chance(0.5) ? folders : wild) + '/' : '') + pick(chance(0.8) ? wild : names);
-    let p = [...some(1 + int(4), segment), ...(chance(0.5) ? [pick(tails)] : [])].join('/');
-    if (chance(0.05)) p += '/';
-    if (chance(0.03)) p = p.replace('/', '//');
-    if (chance(0.06)) return '../' + pick(['w', 'a']) + '/' + p;
-    return (chance(0.6) || p.startsWith('{,') ? './' : '') + p;
-  };
-  const not = () => pick([() => './' + pick(folders), () => '**/' + pick(folders), () => './**/' + pick(folders) + '/**', () => glob().replace(/^!+/, ''), () => './' + pick(folders) + '/' + pick(folders), () => '**/' + pick(wild)])();
-  return { name, files: [...files].sort(), links, cases: some(cases, () => {
-    const content = [glob()];
-    while (chance(0.35)) content.push(glob());
-    while (chance(0.35)) content.push('!' + not());
-    return ['w', ...content];
-  }) };
+module.exports = { record };
+if (require.main === module) {
+  const trees = [project, workspace].map(record);
+  fs.writeFileSync(path.join(__dirname, '..', 'testdata', 'glob.json'), JSON.stringify(trees, null, 1) + '\n');
+  const all = trees.flatMap((t) => t.cases);
+  console.log(trees.length, 'trees,', all.length, 'cases,', all.filter((c) => c.files.length).length, 'of them find files');
 }
-
-let trees = [project, workspace], out = path.join(__dirname, '..', 'testdata', 'glob.json');
-if (process.argv[2] === 'random') {
-  let [seed, n, cases] = process.argv.slice(3, 6).map(Number), t = seed >>> 0;
-  const rnd = () => { t = (t + 0x6d2b79f5) >>> 0; let x = Math.imul(t ^ (t >>> 15), t | 1); x ^= x + Math.imul(x ^ (x >>> 7), x | 61); return ((x ^ (x >>> 14)) >>> 0) / 2 ** 32; };
-  trees = Array.from({ length: n }, (_, i) => randomTree(`random ${seed}.${i}`, cases, rnd));
-  out = path.resolve(process.argv[6]);
-}
-trees = trees.map(record);
-fs.writeFileSync(out, JSON.stringify(trees, null, 1) + '\n');
-const all = trees.flatMap((t) => t.cases);
-console.log(trees.length, 'trees,', all.length, 'cases,', all.filter((c) => c.files.length).length, 'of them find files');

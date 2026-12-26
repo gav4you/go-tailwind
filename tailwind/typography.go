@@ -53,11 +53,15 @@ func (t typography) register(api *PluginAPI) {
 		} else {
 			selectors = []string{"& :is(" + t.where(strings.Join(selectors, ", "), "") + ")"}
 		}
+		if t.legacy && api.functions != nil {
+			api.callVariant(t.class+"-"+name, selectors) // one is a list too
+			continue
+		}
 		api.AddVariant(t.class+"-"+name, selectors...)
 	}
 
 	var components []*Obj
-	for name, v := range api.ThemeObj("typography").All() {
+	for name, v := range api.themeEntries("typography").All() {
 		class := "." + t.class
 		if name != "DEFAULT" {
 			class += "-" + name

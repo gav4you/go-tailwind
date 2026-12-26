@@ -70,7 +70,7 @@ func jsDecl(parent *Node, name string, value any) {
 		name = "float"
 	}
 	d := NewDecl(name, v)
-	if _, isStr := value.(string); isStr && importantRe.MatchString(v) {
+	if _, isStr := value.(string); isStr && strings.Contains(v, "!") && importantRe.MatchString(v) {
 		d.Value = importantRe.ReplaceAllString(v, "")
 		d.Important = true
 	}
@@ -81,7 +81,7 @@ var atNameRe = lazyregexp.New(jsRe(`^@([^\s]+)(\s+((?s:.*))\s*)?`))
 
 func jsParse(obj *Obj, parent *Node) {
 	for _, name := range obj.names {
-		value := obj.values[name]
+		value := obj.lookup(name)
 		if value == nil {
 			continue
 		}
@@ -261,36 +261,55 @@ func atruleChilds(rule, atrule *Node, bubbling bool) {
 	}
 }
 
-// parseNested reads one of the selectors of n.
-func (n *Node) parseNested(selector string) *selSel {
+// checkNested stops if one of the selectors of n has a mistake.
+func (n *Node) checkNested(selector string) {
 	if mistake := selectorMistake(selector); mistake != "" {
 		if strings.Contains(selector, ":") {
 			mistake = "Missed semicolon"
 		}
 		n.fail("%s", mistake)
 	}
-	return parseValidSelector(selector).sels[0]
 }
 
 // mergeSelectors combines parent and child selectors like SCSS.
 func mergeSelectors(parent, child *Node) []string {
 	var merged []string
 	for _, ps := range parent.Selectors() {
-		parent.parseNested(ps)
+		parent.checkNested(ps)
 		for _, cs := range child.Selectors() {
 			if cs == "" {
 				continue
 			}
-			sel := child.parseNested(cs)
-			replaced := interpolateAmp(sel, ps)
-			s := sel.String()
-			if !replaced {
-				s = ps + " " + s
+			s, ok := mergePlain(ps, cs)
+			if !ok {
+				child.checkNested(cs)
+				s = mergeParsed(ps, cs)
 			}
 			merged = append(merged, s)
 		}
 	}
 	return merged
+}
+
+func mergeParsed(parent, child string) string {
+	sel := parseValidSelector(child).sels[0]
+	if !interpolateAmp(sel, parent) {
+		return parent + " " + sel.String()
+	}
+	return sel.String()
+}
+
+// mergePlain is mergeParsed for selectors that have only names, classes, ids and
+// pseudo-classes without an argument, as most have. It is not ok for others.
+func mergePlain(parent, child string) (merged string, ok bool) {
+	child, nesting := strings.CutPrefix(child, "&")
+	if !plainCompound(child) {
+		return "", false
+	}
+	if !nesting {
+		return parent + " " + child, true
+	}
+	return parent + child, plainCompound(parent)
 }
 
 func interpolateAmp(sel *selSel, parent string) bool {

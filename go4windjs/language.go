@@ -5,18 +5,17 @@ package go4windjs
 
 import (
 	"fmt"
-	"math"
 	"math/big"
 	"reflect"
 	"regexp"
 	"slices"
 	"strconv"
-	"strings"
 
 	"github.com/dop251/goja"
 	"golang.org/x/text/collate"
 	"golang.org/x/text/language"
 
+	"github.com/gav4you/go4wind/internal/jslang"
 	"github.com/gav4you/go4wind/internal/jsmath"
 	"github.com/gav4you/go4wind/internal/jsmodule"
 	"github.com/gav4you/go4wind/internal/jssort"
@@ -80,6 +79,14 @@ func (e *engine) setLanguage() {
 	}
 	e.hide(prototype("String"), "localeCompare", e.function("localeCompare", e.localeCompare))
 	e.hide(prototype("Number"), "toLocaleString", e.function("toLocaleString", e.localeNumber))
+	numberText, _ := goja.AssertFunction(prototype("Number").Get("toString"))
+	e.hide(prototype("Number"), "toString", e.function("toString", func(c goja.FunctionCall) goja.Value {
+		text := e.callAs(c.This, numberText, c.Arguments)
+		if isNullish(c.Argument(0)) {
+			return text
+		}
+		return e.vm.ToValue(jsmath.ToBase(c.This.ToFloat(), int(c.Argument(0).ToInteger())))
+	}))
 
 	regexpClass := prototype("RegExp")
 	describe, _ := goja.AssertFunction(class("Object").Get("getOwnPropertyDescriptor"))
@@ -272,19 +279,27 @@ func (e *engine) localeCompare(c goja.FunctionCall) goja.Value {
 	if isNullish(c.This) {
 		panic(e.vm.NewTypeError("String.prototype.localeCompare called on null or undefined"))
 	}
-	numeric, sensitivity := false, "variant"
+	numeric, sensitivity, caseFirst, words := false, "variant", "false", false
 	if o, ok := c.Argument(2).(*goja.Object); ok {
-		numeric = isTrue(o.Get("numeric"))
+		numeric, words = isTrue(o.Get("numeric")), isTrue(o.Get("ignorePunctuation"))
 		if v := o.Get("sensitivity"); !isNullish(v) {
 			sensitivity = v.String()
 		}
-		for _, name := range []string{"caseFirst", "ignorePunctuation"} {
-			if v := o.Get(name); isTrue(v) && v.String() != "false" {
-				e.throw("localeCompare: go4windjs doesn't have the option %s", name)
-			}
+		if v := o.Get("caseFirst"); !isNullish(v) {
+			caseFirst = v.String()
 		}
 	}
 	l := e.locale(c.Argument(1))
+	if jslang.Plain(l.String()) {
+		if order, ok := jslang.Compare(c.This.String(), c.Argument(0).String(), jslang.Options{
+			Numeric: numeric, Sensitivity: sensitivity, CaseFirst: caseFirst, IgnorePunctuation: words,
+		}); ok {
+			return e.vm.ToValue(order)
+		}
+	}
+	if caseFirst != "false" || words {
+		e.throw("localeCompare: go4windjs has the options caseFirst and ignorePunctuation only for texts in ASCII")
+	}
 	key := fmt.Sprint(l, numeric, sensitivity)
 	order := e.collators[key]
 	if order == nil {
@@ -308,12 +323,15 @@ func (e *engine) localeCompare(c goja.FunctionCall) goja.Value {
 }
 
 // locale is the language that a function gets: a name, a list of names, or none
-// for English, which is what Node has when the system names none.
+// for the system's.
 func (e *engine) locale(v goja.Value) language.Tag {
 	if o, ok := v.(*goja.Object); ok {
 		v = o.Get("0")
 	}
 	if isNullish(v) {
+		if l, err := language.Parse(jslang.Default()); err == nil {
+			return l
+		}
 		return language.English
 	}
 	l, err := language.Parse(v.String())
@@ -326,34 +344,5 @@ func (e *engine) locale(v goja.Value) language.Tag {
 // localeNumber is Number.prototype.toLocaleString for English: 1234.5678 is
 // 1,234.568.
 func (e *engine) localeNumber(c goja.FunctionCall) goja.Value {
-	if base, _ := e.locale(c.Argument(0)).Base(); base.String() != "en" || !isNullish(c.Argument(1)) {
-		e.throw("Number.toLocaleString: go4windjs has it for English only, and without options")
-	}
-	x := c.This.ToFloat()
-	switch {
-	case x != x:
-		return e.vm.ToValue("NaN")
-	case math.IsInf(x, 1):
-		return e.vm.ToValue("∞")
-	case math.IsInf(x, -1):
-		return e.vm.ToValue("-∞")
-	}
-	// The number is rounded as it is written, half away from zero.
-	s, _ := new(big.Rat).SetString(strconv.FormatFloat(math.Abs(x), 'f', -1, 64))
-	text := strings.TrimRight(strings.TrimRight(s.FloatString(3), "0"), ".")
-	whole, fraction, point := strings.Cut(text, ".")
-	var groups []string
-	for ; len(whole) > 3; whole = whole[:len(whole)-3] {
-		groups = append(groups, whole[len(whole)-3:])
-	}
-	groups = append(groups, whole)
-	slices.Reverse(groups)
-	text = strings.Join(groups, ",")
-	if point {
-		text += "." + fraction
-	}
-	if math.Signbit(x) {
-		text = "-" + text
-	}
-	return e.vm.ToValue(text)
+	return e.vm.ToValue(e.numberFormat("Number.toLocaleString", c.Arguments)(c.This.ToFloat()))
 }

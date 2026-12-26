@@ -1,0 +1,54 @@
+.card {
+  padding: 1rem
+}
+
+.panel {
+  padding: 1rem
+}
+
+.x-card {
+  padding: 1rem
+}
+
+.x-panel {
+  padding: 1rem
+}
+
+.p-card {
+  padding: 17px
+}
+
+.shared {
+  color: #123456
+}
+
+.tab-2 {
+  -moz-tab-size: 2;
+    -o-tab-size: 2;
+       tab-size: 2
+}
+
+.plain {
+  float: left
+}
+
+.x-shared {
+  color: #123456
+}
+
+.x-tab-4 {
+  -moz-tab-size: 4;
+    -o-tab-size: 4;
+       tab-size: 4
+}
+
+.x-plain {
+  float: left
+}
+
+.list {
+  --kinds: object boolean function object function object;
+  --same: true true true true;
+  --keys: theme corePlugins plugins presets content darkMode prefix important separator safelist blocklist;
+  --presets: 0
+}

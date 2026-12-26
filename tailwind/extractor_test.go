@@ -1,21 +1,22 @@
 package tailwind
 
 import (
-	"crypto/sha256"
+	"cmp"
 	"encoding/json"
 	"fmt"
+	"iter"
 	"os"
 	"path/filepath"
-	"reflect"
 	"slices"
 	"sort"
 	"strings"
 	"testing"
+	"time"
 )
 
-// TestExtractorCases compares ExtractLine with Tailwind's defaultExtractor
-// output (order and duplicates included) for hand-written lines
-// (reference/extractor-lines.txt, dumped by reference/dump-extractor.cjs).
+// TestExtractorCases compares what is found in hand-written lines
+// (reference/extractor-lines.txt) with what Tailwind's defaultExtractor finds
+// (reference/dump-extractor.cjs).
 func TestExtractorCases(t *testing.T) {
 	b, err := os.ReadFile("../testdata/extractor-cases.json")
 	if err != nil {
@@ -30,49 +31,75 @@ func TestExtractorCases(t *testing.T) {
 	}
 	e := NewExtractor(&Config{Separator: ":"})
 	for _, c := range cases {
-		var got []string
-		for _, m := range e.ExtractLine(c.Line) {
-			if m != "!*" {
-				got = append(got, m)
-			}
-		}
-		if !reflect.DeepEqual(got, c.Out) && !(len(got) == 0 && len(c.Out) == 0) {
-			t.Errorf("line %q\n got  %q\n want %q", c.Line, got, c.Out)
-		}
+		checkFound(t, e, c.Line, c.Out)
 	}
 }
 
-// TestExtractorRandom compares ExtractLine with Tailwind's defaultExtractor
-// on random lines (reference/dump-extractor.cjs), by a hash of the output.
-func TestExtractorRandom(t *testing.T) {
-	b, err := os.ReadFile("../testdata/extractor-random.json")
-	if err != nil {
-		t.Fatal(err)
+// checkFound compares what is found in a line with what Tailwind finds: all of it in its
+// order, and the names that a build looks for. "!*" is none of them.
+func checkFound(t *testing.T, e *Extractor, line string, want []string) {
+	t.Helper()
+	want = slices.Collect(withoutBareStar(want))
+	if got := slices.Collect(withoutBareStar(e.ExtractLine(line))); !slices.Equal(got, want) {
+		t.Errorf("line %q\n got  %q\n want %q", line, got, want)
 	}
-	var cases struct {
-		Lines   []string
-		Configs []struct {
-			Separator, Prefix string
-			Out               []string
+	names := func(found iter.Seq[string]) []string { return slices.Compact(slices.Sorted(found)) }
+	if got, want := names(e.candidates(line)), names(slices.Values(want)); !slices.Equal(got, want) {
+		t.Errorf("line %q, for a build\n got  %q\n want %q", line, got, want)
+	}
+}
+
+// TestExtractorRandom does the same with random texts as pages have them, for more than
+// one separator and prefix. The expressions of the extractor run on an engine of their own,
+// so it also compares that one with Node, on random regular expressions.
+// reference/fuzz/extractor.mjs records both. EXTRACTOR_CASES names a recording of others.
+func TestExtractorRandom(t *testing.T) {
+	var recorded struct {
+		Version string
+		Texts   []struct {
+			Separator, Prefix, Text string
+			Found                   [][]string // in each line
+		}
+		Regexes []struct {
+			Source  string
+			Inputs  []string
+			Matches [][]string
 		}
 	}
-	if err := json.Unmarshal(b, &cases); err != nil {
-		t.Fatal(err)
+	readJSON(t, cmp.Or(os.Getenv("EXTRACTOR_CASES"), "../testdata/random/extractor.json.gz"), &recorded)
+	if recorded.Version != Version || len(recorded.Texts) == 0 || len(recorded.Regexes) == 0 {
+		t.Fatalf("%d texts and %d expressions of Tailwind %s", len(recorded.Texts), len(recorded.Regexes), recorded.Version)
 	}
-	for _, c := range cases.Configs {
-		e := NewExtractor(&Config{Separator: c.Separator, Prefix: c.Prefix})
-		wrong := 0
-		for i, line := range cases.Lines {
-			got := e.ExtractLine(line)
-			if hash := fmt.Sprintf("%x", sha256.Sum256([]byte(strings.Join(got, "\n"))))[:12]; hash != c.Out[i] {
-				if wrong++; wrong <= 3 {
-					t.Errorf("separator %q, prefix %q, line %d %q: output differs from Tailwind's extractor\n got %d %q", c.Separator, c.Prefix, i, line, len(got), got)
+	extractors := map[[2]string]*Extractor{}
+	for i, c := range recorded.Texts {
+		config := [2]string{c.Separator, c.Prefix}
+		if extractors[config] == nil {
+			extractors[config] = NewExtractor(&Config{Separator: c.Separator, Prefix: c.Prefix})
+		}
+		t.Run(fmt.Sprintf("text %d, separator %q, prefix %q", i, c.Separator, c.Prefix), func(t *testing.T) {
+			t.Parallel()
+			lines := slices.Collect(jsLines(c.Text))
+			if len(lines) != len(c.Found) {
+				t.Fatalf("%d lines, want %d", len(lines), len(c.Found))
+			}
+			for i, line := range lines {
+				checkFound(t, extractors[config], line, c.Found[i])
+			}
+		})
+	}
+	for i, c := range recorded.Regexes {
+		t.Run(fmt.Sprintf("expression %d", i), func(t *testing.T) {
+			t.Parallel()
+			re, err := compileJSRegex(c.Source)
+			if err != nil {
+				t.Fatalf("/%s/: %v", c.Source, err)
+			}
+			for i, input := range c.Inputs {
+				if got := re.MatchAll(input); !slices.Equal(got, c.Matches[i]) {
+					t.Errorf("/%s/g on %q: got %q, want %q", c.Source, input, got, c.Matches[i])
 				}
 			}
-		}
-		if wrong > 0 {
-			t.Errorf("separator %q, prefix %q: %d of %d lines differ", c.Separator, c.Prefix, wrong, len(cases.Lines))
-		}
+		})
 	}
 }
 
@@ -109,38 +136,13 @@ func TestExtractorLongLines(t *testing.T) {
 	}
 }
 
-// TestJSRegexRandom compares the engine the extractor runs on with Node, on
-// random regular expressions (reference/dump-extractor.cjs).
-func TestJSRegexRandom(t *testing.T) {
-	b, err := os.ReadFile("../testdata/jsregex-random.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var cases []struct {
-		Source string
-		Inputs []string
-		Out    [][]string
-	}
-	if err := json.Unmarshal(b, &cases); err != nil {
-		t.Fatal(err)
-	}
-	wrong := 0
-	for _, c := range cases {
-		re, err := compileJSRegex(c.Source)
-		if err != nil {
-			t.Errorf("/%s/: %v", c.Source, err)
-			continue
-		}
-		for i, input := range c.Inputs {
-			if got := re.MatchAll(input); !slices.Equal(got, c.Out[i]) {
-				if wrong++; wrong <= 10 {
-					t.Errorf("/%s/g on %q: got %q, want %q", c.Source, input, got, c.Out[i])
-				}
-			}
-		}
-	}
-	if wrong > 0 {
-		t.Errorf("%d of %d inputs differ", wrong, 4*len(cases))
+// TestJSRegexLeast: what an expression still needs has to be there before it tries all
+// ways to get to it. This one took half a minute, and takes no time in Node.
+func TestJSRegexLeast(t *testing.T) {
+	start := time.Now()
+	found := mustJSRegex(`((?:(?:\w?)*|\w?)+?\s?)+([ab]c+){2}\s+c`).MatchAll("acacabbbb")
+	if took := time.Since(start); len(found) > 0 || took > 5*time.Second {
+		t.Errorf("found %q after %v", found, took)
 	}
 }
 
@@ -225,10 +227,9 @@ func TestTailwindExtractorTests(t *testing.T) {
 	e := NewExtractor(&Config{Separator: ":"})
 	n := 0
 	for _, c := range cases {
-		got := e.ExtractLine(c.Input)
 		has := map[string]bool{}
-		for _, g := range got {
-			has[g] = true
+		for _, found := range e.ExtractLine(c.Input) {
+			has[found] = true
 		}
 		for _, s := range c.Includes {
 			if !has[s] {
@@ -242,9 +243,7 @@ func TestTailwindExtractorTests(t *testing.T) {
 			}
 			n++
 		}
-		if !reflect.DeepEqual(got, c.Out) && !(len(got) == 0 && len(c.Out) == 0) {
-			t.Errorf("%s: output differs from Tailwind's extractor\n got  %d %q\n want %d %q", c.Name, len(got), got, len(c.Out), c.Out)
-		}
+		checkFound(t, e, c.Input, c.Out)
 	}
 	t.Logf("%d cases, %d assertions", len(cases), n)
 }

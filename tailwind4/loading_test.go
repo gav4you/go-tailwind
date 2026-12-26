@@ -32,7 +32,21 @@ func TestLoading(t *testing.T) {
 		})
 	}
 	t.Logf("read %d of %d", read, len(cases))
-	if atLeast := 783; os.Getenv("TAILWIND4_LOADING") == "" && read < atLeast {
+	if atLeast := 1016; os.Getenv("TAILWIND4_LOADING") == "" && read < atLeast {
 		t.Errorf("read %d projects, before it was %d", read, atLeast)
+	}
+}
+
+// TestConfigs builds random projects with a config or with plugins of their own.
+func TestConfigs(t *testing.T) {
+	cases, err := recorded.Configs("../testdata", tailwind4.LoadModule)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range cases {
+		t.Run(c.Name, func(t *testing.T) {
+			t.Parallel()
+			c.Test(t)
+		})
 	}
 }

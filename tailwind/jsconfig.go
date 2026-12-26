@@ -132,7 +132,7 @@ func ReadConfigFile(name string, readFile func(string) ([]byte, error)) (user *O
 		if err := decodeExport(o); err != nil {
 			return nil, atFile(name, err)
 		}
-		if _, ok := o.values["plugins"].(float64); ok {
+		if _, ok := o.lookup("plugins").(float64); ok {
 			// An export of a resolved config has the number of plugins, and
 			// a theme that needs no defaults.
 			o.Set("plugins", []any{})
@@ -193,6 +193,7 @@ type jsRun struct {
 	readFile func(string) ([]byte, error)
 	modules  map[string]*jsModule // by absolute path
 	level    int                  // of the code that runs, see enter
+	base     int                  // the level at which somebody asked the generator that runs for a value
 	depth    int                  // of function calls and imports, 0 when nothing runs
 	calls    []*jsModule          // where the functions that run are from, nil for one that a config did not make
 	steps    int                  // expressions worked out since something runs
@@ -200,7 +201,10 @@ type jsRun struct {
 	heap     uint64               // the memory in use at the first check
 	configs  int                  // presets and configs of plugins around the one that config converts
 	process  *jsHost              // see nodeProcess
+	util     *jsHost              // see newUtil
+	types    *jsHost              // see utilTypes
 	env      *jsHost              // process.env
+	dotenv   map[string]string    // the variables that come from a file, with its name
 	fs       *jsHost              // see fsModule
 	lodash   *jsNative            // see lodashModule
 	postcss  *jsNative            // see postcssModule
@@ -213,16 +217,27 @@ type jsRun struct {
 	parsed          map[string]*jsread.File
 	trying          int             // the calls of tryNode that run
 	symbols         int             // how many were made with Symbol()
-	unseen          int             // what runs is for the console, see consoleObject
+	generators      map[*jsGen]bool // those that have started and not ended
+	waiting         int             // the levels of code that those keep which wait
 	warn            func(string)    // gets what the plugin that runs writes there, or nil
+	api             *PluginAPI      // what the plugin that runs got
+	apiValue        *Obj            // and that as a value
 	reader          *JSReader       // nil for a config for Tailwind 3
 	nodeOnly        bool            // Node runs all files, see JSReader.load
 	loaded          bool            // all files that it needs at once have run
 	tries           int             // the try statements and async functions that run
 	failed          bool            // Node has stopped at a mistake, see inBoth
 	required        map[string]bool // see findFile
-	others          []*otherPlugin  // the plugins that it imports in place of a port
-	pluginOptions   map[any]any     // what plugins of these were made with
+	wrapped         map[any]bool    // see wrap
+	ofConfig        bool            // see fromConfig
+	given           map[any]any     // what fromConfig made of the objects and lists in a config with Tailwind 3
+	owners          map[any]any     // which objects and lists of the config others are made of, see resolved
+	asking          bool            // a function of the content answers with itself, see askContent
+	answer          any
+	others          []*otherPlugin     // the plugins that it imports in place of a port
+	ports           map[string]any     // see portValue
+	pluginOptions   map[any]any        // what plugins of these were made with
+	entries         map[*PluginDef]any // what the config has for them, see entry
 
 	globals   map[string]any  // see global
 	made      map[string]any  // the global variables that the config made
@@ -365,7 +380,7 @@ func (r *jsRun) load(abs, shown string, src []byte, byNode bool) *jsModule {
 	r.depth++
 	done := false
 	defer func() {
-		r.depth--
+		r.left()
 		if !done {
 			delete(r.modules, abs) // the next require() runs it again
 		}
@@ -379,9 +394,10 @@ func (r *jsRun) load(abs, shown string, src []byte, byNode bool) *jsModule {
 	}
 	f := r.parse(abs, shown, src)
 	m.file = f
-	for _, k := range []string{"children", "constructor", "filename", "id", "isPreloading", "loaded", "parent", "path", "paths", "require"} {
+	for _, k := range []string{"children", "constructor", "filename", "id", "isPreloading", "loaded", "parent", "path", "paths"} {
 		m.module.put(k, &jsGetter{m: m, no: "module." + k}, hidden)
 	}
+	m.module.put("require", &jsNative{name: "module.require", partly: true, call: m.requireFunction().call}, hidden)
 	m.isES = r.nodeOnly && f.Modules
 	m.babel = bytes.Contains(src, []byte("import.meta"))
 	m.strictFile = f.Strict || !byNode || m.isES
@@ -545,7 +561,7 @@ func (m *jsModule) exported() any {
 	if m.file == nil {
 		return m.json
 	}
-	exports := m.module.values["exports"]
+	exports := m.module.lookup("exports")
 	if m.esm && exports == any(m.exports) && m.mixed() {
 		m.unsupported(jsread.At(0), "a file with exports of two kinds")
 	}
@@ -555,7 +571,7 @@ func (m *jsModule) exported() any {
 // mixed reports whether a file with export statements also gave exports.x a value, or
 // replaced module.exports.
 func (m *jsModule) mixed() bool {
-	return m.module.values["exports"] != any(m.exports) || m.exports.Len() != m.names
+	return m.module.lookup("exports") != any(m.exports) || m.exports.Len() != m.names
 }
 
 // interop is what jiti makes of the exports of a module with a default export: that
@@ -699,8 +715,17 @@ func (m *jsModule) importModule(name string, at jsread.Node) *jsImported {
 		v, ok = m.builtin(name)
 	}
 	if ok {
+		if name == dotenvConfig {
+			for _, name := range strings.Fields("ENCODING PATH OVERRIDE") {
+				m.environment(at, "DOTENV_CONFIG_"+name)
+			}
+			readDotenv(&jsCall{name: "config", m: m, at: at})
+		}
 		if !m.byNode && m.run.reader == nil {
 			v = m.interop(at, v)
+		}
+		if isRequire(at) {
+			m.run.wrap(v)
 		}
 		if m.run.reader == nil || isRequire(at) || jsmodule.IsNode(name) {
 			return &jsImported{value: v}
@@ -828,11 +853,11 @@ func (m *jsModule) builtin(name string) (any, bool) {
 			if !ok {
 				c.m.fail(c.at, "resolveConfig() needs a config")
 			}
-			cfg, err := ResolveConfig(c.m.run.config(o))
+			resolved, err := c.m.run.resolved(o)
 			if err != nil {
 				c.m.reject(c.at, "%v", err)
 			}
-			return ownCopy(cfg.Object())
+			return resolved
 		}}, true
 	case "fs":
 		return m.run.fsModule(), true
@@ -840,12 +865,21 @@ func (m *jsModule) builtin(name string) (any, bool) {
 		return pathModule, true
 	case "url":
 		return urlModule, true
+	case "util":
+		if m.run.util == nil {
+			m.run.util = m.run.newUtil()
+		}
+		return m.run.util, true
 	case "module":
 		return m.moduleModule(), true
 	case "process":
 		return m.run.nodeProcess(), true
 	case "debug":
 		return debugModule, true
+	case "dotenv":
+		return dotenvModule(), true
+	case dotenvConfig:
+		return ownObj(), true
 	case "picocolors":
 		return picocolors, true
 	case "postcss":
@@ -870,7 +904,8 @@ func (m *jsModule) builtin(name string) (any, bool) {
 		}, props: NewObj("postcss", true)}, true
 	}
 	if port := FindPort(name); port != nil && m.run.reader == nil {
-		return &jsNamedPlugin{name, port.inPackageJSON(jsmodule.ReadFile(m.run.readFile).Version(filepath.Dir(m.path), name))}, true
+		version := jsmodule.ReadFile(m.run.readFile).Version(filepath.Dir(m.path), name)
+		return m.run.portValue(name, version, port.inPackageJSON(version)), true
 	}
 	return nil, false
 }
@@ -917,12 +952,15 @@ func (r *jsRun) tailwindModule(name string) (any, bool) {
 // default export is that function, with the exports as properties. For Tailwind 3 it
 // is what Node gives.
 func (r *jsRun) module(name string, exports any) any {
-	v := r.fromGo(exports)
+	v, _ := r.convertGo(name, exports)
 	o, ok := exports.(*Obj)
 	if !ok {
+		if f, ok := v.(*jsNative); ok {
+			f.names = strictFunction
+		}
 		return v
 	}
-	f, ok := o.values["default"].(JSFunc)
+	f, ok := o.lookup("default").(JSFunc)
 	if ok && (r.reader != nil || name == "mini-svg-data-uri") {
 		def := r.native("default", f)
 		def.props, _ = v.(*Obj)
@@ -1078,9 +1116,15 @@ func fileURL(href string) *jsHost {
 var besideFile = lazyregexp.New(`^[\w.@+~-][\w ./@+~-]*$`)
 
 // newURL is new URL() for a file next to another one, or for a folder: new URL("./icons",
-// import.meta.url).
+// import.meta.url). Compilers also write new URL("file:" + __filename) for
+// import.meta.url.
 func newURL(c *jsCall) any {
 	ref, base := c.str(0), ""
+	if path, ok := strings.CutPrefix(ref, "file:"); ok && len(c.args) == 1 {
+		if href, ok := jsmodule.NewURL(path); ok {
+			return fileURL(href)
+		}
+	}
 	if c.arg(1) != nil {
 		base = c.str(1)
 	}
@@ -1142,25 +1186,29 @@ func (m *jsModule) moduleModule() *jsHost {
 		if from != filepath.ToSlash(m.path) {
 			m.unsupported(c.at, "createRequire for another file")
 		}
-		return m.requireFunction()
+		return m.newRequire()
 	}})}
 }
 
 // requireFunction is require() as a value, with what else it has.
 func (m *jsModule) requireFunction() *jsNative {
 	if m.require == nil {
-		m.require = &jsNative{name: "require", partly: true,
-			call: func(c *jsCall) any {
-				name, at := m.required(c)
-				return m.importModule(name, at).value
-			},
-			props: NewObj("resolve", &jsNative{name: "resolve", partly: true, call: func(c *jsCall) any {
-				name, at := m.required(c)
-				return m.resolve(name, at, c.arg(1), true)
-			}}),
-		}
+		m.require = m.newRequire()
 	}
 	return m.require
+}
+
+func (m *jsModule) newRequire() *jsNative {
+	return &jsNative{name: "require", partly: true,
+		call: func(c *jsCall) any {
+			name, at := m.required(c)
+			return m.importModule(name, at).value
+		},
+		props: NewObj("resolve", &jsNative{name: "resolve", partly: true, call: func(c *jsCall) any {
+			name, at := m.required(c)
+			return m.resolve(name, at, c.arg(1), true)
+		}}),
+	}
 }
 
 // required returns the name of the module that require() is called for, and the place.

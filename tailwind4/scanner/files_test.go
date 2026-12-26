@@ -282,6 +282,22 @@ func TestPrograms(t *testing.T) {
 	expect(t, open(t, folder, `@source ".";`), "page script")
 }
 
+// TestDatabases: the files that SQLite keeps beside a database don't count either.
+func TestDatabases(t *testing.T) {
+	folder := t.TempDir()
+	for _, name := range strings.Fields(`app.db app.db-journal app.db-shm app.db-wal data/a.sqlite data/a.sqlite-wal
+		data/b.sqlite3 data/b.sqlite3-journal`) {
+		write(t, folder, name, "data")
+	}
+	write(t, folder, "db-journal", "journal")
+	write(t, folder, "page.html", "page")
+	for _, rules := range []string{`@source ".";`, `@source "./**/*";`} {
+		s := open(t, folder, rules)
+		expect(t, s, "journal page")
+		expectFiles(t, s, folder, "db-journal page.html")
+	}
+}
+
 func TestLinks(t *testing.T) {
 	link := func(target, name string) {
 		t.Helper()

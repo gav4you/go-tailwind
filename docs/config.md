@@ -74,18 +74,20 @@ The file is read in Go. There is no JavaScript engine; the reader knows the part
 - what makes values out of others: loops, regular expressions, `Map`, `Set` and `JSON`, and the functions of lists, objects, texts and numbers, such as `.map()`, `Object.fromEntries()`, `.replace()` and `.toFixed()`;
 - presets, and `import` or `require` of other files, JSON, installed packages, `tailwindcss/colors`, `tailwindcss/defaultTheme` and `tailwindcss/plugin`;
 - what plugins for icons and configs with design tokens need of Node: `readFileSync()`, `readdirSync()`, `existsSync()` and `statSync()` from `fs`, `path`, file URLs, `require.resolve()` and `import.meta`;
-- from version 1.2 on, classes, constructor functions and `Proxy`, and so the packages for colors that are made of them, such as [chroma-js](https://github.com/gka/chroma.js), [color](https://github.com/Qix-/color), [colord](https://github.com/omgovich/colord), [polished](https://github.com/styled-components/polished) and [tinycolor2](https://github.com/bgrins/TinyColor);
-- what plugins use of [lodash](https://lodash.com) 4, such as `merge`, `mapValues` and `kebabCase`. These functions are in `go4wind`, so lodash doesn't have to be installed;
+- from version 1.2 on, functions for the content: `content.transform`, for example to make HTML of Markdown first, `content.extract`, and the `extractors` of Tailwind 2;
+- from version 1.2 on, classes, constructor functions, generators and `Proxy`, and so the packages for colors that are made of them, such as [chroma-js](https://github.com/gka/chroma.js), [color](https://github.com/Qix-/color), [colord](https://github.com/omgovich/colord), [polished](https://github.com/styled-components/polished) and [tinycolor2](https://github.com/bgrins/TinyColor);
+- most functions of [lodash](https://lodash.com) 4 that plugins use, such as `merge`, `mapValues` and `kebabCase`. They are in `go4wind`, so lodash doesn't have to be installed. From version 1.2 on, a plugin can also have lodash inside its own file, as in [Fumadocs](https://fumadocs.dev) 16.4 to 16.6;
+- from version 1.2 on, the time as a number and random numbers, from `Date.now()`, `performance.now()` and `Math.random()`. A stylesheet with such a value in it is another one at each build, as with Node;
 - from version 1.2 on, what plugins do with [PostCSS](https://postcss.org/api/) 8, [postcss-js](https://github.com/postcss/postcss-js) and [postcss-selector-parser](https://github.com/postcss/postcss-selector-parser) to change stylesheets and selectors, such as `walkRules()`, `append()`, `rule.nodes.filter()` and `processSync()`. A config can also run a plugin for PostCSS on styles of its own, with `postcss([plugin]).process(css).css`. These three don't have to be installed either;
 - what compilers make of all that. Most plugins on npm are written by one, such as TypeScript, Babel, SWC, esbuild, Rollup or webpack.
 
-Anything else stops with an error that says where, never with wrong CSS. That is code with other parts of Node, dates, random numbers, generators, and libraries that need these:
+Anything else stops with an error that says where, never with wrong CSS. That is code with other parts of Node, `await`, dates, and libraries that need these:
 
     go4wind: tailwind.config.js:7:19: new Date() can't be read without a JavaScript engine
 
 Build it with [`go4windjs`](#configs-that-run-code), or have it [write those values out](moving.md#rewrite-a-config-that-runs-code).
 
-A stylesheet is there for everyone to read, so a config doesn't get all that it asks for. Of the environment it is only `process.env.NODE_ENV`, because another name could be a password, and of files only the text of JSON, SVG and stylesheets.
+A stylesheet is there for everyone to read, so a config doesn't get all that it asks for. Of the environment it is only `process.env.NODE_ENV`, because another variable could be a password. One that is set stops the build, also when `dotenv` has it from a file. From version 1.2 on, one that isn't set is `undefined`, as in Node, and a few that say how programs run, such as `CI` and `NO_COLOR`, are open too. And of files it is only the text of JSON, SVG and stylesheets.
 
 ## Configs that run code
 
@@ -130,7 +132,7 @@ Their options stay where they are: those of daisyUI are in the config under `dai
 
 A config for [Flowbite](https://flowbite.com) also has `./node_modules/flowbite/**/*.js` in its `content`, for the classes in Flowbite's scripts. `go4wind` knows these classes, so the page can load the script from somewhere else, and the package doesn't have to be there.
 
-Plugins written in the config work too, and so do those installed from npm whose code [`go4wind` can read](#what-it-reads-in-a-javascript-or-typescript-config): 70 of the 109 for Tailwind 3 that we tried, and 94 from version 1.2 on. Those for icons are among them, such as `@iconify/tailwind`, `@iconify/tailwind4` and `@egoist/tailwindcss-icons` with the icon sets of [Iconify](https://iconify.design), and the plugin for Heroicons that Phoenix comes with. Others need [`go4windjs`](#configs-that-run-code). From Go, a plugin is a `tailwind.Plugin`.
+Plugins written in the config work too, and so do those installed from npm whose code [`go4wind` can read](#what-it-reads-in-a-javascript-or-typescript-config): 70 of the 109 for Tailwind 3 that we tried, and 100 from version 1.2 on. Those for icons are among them, such as `@iconify/tailwind`, `@iconify/tailwind4` and `@egoist/tailwindcss-icons` with the icon sets of [Iconify](https://iconify.design), and the plugin for Heroicons that Phoenix comes with. Others need [`go4windjs`](#configs-that-run-code). From Go, a plugin is a `tailwind.Plugin`.
 
 ### Plugins from npm
 
@@ -179,6 +181,33 @@ module.exports = {
 ## Your own CSS
 
 The input CSS can hold your own styles in `@layer base`, `@layer components` and `@layer utilities`. With Tailwind 3, classes in the last two work with variants (`md:btn`) and `@apply`, and only those you use come out. With Tailwind 4, that takes `@utility btn { … }`, and all that is in a `@layer` comes out.
+
+**With Tailwind 4, put each rule into a layer.** All of Tailwind's classes are in one, and in every browser a rule in no layer wins against all rules in layers, wherever it stands and however short its selector is:
+
+```css
+@import "tailwindcss";
+
+* { margin: 0; padding: 0; }     /* no p-4 and no mt-2 has an effect */
+a { color: #0a7; }               /* no text-white on a link */
+.card { padding: 1rem; }         /* no p-8 and no md:p-8 next to card */
+```
+
+In a layer, the classes win:
+
+```css
+@layer base {
+  a { color: #0a7; }
+}
+@layer components {
+  .card { padding: 1rem; }
+}
+```
+
+Put rules for elements into `base` and those for your own classes into `components`. Do so with all of them at once, because `a { … }` in no layer also wins against `.button` in one. For a stylesheet that you import, write `@import "./more.css" layer(components);`. Tailwind already sets the margins and the padding of all elements to 0, so the rule for `*` can go.
+
+If daisyUI has the class too, its own rule would win against yours in `components`. So write `@layer utilities.own { .card { padding: 1rem; } }`: there your rule wins against daisyUI's, and `p-8` still wins against yours.
+
+From version 1.2 on, [`go4wind check`](check.md) names the rules in no layer that take the effect from a class on your pages, and the layer for each. A build warns when a rule for `*` does it. A stylesheet that your pages link besides this one wins in the same way, and the check doesn't look at that one.
 
 When `@apply` names a class that doesn't exist, the message says what the class needs: a color in the theme, a plugin, another name, or `@utility`:
 

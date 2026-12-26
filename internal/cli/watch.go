@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/gav4you/go4wind/go4wind"
@@ -19,6 +20,7 @@ import (
 func watch(ctx context.Context, o go4wind.Options, to target, news, stderr io.Writer) error {
 	version := 0
 	var warnings []string
+	said := "" // the last message
 	return go4wind.Watch(ctx, o, func(e go4wind.Event) {
 		if e.Version != version {
 			fmt.Fprintln(news, chosen(e.Result))
@@ -31,9 +33,9 @@ func watch(ctx context.Context, o go4wind.Options, to target, news, stderr io.Wr
 		}
 		warnings = e.Warnings
 		about := scanned(e.Result)
-		// Tailwind 4 may scan what it wrote too
+		// The project can have what it wrote too
 		changed := slices.DeleteFunc(e.Changed, func(file string) bool {
-			return isSameFile(file, to.stylesheet) || isSameFile(file, to.sourceMap)
+			return isSameFile(file, to.stylesheet) || isSameFile(file, to.sourceMap) || endsWith(file, said)
 		})
 		if len(changed) > 0 {
 			about = nameFiles(changed)
@@ -46,23 +48,41 @@ func watch(ctx context.Context, o go4wind.Options, to target, news, stderr io.Wr
 		if err == nil {
 			wrote, update, err = outfile.WriteStylesheet(to.stylesheet, css)
 		}
-		if err == nil && !wrote && e.Changed != nil && len(changed) == 0 {
+		if !wrote && e.Changed != nil && len(changed) == 0 && (err == nil || message(err) == said) {
 			return // it only saw what it wrote itself
 		}
 		switch took := max(e.Took.Round(time.Millisecond), time.Millisecond); {
 		case err != nil:
-			fmt.Fprintln(stderr, message(err))
+			said = message(err)
+			fmt.Fprintln(stderr, said)
 			return
 		case wrote:
-			about += fmt.Sprintf(": wrote %s in %v", to.stylesheet, took)
+			said = fmt.Sprintf("%s: %s: wrote %s in %v", command, about, to.stylesheet, took)
 		default:
-			about += fmt.Sprintf(": %s is up to date (%v)", to.stylesheet, took)
+			said = fmt.Sprintf("%s: %s: %s is up to date (%v)", command, about, to.stylesheet, took)
 		}
-		fmt.Fprintf(news, "%s: %s\n", command, about)
 		if update != "" {
-			fmt.Fprintf(news, "%s: %s\n", command, update)
+			said += fmt.Sprintf("\n%s: %s", command, update)
 		}
+		fmt.Fprintln(news, said)
 	})
+}
+
+// endsWith reports whether the end of a file has the last line of a message. That is so
+// when what the command prints goes into this file, as with nohup. Then a line about the
+// change of the file would be the next change.
+func endsWith(file, message string) bool {
+	if message == "" {
+		return false
+	}
+	f, err := os.Open(filepath.FromSlash(file))
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	f.Seek(-4096, io.SeekEnd) // in a shorter file it stays at the start
+	end, _ := io.ReadAll(io.LimitReader(f, 4096))
+	return strings.Contains(string(end), message[strings.LastIndexByte(message, '\n')+1:])
 }
 
 func isSameFile(a, b string) bool {

@@ -60,11 +60,13 @@ type CheckResult struct {
 	Problems []Problem // in the order of Files, from the top of each
 	Files    []string  // the files checked, and then the pages that no content glob matches
 	Classes  int       // the classes in them
-	// Remarks are about the stylesheet and need not be mistakes. With Tailwind 4
-	// there is one when a large part of the CSS is only for class names in files
-	// that are no pages, such as a plugin or instructions for an AI assistant. It
-	// has the line that leaves them out. There is also one for each `@import` that
-	// lacks its semicolon, because browsers pass over the CSS from it.
+	// Remarks are about the whole, and need not be mistakes. With more than 20
+	// problems they say what most of them have in common, such as the colours that
+	// the theme lacks. With Tailwind 4 there is one when a large part of the CSS is
+	// only for class names in files that are no pages, such as a plugin or
+	// instructions for an AI assistant. It has the line that leaves them out. There
+	// is also one for each `@import` that lacks its semicolon, because browsers pass
+	// over the CSS from it.
 	Remarks []string
 	// Version and VersionReason are the same as in Result.
 	Version       int
@@ -127,6 +129,18 @@ type CheckResult struct {
 //
 // It says nothing about that when the options do not tell which files a build
 // scans, or when the page may be in a file that a build writes and git ignores.
+//
+// With Tailwind 4 it also reports the rules of the project that are in no layer and set
+// something else than a class on the same element. They win against all of Tailwind's
+// classes, so that one has no effect. Such a problem is at the place of the rule, and
+// Class is the first class that it takes the effect from.
+//
+// And it reports a class that has no effect because of others in the same list, as
+// text-transparent in "text-white bg-clip-text text-transparent". Of two classes for the
+// same the one wins that comes later in the stylesheet, not in the list. That is a problem
+// when the class that was written last loses, when hidden does, and when a class that is
+// there under a condition loses against one that is always there, as border-blue-600 in
+// class={ "border-transparent", templ.KV("border-blue-600", isOpen) }.
 func Check(o Options, co CheckOptions) (res CheckResult, err error) {
 	defer func() {
 		if r := recover(); r != nil {
@@ -161,6 +175,7 @@ func Check(o Options, co CheckOptions) (res CheckResult, err error) {
 		return res, err
 	}
 	c.others = &others{missing: c.missing}
+	c.contrary = contrary{files: map[string][]string{}, names: map[string]bool{}}
 	c.forbid, c.allow = c.rules(co.Forbid), c.rules(co.Ignore)
 	var found [][]Problem // in each of the files
 	for _, file := range files {
@@ -181,6 +196,16 @@ func Check(o Options, co CheckOptions) (res CheckResult, err error) {
 			return res, errors.New("go4wind: no classes to check, because " + why)
 		}
 	}
+	lost, err := c.contrary.problems(c)
+	if err != nil {
+		return res, err
+	}
+	for i, file := range res.Files {
+		if lost[file] != nil {
+			found[i] = append(found[i], lost[file]...)
+			slices.SortStableFunc(found[i], byPlace)
+		}
+	}
 	pages, err := c.missing.pages(c, co.Files)
 	for _, p := range pages {
 		i := -1
@@ -193,17 +218,31 @@ func Check(o Options, co CheckOptions) (res CheckResult, err error) {
 			res.Files = append(res.Files, filepath.FromSlash(p.name))
 		}
 		found[i] = append(found[i], p.problem)
-		slices.SortStableFunc(found[i], func(a, b Problem) int { return cmp.Or(a.Line-b.Line, a.Column-b.Column) })
+		slices.SortStableFunc(found[i], byPlace)
 	}
 	res.Problems = slices.Concat(found...)
+	if c.unlayered != nil && err == nil {
+		var own []Problem // in stylesheets
+		own, err = c.unlayered.problems(c, b.compiled())
+		for _, p := range own {
+			if !slices.Contains(res.Files, p.File) {
+				res.Files = append(res.Files, p.File)
+			}
+		}
+		res.Problems = append(res.Problems, own...)
+	}
+	res.Remarks = c.commonCauses(len(res.Problems))
 	if e, ok := b.engine.(*tailwind4Engine); ok {
-		res.Remarks = openImports(b.compiled())
+		res.Remarks = append(res.Remarks, openImports(b.compiled())...)
 		if len(co.Files) == 0 && err == nil {
 			res.Remarks = append(res.Remarks, c.remarks(e.compile)...)
 		}
 	}
 	return res, err
 }
+
+// byPlace compares the places of two problems in the same file.
+func byPlace(a, b Problem) int { return cmp.Or(a.Line-b.Line, a.Column-b.Column) }
 
 // findInput returns the stylesheet in the project that loads Tailwind, for
 // options that name no input CSS and that version was chosen for. It is "" when
@@ -272,11 +311,9 @@ func (b *Builder) checker3(co CheckOptions) (c *checker, files []string, err err
 		return nil, nil, err
 	}
 	own.add(classfind.Styles{Classes: append(slices.Clone(b.cfg.Safelist), b.cfg.Blocklist...)})
-	build := func(classes []string) (string, error) {
-		return tailwind.Build(b.cfg, "@tailwind components; @tailwind utilities;", classes)
-	}
+	engine := tailwind.NewBuilder(b.cfg, "@tailwind components; @tailwind utilities;", tailwind.Options{})
 	c = &checker{
-		Checker: classcheck.Tailwind3(b.cfg, own.has), strict: co.Strict, separator: b.cfg.Separator, build: build, plugins: b.cfgPath,
+		Checker: classcheck.Tailwind3(b.cfg, own.has), strict: co.Strict, separator: b.cfg.Separator, build: engine.Build, plugins: b.cfgPath,
 		missing: b.newMissing(3, own, scanned, b.input, b.config),
 	}
 	c.missing.content = b.cfg.Content
@@ -350,7 +387,11 @@ func (b *Builder) checker4(co CheckOptions) (c *checker, files []string, err err
 		missing: b.newMissing(4, own, scanned, b.input),
 	}
 	c.missing.sources = scanner.Sources(compiled, b.o.Dir)
-	return c, files, own.addVariants(c)
+	if err := own.addVariants(c); err != nil {
+		return nil, nil, err
+	}
+	c.unlayered = findUnlayered(compiled.Tree())
+	return c, files, nil
 }
 
 // ownFiles returns those of the content files that are the project's own and no
@@ -385,8 +426,12 @@ type checker struct {
 	plugins   string                                 // the file that says which plugins there are, or ""
 	missing   *missing
 	others    *others
+	unlayered *unlayered // with Tailwind 4
+	contrary  contrary
 
 	forbid, allow []rule
+
+	causes []classcheck.Cause // of the problems so far
 }
 
 // list is a list of classes and how many of them there are.
@@ -473,6 +518,8 @@ func (c *checker) lists(file, src string) []list {
 // check returns the problems in a file and how many classes it has.
 func (c *checker) check(file, src string) (problems []Problem, classes int) {
 	lists := c.lists(file, src)
+	c.unlayered.look(c, file, src, lists)
+	c.contrary.look(c, file, src, lists)
 	exist, utilities := 0, 0
 	for _, l := range lists {
 		classes += len(l.Words)
@@ -484,12 +531,13 @@ func (c *checker) check(file, src string) (problems []Problem, classes int) {
 	type found struct {
 		pos int
 		Problem
+		cause classcheck.Cause
 	}
 	var all []found
 	for _, l := range lists {
 		for _, b := range l.Built {
 			if p, ok := c.missing.name(c, file, src, b); ok {
-				all = append(all, found{b.Pos, p})
+				all = append(all, found{pos: b.Pos, Problem: p})
 			}
 		}
 		for i := 0; i < len(l.Words); i++ {
@@ -522,11 +570,11 @@ func (c *checker) check(file, src string) (problems []Problem, classes int) {
 			if !ok && (c.isPartOf(class, f.Suggestions) || c.others.has(class, f)) {
 				continue
 			}
-			all = append(all, found{w.Pos, Problem{Class: class, Message: c.message(class, f), Suggestions: f.Suggestions}})
+			all = append(all, found{w.Pos, Problem{Class: class, Message: c.message(class, f), Suggestions: f.Suggestions}, f.Cause})
 		}
 		for _, w := range slices.Concat(l.Words, l.properties) {
 			if pattern, ok := c.forbidden(w.Text); ok && !isCode(w.Text) {
-				all = append(all, found{w.Pos, Problem{Class: w.Text, Message: `"` + w.Text + `" is forbidden by "` + pattern + `"`}})
+				all = append(all, found{pos: w.Pos, Problem: Problem{Class: w.Text, Message: `"` + w.Text + `" is forbidden by "` + pattern + `"`}})
 			}
 		}
 	}
@@ -544,6 +592,7 @@ func (c *checker) check(file, src string) (problems []Problem, classes int) {
 		}
 		p.File, p.Line, p.Column = name, line, utf8.RuneCountInString(src[start:p.pos])+1
 		problems = append(problems, p.Problem)
+		c.causes = append(c.causes, p.cause)
 	}
 	return problems, classes
 }

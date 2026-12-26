@@ -21,11 +21,14 @@ const root = path.join(here, '../..')
 
 // A comparison is a script that records what the real tool gives for count
 // random cases, and the Go test that reads the recording named by a variable. With two
-// packages, both have a test of that name.
+// packages, both have a test of that name. Those with builders have scripts in place of
+// the test, which build the recorded cases in Node with go4wind's plugins and the real ones.
 // The others are Go fuzz tests, which mostly look for crashes. minimize is how much
 // Go does to make each new input shorter: by default it spends up to a minute.
 const HUNTS = {
   projects: { title: 'Tailwind 3: projects', script: 'tailwind3.mjs', count: 2000, cases: 'cases', pkg: ['go4wind', 'go4windjs'], test: 'TestRandomProjects', variable: 'TAILWIND3_CASES' },
+  extractor: { title: 'Tailwind 3: class names in texts', script: 'extractor.mjs', count: 60000, cases: 'texts', pkg: 'tailwind', test: 'TestExtractorRandom', variable: 'EXTRACTOR_CASES' },
+  globs: { title: 'Tailwind 3: file patterns', script: 'globs.mjs', count: 2000, cases: 'trees', pkg: 'tailwind', test: 'TestGlobFilesRandom', variable: 'GLOB_CASES' },
   minified: { title: 'Tailwind 3: minified stylesheets', script: 'cssnano.mjs', count: 30000, cases: 'cases', pkg: 'tailwind', test: 'TestRandomMinify', variable: 'CSSNANO_CASES' },
   images: { title: 'Tailwind 3: images in minified stylesheets', script: 'images.mjs', count: 10000, cases: 'cases', pkg: 'internal/svgo', test: 'TestRandomImages', variable: 'IMAGE_CASES' },
   prefixes: { title: 'Tailwind 3: prefixes for the browsers of a project', script: 'autoprefixer.mjs', count: 20000, cases: 'cases', pkg: 'tailwind', test: 'TestRandomPrefixes', variable: 'AUTOPREFIXER_CASES' },
@@ -36,8 +39,11 @@ const HUNTS = {
   texts: { title: 'Tailwind 4: scanned texts', script: '../tailwind4/texts.mjs', count: 60000, cases: 'texts', pkg: 'tailwind4/scanner', test: 'TestTexts', variable: 'TAILWIND4_TEXTS' },
   trees: { title: 'Tailwind 4: scanned folders', script: '../tailwind4/trees.mjs', count: 3000, cases: 'trees', pkg: 'tailwind4/scanner', test: 'TestTrees', variable: 'TAILWIND4_TREES' },
   patterns: { title: 'Tailwind 4: file patterns', script: '../tailwind4/patterns.mjs', count: 5000, cases: 'cases', pkg: 'tailwind4/scanner', test: 'TestPatterns', variable: 'TAILWIND4_PATTERNS' },
+  configs: { title: 'Tailwind 4: configs and plugins', script: '../tailwind4/configs.mjs', count: 3000, cases: 'cases', pkg: ['tailwind4', 'go4windjs'], test: 'TestConfigs', variable: 'TAILWIND4_CONFIGS' },
   loading: { title: 'Tailwind 4: imports of plugins and configs', script: '../tailwind4/loading.mjs', count: 1500, cases: 'projects', pkg: 'go4windjs', test: 'TestLoading', variable: 'TAILWIND4_LOADING' },
   reading: { title: 'Tailwind 4: imports of plugins and configs, without an engine', script: '../tailwind4/loading.mjs', count: 1500, cases: 'projects', pkg: 'tailwind4', test: 'TestLoading', variable: 'TAILWIND4_LOADING' },
+  plugin3: { title: 'Tailwind 3: the plugin for PostCSS', script: 'tailwind3.mjs', count: 2000, cases: 'cases', builders: ['make-postcss-plugin-fixtures.cjs'], variable: 'TAILWIND3_CASES' },
+  plugins4: { title: 'Tailwind 4: the plugins for PostCSS, Vite and webpack', script: '../tailwind4/stylesheets.mjs', count: 6000, cases: 'cases', builders: ['tailwind4/make-postcss-fixtures.mjs', 'tailwind4/make-vite-fixtures.mjs', 'tailwind4/make-webpack-fixtures.mjs'], variable: 'TAILWIND4_STYLESHEETS' },
   programs: { title: 'Configs: programs', script: 'programs.mjs', count: 20000, cases: 'cases', pkg: ['tailwind', 'go4windjs'], test: 'TestConfigPrograms', variable: 'CONFIG_PROGRAMS' },
   build: { title: 'Crashes: Tailwind 3', pkg: 'tailwind', test: 'FuzzBuild' },
   config: { title: 'Crashes: tailwind.config.js', pkg: 'tailwind', test: 'FuzzReadConfig' },
@@ -91,7 +97,7 @@ function binary(pkg) {
 
 /** One round of a comparison. */
 function compare(result, seed) {
-  const { script, count, cases, pkg, test, variable } = HUNTS[result.name]
+  const { script, count, cases, pkg, test, builders, variable } = HUNTS[result.name]
   const recording = path.resolve(folder, `${result.name}-${seed}.json.gz`)
   const recorder = path.relative(root, path.join(here, script))
   const attempt = () => {
@@ -100,8 +106,10 @@ function compare(result, seed) {
     // random programs that fill 2 GB in the one second that they get: by default
     // Node gives up there on a machine with 16 GB
     must('node', ['--disable-wasm-trap-handler', '--max-old-space-size=8000', recorder, count, seed, recording])
-    for (const name of [pkg].flat()) {
-      const { ok, output } = run(binary(name), ['-test.run', `^${test}$`, '-test.timeout', '15m'], { cwd: path.join(root, name), env: { [variable]: recording } })
+    for (const name of builders ?? [pkg].flat()) {
+      const { ok, output } = builders
+        ? run('node', [path.join('reference', name)], { env: { [variable]: recording, NODE_OPTIONS: '--disable-wasm-trap-handler' } })
+        : run(binary(name), ['-test.run', `^${test}$`, '-test.timeout', '15m'], { cwd: path.join(root, name), env: { [variable]: recording } })
       if (!ok) return { name, output }
     }
   }
@@ -113,8 +121,12 @@ function compare(result, seed) {
   if (!failed) return fs.rmSync(recording)
   const { name, output } = failed
   fs.writeFileSync(path.join(folder, `${result.name}-${seed}.txt`), output)
-  const different = output.match(new RegExp(`^ +--- FAIL: ${test}/`, 'gm'))?.length ?? 1
-  const repeat = `node ${recorder} ${count} ${seed} /tmp/cases.json.gz && ${variable}=/tmp/cases.json.gz go -C ${name} test -run ${test}`
+  const counted = builders
+    ? Array.from(output.matchAll(/^\d+ stylesheets, (\d+) not the same/gm), (m) => +m[1]).reduce((a, b) => a + b, 0)
+    : output.match(new RegExp(`^ +--- FAIL: ${test}/`, 'gm'))?.length
+  const different = counted || 1
+  const again = builders ? `node reference/${name}` : `go -C ${name} test -run ${test}`
+  const repeat = `node ${recorder} ${count} ${seed} /tmp/cases.json.gz && ${variable}=/tmp/cases.json.gz ${again}`
   result.differences.push({ different, repeat, output: output.slice(0, 5000) })
 }
 

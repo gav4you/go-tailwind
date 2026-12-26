@@ -12,6 +12,10 @@
 // of a node, a file to watch or an error is not the same. That is a failure. Needs Go.
 //
 // Run: cd reference/tailwind4 && npm ci && node make-postcss-fixtures.mjs
+//
+// To build other random stylesheets with both plugins, and only these:
+//   node stylesheets.mjs 6000 7 /tmp/stylesheets.json.gz
+//   TAILWIND4_STYLESHEETS=/tmp/stylesheets.json.gz node make-postcss-fixtures.mjs
 import fs from 'node:fs'
 import path from 'node:path'
 import { createRequire } from 'node:module'
@@ -20,7 +24,7 @@ import atImport from 'postcss-import'
 import postcss from 'postcss'
 import tailwindcss from '@tailwindcss/postcss'
 import { writeFixture } from './lib.mjs'
-import { buildProgram, check, CRASH, finish, isForRecords, projects, recorded, runParts, shortener, talk, top, UNKNOWN, withoutFolders, write } from './node-builds.mjs'
+import { buildProgram, check, CRASH, finish, isForRecords, others, projects, recorded, runParts, shortener, talk, top, UNKNOWN, withoutFolders, write } from './node-builds.mjs'
 import { CASES } from './postcss-cases.mjs'
 import * as urls from './urls.mjs'
 
@@ -90,8 +94,10 @@ async function compare(go4wind, { name, files, css, dir = '.', imports, options 
   talk.length = 0
   const got = await run(go4wind(options), folder, sheet)
   if (want.error) want.at = at === UNKNOWN ? got.at : at
-  if (CRASH.test(want.error)) want.error = got.error // a mistake that npm does not expect
-  check(name, want, got)
+  // A mistake that npm does not expect. go4wind can see none, such as in `@source;`
+  const isCrash = CRASH.test(want.error)
+  if (isCrash) want.error = got.error
+  if (!isCrash || got.error) check(name, want, got)
   process.chdir(top)
   fs.rmSync(folder, { recursive: true })
 
@@ -108,6 +114,8 @@ let ok = true
 if (parts) {
   const go4wind = (options) => plugin({ ...options, command: [program, '-tailwind', '4'] })
   for (const [i, c] of recorded().entries()) if (i % parts === Number(part)) await compare(go4wind, { ...c, options: OPTIONS[i % 3] })
+} else if (others) {
+  ok = await runParts(import.meta.url, [program])
 } else {
   const go4wind = (options) => plugin({ ...options, command: program })
   const pipelines = []

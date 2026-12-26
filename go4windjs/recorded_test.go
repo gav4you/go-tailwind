@@ -48,3 +48,21 @@ func TestRecorded4(t *testing.T) {
 		})
 	}
 }
+
+// TestConfigs builds random projects for Tailwind 4 with a config or with
+// plugins of their own.
+func TestConfigs(t *testing.T) {
+	cases, err := recorded.Configs("../testdata", go4windjs.LoadModule)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range cases {
+		t.Run(c.Name, func(t *testing.T) {
+			t.Parallel()
+			if r := c.Check(); r.Unread != "" {
+				t.Errorf("%s", r.Unread)
+			}
+			c.Test(t)
+		})
+	}
+}

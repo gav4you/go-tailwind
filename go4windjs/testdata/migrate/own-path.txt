@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url'
 
 // Where this file is.
 const __filename = fileURLToPath(import.meta.url)
-const __dirname = path.dirname(fileURLToPath(new URL(import.meta.url)))
+const __dirname = new Function('file', 'return file')(path.dirname(__filename))
 
 const tokens = Object.fromEntries(readFileSync(path.join(__dirname, 'tokens.yaml'), 'utf8').trim().split('\n').map((line) => line.split(': ')))
 

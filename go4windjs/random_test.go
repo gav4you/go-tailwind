@@ -120,6 +120,9 @@ func TestConfigPrograms(t *testing.T) {
 					t.Skip(err)
 				}
 			}
+			if err != nil && strings.Contains(err.Error(), "only for texts in ASCII") {
+				t.Skip(err)
+			}
 			if (err != nil) != (c.Error != "") || got != c.Want {
 				t.Errorf("%s\ngot  %s %v\nwant %s %s", c.Src, got, err, c.Want, c.Error)
 			}

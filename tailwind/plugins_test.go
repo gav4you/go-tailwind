@@ -34,3 +34,52 @@ func TestPlugins(t *testing.T) {
 		})
 	}
 }
+
+// TestPluginChangesTheme has a plugin change what it gets from the theme. The utilities
+// have their colours by then, and look for other values later: this is what the original
+// makes of the same plugin in JavaScript.
+func TestPluginChangesTheme(t *testing.T) {
+	change := func(api *PluginAPI) {
+		for _, section := range []string{"backgroundColor", "textColor", "gradientColorStops"} {
+			colors := api.ThemeObj(section)
+			colors.lookup("red").(*Obj).Set("500", "lime")
+			colors.Set("brand", "lime")
+			colors.Set("late", "lime")
+		}
+		api.ThemeObj("padding").Set("lg", "1px")
+	}
+	extend := NewObj("spacing", NewObj("lg", "9px"), "colors", NewObj("brand", "blue"))
+	cfg, err := ResolveConfig(NewObj("theme", NewObj("extend", extend)), change)
+	if err != nil {
+		t.Fatal(err)
+	}
+	classes := strings.Fields("bg-red-500 text-red-500 to-brand p-lg text-late")
+	got, err := Build(cfg, "@tailwind utilities;\n.a { color: theme(textColor.red.500) }", classes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const want = `.bg-red-500 {
+  --tw-bg-opacity: 1;
+  background-color: rgb(239 68 68 / var(--tw-bg-opacity, 1))
+}
+
+.to-brand {
+  --tw-gradient-to: blue var(--tw-gradient-to-position)
+}
+
+.p-lg {
+  padding: 1px
+}
+
+.text-red-500 {
+  --tw-text-opacity: 1;
+  color: rgb(239 68 68 / var(--tw-text-opacity, 1))
+}
+
+.a {
+  color: lime
+}`
+	if strings.TrimSpace(got) != want {
+		t.Errorf("got\n%s\nwant\n%s", got, want)
+	}
+}

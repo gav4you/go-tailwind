@@ -263,10 +263,7 @@ func overwrites(cwd, input, output string) bool {
 // build builds the stylesheet once and saves it. It prints what it was made of
 // and the warnings to news.
 func build(o go4wind.Options, to target, stdout, news io.Writer) error {
-	// The garbage collector runs each time the memory in use has doubled, which
-	// is often in a program that has just started. It counts these 32 MB too,
-	// although the system provides no memory for them, as nothing writes there.
-	head := make([]byte, 32<<20)
+	head := headroom()
 	res, err := go4wind.Build(o)
 	runtime.KeepAlive(head)
 	report(res, err, o, news)
@@ -285,6 +282,20 @@ func build(o go4wind.Options, to target, stdout, news io.Writer) error {
 		fmt.Fprintf(news, "%s: %s\n", command, update)
 	}
 	return err
+}
+
+// headroom has the garbage collector run less often. It does so each time the memory in
+// use has doubled, which is often in a program that has just started. It counts these
+// 32 MB too, although the system provides no memory for them, as nothing writes there.
+func headroom() []byte {
+	// Its first run would be at 4 MB, and so at once because of these. With 1600 percent
+	// it is at 64 MB, and after it everything is as usual.
+	if percent := debug.SetGCPercent(1600); percent == 100 {
+		runtime.AddCleanup(new([64]byte), func(percent int) { debug.SetGCPercent(percent) }, percent)
+	} else {
+		debug.SetGCPercent(percent) // someone chose it, with GOGC
+	}
+	return make([]byte, 32<<20)
 }
 
 // report prints what a stylesheet was made of and the warnings. err is that of

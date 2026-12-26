@@ -175,9 +175,11 @@ func (c *jsCall) decode(text string, encoding any) any {
 	return nil
 }
 
+const bufferName = "a Buffer"
+
 // newBuffer makes a Buffer with the bytes of a text.
 func newBuffer(text string) *jsHost {
-	return &jsHost{name: "a Buffer", text: &text, props: NewObj("length", float64(len(text))), methods: func(name string) func(c *jsCall) any {
+	return &jsHost{name: bufferName, text: &text, props: NewObj("length", float64(len(text))), methods: func(name string) func(c *jsCall) any {
 		if name != "toString" {
 			return nil
 		}

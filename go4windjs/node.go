@@ -541,6 +541,12 @@ func (e *engine) urlClass() goja.Value {
 		if u.Path == "" && u.Host != "" {
 			u.Path = "/"
 		}
+		href, pathname := u.String(), u.EscapedPath()
+		if path, ok := strings.CutPrefix(s, "file:"); ok {
+			if file, ok := jsmodule.NewURL(path); ok {
+				href, pathname = file, strings.TrimPrefix(file, "file://")
+			}
+		}
 		password, _ := u.User.Password()
 		search, hash, origin := "", "", "null"
 		if u.RawQuery != "" {
@@ -553,8 +559,8 @@ func (e *engine) urlClass() goja.Value {
 			origin = u.Scheme + "://" + u.Host
 		}
 		for k, v := range map[string]string{
-			"href": u.String(), "protocol": u.Scheme + ":", "username": u.User.Username(), "password": password, "host": u.Host,
-			"hostname": u.Hostname(), "port": u.Port(), "pathname": u.EscapedPath(), "search": search, "hash": hash, "origin": origin,
+			"href": href, "protocol": u.Scheme + ":", "username": u.User.Username(), "password": password, "host": u.Host,
+			"hostname": u.Hostname(), "port": u.Port(), "pathname": pathname, "search": search, "hash": hash, "origin": origin,
 		} {
 			_ = c.This.DefineDataProperty(k, e.vm.ToValue(v), goja.FLAG_FALSE, goja.FLAG_FALSE, goja.FLAG_TRUE)
 		}
@@ -597,22 +603,6 @@ func (e *engine) moduleModule() goja.Value {
 	return o
 }
 
-// platform is Node's name of the operating system.
-func platform() string {
-	if runtime.GOOS == "windows" {
-		return "win32"
-	}
-	return runtime.GOOS
-}
-
-// arch is Node's name of the processor.
-func arch() string {
-	if a := map[string]string{"amd64": "x64", "386": "ia32"}[runtime.GOARCH]; a != "" {
-		return a
-	}
-	return runtime.GOARCH
-}
-
 func (e *engine) osModule() goja.Value {
 	o := e.vm.NewObject()
 	set(o, "EOL", "\n")
@@ -621,10 +611,10 @@ func (e *engine) osModule() goja.Value {
 	}
 	home, _ := os.UserHomeDir()
 	constant("homedir", filepath.ToSlash(home))
-	constant("platform", platform())
+	constant("platform", jsmodule.Platform())
 	constant("release", "")
 	constant("tmpdir", filepath.ToSlash(os.TempDir()))
-	constant("arch", arch())
+	constant("arch", jsmodule.Arch())
 	set(o, "cpus", e.function("cpus", func(goja.FunctionCall) goja.Value {
 		list := make([]any, runtime.NumCPU())
 		for i := range list {
@@ -652,7 +642,7 @@ func (e *engine) utilModule() goja.Value {
 		"format":    func(c goja.FunctionCall) goja.Value { return e.vm.ToValue(e.format(c.Arguments)) },
 		"inherits": func(c goja.FunctionCall) goja.Value {
 			child, parent := c.Argument(0).ToObject(e.vm), c.Argument(1).ToObject(e.vm)
-			set(child, "super_", parent)
+			e.hide(child, "super_", parent)
 			if err := child.Get("prototype").ToObject(e.vm).SetPrototype(parent.Get("prototype").ToObject(e.vm)); err != nil {
 				panic(err)
 			}
@@ -705,10 +695,10 @@ func (e *engine) process() *goja.Object {
 	set(o, "env", env)
 	set(o, "argv", e.vm.NewArray("node", "tailwindcss"))
 	set(o, "execArgv", e.vm.NewArray())
-	set(o, "platform", platform())
+	set(o, "platform", jsmodule.Platform())
 	set(o, "version", "v22.0.0")
 	set(o, "versions", e.toJS(tailwind.NewObj("node", "22.0.0")))
-	set(o, "arch", arch())
+	set(o, "arch", jsmodule.Arch())
 	set(o, "pid", os.Getpid())
 	// The CSS may go to the standard output, so all that a config prints goes
 	// to the other one.

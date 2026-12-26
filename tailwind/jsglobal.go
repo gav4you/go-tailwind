@@ -27,6 +27,12 @@ func (m *jsModule) global(id *jsread.Ident) (any, bool) {
 		if m.isES {
 			return nil, false
 		}
+		if m.maybeES() && !m.run.loaded {
+			if m.run.tries > 0 {
+				m.unsupported(id, id.Name+", for which the versions of Node differ,")
+			}
+			m.run.failed = true
+		}
 	}
 	switch id.Name {
 	case "undefined":
@@ -48,6 +54,8 @@ func (m *jsModule) global(id *jsread.Ident) (any, bool) {
 		return m.run.nodeProcess(), true
 	case "console":
 		return consoleObject, true
+	case "performance":
+		return performanceObject, true
 	case "global", "globalThis":
 		return globalThis, true
 	}
@@ -79,6 +87,23 @@ func (m *jsModule) global(id *jsread.Ident) (any, bool) {
 		m.unsupported(id, "JavaScript's "+id.Name)
 	}
 	return nil, false
+}
+
+// maybeES reports whether some versions of Node run this file as an ES module. jiti runs
+// it in the others, and gives it require, module, exports, __filename and __dirname, for
+// which Node stops. That is so in all of them if Node has stopped before.
+func (m *jsModule) maybeES() bool { return m.run.withJiti() && !m.run.failed && m.file.Modules }
+
+// ofCommonJS reports whether a name is one of these, and not a variable v of the file.
+func (m *jsModule) ofCommonJS(name string, v *jsVar) bool {
+	switch name {
+	case "require", "__filename", "__dirname":
+		_, ok := m.run.made[name]
+		return v == nil && !ok
+	case "module", "exports":
+		return v != nil && (v.value == any(m.module) || v.value == any(m.exports))
+	}
+	return false
 }
 
 // isGlobal reports whether globalThis has a property.
@@ -150,16 +175,6 @@ func (m *jsModule) libraryProperty(has any, name string, at jsread.Stmt) any {
 	_, known := libraryNames[of]
 	function, other := libraryHas(of, name)
 	switch {
-	case of == "Error" && name == "captureStackTrace":
-		return &jsNative{name: name, partly: true, v8: true, of: has, call: func(c *jsCall) any {
-			e, ok := c.arg(0).(*Obj)
-			if !ok {
-				c.m.unsupported(c.at, "Error."+name+"() of this value")
-			}
-			c.m.changes(c.at, e, "stack")
-			c.m.captureStack(c.at, e)
-			return nil
-		}}
 	case of == "Error" && name == prepareStack:
 		if set := m.run.prepareStack; set != nil {
 			return *set
@@ -169,14 +184,58 @@ func (m *jsModule) libraryProperty(has any, name string, at jsread.Stmt) any {
 		return prototypes[of]
 	case !known || name == "prototype" || other:
 		m.unsupported(at, of+"."+name)
-	case m.run.unseen > 0 && of+"."+name == "Date.now":
-		return &jsNative{name: name, partly: true, call: func(*jsCall) any { return float64(time.Now().UnixMilli()) }}
-	case m.run.unseen > 0 && of+"."+name == "Math.random":
-		return &jsNative{name: name, partly: true, call: func(*jsCall) any { return rand.Float64() }}
 	case function:
 		f := notHere(of + "." + name)
+		if call := libraryCall(of, name); call != nil {
+			f.call = call
+		}
 		f.name, f.of, f.v8 = libraryName(of, name), has, v8
 		return f
+	}
+	return nil
+}
+
+// performanceObject is performance, a clock.
+var performanceObject = func() *jsHost {
+	start := time.Now()
+	return &jsHost{name: "performance", props: NewObj("now", &jsNative{name: "now", partly: true, call: func(*jsCall) any {
+		return float64(time.Since(start)) / float64(time.Millisecond)
+	}})}
+}()
+
+// libraryCall finds one of these functions that is here. The time and random numbers are other
+// ones in each build, with Tailwind too.
+func libraryCall(of, name string) func(c *jsCall) any {
+	switch of + "." + name {
+	case "Buffer.isBuffer":
+		return func(c *jsCall) any {
+			if _, ok := c.arg(0).(*jsProxy); ok {
+				c.m.unsupported(c.at, "Buffer.isBuffer() of a Proxy")
+			}
+			h, ok := c.arg(0).(*jsHost)
+			return ok && h.name == bufferName
+		}
+	case "Date.now":
+		return func(*jsCall) any { return float64(time.Now().UnixMilli()) }
+	case "Error.captureStackTrace":
+		return func(c *jsCall) any {
+			e, ok := c.arg(0).(*Obj)
+			if !ok {
+				c.m.unsupported(c.at, "Error."+name+"() of this value")
+			}
+			c.m.changes(c.at, e, "stack")
+			c.m.captureStack(c.at, e)
+			return nil
+		}
+	case "Math.random":
+		return func(*jsCall) any { return rand.Float64() }
+	case "Promise.resolve":
+		return func(c *jsCall) any {
+			if isAnyObject(c.arg(0)) {
+				c.m.unsupported(c.at, "Promise.resolve() of an object")
+			}
+			return &jsHost{name: promiseName}
+		}
 	}
 	return nil
 }
@@ -227,18 +286,17 @@ var jsGlobals = strings.Fields(`AbortController AbortSignal Blob BroadcastChanne
 	CountQueuingStrategy Crypto CryptoKey CustomEvent DOMException DecompressionStream Event EventTarget File FinalizationRegistry
 	FormData Headers Iterator MessageChannel MessageEvent MessagePort Navigator Performance PerformanceEntry PerformanceObserver
 	ReadableStream Request Response SubtleCrypto TransformStream WebSocket WritableStream arguments crypto fetch
-	navigator performance`)
+	navigator`)
 
 // nodeProcess is Node's process. Of the environment it only has NODE_ENV, as it is
 // now, and what the config sets itself: what a config reads can end up in the
 // stylesheet, for everybody to see, and other variables can hold secrets.
 func (r *jsRun) nodeProcess() *jsHost {
 	if r.process == nil {
-		var mode any
-		if v, ok := os.LookupEnv("NODE_ENV"); ok {
-			mode = v
+		r.env = &jsHost{name: "process.env", props: NewObj()}
+		if mode, ok := os.LookupEnv("NODE_ENV"); ok {
+			r.env.props.Set("NODE_ENV", mode)
 		}
-		r.env = &jsHost{name: "process.env", props: NewObj("NODE_ENV", mode)}
 		r.process = &jsHost{name: "process", props: NewObj(
 			"env", r.env,
 			"cwd", &jsNative{name: "cwd", call: func(c *jsCall) any {
@@ -248,9 +306,31 @@ func (r *jsRun) nodeProcess() *jsHost {
 				}
 				return wd
 			}},
+			"platform", jsmodule.Platform(), "arch", jsmodule.Arch(),
+			"binding", &jsNative{name: "binding", partly: true, call: processBinding},
 		)}
 	}
 	return r.process
+}
+
+// openVariables are the variables of the environment that say how programs run.
+var openVariables = strings.Fields("CI COLORTERM DEBUG FORCE_COLOR JEST_WORKER_ID NODE_DEBUG NODE_DISABLE_COLORS NO_COLOR TERM")
+
+// environment is process.env[name] for a name other than NODE_ENV. A stylesheet is there for
+// everyone to read, so a config gets only what can't be a password: that a variable is not
+// set, and openVariables.
+func (m *jsModule) environment(at jsread.Stmt, name string) (value any, ok bool) {
+	if file, ok := m.run.dotenv[name]; ok {
+		m.unsupported(at, "process.env."+name+", which has a value in "+file+",")
+	}
+	v, ok := os.LookupEnv(name)
+	if !ok {
+		return nil, false
+	}
+	if !slices.Contains(openVariables, name) {
+		m.unsupported(at, "process.env."+name+", which has a value here,")
+	}
+	return v, true
 }
 
 // ---- the global names ----
@@ -282,6 +362,8 @@ func libraryGlobal(name string) any {
 		return of(newError, nil)
 	case "Function":
 		return of(notHere(name).call, nil)
+	case "Intl":
+		return newIntl()
 	case "JSON":
 		return &jsHost{name: name, library: true, methods: jsonMethod}
 	case "Math":
@@ -299,11 +381,10 @@ func libraryGlobal(name string) any {
 			switch v := c.arg(0); {
 			case isNullish(v):
 				return ownObj()
-			case isObject(v) || isFunction(v):
+			case isAnyObject(v):
 				return v
 			}
-			c.m.unsupported(c.at, "Object() of this value")
-			return nil
+			return boxed(c.arg(0))
 		}, objectMethod)
 	case "Reflect":
 		return &jsHost{name: name, library: true, methods: reflectMethod}
@@ -374,24 +455,33 @@ func (c *jsCall) structured(v any, seen map[any]any) any {
 		c.m.unsupported(c.at, "structuredClone() of values that are nested so deeply")
 	}
 	defer func() { c.m.run.depth-- }()
-	l, isOwn := v.(*jsList)
-	if items, ok := listOf(v); ok && !(isOwn && (l.holes || l.props != nil)) {
-		c.m.grow(c.at, len(items), itemSize*len(items))
-		out := &jsList{}
-		seen[key] = out
-		for _, item := range items {
-			out.items = append(out.items, c.structured(item, seen))
+	var out any = ownObj()
+	switch x := v.(type) {
+	case *Obj:
+		if inheritsMore(x) && above(x) != (jsread.Null{}) {
+			c.m.unsupported(c.at, "structuredClone() of this value")
 		}
-		return out
-	}
-	o, ok := v.(*Obj)
-	if !ok || inheritsMore(o) {
+	case *jsList, []any:
+		l, isOwn := x.(*jsList)
+		if isOwn && l.holes {
+			c.m.unsupported(c.at, "structuredClone() of a list with items left out")
+		}
+		items, _ := listOf(x)
+		c.m.grow(c.at, len(items), itemSize*len(items))
+		list := &jsList{}
+		out, seen[key] = list, list
+		for _, item := range items {
+			list.items = append(list.items, c.structured(item, seen))
+		}
+		if !isOwn || l.props == nil {
+			return out
+		}
+	default:
 		c.m.unsupported(c.at, "structuredClone() of this value")
 	}
-	out := ownObj()
 	seen[key] = out
-	c.m.copyEach(c.at, o, func(name string, v any) {
-		if !isSymbol(name) {
+	c.m.copyEach(c.at, v, func(name string, v any) {
+		if _, isObj := out.(*Obj); !isSymbol(name) && (isObj || !isIndex(name)) {
 			c.m.assign(c.at, out, name, c.structured(v, seen), 0)
 		}
 	})
@@ -421,9 +511,13 @@ func reflectMethod(name string) func(c *jsCall) any {
 				}
 			}
 			if f, ok := class.(*jsNative); ok && f.library && f.name == "Boolean" && len(args) == 0 {
-				return &jsHost{name: booleanObject} // Babel's helpers look whether Reflect.construct() works with that
+				return boxed(false) // Babel's helpers look whether Reflect.construct() works with that
 			}
 			return c.m.construct(c.at, class, args, target)
+		}
+	case "defineProperty":
+		return func(c *jsCall) any {
+			return c.m.canDefine(c.at, target(c), c.m.propertyKey(c.at, c.arg(1)), c.arg(2)) == ""
 		}
 	case "deleteProperty":
 		return func(c *jsCall) any { return c.m.remove(c.at, target(c), c.m.propertyKey(c.at, c.arg(1))) }
@@ -479,6 +573,12 @@ func (m *jsModule) isInstance(at jsread.Stmt, v any, class string) bool {
 	case nil, jsread.Null, string, float64, bool, jsSymbol, jsread.BigInt:
 		return false
 	case *jsHost:
+		if value, ok := inBox(x); ok {
+			return class == "Object" || class == classOf(value)
+		}
+		if tag := x.tag(); tag != "" {
+			return class == "Object" || class == tag || class == "Buffer" && x.name == bufferName
+		}
 		if x.name != jsErrorName || slices.Contains(jsErrors[1:], class) {
 			m.unsupported(at, "the instanceof operator here")
 		}
@@ -515,29 +615,44 @@ func (m *jsModule) isInstance(at jsread.Stmt, v any, class string) bool {
 	return class == "Object"
 }
 
-// booleanObject is the name of what new Boolean() gives.
-const booleanObject = "a Boolean object"
-
-func isBoolean(v any) bool {
-	h, ok := v.(*jsHost)
-	return v == true || v == false || ok && h.name == booleanObject
-}
-
 // jsClass finds what new makes something of.
 func jsClass(name string) func(c *jsCall) any {
 	switch name {
 	case "Array":
 		return newArray
+	case "ArrayBuffer":
+		return newArrayBuffer
+	case "Boolean":
+		return func(c *jsCall) any { return boxed(truthy(c.arg(0))) }
+	case "DataView":
+		return newDataView
 	case "Error", "EvalError", "RangeError", "ReferenceError", "SyntaxError", "TypeError", "URIError":
 		return newError
 	case "Map", "Set", "WeakMap", "WeakSet":
 		return newMap
+	case "Number":
+		return func(c *jsCall) any {
+			if len(c.args) == 0 {
+				return boxed(0.0)
+			}
+			return boxed(c.m.num(c.at, c.arg(0)))
+		}
 	case "Proxy":
 		return newProxy
 	case "RegExp":
 		return newRegExp
+	case "String":
+		return func(c *jsCall) any {
+			if len(c.args) == 0 {
+				return boxed("")
+			}
+			return boxed(c.str(0))
+		}
 	case "URL":
 		return newURL
+	}
+	if _, ok := typedArrays[name]; ok {
+		return newTyped
 	}
 	return nil
 }

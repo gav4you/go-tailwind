@@ -53,8 +53,10 @@ func newDesignSystem(t *theme, b *budget) *designSystem {
 func (ds *designSystem) parse(class string) []*candidate {
 	candidates, ok := ds.parsed[class]
 	if !ok {
-		ds.budget.allow(class)
 		candidates = ds.parseCandidate(class)
+		if len(candidates) > 0 {
+			ds.budget.allow(class)
+		}
 		ds.parsed[class] = candidates
 	}
 	return candidates

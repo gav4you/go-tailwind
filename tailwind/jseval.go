@@ -6,6 +6,7 @@ package tailwind
 // jsread.Null while a file is read; both become nil in the config.
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"math"
@@ -26,6 +27,10 @@ type posError struct {
 	thrown bool   // by a throw statement, which threw value
 	value  any
 	final  bool // see reject
+	// returns is set for what is no mistake: the function return() of a generator lets its code
+	// end where it waits, but not without the finally of a try statement around that.
+	returns bool
+	byFile  bool // final only because an import ran the file with it
 }
 
 func (e *posError) Error() string { return e.msg }
@@ -64,6 +69,8 @@ type (
 		bound *jsBound
 		m     *jsModule
 		at    jsread.Node
+
+		port *jsPort // for the handler of a plugin that is written in Go
 	}
 	// jsHost is an object of JavaScript or Node of which props and methods are a
 	// part.
@@ -89,6 +96,7 @@ type (
 		m    *jsModule
 		at   jsread.Node
 		this any // the value that has the function, for a method
+		like any // for a method of lists that was called on something else, of which this is a list now
 		args []any
 	}
 	jsScope struct {
@@ -111,9 +119,8 @@ type (
 	jsVar struct {
 		value any
 		// get makes the value of an import when it is first used: imports of
-		// types have no value and are never used. See also declareRandom.
+		// types have no value and are never used.
 		get      func() any
-		random   bool // get can give another value each time
 		constant bool
 		ownName  bool // it is what a function calls itself: without strict mode, changing it does nothing
 		unready  bool // its declaration did not run yet
@@ -344,8 +351,6 @@ func (r *jsRun) runAll(m *jsModule, s *jsScope, body []jsread.Stmt) (result any,
 				if d.Kind == "var" {
 					continue // it exists, see declareVars
 				}
-			} else if m.declareRandom(s, d) {
-				continue
 			} else {
 				v = m.eval(s, d.Init)
 			}
@@ -431,12 +436,12 @@ func (r *jsRun) forOf(m *jsModule, s *jsScope, d *jsread.ForOf) (any, jsEnd) {
 		around.unready(d.Target)
 	}
 	x := m.eval(around, d.X)
-	var next func() (any, bool)
+	var steps jsSteps
 	if d.Keys {
 		all := m.values(d.X, m.enumerable(d.X, x))
-		next = func() (any, bool) {
+		steps.next = func() (any, bool) {
 			for {
-				k, ok := all()
+				k, ok := all.next()
 				if o, isObj := x.(*Obj); ok && isObj {
 					if _, is := r.find(o, k.(string)); !is {
 						continue // it was deleted meanwhile
@@ -446,18 +451,23 @@ func (r *jsRun) forOf(m *jsModule, s *jsScope, d *jsread.ForOf) (any, jsEnd) {
 			}
 		}
 	} else {
-		next = m.values(d.X, x)
+		steps = m.values(d.X, x)
 	}
 	for {
 		r.count(m, d)
-		item, ok := next()
+		item, ok := steps.next()
 		if !ok {
 			return nil, atEnd
 		}
-		s := newScope(s)
-		m.bind(s, d.Target, item, d.Kind)
-		v, end := r.block(m, s, d.Body)
+		var v any
+		var end jsEnd
+		steps.guard(r, func() {
+			s := newScope(s)
+			m.bind(s, d.Target, item, d.Kind)
+			v, end = r.block(m, s, d.Body)
+		})
 		if goesOn, end := end.inLoop(d.Labels); !goesOn {
+			steps.close()
 			return v, end
 		}
 	}
@@ -494,11 +504,13 @@ func (r *jsRun) choose(m *jsModule, s *jsScope, d *jsread.Switch) (any, jsEnd) {
 	return nil, atEnd
 }
 
-func (m *jsModule) throw(s *jsScope, d *jsread.Throw) {
-	v := m.eval(s, d.X)
-	e := m.mistake(d, "%s", m.thrownText(d.X, v))
+func (m *jsModule) throw(s *jsScope, d *jsread.Throw) { panic(m.thrown(d, d.X, m.eval(s, d.X))) }
+
+// thrown is the mistake that the config makes with throw v.
+func (m *jsModule) thrown(at jsread.Stmt, x jsread.Node, v any) *posError {
+	e := m.mistake(at, "%s", m.thrownText(x, v))
 	e.thrown, e.value = true, v
-	panic(e)
+	return e
 }
 
 // try runs a try statement. What needs an engine stops the config anyway.
@@ -509,16 +521,12 @@ func (r *jsRun) try(m *jsModule, s *jsScope, d *jsread.Try) (result any, end jsE
 		return r.catch(func() { result, end = r.block(m, s, body) })
 	}
 	thrown := run(s, d.Body)
-	if thrown != nil && d.Catch != nil {
+	if thrown != nil && !thrown.returns && d.Catch != nil {
 		s := newScope(s)
 		if d.Param != nil {
 			v := thrown.value
 			if !thrown.thrown { // a mistake, for which Node has another text
-				e := &jsHost{name: jsErrorName, props: NewObj(), names: []string{"stack", "message", "name"}}
-				if thrown.code != "" {
-					e.props.Set("code", thrown.code)
-				}
-				v = e
+				v = errorValue(thrown.code)
 			}
 			m.bind(s, d.Param, v, "let")
 		}
@@ -535,9 +543,18 @@ func (r *jsRun) try(m *jsModule, s *jsScope, d *jsread.Try) (result any, end jsE
 	return result, end
 }
 
+// errorValue is an error of Node's, whose text is not known.
+func errorValue(code string) *jsHost {
+	e := &jsHost{name: jsErrorName, props: NewObj(), names: []string{"stack", "message", "name"}}
+	if code != "" {
+		e.props.Set("code", code)
+	}
+	return e
+}
+
 // catch runs f and gives the mistake that a catch gets, if there is one.
 func (r *jsRun) catch(f func()) (thrown *posError) {
-	level := r.level
+	level := r.level - r.base
 	r.tries++
 	defer func() {
 		r.tries--
@@ -546,7 +563,7 @@ func (r *jsRun) catch(f func()) (thrown *posError) {
 			if thrown, ok = e.(*posError); !ok || thrown.final {
 				panic(e)
 			}
-			r.level = level
+			r.level = r.base + level
 		}
 	}()
 	f()
@@ -588,8 +605,8 @@ func (m *jsModule) declareImport(s *jsScope, d *jsread.Import) {
 		if from == nil {
 			defer func() {
 				e := recover()
-				if e, ok := e.(*posError); ok {
-					e.final = true // Node loads all files before it runs this one
+				if e, ok := e.(*posError); ok && !e.final {
+					e.final, e.byFile = true, true // Node loads all files before it runs this one
 				}
 				if e != nil {
 					panic(e)
@@ -705,26 +722,39 @@ func (m *jsModule) bindPattern(s *jsScope, p *jsread.Pattern, to jsRef, v any, k
 			m.bindTo(s, p.Rest, to, rest, kind)
 		}
 	case jsread.ArrayPattern:
-		values, more := m.values(p, v), true
+		steps, more := m.values(p, v), true
 		next := func() (v any, ok bool) {
-			if more { // nobody asks an iterator again that is at its end
-				v, more = values()
+			if more { // nobody asks an iterator again that is at its end, or that made a mistake
+				more = false
+				v, more = steps.next()
 			}
 			return v, more
 		}
-		for _, e := range p.Elems {
-			if e == nil {
-				next()
-				continue
+		own := steps
+		if ask := steps.ask; ask != nil {
+			own.ask = func(sent jsSent) (step jsStep, has bool) {
+				if more {
+					return ask(sent)
+				}
+				return step, false
 			}
-			to := m.aim(s, e, kind)
-			v, _ := next()
-			m.bindTo(s, e, to, v, kind)
 		}
-		if p.Rest != nil {
-			to := m.aim(s, p.Rest, kind)
-			m.bindTo(s, p.Rest, to, &jsList{items: m.rest(p, next)}, kind)
-		}
+		own.guard(m.run, func() {
+			for _, e := range p.Elems {
+				if e == nil {
+					next()
+					continue
+				}
+				to := m.aim(s, e, kind)
+				v, _ := next()
+				m.bindTo(s, e, to, v, kind)
+			}
+			if p.Rest != nil {
+				to := m.aim(s, p.Rest, kind)
+				m.bindTo(s, p.Rest, to, &jsList{items: m.rest(p, next)}, kind)
+			}
+		})
+		own.close()
 	}
 }
 
@@ -829,6 +859,8 @@ func (m *jsModule) evalNode(s *jsScope, n jsread.Node) any {
 	case *jsread.Member, *jsread.Call:
 		v, _, _ := m.evalChain(s, n)
 		return m.inBoth(n, v, false)
+	case *jsread.Yield:
+		return m.evalYield(s, x)
 	case *jsread.Unsupported:
 		m.unsupported(x, x.What)
 	}
@@ -852,15 +884,10 @@ func (m *jsModule) lookup(s *jsScope, id *jsread.Ident) any {
 
 // variable is the value of a variable.
 func (m *jsModule) variable(at *jsread.Ident, v *jsVar) any {
-	switch {
-	case v.get == nil:
-		if v.unready {
-			m.fail(at, "%s is used before its declaration", at.Name)
-		}
-	case v.random:
-		return v.get() // another one each time, for what nobody sees
-	default:
+	if v.get != nil {
 		v.value, v.get = v.get(), nil
+	} else if v.unready {
+		m.fail(at, "%s is used before its declaration", at.Name)
 	}
 	return v.value
 }
@@ -900,7 +927,7 @@ func (m *jsModule) iterate(at jsread.Stmt, v any) []any {
 	if l, ok := listOf(v); ok {
 		return l
 	}
-	return m.rest(at, m.values(at, v))
+	return m.rest(at, m.values(at, v).next)
 }
 
 // rest lists what is left.
@@ -917,10 +944,10 @@ func (m *jsModule) rest(at jsread.Stmt, next func() (any, bool)) []any {
 }
 
 // values is iterate one by one. A list can grow meanwhile.
-func (m *jsModule) values(at jsread.Stmt, v any) (next func() (any, bool)) {
+func (m *jsModule) values(at jsread.Stmt, v any) (steps jsSteps) {
 	switch x := v.(type) {
 	case string:
-		return func() (any, bool) {
+		steps.next = func() (any, bool) {
 			if x == "" {
 				return nil, false
 			}
@@ -929,9 +956,10 @@ func (m *jsModule) values(at jsread.Stmt, v any) (next func() (any, bool)) {
 			x = x[n:]
 			return c, true
 		}
+		return steps
 	case *jsList, []any:
 		i := -1
-		return func() (any, bool) {
+		steps.next = func() (any, bool) {
 			l, _ := listOf(x)
 			if i++; i < len(l) {
 				return l[i], true
@@ -939,63 +967,54 @@ func (m *jsModule) values(at jsread.Stmt, v any) (next func() (any, bool)) {
 			i = pastEnd
 			return nil, false
 		}
+		return steps
 	case *jsArguments:
 		i := -1
-		return func() (any, bool) {
+		steps.next = func() (any, bool) {
 			if i++; i < len(x.items) {
 				return x.at(i), true
 			}
 			return nil, false
 		}
+		return steps
 	case *jsMap:
 		if x.set {
-			return x.iter("values").next
+			return jsSteps{next: x.iter("values").next}
 		}
-		return x.iter("entries").next
+		return jsSteps{next: x.iter("entries").next}
 	case *jsIter:
-		return x.next
+		return jsSteps{next: x.next}
+	case *jsHost:
+		if value, ok := inBox(x); ok {
+			return m.values(at, value)
+		}
+		t, ok := x.node.(*jsTyped)
+		if !ok {
+			m.unsupported(at, "all of "+x.name)
+		}
+		i := -1
+		steps.next = func() (any, bool) {
+			if i++; i < len(t.items) {
+				return t.items[i], true
+			}
+			return nil, false
+		}
+		return steps
 	case *Obj, *jsFunc:
 		if f, ok := m.custom(at, x, iteratorName); ok {
 			return m.steps(at, m.callWith(jsread.At(at.Offset()), f, x, nil))
 		}
+		if m.run.generator(x, "") != nil {
+			return m.steps(at, x)
+		}
 		if above(x) != any(objectPrototype) && m.inherits(at, x, iteratorName) {
 			m.unsupported(at, "an object that inherits from a list")
 		}
-	case *jsHost:
-		m.unsupported(at, "all of "+x.name)
 	case *jsProxy:
 		m.unsupported(at, "all of a Proxy")
 	}
 	m.fail(at, "%s is not a list", describeNode(at))
-	return nil
-}
-
-// steps is values for what a function Symbol.iterator of the config returned.
-func (m *jsModule) steps(at jsread.Stmt, it any) (next func() (any, bool)) {
-	switch x := it.(type) {
-	case *jsIter:
-		return x.next
-	case *Obj:
-	default:
-		if isAnyObject(it) {
-			m.unsupported(at, "going through "+describeNode(at))
-		}
-		m.fail(at, "%s has no iterator", describeNode(at))
-	}
-	if m.property(it, "return", at) != nil {
-		m.unsupported(at, "an iterator with a function return()")
-	}
-	call, f := jsread.At(at.Offset()), m.property(it, "next", at)
-	return func() (any, bool) {
-		step := m.callWith(call, f, it, nil)
-		if !isAnyObject(step) {
-			m.fail(at, "next() of an iterator gives no object")
-		}
-		if truthy(m.property(step, "done", at)) {
-			return nil, false
-		}
-		return m.property(step, "value", at), true
-	}
+	return steps
 }
 
 func (m *jsModule) evalObject(s *jsScope, x *jsread.Object) any {
@@ -1202,10 +1221,8 @@ func (m *jsModule) evalLink(s *jsScope, n jsread.Node) (v, this any, short bool)
 		if isPrivate(x) {
 			return m.privateMember(s, x, obj, name), obj, false
 		}
-		if e, ok := obj.(*jsExports); ok {
-			if v, def, ok := e.onlyInJiti(m, name, x); ok {
-				return v, def, false
-			}
+		if v, this, ok := m.onlyInJiti(x, obj, name); ok {
+			return v, this, false
 		}
 		return m.property(obj, name, x), obj, false
 	case *jsread.Call:
@@ -1217,9 +1234,6 @@ func (m *jsModule) evalLink(s *jsScope, n jsread.Node) (v, this any, short bool)
 		fn = m.inBoth(x, fn, !x.Optional)
 		if short || x.Optional && isNullish(fn) {
 			return nil, nil, true
-		}
-		if this == any(consoleObject) && fn != nil {
-			return m.callWith(x, fn, this, m.forConsole(s, x)), nil, false
 		}
 		return m.callWith(x, fn, this, m.evalList(s, x, x.Args)), nil, false
 	}
@@ -1247,20 +1261,28 @@ func (m *jsModule) callWith(at jsread.Node, fn, this any, args []any) (result an
 		}
 		return m.runFunc(at, f, &jsFrame{fn: f.fn, f: f, this: this, args: args})
 	case *jsNative:
-		c := &jsCall{name: f.name, m: m, at: at, args: args}
-		if f.library && slices.Contains(needNew, f.name) {
+		c := &jsCall{name: f.name, m: m, at: at, this: this, args: args}
+		if f.library && (slices.Contains(needNew, f.name) || typedArrays[f.name].size > 0) {
 			m.fail(at, "%s can only be called with new", f.name)
 		}
 		if f.method == nil || sameKey(this, f.self) {
 			return f.call(c)
 		}
-		if f.fits == nil || !f.fits(this) {
+		switch f.of {
+		case any(objectPrototype):
+		case any(stringPrototype):
+			if c.this = unboxed(this); !isNullish(this) && f.name != "toString" && f.name != "valueOf" {
+				c.this = m.str(at, this)
+			}
+		default:
+			c.this = unboxed(this)
+		}
+		if f.fits == nil || !f.fits(c.this) {
 			if f.v8 && isNullish(this) {
 				m.fail(at, "%s() can't be called for %s", f.name, jsToString(this))
 			}
 			m.unsupported(at, "."+f.name+"() of another value")
 		}
-		c.this = this
 		return f.run(c)
 	case *jsProxy:
 		if trap := f.trap(m, at, "apply"); trap != nil && isFunction(f.of) {
@@ -1268,7 +1290,7 @@ func (m *jsModule) callWith(at jsread.Node, fn, this any, args []any) (result an
 		}
 		return m.callWith(at, f.of, this, args)
 	case *jsNamedPlugin:
-		return m.namedPlugin(at, f, args)
+		return m.portWith(at, f.name, f.make, args)
 	case *jsPluginWithOptions:
 		return f.make(m, at, args)
 	case ConfigFunc, ColorFunc:
@@ -1292,7 +1314,7 @@ func (m *jsModule) callWith(at jsread.Node, fn, this any, args []any) (result an
 	}
 	mistake := m.mistake(at, "%s is not a function", name)
 	if p := r.exportedOther(fn); p != nil { // an old version, which took no options
-		return m.namedPlugin(at, p.instead(r.orPort(func() { panic(mistake) })), args)
+		return m.portWith(at, p.Name, p.insteadOf(r.orPort(func() { panic(mistake) })), args)
 	}
 	panic(mistake)
 }
@@ -1305,7 +1327,17 @@ func (r *jsRun) push(m *jsModule, at jsread.Stmt) {
 	r.calls = append(r.calls, nil)
 }
 
-func (r *jsRun) pop() { r.depth, r.calls = r.depth-1, r.calls[:len(r.calls)-1] }
+func (r *jsRun) pop() {
+	r.calls = r.calls[:len(r.calls)-1]
+	r.left()
+}
+
+// left counts down depth when a call or an import has ended.
+func (r *jsRun) left() {
+	if r.depth--; r.depth == 0 && len(r.generators) > 0 {
+		r.stopGenerators()
+	}
+}
 
 // runFunc runs the code of a function.
 func (m *jsModule) runFunc(at jsread.Node, f *jsFunc, call *jsFrame) (result any) {
@@ -1345,6 +1377,9 @@ func (m *jsModule) runFunc(at jsread.Node, f *jsFunc, call *jsFrame) (result any
 	f.m.declareVars(s, f.fn.Vars)
 	if f.fn.Hoisted != nil && !f.m.strict(s, nil) {
 		f.m.declareVars(s, f.fn.Hoisted)
+	}
+	if f.fn.Yields && !f.fn.Async {
+		return f.m.newGenerator(at, f, s)
 	}
 	v, _ := r.exec(f.m, s, f.fn.Body)
 	return v
@@ -1391,17 +1426,25 @@ func isList(v any) bool {
 	return ok || isArguments
 }
 
-// fitsList tells of what a method of lists can be called on: slice() makes a list of
-// anything that has a length.
+// fitsList tells of what a method of lists can be called on besides lists: slice() and others that
+// call no function take anything that has a length.
 func fitsList(method string) func(v any) bool {
-	if method != "slice" {
-		return isList
+	switch method {
+	case "at", "includes", "indexOf", "join", "lastIndexOf", "slice":
+		return func(v any) bool {
+			switch x := v.(type) {
+			case *Obj, *jsIter, string, float64, bool:
+				return true
+			case *jsHost:
+				_, ok := x.node.(*jsTyped)
+				return ok || isList(x)
+			}
+			return isList(v)
+		}
+	case "every", "filter", "find", "findIndex", "findLast", "findLastIndex", "flatMap", "forEach", "map", "reduce", "reduceRight", "some":
+		return func(v any) bool { return isText(v) || isList(v) }
 	}
-	return func(v any) bool {
-		_, isIter := v.(*jsIter)
-		_, isObj := v.(*Obj)
-		return isIter || isObj || isText(v) || isList(v)
-	}
+	return isList
 }
 
 func isText(v any) bool { _, ok := v.(string); return ok }
@@ -1416,7 +1459,9 @@ func (m *jsModule) property(v any, name string, at jsread.Stmt) any {
 	if e, ok := m.run.props(v).prop(name); ok {
 		return m.read(at, v, e)
 	}
-	m.onlyInJiti(at, v, name)
+	if v, ok := m.ofProxy(at, v, name); ok {
+		return v
+	}
 	end := above(v) // where what the config made ends
 	if f, ok := v.(*jsFunc); ok && slices.Contains(sloppyFunction, name) {
 		if e, _, ok := m.own(at, f, name); ok {
@@ -1450,7 +1495,7 @@ func (m *jsModule) property(v any, name string, at jsread.Stmt) any {
 	switch x := v.(type) {
 	case *Obj, *jsFunc:
 		c, _ := isPrototype(end)
-		if class == "Object" && c != class { // the object is not what the functions there are for
+		if class == "Object" && c != class && c != "Generator" { // the object is not what the functions there are for
 			if function, other := libraryHas(c+".prototype", name); function || other || name == "length" || name == "name" || name == "constructor" {
 				m.unsupported(at, "."+name)
 			}
@@ -1483,9 +1528,15 @@ func (m *jsModule) property(v any, name string, at jsread.Stmt) any {
 				return m.method(x, v, name, method, isAny)
 			}
 		}
+		if tag := x.tag(); prototypes[tag] != nil {
+			return m.fromClass(v, tag, name, at)
+		}
 		switch {
 		case x == globalThis:
 			return m.globalProperty(name, at)
+		case x == m.run.env && !isSymbol(name) && !slices.Contains(objectMethods, name):
+			value, _ := m.environment(at, name)
+			return value
 		case name == "hasOwnProperty" || name == "propertyIsEnumerable" || x.library && slices.Contains(objectMethods, name):
 			return m.fromClass(v, "Object", name, at)
 		case slices.Contains(objectMethods, name):
@@ -1510,11 +1561,6 @@ func (m *jsModule) property(v any, name string, at jsread.Stmt) any {
 		}
 		if i, ok := isArrayIndex(name); ok && i < uint64(len(items)) {
 			return items[i]
-		}
-		if l, ok := x.(*jsList); ok {
-			if e, ok := l.props.Get(name); ok {
-				return e
-			}
 		}
 	case *jsArguments:
 		if name == "length" {
@@ -1580,7 +1626,7 @@ func (m *jsModule) property(v any, name string, at jsread.Stmt) any {
 		if x.methods != nil {
 			if method := x.methods(name); method != nil {
 				// Array.from() makes a list of the class that it is called on.
-				return m.method(x, v, name, method, func(this any) bool { return x.name != "Array" || this == v || !isFunction(this) })
+				return m.method(x, v, name, method, func(this any) bool { return x.name != "Array" || name == "isArray" || this == v || !isFunction(this) })
 			}
 		}
 		switch {
@@ -1612,7 +1658,7 @@ func (m *jsModule) property(v any, name string, at jsread.Stmt) any {
 		if slices.Contains(functionMethods, name) && functionMethod(name) == nil {
 			m.unsupported(at, "."+name)
 		}
-	case *jsNamedPlugin, *jsPluginWithOptions, *PluginDef:
+	case *jsNamedPlugin, *jsPluginWithOptions:
 		if slices.Contains(m.firstNames(at, v), name) {
 			if name == "__isOptionsFunction" {
 				return true
@@ -1664,7 +1710,11 @@ func (m *jsModule) evalUnary(s *jsScope, x *jsread.Unary) any {
 		}
 		return gone
 	case "typeof":
-		if id, ok := x.X.(*jsread.Ident); ok && s.find(id.Name) == nil {
+		id, ok := x.X.(*jsread.Ident)
+		if ok && m.maybeES() && m.ofCommonJS(id.Name, s.find(id.Name)) {
+			m.unsupported(x, "typeof "+id.Name+", for which the versions of Node differ,")
+		}
+		if ok && s.find(id.Name) == nil {
 			if f, _ := s.frame(); id.Name == "arguments" && f.fn != nil {
 				return "object"
 			}
@@ -1717,12 +1767,10 @@ func jsTypeof(v any) string {
 
 func isFunction(v any) bool {
 	switch x := v.(type) {
-	case *jsFunc, *jsNative, *jsPluginWithOptions, ConfigFunc, ColorFunc:
+	case *jsFunc, *jsNative, *jsNamedPlugin, *jsPluginWithOptions, ConfigFunc, ColorFunc:
 		return true
 	case *jsProxy:
 		return isFunction(x.of)
-	case *jsNamedPlugin:
-		return len(npmPluginNames[x.name]) != len(pluginNames)
 	case *jsExports:
 		return isFunction(x.raw)
 	}
@@ -1805,7 +1853,7 @@ func (m *jsModule) operate(at jsread.Node, op string, l, r any) any {
 				return false
 			}
 		}
-		if !isAnyObject(l) && jsTypeof(l) != jsTypeof(r) {
+		if kind, other := jsTypeof(l), jsTypeof(r); kind != other && kind != "symbol" && other != "symbol" && !isAnyObject(l) {
 			return m.num(at, l) == m.num(at, r)
 		}
 		return m.operate(at, "===", l, r)
@@ -1816,19 +1864,27 @@ func (m *jsModule) operate(at jsread.Node, op string, l, r any) any {
 			return false
 		}
 		l, r = m.primitiveFor(at, l, "number"), m.primitiveFor(at, r, "number")
-		var less, greater bool
+		order := 0
 		ls, ok1 := l.(string)
 		rs, ok2 := r.(string)
 		if ok1 && ok2 {
-			less, greater = utf16Less(ls, rs), utf16Less(rs, ls)
+			order = compareText(ls, rs)
 		} else {
 			a, b := m.num(at, l), m.num(at, r)
-			less, greater = a < b, a > b
 			if a != a || b != b { // NaN
 				return false
 			}
+			order = cmp.Compare(a, b)
 		}
-		return map[string]bool{"<": less, ">": greater, "<=": !greater, ">=": !less}[op]
+		switch op {
+		case "<":
+			return order < 0
+		case ">":
+			return order > 0
+		case "<=":
+			return order <= 0
+		}
+		return order >= 0
 	case "in":
 		if !isAnyObject(r) {
 			m.fail(at, "the in operator needs an object, not %s", jsTypeof(r))
@@ -1842,7 +1898,7 @@ func (m *jsModule) operate(at jsread.Node, op string, l, r any) any {
 			if class.library {
 				return m.isInstance(at, l, class.name)
 			} else if class.make != nil {
-				return m.isCSS(at, l, class.name)
+				return ofIntl(l, class.name) || m.isCSS(at, l, class.name)
 			} else if class.bound != nil {
 				return m.operate(at, op, l, class.bound.fn)
 			}
@@ -2001,8 +2057,17 @@ func (m *jsModule) setProperty(at jsread.Node, obj any, name string, v any, stri
 // set gives obj a property, or calls the setter that it has with receiver as this. If that is
 // not possible, it returns what is wrong, which matters only in strict mode.
 func (m *jsModule) set(at jsread.Node, obj any, name string, v, receiver any) (refused string) {
+	if name == tagName && !m.gotFrom(at, obj, name) && m.symbolProperty(obj, name, at) != nil {
+		return "Symbol.toStringTag can't be changed" // one of JavaScript's classes has it
+	}
 	switch o := obj.(type) {
 	case *jsList:
+		if old, _ := o.props.prop(name); o.frozen && name != "__proto__" {
+			if _, isGetter := old.(*jsGetter); !isGetter {
+				return fmt.Sprintf("%q can't be changed", name)
+			}
+			break
+		}
 		m.changes(at, o, name)
 		i, ok := isArrayIndex(name)
 		switch {
@@ -2043,7 +2108,7 @@ func (m *jsModule) set(at jsread.Node, obj any, name string, v, receiver any) (r
 		if m.notClass(at, o); m.keeps(o, name) {
 			return fmt.Sprintf("%q can't be changed", name)
 		}
-		if name == "prototype" && o.isConstructor() {
+		if name == "prototype" && o.hasPrototype() {
 			if o.more != nil && o.more.fixed {
 				return fmt.Sprintf("%q can't be changed", name)
 			}
@@ -2148,10 +2213,8 @@ func isNullish(v any) bool { return v == nil || v == jsread.Null{} }
 
 func isObject(v any) bool {
 	switch v.(type) {
-	case *Obj, *jsList, []any, *PluginDef:
+	case *Obj, *jsList, []any:
 		return true
-	case *jsNamedPlugin:
-		return !isFunction(v)
 	}
 	return false
 }
@@ -2255,7 +2318,7 @@ func (m *jsModule) plainText(at jsread.Node, v any) string {
 	case *jsList, []any:
 		items, _ := listOf(x)
 		return m.join(at, items, ",")
-	case *Obj, *PluginDef, *jsNamedPlugin:
+	case *Obj:
 		return "[object Object]"
 	case jsSymbol:
 		m.unsupported(at, "the text of a symbol")
@@ -2274,7 +2337,9 @@ func (m *jsModule) plainText(at jsread.Node, v any) string {
 			return "[object " + m.tagOf(x) + "]"
 		}
 		m.unsupported(at, "the text of "+describeNode(at))
-	case *jsMap, *jsIter, *jsProxy:
+	case *jsMap:
+		return "[object " + x.class() + "]"
+	case *jsIter, *jsProxy:
 		m.unsupported(at, "the text of "+describeNode(at))
 	case *jsArguments:
 		return "[object Arguments]"
@@ -2282,26 +2347,40 @@ func (m *jsModule) plainText(at jsread.Node, v any) string {
 	return jsToString(v)
 }
 
-// functionText is the text of a function: what the file has if Node runs that as it is.
 func (m *jsModule) functionText(at jsread.Node, v any) string {
+	text, ok := textOfFunction(v)
+	if _, isOwn := v.(*jsFunc); isOwn && !ok {
+		m.unsupported(at, "the text of a function")
+	} else if !ok {
+		m.unsupported(at, "the text of this function")
+	}
+	return text
+}
+
+// textOfFunction is the text of a function, if that is known: what the file has if Node runs
+// that as it is.
+func textOfFunction(v any) (text string, ok bool) {
 	name := ""
 	switch f := function(v).(type) {
 	case *jsFunc:
-		if f.m.byNode {
-			return f.m.file.Text(f.fn)
+		if !f.m.byNode {
+			return "", false
 		}
-		m.unsupported(at, "the text of a function")
+		return f.m.file.Text(f.fn), true
 	case *jsNative:
-		if !f.v8 {
-			m.unsupported(at, "the text of this function")
+		if f.name == bareValue && f.f != nil {
+			text = f.f.BareValueText()
+			return text, text != ""
+		} else if !f.v8 {
+			return "", false
 		} else if f.bound == nil {
 			name = f.name
 		}
 	case *jsHost, *jsProxy:
 	default:
-		m.unsupported(at, "the text of this function")
+		return "", false
 	}
-	return "function " + name + "() { [native code] }"
+	return "function " + name + "() { [native code] }", true
 }
 
 // primitive makes a simple value of an object or a function, as an operator does.
@@ -2310,7 +2389,7 @@ func (m *jsModule) primitive(at jsread.Node, v any) any { return m.primitiveFor(
 // primitiveFor is primitive for an operator that wants a "number", or takes what comes by
 // "default".
 func (m *jsModule) primitiveFor(at jsread.Node, v any, want string) any {
-	switch v.(type) {
+	switch v := unboxed(v).(type) {
 	case nil, jsread.Null, string, float64, bool, jsSymbol, jsread.BigInt:
 		return v
 	}
@@ -2338,6 +2417,10 @@ func (m *jsModule) num(at jsread.Node, v any) float64 {
 		return 0
 	case jsread.BigInt:
 		m.unsupported(at, "computing with a BigInt")
+	case *jsHost:
+		if value, ok := inBox(x); ok {
+			return m.num(at, value)
+		}
 	}
 	switch {
 	case m.run.noNumber(v):

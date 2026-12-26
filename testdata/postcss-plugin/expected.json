@@ -270,5 +270,50 @@
   "request": ".card { @apply btn }\n",
   "reason": "The `btn` class does not exist. If `btn` is a custom class, make sure it is defined within a `@layer` directive.",
   "offset": 8
+ },
+ "line ends of Windows": {
+  "request": "@tailwind utilities;\r\n\r\n.a {\r\n  color: red;\r\n  @apply p-1 md:m-1;\r\n}\r\n",
+  "sources": [ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 24, 32, 47, 47, 47, 47, -1, -1, -1, -1, -1, -1 ],
+  "css": ".m-1 {\r\n  margin: 0.25rem;\r\n}\r\n\r\n.p-4 {\r\n  padding: 1rem;\r\n}\r\n\r\n.text-brand {\r\n  --tw-text-opacity: 1;\r\n  color: rgb(18 52 86 / var(--tw-text-opacity, 1));\r\n}\r\n\r\n.ring-2 {\r\n  --tw-ring-offset-shadow: var(--tw-ring-inset) 0 0 0 var(--tw-ring-offset-width) var(--tw-ring-offset-color);\r\n  --tw-ring-shadow: var(--tw-ring-inset) 0 0 0 calc(2px + var(--tw-ring-offset-width)) var(--tw-ring-color);\r\n  box-shadow: var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow, 0 0 #0000);\r\n}\r\n\r\n.a {\r\n  color: red;\r\n  padding: 0.25rem;\r\n}\r\n\r\n@media (min-width: 768px) {\r\n\r\n  .a {\r\n    margin: 0.25rem;\r\n  }\r\n}\r\n\r\n.hover\\:underline:hover {\r\n  text-decoration-line: underline;\r\n}\r\n\r\n@media (min-width: 768px) {\r\n\r\n  @media (prefers-color-scheme: dark) {\r\n\r\n    .md\\:dark\\:mt-1 {\r\n      margin-top: 0.25rem;\r\n    }\r\n  }\r\n}\r\n",
+  "files": [ "DIR/index.html", "DIR/tailwind.config.js", "DIR/colors.js" ],
+  "globs": [ { "dir": "DIR/src", "glob": "**/*.js" }, { "dir": "DIR/src", "glob": "**/*.html" } ]
+ },
+ "declarations for old browsers": {
+  "request": "@tailwind utilities;\n.a { *zoom: 1; _height: 1px; color: red; @apply p-1 }\n",
+  "sources": [ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 21, 27, 37, 50, 62, -1, -1, -1, -1, -1, -1 ],
+  "css": ".m-1 { margin: 0.25rem}\n.p-4 { padding: 1rem}\n.text-brand { --tw-text-opacity: 1; color: rgb(18 52 86 / var(--tw-text-opacity, 1))}\n.ring-2 { --tw-ring-offset-shadow: var(--tw-ring-inset) 0 0 0 var(--tw-ring-offset-width) var(--tw-ring-offset-color); --tw-ring-shadow: var(--tw-ring-inset) 0 0 0 calc(2px + var(--tw-ring-offset-width)) var(--tw-ring-color); box-shadow: var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow, 0 0 #0000)}\n.a { *zoom: 1; _height: 1px; color: red; padding: 0.25rem}\n.hover\\:underline:hover { text-decoration-line: underline}\n@media (min-width: 768px) {\n @media (prefers-color-scheme: dark) {\n  .md\\:dark\\:mt-1 { margin-top: 0.25rem}}}\n",
+  "files": [ "DIR/index.html", "DIR/tailwind.config.js", "DIR/colors.js" ],
+  "globs": [ { "dir": "DIR/src", "glob": "**/*.js" }, { "dir": "DIR/src", "glob": "**/*.html" } ]
+ },
+ "nodes without a parent, from a plugin": {
+  "request": "@tailwind utilities;\n.a { @apply twice:p-1 }\n",
+  "sources": [ 0, 0, 26, 26, 26, -1, -1, -1, -1, -1, -1 ],
+  "css": ".flex {\n    display: flex\n}\n.a {-x-padding: 0.25rem;\n    padding: 0.25rem\n}\n.twice\\:flex {-x-display: flex;\n    display: flex\n}\n.hover\\:twice\\:underline:hover {-x-text-decoration-line: underline;\n    text-decoration-line: underline\n}\n",
+  "files": [ "DIR/clones.config.js" ],
+  "globs": []
+ },
+ "nodes without a parent, from @apply": {
+  "request": ".b { @apply a }\n@tailwind utilities;\n@media print { @supports (top: 0) { @media screen { .a { top: 0 } } } }\n",
+  "sources": [ 5, 5, 5, 5, 5, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 37, 52, 73, 89, 94, -1, -1, -1, -1, -1, -1 ],
+  "css": "@media print { @supports (top: 0) { @media screen { .b { top: 0 } } } }\n.m-1 { margin: 0.25rem }\n.p-4 { padding: 1rem }\n.text-brand { --tw-text-opacity: 1; color: rgb(18 52 86 / var(--tw-text-opacity, 1)) }\n.ring-2 { --tw-ring-offset-shadow: var(--tw-ring-inset) 0 0 0 var(--tw-ring-offset-width) var(--tw-ring-offset-color); --tw-ring-shadow: var(--tw-ring-inset) 0 0 0 calc(2px + var(--tw-ring-offset-width)) var(--tw-ring-color); box-shadow: var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow, 0 0 #0000) }\n@media print { @supports (top: 0) { @media screen { .a { top: 0 } } } }\n.hover\\:underline:hover { text-decoration-line: underline }\n@media (min-width: 768px) { @media (prefers-color-scheme: dark) { .md\\:dark\\:mt-1 { margin-top: 0.25rem } } }\n",
+  "files": [ "DIR/index.html", "DIR/tailwind.config.js", "DIR/colors.js" ],
+  "globs": [ { "dir": "DIR/src", "glob": "**/*.js" }, { "dir": "DIR/src", "glob": "**/*.html" } ]
+ },
+ "unknown theme value in a class with a variant": {
+  "request": "\n@tailwind utilities;\n",
+  "reason": "'nope.x' does not exist in your theme config. Your theme has the following top-level keys: 'accentColor', 'animation', 'aria', 'aspectRatio', 'backdropBlur', 'backdropBrightness', 'backdropContrast', 'backdropGrayscale', 'backdropHueRotate', 'backdropInvert', 'backdropOpacity', 'backdropSaturate', 'backdropSepia', 'backgroundColor', 'backgroundImage', 'backgroundOpacity', 'backgroundPosition', 'backgroundSize', 'blur', 'borderColor', 'borderOpacity', 'borderRadius', 'borderSpacing', 'borderWidth', 'boxShadow', 'boxShadowColor', 'brightness', 'caretColor', 'colors', 'columns', 'container', 'content', 'contrast', 'cursor', 'divideColor', 'divideOpacity', 'divideWidth', 'dropShadow', 'fill', 'flex', 'flexBasis', 'flexGrow', 'flexShrink', 'fontFamily', 'fontSize', 'fontWeight', 'gap', 'gradientColorStops', 'gradientColorStopPositions', 'grayscale', 'gridAutoColumns', 'gridAutoRows', 'gridColumn', 'gridColumnEnd', 'gridColumnStart', 'gridRow', 'gridRowEnd', 'gridRowStart', 'gridTemplateColumns', 'gridTemplateRows', 'height', 'hueRotate', 'inset', 'invert', 'keyframes', 'letterSpacing', 'lineHeight', 'listStyleType', 'listStyleImage', 'margin', 'lineClamp', 'maxHeight', 'maxWidth', 'minHeight', 'minWidth', 'objectPosition', 'opacity', 'order', 'outlineColor', 'outlineOffset', 'outlineWidth', 'padding', 'placeholderColor', 'placeholderOpacity', 'ringColor', 'ringOffsetColor', 'ringOffsetWidth', 'ringOpacity', 'ringWidth', 'rotate', 'saturate', 'scale', 'screens', 'scrollMargin', 'scrollPadding', 'sepia', 'skew', 'space', 'spacing', 'stroke', 'strokeWidth', 'supports', 'data', 'textColor', 'textDecorationColor', 'textDecorationThickness', 'textIndent', 'textOpacity', 'textUnderlineOffset', 'transformOrigin', 'transitionDelay', 'transitionDuration', 'transitionProperty', 'transitionTimingFunction', 'translate', 'size', 'width', 'willChange', 'zIndex'",
+  "offset": 0
+ },
+ "unknown value of an empty theme": {
+  "request": "@tailwind utilities;\n.a { top: theme('nope.x') }\n",
+  "reason": "'nope.x' does not exist in your theme config. Your theme has the following top-level keys: ",
+  "offset": 26
+ },
+ "only a comment and a string name Tailwind's rules": {
+  "request": "/* for a page with @tailwind utilities */\n.a { content: '@tailwind base'; color: theme('colors.brand') }\n",
+  "sources": [ 0, 42, 47, 74 ],
+  "css": "/* for a page with @tailwind utilities */\n.a { content: '@tailwind base'; color: #123456 }\n",
+  "files": [ "DIR/tailwind.config.js", "DIR/colors.js" ],
+  "globs": []
  }
 }

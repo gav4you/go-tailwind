@@ -163,6 +163,7 @@ func (m *jsModule) isIn(at jsread.Stmt, v any, name string) bool {
 	if v == any(globalThis) {
 		return m.isGlobal(at, name)
 	}
+	m.sure(at, v, name)
 	_, _, ok := m.own(at, v, name)
 	return ok || m.inherits(at, v, name)
 }
@@ -190,7 +191,10 @@ func (m *jsModule) remove(at jsread.Stmt, v any, name string) bool {
 		if x, ok := x.(*jsNative); ok && x.bound != nil {
 			bound = true
 		} else if isAnyObject(v) {
-			m.unsupported(at, "this delete")
+			if _, _, ok := m.own(at, v, name); ok {
+				m.unsupported(at, "this delete")
+			}
+			return true
 		}
 	}
 	_, attrs, ok := m.own(at, v, name)

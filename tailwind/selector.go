@@ -694,6 +694,30 @@ func getClassesIgnoringNot(selector string) []string {
 	return out
 }
 
+// plainClass reports whether a selector is one class and nothing else, as most are, and
+// has no escapes.
+func plainClass(selector string) bool {
+	return len(selector) > 1 && selector[0] == '.' && isPlainName(selector[1:])
+}
+
+// plainCompound reports whether s has only names, classes, ids and pseudo-classes, with
+// nothing between them, no arguments, no escapes and no mistake.
+func plainCompound(s string) bool {
+	return !strings.ContainsAny(s, "\\ >+~,") && plainSelector(s)
+}
+
+// isPlainName reports whether s has only characters of names, or none.
+func isPlainName(s string) bool {
+	for i := range len(s) {
+		switch c := s[i]; {
+		case 'a' <= c && c <= 'z', 'A' <= c && c <= 'Z', '0' <= c && c <= '9', c == '-', c == '_':
+		default:
+			return false
+		}
+	}
+	return true
+}
+
 // ClassOf returns the last class at the top level of the first selector, which
 // JavaScript's modifySelectors() gives as className.
 func ClassOf(selector string) string {

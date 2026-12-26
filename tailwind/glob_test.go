@@ -1,13 +1,14 @@
 package tailwind
 
 import (
-	"encoding/json"
+	"cmp"
 	"os"
 	"os/exec"
 	"path"
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -66,42 +67,54 @@ func (g *globTree) make(t *testing.T) string {
 
 // TestGlobFiles checks GlobFiles against the files Tailwind 3 itself
 // finds: reference/make-glob-fixtures.cjs made the same folders and recorded
-// them. GLOB_FIXTURE names one more recording, of random folders and globs.
+// them.
 func TestGlobFiles(t *testing.T) {
-	for _, name := range []string{"../testdata/glob.json", os.Getenv("GLOB_FIXTURE")} {
-		if name == "" {
+	var trees []globTree
+	readJSON(t, "../testdata/glob.json", &trees)
+	for _, tree := range trees {
+		t.Run(tree.Name, tree.check)
+	}
+}
+
+// TestGlobFilesRandom does the same with random folders and globs
+// (reference/fuzz/globs.mjs). GLOB_CASES names a recording of others.
+func TestGlobFilesRandom(t *testing.T) {
+	var recorded struct {
+		Version string
+		Trees   []globTree
+	}
+	readJSON(t, cmp.Or(os.Getenv("GLOB_CASES"), "../testdata/random/globs.json.gz"), &recorded)
+	if recorded.Version != Version || len(recorded.Trees) == 0 {
+		t.Fatalf("%d folders of Tailwind %s", len(recorded.Trees), recorded.Version)
+	}
+	for i, tree := range recorded.Trees {
+		t.Run(strconv.Itoa(i), tree.check)
+	}
+}
+
+func (g *globTree) check(t *testing.T) {
+	t.Parallel()
+	root := g.make(t)
+	for _, c := range g.Cases {
+		content := slices.Clone(c.Content)
+		for i := range content {
+			content[i] = strings.Replace(content[i], "/ROOT/", filepath.ToSlash(root)+"/", 1)
+		}
+		files, err := GlobFiles(filepath.Join(root, c.Dir), content)
+		if err != nil {
+			t.Errorf("%s %q: %v", c.Dir, c.Content, err)
 			continue
 		}
-		b, err := os.ReadFile(name)
-		if err != nil {
-			t.Fatal(err)
+		if !slices.IsSorted(files) {
+			t.Errorf("%s %q: not sorted: %q", c.Dir, c.Content, files)
 		}
-		var trees []globTree
-		if err := json.Unmarshal(b, &trees); err != nil {
-			t.Fatal(err)
+		got := []string{}
+		for _, f := range files {
+			got = append(got, strings.TrimPrefix(realPath(f), realPath(root)+"/"))
 		}
-		for _, tree := range trees {
-			t.Run(tree.Name, func(t *testing.T) {
-				root := tree.make(t)
-				for _, c := range tree.Cases {
-					files, err := GlobFiles(filepath.Join(root, c.Dir), c.Content)
-					if err != nil {
-						t.Errorf("%s %q: %v", c.Dir, c.Content, err)
-						continue
-					}
-					if !slices.IsSorted(files) {
-						t.Errorf("%s %q: not sorted: %q", c.Dir, c.Content, files)
-					}
-					got := []string{}
-					for _, f := range files {
-						got = append(got, strings.TrimPrefix(realPath(f), realPath(root)+"/"))
-					}
-					slices.Sort(got)
-					if want := slices.Sorted(slices.Values(c.Files)); !slices.Equal(got, want) {
-						t.Errorf("%s %q:\n got %q\nwant %q", c.Dir, c.Content, got, want)
-					}
-				}
-			})
+		slices.Sort(got)
+		if want := slices.Sorted(slices.Values(c.Files)); !slices.Equal(got, want) {
+			t.Errorf("%s %q:\n got %q\nwant %q", c.Dir, c.Content, got, want)
 		}
 	}
 }

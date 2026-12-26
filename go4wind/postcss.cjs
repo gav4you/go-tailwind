@@ -90,7 +90,7 @@ module.exports = (options = {}) => {
           const { input, start } = toSource(place, inputs)
           throw input.error(reason, start.line, start.column, { plugin: 'go4wind' })
         }
-        const node = isTailwind4 ? root : nodes.get(offset)
+        const node = isTailwind4 || (offset === 0 && !nodes.has(0)) ? root : nodes.get(offset)
         throw node ? node.error(reason, { plugin: 'go4wind' }) : new Error(reason)
       }
 
@@ -103,7 +103,7 @@ module.exports = (options = {}) => {
         const sourceOf = (offset) => (nodes.get(offset) || root).source
         root.raws = { ...root.raws, ...answer.root.raws }
         root.removeAll()
-        root.append(toNodes(answer.root.nodes, sourceOf, postcss))
+        appendNodes(root, answer.root.nodes, sourceOf, postcss)
         return
       }
 
@@ -131,7 +131,6 @@ function print(root, postcss) {
   const nodes = new Map()
   postcss.stringify(root, (text, node, type) => {
     if (node === root) return // a byte order mark, which stays with root
-    text = text.replace(/\r\n/g, '\n')
     if (node && type !== 'end') nodes.set(length, node)
     css += text
     length += Buffer.byteLength(text)
@@ -139,14 +138,19 @@ function print(root, postcss) {
   return { css, nodes }
 }
 
-// toNodes returns PostCSS's nodes for those that Tailwind 3 made. Each gets its
-// children all at once, or PostCSS would give them the raws of each other.
-function toNodes(list, sourceOf, postcss) {
-  return list.map(({ type, nodes, source, ...parts }) => {
-    const node = postcss[type](parts)
-    node.source = sourceOf(source)
-    return nodes ? node.append(toNodes(nodes, sourceOf, postcss)) : node
-  })
+// appendNodes adds the nodes that Tailwind 3 made to parent, and returns that. It adds
+// them all at once, or PostCSS would give them the raws of each other.
+function appendNodes(parent, list, sourceOf, postcss) {
+  parent.append(
+    list.map(({ type, nodes, source, orphan, ...parts }) => {
+      const node = postcss[type](parts)
+      node.source = sourceOf(source)
+      return nodes ? appendNodes(node, nodes, sourceOf, postcss) : node
+    }),
+  )
+  // Some have no parent, as in Tailwind. PostCSS prints them in another way
+  list.forEach(({ orphan }, i) => orphan && (parent.nodes[i].parent = undefined))
+  return parent
 }
 
 const tooOld = 'go4wind: the program is older than this file with the plugin. Update it, or have it write the file again: go4wind -postcss-plugin'

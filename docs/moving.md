@@ -23,6 +23,7 @@ If PostCSS builds your stylesheet, as in `postcss input.css -o static/app.css`, 
 - **Options that do nothing,** such as `--clean`, or `--content` with Tailwind 4, get a warning. Tailwind says nothing. An option that looks like a typing mistake, such as `--minfy`, is an error.
 - **Without a config,** `go4wind` scans all files for Tailwind 3 too. Tailwind's command then finds no class, and gives a warning.
 - **What Go puts into a project** isn't scanned: compiled programs, go4wind's own source in `vendor`, and Go's caches, which a CI job can have there. They are full of class names that no page uses.
+- **What SQLite keeps beside a database**, such as `app.db-wal`, isn't scanned either, from version 1.2 on. Tailwind ignores only `app.db`, so the words of your data are class names for it.
 - **`tailwindcss init`** writes a config that has to be filled in. The one from [`go4wind init`](../README.md#start-a-project) is complete. In a project that has nothing for Tailwind 3 yet, add `-tailwind 3`. A PostCSS config, which `-p` asks for, isn't needed.
 - **Tailwind's program without Node,** for version 4, writes the base styles with other quotes and line breaks than the npm package. `go4wind` writes them as the npm package does. With `--minify` all three are the same.
 
@@ -92,7 +93,7 @@ Then it builds the project with the old and the new config and says whether the 
 - **`-o`** is the file to write: the config itself, or another name in its directory, because paths in a config are relative to it. Without `-o`, the new config is printed.
 - **Node can use the new config too,** for example while a front end is still built there.
 - **What was replaced stays as it is.** It no longer follows the environment, the date or files that the old code read. When one of those changes, migrate the old config again.
-- **What needs an engine is left out,** with a note that says where: functions for `content.extract` and `content.transform`, and what a plugin does for some classes in a way that can't be written down.
+- **What needs an engine is left out,** with a note that says where, such as what a plugin does for some classes in a way that can't be written down. Functions for `content.extract` and `content.transform` stay from version 1.2 on, because `go4wind` can run them then.
 - **Checked:** the configs of [143 public npm packages](config.md#configs-that-run-code) give the same CSS after it, and so do 41 of 43 popular plugins with every class that they have. The other two differ for a few rare classes, which [the notes](../NOTES.md#moving-a-config-away-from-the-engine) name.
 
 ## What else Node did

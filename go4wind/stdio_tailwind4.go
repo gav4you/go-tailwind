@@ -194,9 +194,16 @@ func (s *stdio) buildTree(req stdioRequest, a *stdioAnswer) error {
 
 // buildText is for a stylesheet that Vite or webpack has read.
 func (s *stdio) buildText(req stdioRequest, a *stdioAnswer) error {
-	if !tailwind4.MayHaveTailwind(req.CSS) || req.Webpack != nil && !webpackRules.MatchString(req.CSS) {
+	switch {
+	case req.Webpack != nil && !webpackRules.MatchString(req.CSS):
 		a.Unchanged = true
 		return nil
+	case !tailwind4.MayHaveTailwind(req.CSS):
+		// npm @tailwindcss/vite parses it nevertheless, and stops at a mistake
+		err := tailwind4.CheckSyntax(req.CSS, req.From)
+		a.fail(err)
+		a.Unchanged = err == nil
+		return err
 	}
 	b, done := s.builderFor(req)
 	defer done()
@@ -210,8 +217,14 @@ func (s *stdio) buildText(req stdioRequest, a *stdioAnswer) error {
 	}
 	_, err := s.buildSheet(b, a)
 	if b.isForVite() {
-		a.Files = slices.DeleteFunc(a.Files, crashesVite.MatchString)
+		a.Files = slices.DeleteFunc(a.Files, crashesVite)
 	}
+	a.fail(err)
+	return err
+}
+
+// fail says where a mistake is that has a place.
+func (a *stdioAnswer) fail(err error) {
 	if wrong := (*tailwind4.Error)(nil); errors.As(err, &wrong) {
 		a.Error = &stdioError{Reason: wrong.Message, Offset: -1}
 		if at := wrong.Place; at != nil {
@@ -219,16 +232,17 @@ func (s *stdio) buildText(req stdioRequest, a *stdioAnswer) error {
 			a.Error.Line, a.Error.Column = at.Position()
 		}
 	}
-	return err
 }
 
 // webpackRules matches what a stylesheet needs to have for npm @tailwindcss/webpack,
 // which leaves one as it is that has only functions like `theme(…)`.
 var webpackRules = lazyregexp.New(`@(import|reference|theme|variant|config|plugin|apply|tailwind)\b`)
 
-// crashesVite matches a file that npm @tailwindcss/vite does not watch, because Vite
-// can't: https://github.com/tailwindlabs/tailwindcss/issues/16877
-var crashesVite = lazyregexp.New(`[#?].*\.svg$`)
+// crashesVite reports whether it is a file that npm @tailwindcss/vite does not watch,
+// because Vite can't: https://github.com/tailwindlabs/tailwindcss/issues/16877
+func crashesVite(file string) bool {
+	return strings.HasSuffix(file, ".svg") && strings.ContainsAny(file, "#?")
+}
 
 // give takes a new version of the stylesheet.
 func (b *Builder) give(given []byte, tree *tailwind4.Tree) {

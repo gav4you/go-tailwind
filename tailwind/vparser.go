@@ -317,6 +317,12 @@ func vpStringify(nodes []*vpNode) string {
 
 // listSplit is postcss's list.split.
 func listSplit(s string, seps string, last bool) []string {
+	if !strings.ContainsAny(s, seps) && utf8.ValidString(s) {
+		if !last && s == "" {
+			return nil
+		}
+		return []string{jsTrim(s)}
+	}
 	var out []string
 	var cur strings.Builder
 	split := false

@@ -255,6 +255,7 @@ type spParser struct {
 	source  string
 	tokens  []selToken // without the comments
 	starts  []int      // where in source they are
+	noted   []bool     // whether a comment comes after them
 	i       int
 	current *spNode // the selector that is being read
 	spaces  string  // for the next node
@@ -270,10 +271,15 @@ func spParse(selector string) (root *spNode, ok bool) {
 	p := &spParser{source: selector, current: &spNode{kind: spSelector}}
 	at := 0
 	for _, t := range tokens {
-		if last := len(p.tokens) - 1; t.kind == ' ' && last >= 0 && p.tokens[last].kind == ' ' {
+		switch last := len(p.tokens) - 1; {
+		case t.kind == 'c':
+			if last >= 0 {
+				p.noted[last] = true
+			}
+		case t.kind == ' ' && last >= 0 && p.tokens[last].kind == ' ':
 			p.tokens[last].text += t.text // there was a comment between them
-		} else if t.kind != 'c' {
-			p.tokens, p.starts = append(p.tokens, t), append(p.starts, at)
+		default:
+			p.tokens, p.starts, p.noted = append(p.tokens, t), append(p.starts, at), append(p.noted, false)
 		}
 		at += len(t.text)
 	}
@@ -360,14 +366,17 @@ func (p *spParser) add(n *spNode, namespace string) {
 const noNamespace = "\x00"
 
 func (n *spNode) setNamespace(text string) {
-	n.namespace, n.rawNamespace = unesc(text), ""
-	if n.namespace != "*" && n.namespace != "&" {
-		if escaped := cssescIdentifier(n.namespace); escaped != n.namespace {
-			n.rawNamespace = escaped
-		}
-	}
+	n.escapeNamespace(unesc(text))
 	if n.namespace != text && n.rawNamespace == "" {
 		n.rawNamespace = text
+	}
+}
+
+// escapeNamespace takes a namespace without escapes.
+func (n *spNode) escapeNamespace(name string) {
+	n.namespace, n.rawNamespace = name, ""
+	if escaped := cssescIdentifier(name); escaped != name && name != "*" && name != "&" {
+		n.rawNamespace = escaped
 	}
 }
 
@@ -533,8 +542,8 @@ func (p *spParser) parentheses(root *spNode) {
 			if last.raw != "" {
 				last.raw += text
 			}
-			if last.value += text; last.kind == spAttribute {
-				last.attr.quote = ""
+			if last.value += text; last.kind == spAttribute { // takes values with escapes
+				last.value, last.attr.quote = unesc(last.value), ""
 			}
 		}
 	}
@@ -609,50 +618,71 @@ func (p *spParser) attribute() {
 		p.i++
 	}
 	in := p.tokens[start:p.i]
-	if len(in) == 1 && in[0].kind != 'w' {
+	noted := slices.Contains(p.noted[start-1:p.i], true)
+	if len(in) == 1 && in[0].kind != 'w' && !noted || len(in) == 0 && noted {
 		p.fail()
 	}
-	kind := func(i int) byte {
-		if i < len(in) {
-			return in[i].kind
+	// next is the kind of what comes after token i: 'c' is a comment, and 0 the end.
+	next := func(i int) byte {
+		switch {
+		case p.noted[start+i]:
+			return 'c'
+		case i+1 < len(in):
+			return in[i+1].kind
 		}
 		return 0
 	}
-	// follows is kind for a token that the original takes for granted.
+	// follows is next where the original takes it for granted that there is something.
 	follows := func(i int) byte {
-		if i >= len(in) {
+		kind := next(i)
+		if kind == 0 {
 			p.fail()
 		}
-		return in[i].kind
+		return kind
 	}
 	a := &spAttr{}
 	n := &spNode{kind: spAttribute, attr: a}
 	const nothing = -1
-	last := nothing // the part that was read last
-	spaced := false // there is space after it
-	raws := false   // something is written in another way than its value says
-	early := false  // and that was in front of a namespace that starts with "*"
-	space := ""     // in front of the first part
-	operator := 0   // the token that the operator starts with
+	last := nothing                   // the part that was read last
+	spaced := false                   // there is space after it
+	raws := false                     // something is written in another way than its value says
+	early := false                    // and that was in front of the namespace
+	space := ""                       // in front of the first part
+	remark := false                   // there is a comment, too
+	operator := 0                     // the token that the operator starts with
+	first := func() (before string) { // is called for the first part
+		raws = raws || space != "" || remark
+		before, space, remark = space, "", false
+		return before
+	}
+	namespace := func(text string) {
+		if !n.hasNamespace {
+			early = raws
+		}
+		n.namespace += text
+		n.hasNamespace, last = true, spNamespace
+	}
 	for i, t := range in {
+		if p.noted[start+i-1] {
+			remark, raws = remark || last == nothing, raws || last != nothing
+		}
 		if a.operator == "" {
 			operator = i
 		}
 		switch t.kind {
 		case ' ':
 			if spaced = true; last == nothing {
-				space, raws = space+t.text, true
+				space += t.text
 			} else {
 				a.spaces[last].after += t.text
 			}
 			continue
 		case '*':
-			if follows(i+1) == '=' {
+			if follows(i) == '=' {
 				a.operator, last = t.text, spOperator
 			} else if !n.hasNamespace || last == spNamespace && !spaced {
-				early = early || raws && !n.hasNamespace
-				n.namespace += t.text // without the space, as in the original
-				n.hasNamespace, last, space = true, spNamespace, ""
+				first() // without the space, as in the original
+				namespace(t.text)
 			}
 		case '$', '^':
 			if t.kind == '$' && last == spValue {
@@ -662,25 +692,25 @@ func (p *spParser) attribute() {
 				}
 				continue
 			}
-			if follows(i+1) == '=' {
+			if follows(i) == '=' {
 				a.operator, last = t.text, spOperator
 			}
 		case '>':
 			if t.text != "~" && t.text != "|" {
 				break
 			}
-			if follows(i+1) == '=' {
+			if follows(i) == '=' {
 				a.operator, last = t.text, spOperator
 			} else if t.text == "|" && !n.hasNamespace && a.name == "" {
 				n.hasNamespace = true
 			}
 		case 'w':
 			switch {
-			case kind(i+1) == '>' && in[i+1].text == "|" && kind(i+2) != 0 && kind(i+2) != '=' && a.operator == "" && !n.hasNamespace:
-				n.namespace, n.hasNamespace, last = t.text, true, spNamespace
+			case i+2 < len(in) && in[i+1].text == "|" && in[i+2].kind != '=' && a.operator == "" && !n.hasNamespace:
+				namespace(t.text) // The original reads [a/**/|b] as [ab].
 			case a.name == "" || last == spName && !spaced:
-				if space != "" {
-					a.spaces[spName].before, space = space, ""
+				if before := first(); before != "" {
+					a.spaces[spName].before = before
 				}
 				a.name += t.text
 				last = spName
@@ -725,20 +755,21 @@ func (p *spParser) attribute() {
 		}
 		spaced = false
 	}
-	if written := p.source[p.starts[start-1] : p.starts[p.i]+1]; strings.Contains(written, "/*") {
-		a.source = written
+	if noted {
+		a.source = p.source[p.starts[start-1] : p.starts[p.i]+1]
 		if a.operator != "" && !a.hasValue { // The original only prints an operator that has a value.
 			a.source = p.source[p.starts[start-1]:p.starts[start+operator]] + "]"
 		}
 	}
+	raws = raws || p.noted[p.i-1]
 	if strings.Contains(a.name, `\`) {
 		a.name, a.rawName, raws = unesc(a.name), a.name, true
 	}
 	switch written := n.namespace; {
-	case strings.Contains(written, `\`):
+	case strings.Contains(written, `\`) && !early:
 		n.namespace, n.rawNamespace = unesc(written), written
 	case !raws || early:
-		n.setNamespace(written)
+		n.escapeNamespace(unesc(written))
 	}
 	p.add(n, "")
 	p.i++

@@ -128,7 +128,7 @@ func (r *moduleRule) load(load func(ModuleRequest) (Module, error)) {
 	}
 	module, err := load(ModuleRequest{Kind: r.kind, ID: r.id, Base: r.base})
 	if err != nil {
-		panic(thrown{err})
+		panic(thrown{err: err})
 	}
 	r.module = module
 }
@@ -150,7 +150,7 @@ func (r *moduleRule) plugin() *tailwind.PluginDef {
 	if r.module.PluginWithOptions != nil {
 		plugin, err := r.module.PluginWithOptions(r.options)
 		if err != nil {
-			panic(thrown{err})
+			panic(thrown{err: err})
 		}
 		return plugin
 	}
@@ -215,7 +215,7 @@ func (s *stylesheet) applyConfigs(files []configFile) {
 	user, config, err := ds.resolveConfigs(files, s.replaced)
 	if err != nil {
 		ds.findGuilty(files, s.replaced, err)
-		panic(thrown{err})
+		panic(thrown{err: err})
 	}
 	for i, p := range config.plugins {
 		if p.Warning != "" && !slices.Contains(s.warnings, p.Warning) {
@@ -234,7 +234,7 @@ func (s *stylesheet) applyConfigs(files []configFile) {
 	ds.theme.applyConfig(user.theme)
 	section := func(name string) any { v, _ := user.theme.section(name); return v }
 	for name, steps := range entries(section("keyframes")) {
-		ds.theme.addKeyframes(atRule("@keyframes", name, cssInJS(steps)...))
+		ds.theme.addKeyframes(atRule("@keyframes", name, cssInJS(ds.budget, steps)...))
 	}
 	ds.applyVariantValues(user.theme)
 	ds.applyScreens(section("screens"))
@@ -306,7 +306,7 @@ func (s *stylesheet) runPlugin(i int, p configPlugin, config *resolvedConfig) {
 	}
 	port, err := p.Port(err)
 	if err != nil {
-		panic(thrown{err})
+		panic(thrown{err: err})
 	}
 	panic(usePort{i, port})
 }

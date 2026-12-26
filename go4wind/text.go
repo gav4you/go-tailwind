@@ -120,7 +120,8 @@ func (o TextOptions) build(res *Result) error {
 		return err
 	}
 	names := content.Candidates()
-	if css, err = c.Build(names); err != nil {
+	classes := (&tailwind4Engine{}).classesIn(names, c)
+	if css, err = c.Build(classes); err != nil {
 		return err
 	}
 	last := Options{Minify: o.Minify, Optimize: o.Optimize, Browsers: o.Browsers}
@@ -136,7 +137,7 @@ func (o TextOptions) build(res *Result) error {
 		CSS:        styleEnd.ReplaceAllString(out.CSS, `<\/$1`),
 		Candidates: len(names),
 		Version:    4,
-		Warnings:   slices.Concat(c.Warnings(), unclosed(c), openImports(c), lateImports(c), unusedSources(c), last.withoutLayers(), leftOut(out.Skipped, places4(c, starts(out.Skipped)))),
+		Warnings:   slices.Concat(c.Warnings(), unclosed(c), openImports(c), lateImports(c), withoutEffect(c, css, classes), unusedSources(c), last.withoutLayers(), leftOut(out.Skipped, places4(c, starts(out.Skipped)))),
 	}
 	return nil
 }

@@ -20,7 +20,7 @@ let optional
 try { optional = require('./not-there') } catch { optional = { fallback: true } }
 
 function* unused() { yield 1 } // only what runs has to be read
-const id = 'id-' + Date.now().toString(16) + (Math.random() * 16777216 | 0).toString(16), idOf = (x) => id + x // and only what is used has a value
+const id = 'id-' + Date.now().toString(16) + (Math.random() * 16777216 | 0).toString(16), idOf = (x) => id + x
 
 module.exports = {
   flatten: flatten(nested),
@@ -96,12 +96,14 @@ module.exports = {
     return [promises.map((x) => typeof x), promises.every(Boolean), Array.isArray(promises[0]), promises[0] === promises[1], typeof early,
       Object.getOwnPropertyNames(declared), text.call(early), text.call(declared), text.call(plain), early instanceof Function, async]
   }),
+  safeIntegers: [1, -5, 0x1fffffffffffff, 0x20000000000000, 1.5, NaN, Infinity, '1'].map((n) => Number.isSafeInteger(n)),
   updates: run((log) => { let i = 1; const o = { n: 5, l: [1] }; log(i++ + ++i); log(o.n--); log(--o.n); o.l[0]++; o['l'][1] = i--; i <<= 3; i |= 1; i ^= 2; return [i, o, ~i, i & 9, i >> 1, -9 >>> 28] }),
   random: run((log) => {
     let start = Date.now(), name = `n${-Math.floor(Math.random() * 1e6)}`.slice(0, 5)
     start = 5
     console.log(start) // has a value now
     for (let i = 0, now = +(Date.now() / 1e3).toFixed(2); i < 2; i++) { const key = Math.random().toString(36).substring(2, 9); log(i) }
+    var most = 0x20000000000000, any = (Math.random() * most) & 0x1fffff ? function () { return most } : function () { return 0 } // as in bignumber.js
     return [start, typeof idOf]
   }),
   timed: run(() => { const start = Date.now(), part = Math.random(); console.log(`read in ${Date.now() - start} ms`, part, { start }); return 'timed' }),
@@ -208,5 +210,28 @@ module.exports = {
   comparedObjects: ((o, f) => [o == null, null == o, o == 'null', o == 0, o == o, o != {}, f == 'a', 'a' == f, f == o, [o] == '', [[1]] == 1])({ toString: () => null, valueOf: () => null }, Object.assign(() => {}, { toString: () => 'a' })),
   quiet: run((log) => { console.group('a'); console.info('b'); console.table([{ c: 1 }]); console.time('d'); console.timeEnd('d'); console.debug('e'); console.groupEnd(); log(typeof console.dir); return console.log('f') === undefined }),
   comparing: [1 == '1', '' == 0, null == 0, [1] == 1, 'a' == ['a'], ({}) == '[object Object]', '10' > 9, [2] > 1, 'b' > 'a', null >= 0],
+  inLanguage: [
+    ['b', 'B', 'a', 'A', 'a-1', 'a_1', 'a10', 'a2', '2xl', '10xl', '#x', ''].sort((a, b) => a.localeCompare(b, 'en')),
+    ['p-10', 'p-2', 'P-2', 'p-02', 'p_2', 'p-'].sort((a, b) => a.localeCompare(b, ['de', 'en'], { numeric: true, sensitivity: 'base' })),
+    ['b', 'B', 'a', 'A'].sort((a, b) => a.localeCompare(b, 'sv', { caseFirst: 'upper' })), 'a b-c'.localeCompare('abc', 'fr', { ignorePunctuation: true }), 'a'.localeCompare('B', 'en', undefined),
+    'Big'.toLocaleUpperCase('en'), 'Big'.toLocaleLowerCase('de-AT'), (1234567.8915).toLocaleString('en-US'), (-0.0004).toLocaleString('en'),
+  ],
+  defining: ((o) => [Reflect.defineProperty(o, 'a', { value: 1 }), Reflect.defineProperty(o, 'a', { value: 2 }), Reflect.defineProperty(Object.freeze({}), 'b', { value: 1 }), o.a, Object.keys(o)])({}),
+  resolved: run((log) => { // what needs no change is still the config's own, and a change to it is seen in both
+    const resolveConfig = require('tailwindcss/resolveConfig'), plugin = require('tailwindcss/plugin')
+    const handler = plugin(() => {}, { theme: { glow: { a: 1 }, extend: { spacing: { 5: '5px' } } } }), brand = ({ opacityValue = 1 }) => `x${opacityValue}`
+    const o = {
+      presets: [{ theme: { screens: { md: '1px' }, spacing: { 1: '1px' } } }], content: ['a.html'], safelist: ['b'], daisyui: { themes: ['a'] }, plugins: [handler, false],
+      theme: { fontFamily: { sans: ['a', 'b'] }, width: ({ theme }) => theme('spacing'), extend: { colors: { x: { 1: 'red' }, brand }, height: { a: '1px' } } },
+    }
+    const c = resolveConfig(o), t = c.theme
+    log([t.padding === t.spacing, t.width === t.spacing, t.spacing === o.presets[0].theme.spacing, t.screens === o.presets[0].theme.screens, t.fontFamily.sans === o.theme.fontFamily.sans])
+    log([t.colors === o.theme.extend.colors, t.colors.x === o.theme.extend.colors.x, t.colors.brand === brand, t.colors.brand({}), c.presets === o.presets, c.content.files === o.content, c.safelist === o.safelist, c.daisyui === o.daisyui, c.theme === o.theme])
+    log([c.plugins === o.plugins, c.plugins.indexOf(handler), c.plugins.length, c.corePlugins.length > 100, c.corePlugins.includes('preflight'), Object.keys(c.content), c.content.extract, c.prefix])
+    t.colors.x[2] = 'blue'; t.colors.y = 'green'; t.spacing[9] = '9px'; t.glow.b = 2; t.newer = {}; c.content.files.push('b.html'); c.plugins.push(1)
+    const again = resolveConfig(o)
+    log([o.theme.extend.colors.x, o.theme.extend.colors.y, o.content, o.plugins.length, handler.config.theme.glow, again.theme.glow, again.theme.spacing, again.theme.colors.x, again.theme.newer])
+    return [t.padding, t.width, t.backgroundColor.y, resolveConfig(c).theme.width]
+  }),
   tailwind: run(() => { colors.brand = '#abc'; delete colors.lightBlue; defaultTheme.fontFamily.sans.unshift('Inter'); return [require('tailwindcss/colors').brand, 'lightBlue' in colors, require('tailwindcss/defaultTheme').fontFamily.sans.slice(0, 2)] }),
 }

@@ -1,6 +1,9 @@
 // Plugins that work on others: they call the function of a plugin, change its config, give it
-// an API with functions of their own, and change selectors with postcss-selector-parser.
+// an API with functions of their own, and change selectors with postcss-selector-parser. Some
+// of the others are from npm.
 const plugin = require('tailwindcss/plugin')
+const forms = require('@tailwindcss/forms')({ strategy: 'class' }), animate = require('tailwindcss-animate')
+const ratio = require('@tailwindcss/aspect-ratio'), typography = require('@tailwindcss/typography')({ className: 'text' })
 const parser = require('postcss-selector-parser')
 const pc = require('picocolors')
 
@@ -46,10 +49,26 @@ const scoped = (name, inner) => plugin((api) => {
   })
 }, { ...inner.config, theme: { extend: { ...inner.config.theme.extend, zIndex: { [name]: '77' } } } })
 
+/** The names of an object with something before them. */
+const renamed = (o, before) => Object.fromEntries(Object.entries(o).map(([name, value]) => [before + name, value]))
+
 module.exports = {
   content: ['./index.html'],
   plugins: [
     gaps,
+    plugin((api) => {
+      forms.handler(api)
+      ratio.handler({ ...api, matchComponents: (makers, { values }) => api.matchComponents(renamed(makers, 'box-'), { values: { ...values, 20: '20' } }) })
+    }, ratio.config),
+    { ...animate, handler: (api) => animate.handler({ ...api, matchUtilities: (makers, options) => api.matchUtilities(renamed(makers, 'go-'), options) }) },
+    plugin(({ addComponents, addVariant, prefix, e, theme }) => {
+      const change = scope('page')
+      typography.handler({
+        prefix, e, theme,
+        addVariant: (name, format) => addVariant(`${name}-inside`, format),
+        addComponents: (all) => addComponents(all.map((styles) => Object.fromEntries(Object.entries(styles).map(([selector, style]) => [change(selector), style])))),
+      })
+    }, { theme: { typography: { DEFAULT: { css: { ...typography.config.theme.typography.base.css[0], maxWidth: '65ch' } } } } }),
     scoped('shop', cards({ name: 'tile' })),
     cards,
     plugin(({ addVariant }) => {

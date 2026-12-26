@@ -94,11 +94,17 @@ func (g *migration) value(v goja.Value, p place, depth int) any {
 		}
 		var note string
 		for _, k := range keys {
-			if p.in(k) == inReaders && p != inReaders && !isNullish(o.Get(k)) {
-				note = readers[k]
+			v := o.Get(k)
+			if in := p.in(k); (in == inExtract || in == inTransform) && p != in && !isNullish(v) {
+				var f any
+				if g.try(func() { f = g.value(v, in, depth+1) }) != nil {
+					note, g.leftOut = readers[k], true
+					continue
+				}
+				x = append(x, property{str(k), f})
 				continue
 			}
-			x = append(x, property{str(k), g.value(o.Get(k), p.in(k), depth+1)})
+			x = append(x, property{str(k), g.value(v, p.in(k), depth+1)})
 		}
 		if note != "" {
 			return noted{note, x}
@@ -108,12 +114,12 @@ func (g *migration) value(v goja.Value, p place, depth int) any {
 	panic(errUnwritable)
 }
 
-// readers are the functions for the content. go4wind has no way to call them.
+// readers are the notes about functions for the content that go4wind can't read.
 var readers = map[string]string{
-	"extract":          "go4wind can't use content.extract, so it is left out",
-	"transform":        "go4wind can't use content.transform, so it is left out",
-	"defaultExtractor": "go4wind can't use defaultExtractor, so it is left out",
-	"extractors":       "go4wind can't use extractors, so they are left out",
+	"extract":          "go4wind can't read content.extract, so it is left out",
+	"transform":        "go4wind can't read content.transform, so it is left out",
+	"defaultExtractor": "go4wind can't read defaultExtractor, so it is left out",
+	"extractors":       "go4wind can't read extractors, so they are left out",
 }
 
 // string is a string, as a path from the file when it is one in its directory.
@@ -131,6 +137,15 @@ func (g *migration) function(o *goja.Object, p place) any {
 	switch p {
 	case inCall:
 		return o // for the call to write
+	case inExtract, inTransform:
+		if text, ok := g.source(o).(code); ok {
+			for _, x := range []code{text, "function " + text} { // it can be a method
+				if g.reads(g.style.text(x, "", 0), o, p) {
+					return x
+				}
+			}
+		}
+		panic(errUnwritable)
 	case inSection:
 		args := g.e.sectionArgs(&tailwind.FuncArgs{Theme: g.theme})
 		return g.first(o, p, "",
@@ -146,7 +161,13 @@ func (g *migration) function(o *goja.Object, p place) any {
 				}
 				return code("(" + m[1] + ": any) =>" + m[2])
 			},
-			func() any { return g.value(g.e.call(f, args...), inColors, 0) })
+			func() any {
+				x := g.value(g.e.call(f, args...), inColors, 0)
+				if !reflect.DeepEqual(g.value(g.e.call(f, args...), inColors, 0), x) {
+					return noted{"a function that gives something else each time always gives the same now", x}
+				}
+				return x
+			})
 	case inColors:
 		return g.color(o, f)
 	case inDark:

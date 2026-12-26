@@ -36,6 +36,13 @@ With Tailwind 3 a color only takes an opacity when the config says where it goes
 
 If the variable holds a color, write `color-mix(in srgb, var(--brand) calc(<alpha-value> * 100%), transparent)` in the config. If it holds only the numbers, such as `16 185 129`, write `rgb(var(--brand) / <alpha-value>)`.
 
+When there are more than 20 problems, the last lines say what most of them have in common:
+
+    go4wind: 41 of the 48 problems have one cause: the theme in input.css lacks the colors "muted", "border" and "card"
+    go4wind: 48 problems in 7 files
+
+In Go this is in `res.Remarks`.
+
 It also says why a class that exists is not in the stylesheet. Tailwind only finds a class that is written in full, in a file that it scans:
 
     views/status.templ:11:18: "text-green-700" and "text-red-700" are put together at run time, so Tailwind does not see them; write them out in full
@@ -44,13 +51,41 @@ It also says why a class that exists is not in the stylesheet. Tailwind only fin
 
 [Below](#classes-that-tailwind-does-not-see) is what to do about these.
 
+With Tailwind 4 it also finds rules of your own that switch Tailwind's classes off:
+
+    input.css:12:1: ".card" is in no layer, so "p-8" in views/home.templ:7 and 3 more of Tailwind's classes have no effect. To let them win, put the rule into @layer components
+
+[Your own CSS](config.md#your-own-css) says why, and what to do.
+
+Of two classes for the same thing, the one that comes later in Tailwind's CSS wins, wherever they are in the list. So this heading is white, and not a gradient:
+
+    views/cart.templ:45:112: "text-transparent" has no effect next to "text-white", which comes later in Tailwind's CSS
+
+That is only reported when the class that you wrote last loses. Take the other one out. If the classes come from several places, as in a component, [merge them](go.md#merge-conflicting-classes).
+
+A class that is there under a condition has to win against those that are always there. Here the open tab looks like all others:
+
+```templ
+<a class={ "border-b-2 border-transparent", templ.KV("border-blue-600", isOpen) }>
+```
+
+    views/tabs.templ:4:56: "border-blue-600" has no effect next to "border-transparent", which is always there and comes later in Tailwind's CSS
+
+Tailwind sorts the colors by their names, so blue comes before gray, red, transparent and white. Give the other class the opposite condition, here `templ.KV("border-transparent", !isOpen)`. The check also reads `{{if}}` in templates, `clsx` and `? :` in JavaScript, and the attributes that Alpine, Datastar, Vue and Svelte have for this.
+
+With Tailwind 4 it can also be `hidden` that loses. Next to `inline-flex`, `inline-block` or `table` the element shows, and with Tailwind 3 it did not:
+
+    views/toolbar.templ:8:19: "hidden" has no effect next to "inline-flex", which comes later in Tailwind's CSS
+
+HTML's attribute `hidden` always works there, and so does `hidden!`. Use one of them, too, when a script hides such an element, because the check doesn't see that.
+
 It checks the files that a [build](command.md) scans, without tests and bundled scripts. With Tailwind 4 it also leaves out documents and data, such as Markdown and JSON. To check other files, name them after the options. `-c`, `-content`, `-cwd`, `-frontend`, `-i`, `-plugins` and `-tailwind` work as they do for a build. Without `-i` it uses the stylesheet in the project that has `@import "tailwindcss"`, if there is just one. The exit status is 1 when there are problems and 2 when it could not check, because the stylesheet doesn't build or [no classes are found](command.md#when-no-classes-are-found).
 
 Tailwind 4 takes class names from every text file of the project. When a file that is no page makes a large part of the stylesheet, such as a plugin or instructions for an AI assistant, there is a remark with the line that leaves it out:
 
     go4wind: 304 of the 369 KB of CSS are only for class names in .github/instructions/daisyui.instructions.md. If your app does not use them, add this at the end of input.css: @source not "./.github/instructions/daisyui.instructions.md";
 
-Some projects do that on purpose, so it does not count as a problem. In Go it is in `res.Remarks`.
+Some projects do that on purpose, so it does not count as a problem. In Go it is in `res.Remarks` too.
 
 It can also be one of your tests. Put this in the project's root folder, for example in `classes_test.go`:
 

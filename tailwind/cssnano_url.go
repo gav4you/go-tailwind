@@ -4,6 +4,9 @@ package tailwind
 // without quotes where they need none.
 
 import (
+	"encoding/binary"
+	"fmt"
+	"net/netip"
 	"path"
 	"strconv"
 	"strings"
@@ -116,8 +119,8 @@ type webURL struct {
 }
 
 // normalizeURL is npm normalize-url as cssnano has it. ok is false for a URL
-// that stays as it is: other schemes, and what is no URL. Hosts that need more
-// than lower case, such as names that are not ASCII, count as those.
+// that stays as it is: other schemes, and what is no URL. Names that are not ASCII
+// count as those.
 func normalizeURL(s string) (short string, ok bool) {
 	s = jsTrim(s)
 	relative := strings.HasPrefix(s, "//")
@@ -173,15 +176,35 @@ func isOtherURL(s string) bool {
 		s = s[:end]
 	}
 	at := strings.LastIndexByte(s, '@')
-	if s = s[at+1:]; strings.HasPrefix(s, "[") {
-		return true
-	}
-	host, port, hasPort := strings.Cut(s, ":")
-	if host == "" && (at >= 0 || hasPort) || strings.ContainsAny(host, "\x00 <>[\\]^|") {
+	host, port, hasPort := cutPort(s[at+1:])
+	switch {
+	case strings.HasPrefix(host, "["):
+		if _, ok := shortIPv6(host); !ok {
+			return false
+		}
+	case host == "" && (at >= 0 || hasPort) || strings.ContainsAny(host, "\x00 <>[\\]^|"):
 		return false
 	}
 	_, err := strconv.ParseUint(port, 10, 16)
 	return port == "" || err == nil
+}
+
+// cutPort cuts a host off the port behind it. An address in brackets has colons.
+func cutPort(s string) (host, port string, found bool) {
+	inside := false
+	for i := range len(s) {
+		switch s[i] {
+		case '[':
+			inside = true
+		case ']':
+			inside = false
+		case ':':
+			if !inside {
+				return s[:i], s[i+1:], true
+			}
+		}
+	}
+	return s, "", false
 }
 
 func parseWebURL(s string) (*webURL, bool) {
@@ -219,11 +242,13 @@ func parseWebURL(s string) (*webURL, bool) {
 // setAuthority reads user:password@host:port, or the host of a file.
 func (u *webURL) setAuthority(s string) bool {
 	if u.scheme == "file" {
-		if s = strings.ToLower(s); s == "localhost" {
-			s = ""
+		if s != "" && !u.setHost(s) {
+			return false
 		}
-		u.host = s
-		return s == "" || isPlainHost(s)
+		if u.host == "localhost" {
+			u.host = ""
+		}
+		return true
 	}
 	if at := strings.LastIndexByte(s, '@'); at >= 0 {
 		const special = " \"#<>?^`{}/:;=@[\\]|"
@@ -237,8 +262,7 @@ func (u *webURL) setAuthority(s string) bool {
 		}
 		s = s[at+1:]
 	}
-	host, port, _ := strings.Cut(s, ":")
-	u.host = strings.ToLower(host)
+	host, port, _ := cutPort(s)
 	if port != "" {
 		n, err := strconv.ParseUint(port, 10, 16)
 		if err != nil {
@@ -248,26 +272,74 @@ func (u *webURL) setAuthority(s string) bool {
 			u.port = ":" + strconv.FormatUint(n, 10)
 		}
 	}
-	return isPlainHost(u.host)
+	return u.setHost(host)
 }
 
-// isPlainHost reports a name in ASCII, or an address with four numbers.
-func isPlainHost(host string) bool {
-	for i := range len(host) {
-		if c := host[i]; c <= ' ' || c >= 0x7f || strings.IndexByte(`#%/:<>?@[\]^|`, c) >= 0 {
+// setHost reads a name or an address. It reports false where the standard has no host,
+// and for names that are not ASCII, which would take the tables of IDNA.
+func (u *webURL) setHost(s string) (ok bool) {
+	if strings.HasPrefix(s, "[") {
+		u.host, ok = shortIPv6(s)
+		return ok
+	}
+	if s, ok = jsuri.DecodeComponent(s); s == "" || !ok {
+		return false
+	}
+	for i := range len(s) {
+		if c := s[i]; c <= ' ' || c >= 0x7f || strings.IndexByte(`#%/:<>?@[\]^|`, c) >= 0 {
 			return false
 		}
 	}
-	parts := strings.Split(strings.TrimSuffix(host, "."), ".")
-	if last := parts[len(parts)-1]; last == "" || !isDigit(last[0]) || strings.Trim(last, "0123456789") != "" && !strings.HasPrefix(last, "0x") {
-		return host != ""
+	u.host = strings.ToLower(s)
+	parts := strings.Split(strings.TrimSuffix(u.host, "."), ".")
+	last := parts[len(parts)-1]
+	if _, err := ipv4Number(last); last == "" || strings.Trim(last, "0123456789") != "" && err != nil {
+		return true
 	}
-	for _, part := range parts {
-		if n, err := strconv.ParseUint(part, 10, 8); err != nil || strconv.FormatUint(n, 10) != part {
+	// A host that ends in a number is an address: its last number stands for all bytes that
+	// are missing
+	if len(parts) > 4 {
+		return false
+	}
+	var address uint64
+	for i, part := range parts {
+		size := 8
+		if i == len(parts)-1 {
+			size = 8 * (4 - i)
+		}
+		n, err := ipv4Number(part)
+		if err != nil || n>>size > 0 {
 			return false
 		}
+		address = address<<size | n
 	}
-	return len(parts) == 4 && !strings.HasSuffix(host, ".")
+	u.host = netip.AddrFrom4([4]byte(binary.BigEndian.AppendUint32(nil, uint32(address)))).String()
+	return true
+}
+
+// ipv4Number reads a part of an address, such as 127, 0177 and 0x7f.
+func ipv4Number(s string) (uint64, error) {
+	base := 10
+	if digits, found := strings.CutPrefix(s, "0x"); found {
+		s, base = "0"+digits, 16
+	} else if len(s) > 1 && s[0] == '0' {
+		base = 8
+	}
+	return strconv.ParseUint(s, base, 64)
+}
+
+// shortIPv6 writes an address in brackets in its shortest form.
+func shortIPv6(s string) (short string, ok bool) {
+	address, closed := strings.CutSuffix(s[1:], "]")
+	ip, err := netip.ParseAddr(address)
+	if !closed || err != nil || !ip.Is6() || ip.Zone() != "" {
+		return "", false
+	}
+	if short = ip.String(); ip.Is4In6() { // has the last four bytes as 1.2.3.4
+		b := ip.As16()
+		short = fmt.Sprintf("::ffff:%x:%x", binary.BigEndian.Uint16(b[12:]), binary.BigEndian.Uint16(b[14:]))
+	}
+	return "[" + short + "]", true
 }
 
 func (u *webURL) pathname() string { return "/" + strings.Join(u.path, "/") }

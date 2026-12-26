@@ -13,20 +13,26 @@ import (
 
 // BuildError is an error Tailwind would throw while processing the CSS.
 type BuildError struct {
-	Msg    string
-	reason string // Msg without the place it begins with
-	at     *Node  // that place
+	Msg string
+	// Catchable is set for what Tailwind itself throws in a function for plugins. A plugin
+	// in JavaScript can catch that.
+	Catchable bool
+	reason    string // Msg without the place it begins with
+	at        *Node  // that place
 }
 
 func (e *BuildError) Error() string { return e.Msg }
 
 // Place splits the message into the reason and where that is in the input
-// stylesheet ([Node.SourceOffset]). offset is -1 if it isn't there, and reason
-// the whole message.
+// stylesheet ([Node.SourceOffset]), which is 0 for the stylesheet as a whole. offset is
+// -1 if it isn't there, and reason the whole message.
 func (e *BuildError) Place() (reason string, offset int) {
 	if e.at != nil {
 		if offset = e.at.SourceOffset(); offset >= 0 {
 			return e.reason, offset
+		}
+		if e.at.comesFromRoot() {
+			return e.reason, 0
 		}
 	}
 	return e.Msg, -1
@@ -550,7 +556,7 @@ func applyImportantSelector(selector, important string) string {
 
 // substituteScreenAtRules turns `@screen md` into the screen's @media query.
 func (c *Context) substituteScreens(root *Node) {
-	screens := normalizeScreens(c.cfg.Theme.values["screens"])
+	screens := normalizeScreens(c.cfg.Theme.lookup("screens"))
 	root.WalkAtRules(func(n *Node) {
 		if n.Name != "screen" {
 			return

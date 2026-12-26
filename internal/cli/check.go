@@ -19,7 +19,8 @@ scans, one a line:
   views/home.templ:12:20: unknown class "flx"; did you mean "flex"?
 
 It also reports classes that Tailwind does not see, because they are put
-together at run time or in a page that no content pattern matches.
+together at run time or in a page that no content pattern matches, and ones
+that have no effect because another class or a rule of the project wins.
 
 It exits with status 1 when there are any and 2 when it could not check.
 

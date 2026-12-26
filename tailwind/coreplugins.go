@@ -63,9 +63,9 @@ var corePlugins = sync.OnceValue(func() map[string]Plugin {
 		panic("static_plugins.json: " + err.Error())
 	}
 	plugins := map[string]Plugin{}
-	static := v.(*Obj).values["static"].(*Obj)
+	static := v.(*Obj).lookup("static").(*Obj)
 	for _, name := range static.names {
-		calls := static.values[name].([]any)
+		calls := static.lookup(name).([]any)
 		plugins[name] = staticPlugin(calls)
 	}
 	maps.Copy(plugins, dynamicPlugins())
@@ -76,10 +76,10 @@ func staticPlugin(calls []any) Plugin {
 	return func(api *PluginAPI) {
 		for _, c := range calls {
 			call := c.(*Obj)
-			styles := call.values["styles"]
-			switch call.values["type"] {
+			styles := call.lookup("styles")
+			switch call.lookup("type") {
 			case "addDefaults":
-				api.AddDefaults(call.values["group"].(string), styles.(*Obj))
+				api.AddDefaults(call.lookup("group").(string), styles.(*Obj))
 			case "addBase":
 				api.AddBase(styles)
 			case "addComponents":
@@ -121,7 +121,7 @@ type cupOpts struct {
 	filterDefault          bool
 }
 
-var emptyObj = func() *Obj { return &Obj{values: map[string]any{}} }
+var emptyObj = func() *Obj { return &Obj{} }
 
 func defaultsRef(group string) fixed { return fixed{"@defaults " + group, nil} }
 
@@ -165,7 +165,7 @@ func withoutKey(o *Obj, key string) *Obj {
 	c := emptyObj()
 	for _, k := range o.names {
 		if k != key {
-			c.Set(k, o.values[k])
+			c.Set(k, o.lookup(k))
 		}
 	}
 	return c
@@ -193,14 +193,26 @@ func transformItem(prefix, variable string) cupItem {
 
 // colorUtility registers matchUtilities with flattened colors.
 func colorUtility(api *PluginAPI, themeKey string, dropDefault bool, types []TypeSpec, utils ...NamedUtility) {
-	values := flattenColorPalette(api.colorsOf(themeKey))
-	if dropDefault {
-		values = withoutKey(values, "DEFAULT")
-	}
+	values := api.palette(api.colorsOf(themeKey), func(colors any) *Obj {
+		values := flattenColorPalette(colors)
+		if dropDefault {
+			return withoutKey(values, "DEFAULT")
+		}
+		return values
+	})
 	if types == nil {
 		types = t("color", "any")
 	}
-	api.MatchUtilities(utils, MatchOptions{Values: values, Types: types})
+	api.MatchUtilities(utils, MatchOptions{values: values, Types: types})
+}
+
+// palette returns flatten(colors), the values of a utility, for when a class first asks
+// for one: each of 20 utilities has all colours, and most stylesheets use few of them.
+func (a *PluginAPI) palette(colors any, flatten func(colors any) *Obj) func() *Obj {
+	if len(a.ctx.cfg.Plugins) > 0 { // one of these could change the colours before that
+		colors = cloneDeep(colors)
+	}
+	return sync.OnceValue(func() *Obj { return flatten(colors) })
 }
 
 func (a *PluginAPI) corePluginEnabled(name string) bool {
@@ -726,7 +738,7 @@ func animationPlugin(api *PluginAPI) {
 	keyframes := map[string]*Obj{}
 	if kf := api.ThemeObj("keyframes"); kf != nil {
 		for _, k := range kf.names {
-			keyframes[k] = NewObj("@keyframes "+prefixName(k), kf.values[k])
+			keyframes[k] = NewObj("@keyframes "+prefixName(k), kf.lookup(k))
 		}
 	}
 	api.MatchUtilities([]NamedUtility{{"animate", func(value any, _ any) []*Obj {
@@ -842,7 +854,7 @@ func gradientPlugin(api *PluginAPI) {
 	transparentTo := func(v any) string {
 		return jsString(withAlphaValue(v, float64(0), "rgb(255 255 255 / 0)"))
 	}
-	opts := MatchOptions{Values: flattenColorPalette(api.Theme("gradientColorStops")), Types: t("color", "any")}
+	opts := MatchOptions{values: api.palette(api.Theme("gradientColorStops"), flattenColorPalette), Types: t("color", "any")}
 	posOpts := MatchOptions{Values: api.ThemeObj("gradientColorStopPositions"), Types: t("length", "percentage")}
 	api.MatchUtilities([]NamedUtility{{"from", func(v any, _ any) []*Obj {
 		return []*Obj{NewObj("@defaults gradient-color-stops", emptyObj(),

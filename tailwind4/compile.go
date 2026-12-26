@@ -147,7 +147,7 @@ func (ds *designSystem) compileCandidate(c *candidate, respectImportant bool) (r
 	}()
 	if err != nil {
 		if ds.budget.isSpent() {
-			panic(thrown{err})
+			panic(thrown{err: err})
 		}
 		return nil
 	}

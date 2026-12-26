@@ -71,18 +71,28 @@ func (n *Node) fail(format string, a ...any) {
 }
 
 // SourceOffset is the byte in the input stylesheet where the text begins that n
-// comes from, with "\r\n" counted as one, or -1 if it comes from no place there.
-// As in Tailwind's source maps, a rule that takes the place of a @tailwind or
-// @apply rule comes from that rule, and one from a @layer comes from there.
+// comes from, or -1 if it comes from no place there. As in Tailwind's source maps, a
+// rule that takes the place of a @tailwind or @apply rule comes from that rule, and
+// one from a @layer comes from there.
 func (n *Node) SourceOffset() int {
+	if n.comesFromRoot() {
+		return -1
+	}
 	if n.from != nil {
 		n = n.from
 	}
 	if n.src == nil || !n.src.input {
 		return -1
 	}
+	if n.Type == DeclNode && strings.IndexByte("*_", n.src.css[n.pos]) >= 0 {
+		return n.pos + 1 // PostCSS counts it to the space in front
+	}
 	return n.pos
 }
+
+// comesFromRoot is for the rules of variants without `@tailwind variants`. They come
+// from the stylesheet as a whole.
+func (n *Node) comesFromRoot() bool { return n.from != nil && n.from.Type == RootNode }
 
 // comeFrom notes that n and what is in it take the place of o.
 func (n *Node) comeFrom(o *Node) {

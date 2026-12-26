@@ -56,11 +56,11 @@ func asValue(modifier string, opts *UtilOptions, validate func(string) bool) (an
 	if validate == nil {
 		validate = alwaysValid
 	}
-	if v, ok := lookupValue(opts.values, modifier); ok {
+	if v, ok := lookupValue(opts.values(), modifier); ok {
 		return v, true
 	}
 	if opts.supportsNegativeValues && strings.HasPrefix(modifier, "-") {
-		return asNegativeValue(modifier[1:], opts.values, validate)
+		return asNegativeValue(modifier[1:], opts.values(), validate)
 	}
 	return resolveArbitraryValue(modifier, validate)
 }
@@ -106,13 +106,13 @@ func splitUtilityModifier(modifier string) (string, string, bool) {
 }
 
 func asColor(modifier string, opts *UtilOptions, cfg *Config) (any, bool) {
-	if v, ok := lookupValue(opts.values, modifier); ok {
+	if v, ok := lookupValue(opts.values(), modifier); ok {
 		return parseColorFormat(v), true
 	}
 	color, alpha, hasAlpha := splitUtilityModifier(modifier)
 	if hasAlpha {
 		var normalized any
-		if v, ok := lookupValue(opts.values, color); ok {
+		if v, ok := lookupValue(opts.values(), color); ok {
 			normalized = v
 		} else if isArbitraryValue(color) {
 			normalized = color[1 : len(color)-1]
@@ -135,7 +135,7 @@ func asColor(modifier string, opts *UtilOptions, cfg *Config) (any, bool) {
 }
 
 func asLookupValue(modifier string, opts *UtilOptions) (any, bool) {
-	return lookupValue(opts.values, modifier)
+	return lookupValue(opts.values(), modifier)
 }
 
 var typeValidators = map[string]func(string) bool{
@@ -177,7 +177,7 @@ var explicitTypeRe = lazyregexp.New(`^[\w-_]+$`)
 
 // coerceValue returns (value, type, utilityModifier, ok).
 func coerceValue(types []TypeSpec, modifier string, opts *UtilOptions, cfg *Config) (any, string, any, bool) {
-	if opts.values != nil && opts.values.Has(modifier) {
+	if opts.values().Has(modifier) {
 		for _, t := range types {
 			if r, ok := typeMap(t.Type, modifier, opts, cfg); ok && r != nil {
 				return r, t.Type, nil, true

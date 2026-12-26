@@ -40,19 +40,20 @@ var libraryNames = map[string]string{
 		setMinutes:3 setMonth:2 setSeconds:2 setTime setUTCDate setUTCFullYear:3 setUTCHours:4 setUTCMilliseconds
 		setUTCMinutes:3 setUTCMonth:2 setUTCSeconds:2 setYear toDateString:0 toGMTString:0 toISOString:0 toJSON
 		toLocaleDateString:0 toLocaleString:0 toLocaleTimeString:0 toString:0 toTimeString:0 toUTCString:0 valueOf:0`,
-	"decodeURI":          "",
-	"decodeURIComponent": "",
-	"encodeURI":          "",
-	"encodeURIComponent": "",
-	"Error":              "captureStackTrace:2",
-	"escape":             "",
-	"Function":           "",
-	"Function.prototype": "apply:2 bind call toString:0",
-	"isFinite":           "",
-	"isNaN":              "",
-	"JSON":               "parse:2 stringify:3",
-	"Map":                "",
-	"Map.prototype":      "clear:0 delete entries:0 forEach get has keys:0 set:2 values:0",
+	"decodeURI":           "",
+	"decodeURIComponent":  "",
+	"encodeURI":           "",
+	"encodeURIComponent":  "",
+	"Error":               "captureStackTrace:2",
+	"escape":              "",
+	"Function":            "",
+	"Function.prototype":  "apply:2 bind call toString:0",
+	"Generator.prototype": "next return throw", // which has no name of its own in JavaScript
+	"isFinite":            "",
+	"isNaN":               "",
+	"JSON":                "parse:2 stringify:3",
+	"Map":                 "",
+	"Map.prototype":       "clear:0 delete entries:0 forEach get has keys:0 set:2 values:0",
 	"Math": `abs acos acosh asin asinh atan atan2:2 atanh cbrt ceil clz32 cos cosh exp expm1 floor fround hypot:2 imul:2
 		log log10 log1p log2 max:2 min:2 pow:2 random:0 round sign sin sinh sqrt tan tanh trunc`,
 	"Number":           "isFinite isInteger isNaN isSafeInteger parseFloat parseInt:2",
@@ -101,6 +102,7 @@ var otherNames = map[string]string{
 	"DataView.prototype":    "buffer byteLength byteOffset getFloat16 setFloat16",
 	"Error":                 "isError prepareStackTrace stackTraceLimit",
 	"Function.prototype":    "arguments caller",
+	"Generator.prototype":   "drop every filter find flatMap forEach map reduce some take toArray",
 	"JSON":                  "isRawJSON rawJSON",
 	"Map":                   "groupBy",
 	"Map.prototype":         "size",
@@ -122,7 +124,7 @@ var otherNames = map[string]string{
 var librarySymbols = map[string]string{
 	"Array": "species", "Array.prototype": "iterator unscopables", "ArrayBuffer": "species", "ArrayBuffer.prototype": "toStringTag",
 	"BigInt.prototype": "toStringTag", "DataView.prototype": "toStringTag", "Date.prototype": "toPrimitive",
-	"Function.prototype": "hasInstance", "JSON": "toStringTag", "Map": "species", "Map.prototype": "iterator toStringTag",
+	"Function.prototype": "hasInstance", "Generator.prototype": "toStringTag", "JSON": "toStringTag", "Map": "species", "Map.prototype": "iterator toStringTag",
 	"Math": "toStringTag", "Promise": "species", "Promise.prototype": "toStringTag", "Reflect": "toStringTag", "RegExp": "species",
 	"RegExp.prototype": "match matchAll replace search split", "Set": "species", "Set.prototype": "iterator toStringTag",
 	"String.prototype": "iterator", "Symbol.prototype": "toPrimitive toStringTag", "WeakMap.prototype": "toStringTag",
@@ -276,8 +278,8 @@ func (m *jsModule) libraryOwn(at jsread.Stmt, v any, name string) (value any, at
 	return nil, 0, false
 }
 
-// tagOf is what Object.prototype.toString() calls one of JavaScript's or Node's own objects,
-// or "".
+// tagOf is what Object.prototype.toString() calls one of JavaScript's or Node's own objects, or
+// an object of one of their classes, or "".
 func (m *jsModule) tagOf(h *jsHost) string {
 	switch h {
 	case globalThis:
@@ -290,7 +292,7 @@ func (m *jsModule) tagOf(h *jsHost) string {
 	class, isProto := isPrototype(h)
 	switch {
 	case !h.library || class == "Iterator":
-		return ""
+		return h.tag()
 	case !isProto:
 		return h.name
 	case class == "Date" || class == "RegExp":
@@ -359,13 +361,12 @@ func prototypeMethod(class, name string) (method func(c *jsCall) any, fits func(
 	switch class {
 	case "Array":
 		method, fits = listMethod(name), fitsList(name)
-	case "Boolean":
-		fits = isBoolean
-		if name == "valueOf" {
-			method = func(c *jsCall) any { return c.this == true }
-		}
+	case "Boolean", "Symbol":
+		fits = func(v any) bool { return classOf(v) == class }
 	case "Function":
 		return functionMethod(name), isFunction
+	case "Generator":
+		return generatorMethod(name), isAny
 	case "Map", "Set", "WeakMap", "WeakSet":
 		return mapMethod(class, name), func(v any) bool { return classOf(v) == class }
 	case "Number":
@@ -404,6 +405,8 @@ func (m *jsModule) fromClass(v any, class, name string, at jsread.Stmt) any {
 			known = f.v8
 		case *jsIter:
 			known = false
+		default:
+			known = class != "Generator"
 		}
 		if known {
 			c, _ := m.global(&jsread.Ident{Name: class})

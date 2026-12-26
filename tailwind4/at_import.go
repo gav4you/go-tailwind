@@ -138,7 +138,7 @@ func (i *foundImport) read(load loaders, left int64) (ast []*node, base string, 
 	defer locate(i.src)
 	sheet, err := load.stylesheet(i.rule.uri, i.base)
 	if err != nil {
-		panic(thrown{err})
+		panic(thrown{err: err})
 	}
 	ast, unclosed := sheet.parse(i.src)
 	if unclosed != nil {
