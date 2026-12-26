@@ -305,9 +305,10 @@ func (m *jsModule) isPrototypeOf(at jsread.Stmt, proto, v any) bool {
 
 // enumerable lists the names that for (... in v) visits.
 func (m *jsModule) enumerable(at jsread.Stmt, v any) []any {
-	var out []any
-	for _, kv := range m.listed(at, v) {
-		out = append(out, kv.k)
+	kvs := m.listed(at, v)
+	out := make([]any, len(kvs))
+	for i, kv := range kvs {
+		out[i] = kv.k
 	}
 	v = m.targetOf(at, v, "getPrototypeOf")
 	if !inheritsMore(v) {
@@ -340,7 +341,7 @@ func (m *jsModule) enumerable(at jsread.Stmt, v any) []any {
 // class of the config.
 func (m *jsModule) evalNew(s *jsScope, x *jsread.New) any {
 	id, ok := x.Fn.(*jsread.Ident)
-	if ok && s.find(id.Name) == nil && m.run.made[id.Name] == nil {
+	if ok && m.variable(s, id.No, id.Name) == nil && m.run.made[id.Name] == nil {
 		if class := jsClass(id.Name); class != nil {
 			return class(&jsCall{name: id.Name, m: m, at: x, args: m.evalList(s, x, x.Args)})
 		}
@@ -383,8 +384,10 @@ func (m *jsModule) construct(at jsread.Node, fn any, args []any, target any) any
 	}
 	var result any
 	switch {
-	case f.fn.Body != nil:
-		result = m.runFunc(at, f, frame)
+	case f.fn.Body.Stmts != nil:
+		s := m.run.newCall(f)
+		s.call = frame
+		result = m.runFunc(at, f, s)
 	case frame.unset: // it only calls super(...args)
 		m.callSuper(at, frame, args)
 	}
@@ -571,19 +574,19 @@ func (m *jsModule) later(f func()) (needsEngine *UnsupportedError) {
 }
 
 func (m *jsModule) newClass(s *jsScope, x *jsread.Class) *jsFunc {
-	s = newScope(s)
+	s = m.run.newScope(s, x.Scope)
 	s.strict = true
 	proto := ownObj()
 	class := &jsClassParts{derived: x.Extends != nil}
 	f := &jsFunc{m: m, fn: x.Constructor, scope: s, more: &jsParts{prototype: proto, made: true, fixed: true, home: proto, class: class}}
 	if x.Name != "" { // it is not there yet
-		s.vars.set(x.Name, &jsVar{unready: true})
+		s.vars[0].state = isUnready
 	}
 	private := map[string]*jsPrivate{}
 	for i := range x.Members {
 		if d := &x.Members[i]; d.Private && private[d.Name] == nil {
 			private[d.Name] = &jsPrivate{name: d.Name, method: !d.Field}
-			s.vars.set(d.Name, &jsVar{value: private[d.Name], constant: true})
+			*s.get(d.Name) = jsVar{private[d.Name], isConst}
 		}
 	}
 	if x.Extends != nil {
@@ -644,7 +647,7 @@ func (m *jsModule) newClass(s *jsScope, x *jsread.Class) *jsFunc {
 		m.grow(d.At, 0, entrySize)
 	}
 	if x.Name != "" {
-		s.vars.set(x.Name, &jsVar{value: f, constant: true})
+		s.vars[0] = jsVar{f, isConst}
 	}
 	for _, d := range static {
 		m.addField(d, f)
@@ -784,7 +787,7 @@ func (m *jsModule) compiledClass(x *jsread.Class) bool {
 	if fields != nil && others != nil {
 		m.unsupported(others, "a class with fields and private ones")
 	}
-	if f := x.Constructor; objects && f.Super != nil && !slices.ContainsFunc(f.Body, func(st jsread.Stmt) bool {
+	if f := x.Constructor; objects && f.Super != nil && !slices.ContainsFunc(f.Body.Stmts, func(st jsread.Stmt) bool {
 		e, ok := st.(*jsread.ExprStmt)
 		return ok && e.X == f.Super
 	}) {
@@ -807,7 +810,7 @@ func filled(x *jsread.Class) bool {
 			return false
 		}
 	}
-	body := x.Constructor.Body
+	body := x.Constructor.Body.Stmts
 	if x.Constructor.Super != nil && len(body) > 0 {
 		body = body[1:] // super(), or compiledClass stops
 	}

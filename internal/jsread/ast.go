@@ -5,7 +5,11 @@
 // Unsupported node, so whoever walks the tree can say what and where it is.
 package jsread
 
-import "fmt"
+import (
+	"fmt"
+	"maps"
+	"slices"
+)
 
 // Error is a syntax error.
 type Error struct {
@@ -35,11 +39,80 @@ type BigInt string
 // passes over it. In a JSON config, a string there is the name of a Go plugin.
 type PluginName string
 
+// Scope has the names that a piece of code declares for itself, each of them once.
+type Scope struct {
+	Names []string
+	// Those from Late up to Early are of let, const and class: they have no value before that
+	// statement ran.
+	Late, Early int
+	// First are the functions and imports, which give their names a value before all else runs.
+	First []Stmt
+	// Kept is set if something can use the names when the code has come to its end: a function
+	// or a class in it, or the object arguments.
+	Kept bool
+	// Sloppy is the same Scope for code that is not in strict mode, if there it has more names:
+	// Hoisted of a Func.
+	Sloppy *Scope
+	index  map[string]int // where the names are, once somebody has asked for one of many
+}
+
+// manyNames is from how many names on a Scope has an index.
+const manyNames = 9
+
+// Find is where a name is in the Scope, or -1.
+func (s *Scope) Find(name string) int {
+	if s.index != nil {
+		if i, ok := s.index[name]; ok {
+			return i
+		}
+		return -1
+	}
+	return slices.Index(s.Names, name)
+}
+
+// add gives the Scope a name, if it has not got it, and returns where it is.
+func (s *Scope) add(name string) int {
+	i := s.Find(name)
+	if i >= 0 {
+		return i
+	}
+	i, s.Names = len(s.Names), append(s.Names, name)
+	switch {
+	case s.index != nil:
+		s.index[name] = i
+	case len(s.Names) >= manyNames:
+		s.index = make(map[string]int, len(s.Names))
+		for i, name := range s.Names {
+			s.index[name] = i
+		}
+	}
+	return i
+}
+
+// With is the Scope with some more names that it lacks. The others stay where they are.
+func (s *Scope) With(names ...string) *Scope {
+	more := *s
+	more.Names, more.index = slices.Clone(s.Names), maps.Clone(s.index)
+	for _, name := range names {
+		more.add(name)
+	}
+	return &more
+}
+
+// Body is a list of statements. Stmts is nil if there is none, as for an If without else. Scope is
+// nil if they declare nothing.
+type Body struct {
+	Stmts []Stmt
+	Scope *Scope
+}
+
 type (
-	// Ident is a name.
+	// Ident is a name. No is a number that nothing else has in the file, from 1 on, for who runs
+	// the code and wants to keep something for each name.
 	Ident struct {
 		At
 		Name string
+		No   int32
 	}
 	// This is the word this.
 	This struct{ At }
@@ -116,12 +189,13 @@ type (
 		Index    Node
 		Optional bool // ?.
 	}
-	// Call is Fn(Args).
+	// Call is Fn(Args). No is a number that no other Call has in the file, from 1 on.
 	Call struct {
 		At
 		Fn       Node
 		Args     []Node
 		Optional bool // ?.()
+		No       int32
 	}
 	// Assign is Target Op Value, Op being "=", "+=", ... Target is an Ident, a Member
 	// or, in [a, b] = c, a *Pattern.
@@ -151,22 +225,28 @@ type (
 		Name   string
 		Params []*Pattern
 		Rest   *Pattern
-		Body   []Stmt
+		Body   Body
 		Result Node
-		Vars   []string // what the var statements in Body declare
+		// Scope has the names of the parameters, and those of Body as well if Defaults is not set.
+		// Otherwise they are in the Scope of Body.
+		Scope *Scope
+		Self  *Scope   // for an expression with a Name: that name
+		Vars  []string // what the var statements in Body declare
 		// Hoisted are the functions in the blocks of Body that the code around the block
 		// can use as well. That is so only without strict mode.
-		Hoisted  []string
-		Defaults bool // a parameter has an expression: a default value or a computed name
-		Arrow    bool
-		Plain    bool // made with the word function, and neither async nor a generator
-		Method   bool // a method, getter or setter, which can use super
-		Async    bool
-		Yields   bool // a generator. The Body of an async one is an Unsupported node
-		Class    bool // the constructor of a class. Without one, there is no Body
-		Super    Node // the first super() in the constructor of a class, a *Call
-		Unread   bool // a class that can't be read, as Body says
-		Strict   bool // Body begins with "use strict", or it is in a class
+		Hoisted   []string
+		Defaults  bool // a parameter has an expression: a default value or a computed name
+		Simple    bool // the parameters are nothing but different names, the first ones in Scope
+		Arguments bool // the word arguments is in it, for its own ones
+		Arrow     bool
+		Plain     bool // made with the word function, and neither async nor a generator
+		Method    bool // a method, getter or setter, which can use super
+		Async     bool
+		Yields    bool // a generator. The Body of an async one is an Unsupported node
+		Class     bool // the constructor of a class. Without one, there is no Body
+		Super     Node // the first super() in the constructor of a class, a *Call
+		Unread    bool // a class that can't be read, as Body says
+		Strict    bool // Body begins with "use strict", or it is in a class
 		// Given is the name that a function or class without one of its own gets from where
 		// it is, such as f in `const f = () => {}`. If it is Unsure, a loader that compiles
 		// the file can take it away: it makes this.a = () => {} of a field of a class.
@@ -181,6 +261,7 @@ type (
 		Extends     Node // nil without
 		Constructor *Func
 		Members     []ClassMember // without the constructor
+		Scope       *Scope        // Name, if there is one, and the private names
 	}
 	// Yield is `yield X` in a generator, or `yield* X` with All set. X can be nil.
 	Yield struct {
@@ -224,7 +305,7 @@ func Named(x Node, name string) Node {
 }
 
 // stops makes a function that ends when it is called.
-func (f *Func) stops(body []Stmt) { f.Body, f.Result, f.Plain = body, nil, false }
+func (f *Func) stops(body []Stmt) { f.Body, f.Result, f.Plain = Body{Stmts: body}, nil, false }
 
 // Prop is a property of an object literal: Name or Computed is the key. With
 // Spread set there is neither. With Getter or Setter set, Value is the function in
@@ -279,10 +360,13 @@ type ClassMember struct {
 }
 
 // Pattern is what a value is bound to: a name, { a, b: c = 1, ...rest } or
-// [a, , b].
+// [a, , b]. No is for a name what it is for an Ident. Where the pattern declares the name, in a
+// parameter and with let, const and catch, that is the one at Index in the Scope.
 type Pattern struct {
 	At
 	Name    string
+	No      int32
+	Index   int32
 	Member  *Member       // in an assignment, a property that gets the value
 	Props   []PatternProp // object pattern
 	Elems   []*Pattern    // array pattern, nil for a hole
@@ -346,6 +430,7 @@ type (
 	FuncDecl struct {
 		At
 		Func    *Func
+		Index   int // where its name is in the Scope
 		Export  bool
 		Hoisted bool // see Hoisted of Func
 	}
@@ -358,15 +443,16 @@ type (
 	If struct {
 		At
 		Test       Node
-		Then, Else []Stmt
+		Then, Else Body
 	}
 	// Loop is for (Init; Test; Step), while (Test) or, with Do set, do ... while
 	// (Test). Test and Step can be nil.
 	Loop struct {
 		At
 		Init       []Stmt
+		Scope      *Scope // what Init declares with let and const, nil for nothing
 		Test, Step Node
-		Body       []Stmt
+		Body       Body
 		Do         bool
 		Labels     []int // of the Labeled around it, for Continue
 	}
@@ -375,9 +461,10 @@ type (
 		At
 		Kind   string // const, let or var, or empty for a variable that is there
 		Target *Pattern
+		Scope  *Scope // what Target declares with let and const, nil for the others
 		X      Node
 		Keys   bool
-		Body   []Stmt
+		Body   Body
 		Labels []int // as in Loop
 	}
 	// Switch is a switch statement.
@@ -385,12 +472,13 @@ type (
 		At
 		X     Node
 		Cases []Case
+		Scope *Scope // what all Cases declare, nil for nothing
 	}
 	// Labeled is name: Body. Label is a number that nothing else in the file has.
 	Labeled struct {
 		At
 		Label int
-		Body  []Stmt
+		Body  Body
 	}
 	// Break ends the loop or switch around it, or if Label is not 0 the Labeled with that
 	// number.
@@ -409,19 +497,20 @@ type (
 		At
 		X Node
 	}
-	// Try is a try statement. Catch and Finally are nil when they are missing,
-	// and so is Param when catch does not name the error.
+	// Try is a try statement. Param is nil when catch does not name the error, and so is Scope,
+	// which has its names.
 	Try struct {
 		At
-		Body    []Stmt
+		Body    Body
 		Param   *Pattern
-		Catch   []Stmt
-		Finally []Stmt
+		Scope   *Scope
+		Catch   Body
+		Finally Body
 	}
 	// Block is { ... }.
 	Block struct {
 		At
-		Body []Stmt
+		Body Body
 	}
 	// Return is a return statement; X can be nil.
 	Return struct {
@@ -450,6 +539,19 @@ type (
 	}
 )
 
+// Locals are the names that an import declares.
+func (d *Import) Locals() (names []string) {
+	for _, name := range []string{d.Default, d.Namespace} {
+		if name != "" {
+			names = append(names, name)
+		}
+	}
+	for _, n := range d.Names {
+		names = append(names, n.Local)
+	}
+	return names
+}
+
 // Case is one case of a switch statement. Test is nil for default.
 type Case struct {
 	Test Node
@@ -463,6 +565,9 @@ type ImportName struct{ Name, Local string }
 type File struct {
 	Name    string
 	Body    []Stmt
+	Scope   *Scope
+	Numbers int      // the largest No of a name in the file
+	Calls   int      // and the largest one of a Call
 	Vars    []string // what its var statements declare, also those in loops and blocks
 	Hoisted []string // as that of a Func
 	Types   bool     // it has syntax that only TypeScript has

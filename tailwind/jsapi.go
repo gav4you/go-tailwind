@@ -247,6 +247,9 @@ func (r *jsRun) convert(v any, api, styles bool, depth int) any {
 		fail("config: a value contains itself")
 	}
 	switch x := v.(type) {
+	case string:
+		r.steps += len(x) / 16
+		return v
 	case jsread.Null:
 		if api {
 			return x
@@ -254,6 +257,7 @@ func (r *jsRun) convert(v any, api, styles bool, depth int) any {
 		return nil
 	case *jsList, []any:
 		items, _ := listOf(x)
+		r.steps += len(items)
 		out := makeList(len(items))
 		for i, e := range items {
 			out[i] = r.convert(e, api, styles, depth+1)
@@ -265,7 +269,8 @@ func (r *jsRun) convert(v any, api, styles bool, depth int) any {
 			panic(x.js.odd)
 		}
 		r.notInherited(x)
-		out := NewObj()
+		r.steps += 4 * x.Len()
+		out := sizedObj(x.Len())
 		for k, e := range r.all(x) {
 			if styles && isFunction(e) { // JavaScript makes a text of it
 				if text, ok := textOfFunction(e); ok {
@@ -950,6 +955,7 @@ func (r *jsRun) convertGo(name string, v any) (out any, changed bool) {
 	case *Node:
 		return cssNode(x), true
 	case []any:
+		r.steps += len(x)
 		list := x
 		for i, e := range x {
 			if e, ok := r.convertGo(name, e); ok {
@@ -961,6 +967,7 @@ func (r *jsRun) convertGo(name string, v any) (out any, changed bool) {
 		}
 		return list, changed
 	case *Obj:
+		r.steps += x.Len()
 		o := x
 		for k, e := range x.All() {
 			if e, ok := r.convertGo(k, e); ok {

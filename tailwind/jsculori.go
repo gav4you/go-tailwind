@@ -28,7 +28,7 @@ func (m *jsModule) isCulori(src []byte) bool {
 // culoriInGo gives the functions of that file to daisyuicolors.go.
 func (m *jsModule) culoriInGo() {
 	set := func(name string, f func(c *jsCall) (any, bool)) *jsFunc {
-		own := m.scope.vars.get(name).value.(*jsFunc)
+		own := m.scope.get(name).value.(*jsFunc)
 		own.inGo = f
 		return own
 	}

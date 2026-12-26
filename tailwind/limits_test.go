@@ -94,7 +94,7 @@ func TestNesting(t *testing.T) {
 		"its objects":         {resolved(nested(`{"a":`, "1", "}", 1_000_000)), "exceeded max depth"},
 		"a config":            {config("a.js", "module.exports = { a: "+nested("[", "", "]", 1_000_000)+" }"), "a.js:1:5020: this is nested too deeply"},
 		"a sum":               {config("a.js", "module.exports = { a: 1"+strings.Repeat("+1", 90_000)+" }"), ""},
-		"a sum in itself":     {deep("f()" + strings.Repeat("+1", 90_000)), tooDeep},
+		"minus in itself":     {deep("f()" + strings.Repeat("-1", 90_000)), tooDeep},
 		"calls in itself":     {deep("f()" + strings.Repeat("()", 90_000)), tooDeep},
 		"objects in itself":   {deep("(" + nested("{a:", "f()", "}", 4_900) + ")"), tooDeep},
 		"blocks in itself":    {deep(nested("{", "f()", "}", 4_900)), tooDeep},

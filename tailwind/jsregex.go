@@ -26,6 +26,8 @@ import (
 	"unicode"
 	"unicode/utf16"
 	"unicode/utf8"
+
+	"github.com/gav4you/go4wind/internal/jsread"
 )
 
 type jsRegex struct {
@@ -37,6 +39,7 @@ type jsRegex struct {
 	names   []string  // of the groups by number, nil when none has one
 	inexact bool      // a group is in a lookbehind, which JavaScript goes through from its end
 	free    sync.Pool // states that matchAllUnits can use again
+	last    *reState  // the one of a config's last search, see jsSearch
 }
 
 // reFlags are the flags that change what a pattern matches. d and g don't:
@@ -78,15 +81,19 @@ type reState struct {
 	loops  []reLoop
 	needs  []needed
 	runs   []unitRun
-	rounds int             // of the groups that repeat, in the match so far
-	behind int             // where the lookbehind has to end that is being matched
-	count  func(units int) // is told how much is tried, unless it is nil
+	rounds int // of the groups that repeat, in the match so far
+	behind int // where the lookbehind has to end that is being matched
+
+	m     *jsModule   // the file whose code searches, or nil
+	at    jsread.Stmt // the place in it
+	short []uint16    // memory for the units of a short text
 }
 
 // tries counts work that can repeat without end, as in /(a+)+b/.
 func (s *reState) tries(units int) {
-	if s.count != nil {
-		s.count(units)
+	if s.m != nil {
+		s.m.run.steps += units / 16
+		s.m.run.count(s.m, s.at)
 	}
 }
 
@@ -792,7 +799,10 @@ func (n *need) met(s *reState, i int) bool {
 	if i < last.lo || i >= last.hi {
 		j := i
 		for j < len(s.in) && s.in[j] != n.unit && (s.in[j] >= 128 || n.run.has(s.in[j])) {
-			j++
+			if j++; j == last.lo { // from here on it is known
+				last.lo = i
+				return last.ok
+			}
 		}
 		*last = needed{i, j + 1, j < len(s.in) && s.in[j] == n.unit}
 	}
@@ -1265,6 +1275,27 @@ func (r *jsRegex) matchAt(s *reState, start int) bool {
 	return r.m.match(s, start)
 }
 
+// find looks for the first match that starts at a unit or later. caps begins with where that
+// starts and ends.
+func (r *jsRegex) find(s *reState, start int) (found bool) {
+	from, tried := start, 0
+	for last := len(s.in) - r.m.first.least; start <= last && !found; start++ {
+		if r.m.first.at(s.in, start) {
+			tried++
+			if found = r.matchAt(s, start); found {
+				s.caps[0], s.caps[1] = start, s.end
+			}
+		}
+		if r.start {
+			break
+		}
+	}
+	if s.m != nil {
+		s.m.run.steps += tried*(1+min(len(r.src)/64, 100)) + (start-from)/16
+	}
+	return found
+}
+
 // matchAllUnits is String.prototype.match with a /g regex: all match
 // strings, scanning by UTF-16 code unit.
 func (r *jsRegex) matchAllUnits(in []uint16) [][2]int {
@@ -1274,23 +1305,10 @@ func (r *jsRegex) matchAllUnits(in []uint16) [][2]int {
 	}
 	s.begin(in)
 	var out [][2]int
-	pos := 0
-	for pos <= len(in) {
-		found := false
-		for start := pos; start <= len(in); start++ {
-			if r.matchAt(s, start) {
-				out = append(out, [2]int{start, s.end})
-				if s.end == start {
-					pos = s.end + 1
-				} else {
-					pos = s.end
-				}
-				found = true
-				break
-			}
-		}
-		if !found {
-			break
+	for pos := 0; r.find(s, pos); {
+		out = append(out, [2]int(s.caps))
+		if pos = s.caps[1]; pos == s.caps[0] {
+			pos++
 		}
 	}
 	s.in = nil
@@ -1318,15 +1336,7 @@ func (r *jsRegex) tester() func(str string) bool {
 			}, str)
 		}
 		s.begin(appendUTF16(s.in[:0], str))
-		for start := 0; start <= len(s.in); start++ {
-			if r.matchAt(s, start) {
-				return true
-			}
-			if r.start {
-				break
-			}
-		}
-		return false
+		return r.find(s, 0)
 	}
 }
 
@@ -1346,6 +1356,12 @@ func jsTrim(s string) string { return strings.TrimFunc(s, isJSSpaceRune) }
 func isJSSpaceRune(r rune) bool { return r < 0x10000 && isJSSpace(uint16(r)) }
 
 func isASCII(s string) bool {
+	for ; len(s) >= 8; s = s[8:] {
+		half := uint32(s[0]) | uint32(s[1])<<8 | uint32(s[2])<<16 | uint32(s[3])<<24
+		if other := uint32(s[4]) | uint32(s[5])<<8 | uint32(s[6])<<16 | uint32(s[7])<<24; (half|other)&0x80808080 != 0 {
+			return false
+		}
+	}
 	for i := range len(s) {
 		if s[i] >= utf8.RuneSelf {
 			return false

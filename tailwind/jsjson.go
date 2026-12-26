@@ -71,6 +71,7 @@ type jsonReader struct {
 // parseJSON reads a text as JSON.parse() does. wrong is the place of a mistake in it,
 // or -1.
 func (m *jsModule) parseJSON(at jsread.Stmt, text string) (v any, wrong int) {
+	m.looks(len(text))
 	r := &jsonReader{m: m, at: at, text: text}
 	level := m.run.level
 	v, ok := r.value()
@@ -387,6 +388,7 @@ func stringify(c *jsCall) any {
 	w := &jsonWriter{c: c, parents: map[any]bool{}}
 	if list, ok := listOf(c.arg(1)); ok {
 		w.names = []string{}
+		c.m.grow(c.at, len(list), entrySize*len(list))
 		seen := map[string]bool{}
 		for _, v := range list {
 			switch v.(type) {
@@ -409,11 +411,12 @@ func stringify(c *jsCall) any {
 		}
 	case string:
 		units := c.m.units(c.at, space)
-		w.space = c.m.text(c.at, units[:min(len(units), 10)])
+		w.space = c.m.cut(c.at, units, 0, min(units.len(), 10)).(string)
 	}
 	if !w.value(w.read(ownObj("", c.arg(0)), c.arg(0), "")) {
 		return nil
 	}
+	w.grew()
 	return w.out.String()
 }
 
@@ -567,8 +570,7 @@ func (w *jsonWriter) object(v any) {
 	w.out.WriteByte('}')
 }
 
-// line begins a line, less levels to the left, if there are any lines. It also counts
-// what was written.
+// line begins a line, less levels to the left, if there are any lines.
 func (w *jsonWriter) line(less int) {
 	if w.space != "" {
 		w.out.WriteByte('\n')
@@ -576,6 +578,11 @@ func (w *jsonWriter) line(less int) {
 			w.out.WriteString(w.space)
 		}
 	}
+	w.grew()
+}
+
+// grew counts what was written since the last time.
+func (w *jsonWriter) grew() {
 	w.c.m.grow(w.c.at, w.out.Len(), w.out.Len()-w.counted)
 	w.counted = w.out.Len()
 }

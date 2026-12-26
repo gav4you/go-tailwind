@@ -37,8 +37,8 @@ func (c *jsCall) eachFrom(v any, end bool) iter.Seq2[any, any] {
 		}
 	} else if text, ok := v.(string); ok {
 		units := c.m.units(c.at, text)
-		n = len(units)
-		get = func(i int) (key, value any) { return float64(i), c.m.text(c.at, units[i:i+1]) }
+		n = units.len()
+		get = func(i int) (key, value any) { return float64(i), c.m.cut(c.at, units, i, i+1) }
 	} else {
 		names := c.names(v)
 		n = len(names)
@@ -49,6 +49,7 @@ func (c *jsCall) eachFrom(v any, end bool) iter.Seq2[any, any] {
 			if end {
 				i = n - 1 - i
 			}
+			c.m.run.count(c.m, c.at)
 			if !yield(get(i)) {
 				return
 			}
@@ -70,6 +71,7 @@ func (c *jsCall) named(v any) iter.Seq2[string, any] {
 	names := c.names(v)
 	return func(yield func(name string, value any) bool) {
 		for _, name := range names {
+			c.m.run.count(c.m, c.at)
 			if !yield(name, c.valueAt(v, name)) {
 				return
 			}
@@ -360,6 +362,7 @@ func (c *jsCall) pathNames(of, path any) []string {
 			names[i] = "-0"
 		}
 	}
+	c.m.grow(c.at, len(names), itemSize*len(names))
 	return names
 }
 
@@ -368,7 +371,7 @@ func (c *jsCall) splitPath(path string) (names []string) {
 		names = append(names, "")
 	}
 	s := c.m.search(c.at, &lodashPathName, path)
-	for _, found := range s.all(0) {
+	for found := range s.all(0) {
 		name := s.group(found)
 		if s.group(found[4:]) != nil { // in quotes
 			name = strings.NewReplacer(`\\`, `\`, `\`, "").Replace(s.group(found[6:]).(string))
@@ -492,7 +495,9 @@ func (c *jsCall) text(i int) string {
 	if isNullish(c.arg(i)) {
 		return ""
 	}
-	return c.toText(c.arg(i))
+	s := c.toText(c.arg(i))
+	c.m.grow(c.at, len(s), 4*len(s))
+	return s
 }
 
 // toText is a value as a text, as lodash has it: with the sign of -0, and "null" for null in a
@@ -551,8 +556,9 @@ const lodashLetters = `[A-Z]?[a-z]+(?=[\x00-\x2f\x3a-\x40\x5b-\x60\x7b-\x7f]|[A-
 	`|[A-Z]+(?=[\x00-\x2f\x3a-\x40\x5b-\x60\x7b-\x7f]|[A-Z][a-z]|$)|[A-Z]?[a-z]+|[A-Z]+`
 
 func (c *jsCall) words(text string, find *RegExp) (words []string) {
+	c.m.run.steps += len(text)
 	s := c.m.search(c.at, find, text)
-	for _, found := range s.all(0) {
+	for found := range s.all(0) {
 		words = append(words, s.group(found).(string))
 	}
 	return words
