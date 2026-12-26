@@ -19,6 +19,8 @@ type box struct {
 	classes    []classfind.Word
 	around     *box // the element that it is in, or nil
 	isUnsure   bool // it isn't known how it is laid out
+	isBound    bool // nor whether it has other classes than these
+	isOpen     bool // nor where it ends
 }
 
 var (
@@ -46,7 +48,7 @@ func boxes(page, src string) (all []*box) {
 	// be two for one, as in {{if .Wide}}<div class="p-8">{{else}}<div>{{end}}.
 	leave := func(i, pos int) {
 		for _, b := range open[i:] {
-			b.isUnsure, b.inside = true, pos
+			b.isUnsure, b.isOpen, b.inside = true, true, pos
 		}
 		open = open[:i]
 	}
@@ -82,7 +84,7 @@ func boxes(page, src string) (all []*box) {
 			}
 			if i < 0 || open[i].tag == "" {
 				for _, b := range open[i+1:] {
-					b.isUnsure = true // of these one may end here
+					b.isUnsure, b.isOpen = true, true // of these one may end here
 				}
 				continue
 			}
@@ -97,7 +99,7 @@ func boxes(page, src string) (all []*box) {
 				at = m[1] // a comparison, or a type as in useState<string>
 				continue
 			}
-			b := &box{tag: tag, text: src[m[0]:at], start: m[0], end: at, inside: at}
+			b := &box{page: page, tag: tag, text: src[m[0]:at], start: m[0], end: at, inside: at}
 			b.read(text)
 			add(b)
 			b.isUnsure = b.isUnsure || b.around != nil && asChildRe.MatchString(b.around.text)
@@ -146,25 +148,31 @@ func closing(src string, pos int, isCode bool) int {
 var (
 	anyClassRe = lazyregexp.New(`[\s"'}]class(?:Name|List)?\??\s*=`)
 	quotesRe   = lazyregexp.New(`"[^"]*"|'[^']*'`)
-	// partlyRe matches what can add an attribute.
+	// partlyRe matches what can add an attribute, except in the pages of the others.
 	partlyRe  = lazyregexp.New(`\{\{|\{%|<[%?]|\sif\s`)
+	wholeRe   = lazyregexp.New(`\.(?:[cm]?[jt]sx?|svelte|vue|astro)$`)
 	styleIsRe = lazyregexp.New(`[\s"'}](?::|x-bind:|v-bind:|\[)?style\??\]?\s*=\s*("[^"]*"|'[^']*'|\{.*)`)
 	// wideRe matches the names of properties that say how wide an element gets.
 	wideRe  = lazyregexp.New(`(?i)width|display|flex|grid|overflow|position|inset|left|right|float|columns?\b|contain|white|space|text-?o|table|inline-size|writing|zoom`)
 	widthIs = lazyregexp.New(`\swidth\s*=`)
 )
 
-// read notes the classes in a start tag, if nothing else says how the element is laid out.
+// read notes the classes in a start tag, if they are all there, and whether something else
+// can say how the element is laid out.
 func (b *box) read(tag string) {
 	attr := classIsRe.FindAllStringSubmatchIndex(tag, -1)
-	_, b.isUnsure = displayOf[b.tag]
-	b.isUnsure = !b.isUnsure || len(attr) > 1 || len(anyClassRe.FindAllStringIndex(tag, 2)) != len(attr) ||
-		boundRe.MatchString(tag) || attrsRe.MatchString(tag) || partlyRe.MatchString(quotesRe.ReplaceAllString(tag, `""`)) ||
-		strings.HasPrefix(b.tag, "t") && widthIs.MatchString(tag)
+	isPartly := func(tag string) bool {
+		return attrsRe.MatchString(tag) || partlyRe.MatchString(quotesRe.ReplaceAllString(tag, `""`))
+	}
+	b.isBound = len(attr) > 1 || len(anyClassRe.FindAllStringIndex(tag, 2)) != len(attr) || boundRe.MatchString(tag) ||
+		len(attr) == 0 && isPartly(tag) ||
+		len(attr) == 1 && isPartly(tag[:attr[0][0]]) && !wholeRe.MatchString(b.page) // of two attributes a browser takes the first
+	_, isKnown := displayOf[b.tag]
+	b.isUnsure = !isKnown || b.isBound || isPartly(tag) || strings.HasPrefix(b.tag, "t") && widthIs.MatchString(tag)
 	if style := styleIsRe.FindStringSubmatch(tag); style != nil && (!strings.Contains(style[1], ":") || wideRe.MatchString(style[1])) {
 		b.isUnsure = true
 	}
-	if b.isUnsure || len(attr) == 0 {
+	if b.isBound || len(attr) == 0 {
 		return
 	}
 	start, end := max(attr[0][2], attr[0][4]), max(attr[0][3], attr[0][5])

@@ -150,6 +150,10 @@ type CheckResult struct {
 // gets as wide as the text: in <div class="flex"><div><p class="truncate"> the inner div
 // lacks min-w-0. Such a problem is at the place of the element to change, and Class is the
 // class of the text.
+//
+// With Tailwind 4, hover: and group-hover: are only for devices with a mouse or the like. A
+// button, a link or a field that nothing else brings out is reported, as in
+// <button class="opacity-0 group-hover:opacity-100">, because nobody sees it on a phone.
 func Check(o Options, co CheckOptions) (res CheckResult, err error) {
 	defer func() {
 		if r := recover(); r != nil {
@@ -187,6 +191,7 @@ func Check(o Options, co CheckOptions) (res CheckResult, err error) {
 	c.contrary = contrary{files: map[string][]string{}, names: map[string]bool{}}
 	c.fields = fields{names: map[string]bool{}}
 	c.cuts = cuts{names: map[string]bool{}}
+	c.hovers = hovers{names: map[string]bool{}}
 	c.forbid, c.allow = c.rules(co.Forbid), c.rules(co.Ignore)
 	var found [][]Problem // in each of the files
 	for _, file := range files {
@@ -219,8 +224,12 @@ func Check(o Options, co CheckOptions) (res CheckResult, err error) {
 	if err != nil {
 		return res, err
 	}
+	unseen, err := c.hovers.problems(c)
+	if err != nil {
+		return res, err
+	}
 	for i, file := range res.Files {
-		if more := slices.Concat(lost[file], bare[file], uncut[file]); more != nil {
+		if more := slices.Concat(lost[file], bare[file], uncut[file], unseen[file]); more != nil {
 			found[i] = append(found[i], more...)
 			slices.SortStableFunc(found[i], byPlace)
 		}
@@ -454,6 +463,7 @@ type checker struct {
 	contrary  contrary
 	fields    fields
 	cuts      cuts
+	hovers    hovers
 	sheet     string // the stylesheet without the classes of the pages
 
 	forbid, allow []rule
@@ -549,6 +559,7 @@ func (c *checker) check(file, src string) (problems []Problem, classes int) {
 	c.contrary.look(c, file, src, lists)
 	c.fields.look(c, file, src, lists)
 	c.cuts.look(c, file, src)
+	c.hovers.look(c, file, src)
 	exist, utilities := 0, 0
 	for _, l := range lists {
 		classes += len(l.Words)
