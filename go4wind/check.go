@@ -138,7 +138,9 @@ type CheckResult struct {
 // And it reports a class that has no effect because of others in the same list, as
 // text-transparent in "text-white bg-clip-text text-transparent". Of two classes for the
 // same the one wins that comes later in the stylesheet, not in the list. That is a problem
-// when the class that was written last loses, and when hidden does.
+// when the class that was written last loses, when hidden does, and when a class that is
+// there under a condition loses against one that is always there, as border-blue-600 in
+// class={ "border-transparent", templ.KV("border-blue-600", isOpen) }.
 func Check(o Options, co CheckOptions) (res CheckResult, err error) {
 	defer func() {
 		if r := recover(); r != nil {

@@ -2,6 +2,7 @@ package go4wind
 
 import (
 	"fmt"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -22,12 +23,39 @@ import (
 //
 // With "text-transparent text-white" the page looks as its author wrote it. So a class is
 // only reported when it loses against one before it.
+//
+// A class that is there under a condition has to win against those that are always there:
+//
+//	<a class={ "border-transparent", templ.KV("border-blue-600", isActive) }>It never shows</a>
 
-// contrary has the classes that are always on an element together, in groups.
+// contrary has the classes that are on an element together, in groups.
 type contrary struct {
 	files map[string][]string // that have a group, by its words
 	names map[string]bool     // all of the classes
 }
+
+// group are classes that are on an element together.
+type group struct {
+	words []classfind.Word
+	value int // of the list that the first one is in
+	// isOptional says that the first class is there under a condition, and the others
+	// always.
+	isOptional bool
+}
+
+// key returns the words of the group, for looking it up.
+func (g group) key() string {
+	var all strings.Builder
+	if g.isOptional {
+		all.WriteString(optional)
+	}
+	for _, w := range g.words {
+		all.WriteString(w.Text + " ")
+	}
+	return all.String()
+}
+
+const optional = "? " // is no class
 
 // lost is a class that has no effect.
 type lost struct {
@@ -35,34 +63,139 @@ type lost struct {
 	by    []string // the classes that win
 }
 
-func (l lost) reason() string {
+func (l lost) reason(isOptional bool) string {
 	var by []string
 	for _, class := range l.by {
 		by = append(by, strconv.Quote(class))
 	}
-	come := "comes"
+	is, come := "is", "comes"
 	if len(by) > 1 {
-		come = "come"
+		is, come = "are", "come"
+	}
+	if isOptional {
+		come = is + " always there and " + come
 	}
 	return fmt.Sprintf("next to %s, which %s later in Tailwind's CSS", strings.Join(by, " and "), come)
 }
 
 // look notes the groups in a file.
 func (t *contrary) look(c *checker, file, src string, lists []list) {
+	for _, g := range c.groups(src, lists) {
+		key := g.key()
+		files, ok := t.files[key]
+		if !ok {
+			for _, w := range g.words {
+				t.names[w.Text] = true
+			}
+		}
+		if len(files) == 0 || files[len(files)-1] != file {
+			t.files[key] = append(files, file)
+		}
+	}
+}
+
+// groups returns the classes that are on an element together.
+func (c *checker) groups(src string, lists []list) (all []group) {
 	for _, l := range lists {
 		for _, words := range c.together(src, l) {
-			group := texts(words)
-			files, ok := t.files[group]
-			if !ok {
-				for _, w := range words {
-					t.names[w.Text] = true
-				}
+			all = append(all, group{words: words, value: l.Value})
+		}
+	}
+	return append(all, c.optional(src, lists)...)
+}
+
+// element has the classes of an element.
+type element struct {
+	value             int
+	always, sometimes []classfind.Word
+	attribute         int // where the value of its class attribute starts
+	isUnsure          bool
+}
+
+var (
+	classAttrRe = lazyregexp.New(`(?:^|[\s"'}])(?:class|className)\s*=\s*$`)
+	// boundAttrRe matches the attributes that add classes to those in class.
+	boundAttrRe = lazyregexp.New(`[\s"'}](?:class:|(?::class|x-bind:class|v-bind:class|\[ngClass\]|ng-class|data-class)\s*=\s*)$`)
+)
+
+// optional returns a group for each class that is on its element under a condition, with
+// all that are always there.
+func (c *checker) optional(src string, lists []list) (groups []group) {
+	var near []int // where there is a class with a condition
+	for _, l := range lists {
+		if l.Value != 0 && slices.ContainsFunc(l.Words, func(w classfind.Word) bool { return w.When == classfind.Sometimes }) {
+			near = append(near, l.Value)
+		}
+	}
+	slices.Sort(near)
+	elements := map[int]*element{}
+	var order []*element
+	for _, l := range lists {
+		if i, _ := slices.BinarySearch(near, l.Value-maxTag); l.Value == 0 || i == len(near) || near[i] > l.Value+maxTag {
+			continue
+		}
+		before := src[max(0, l.Value-50):l.Value]
+		start, tag, depth := tagAt(src, l.Value)
+		isAttribute := classAttrRe.MatchString(before)
+		switch {
+		case tag == "":
+			if start = l.Value; !isUsed(src, l.Value) {
+				continue
 			}
-			if len(files) == 0 || files[len(files)-1] != file {
-				t.files[group] = append(files, file)
+		case !isAttribute && !boundAttrRe.MatchString(before) || depth > 0:
+			continue // it is for something else
+		}
+		e := elements[start]
+		if e == nil {
+			e = &element{value: l.Value}
+			elements[start] = e
+			order = append(order, e)
+		}
+		if isAttribute {
+			if e.attribute != 0 && e.attribute != l.Value {
+				e.isUnsure = true // of two attributes only the first one counts
+			}
+			e.attribute = l.Value
+		}
+		for _, w := range l.Words {
+			switch {
+			case !c.Has(w.Text) || !c.Exists(w.Text) || c.isIgnored(w.Text):
+			case w.When == classfind.Always:
+				e.always = append(e.always, w)
+			case w.When == classfind.Sometimes:
+				e.sometimes = append(e.sometimes, w)
 			}
 		}
 	}
+	for _, e := range order {
+		if e.isUnsure || len(e.sometimes) == 0 {
+			continue
+		}
+		// { "bg-white": !on } can also take the class away
+		always := slices.DeleteFunc(e.always, func(w classfind.Word) bool {
+			return slices.ContainsFunc(e.sometimes, func(s classfind.Word) bool { return s.Text == w.Text })
+		})
+		if len(always) == 0 {
+			continue
+		}
+		for _, w := range e.sometimes {
+			groups = append(groups, group{append([]classfind.Word{w}, always...), e.value, true})
+		}
+	}
+	return groups
+}
+
+var variableRe = lazyregexp.New(`(\w+)\s*:?=\s*$`)
+
+// isUsed reports whether the variable whose value starts at pos is the class of an
+// element, without a function that merges it with others.
+func isUsed(src string, pos int) bool {
+	name := variableRe.FindStringSubmatch(src[max(0, pos-50):pos])
+	if name == nil {
+		return false
+	}
+	rest, _, _ := strings.Cut(src[pos:min(len(src), pos+1<<14)], "\n}")
+	return regexp.MustCompile(`(?:\bclass(?:Name)?\s*=\s*\{\s*|[cC]lass\()` + name[1] + `(?:\.\.\.)?\s*[,)}]`).MatchString(rest)
 }
 
 // together returns the classes of Tailwind in a list that are always on an element
@@ -84,17 +217,37 @@ func (c *checker) together(src string, l list) (groups [][]classfind.Word) {
 	return groups
 }
 
-func texts(words []classfind.Word) string {
-	var all strings.Builder
-	for _, w := range words {
-		all.WriteString(w.Text + " ")
-	}
-	return all.String()
-}
+var (
+	mergeRe = lazyregexp.New(`(?i)(?:merge\w*|\b(?:cn|cx|tw))$`)
+	fieldRe = lazyregexp.New(`\w["']?\s*:\s*$`)
+)
 
-// mergeRe matches what comes before the argument of a function that merges classes, as
-// tailwind-merge does. There the order in the list decides.
-var mergeRe = lazyregexp.New(`(?i)(?:merge\w*|\b(?:cn|cx|tw))\((?:[^()]|\([^()]*\))*$`)
+// isMerged reports whether a function merges the class at pos with others, as
+// tailwind-merge does. There the order in the list decides. A component can do that too
+// with a class that it gets.
+func (g group) isMerged(src string, pos int) bool {
+	if fieldRe.MatchString(src[max(0, g.value-20):g.value]) {
+		return true
+	}
+	if _, tag, _ := tagAt(src, pos); strings.ToLower(tag) != tag {
+		return true
+	}
+	start := max(0, pos-maxTag)
+	depth := 0
+	for i := pos - 1; i >= start; i-- {
+		switch src[i] {
+		case ')':
+			depth++
+		case '(':
+			if depth--; depth < 0 {
+				if depth = 0; mergeRe.MatchString(src[max(start, i-40):i]) {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
 
 // problems returns the problems in each file.
 func (t *contrary) problems(c *checker) (map[string][]Problem, error) {
@@ -114,21 +267,20 @@ func (t *contrary) problems(c *checker) (map[string][]Problem, error) {
 			return nil, err
 		}
 		src := string(text)
-		for _, l := range c.lists(file, src) {
-			for _, words := range c.together(src, l) {
-				found := groups[texts(words)]
-				if start := words[0].Pos; found == nil || mergeRe.MatchString(src[max(0, start-200):start]) {
+		known := map[int]bool{} // the places that have a problem
+		for _, g := range c.groups(src, c.lists(file, src)) {
+			for _, lost := range groups[g.key()] {
+				w := g.words[lost.place]
+				if known[w.Pos] || g.isMerged(src, w.Pos) {
 					continue
 				}
-				for _, lost := range found {
-					w := words[lost.place]
-					before := src[:w.Pos]
-					line := before[strings.LastIndexByte(before, '\n')+1:]
-					all[file] = append(all[file], Problem{
-						File: display(file), Line: strings.Count(before, "\n") + 1, Column: utf8.RuneCountInString(line) + 1,
-						Class: w.Text, Message: strconv.Quote(w.Text) + " has no effect " + lost.reason(),
-					})
-				}
+				known[w.Pos] = true
+				before := src[:w.Pos]
+				line := before[strings.LastIndexByte(before, '\n')+1:]
+				all[file] = append(all[file], Problem{
+					File: display(file), Line: strings.Count(before, "\n") + 1, Column: utf8.RuneCountInString(line) + 1,
+					Class: w.Text, Message: strconv.Quote(w.Text) + " has no effect " + lost.reason(g.isOptional),
+				})
 			}
 		}
 	}
@@ -159,7 +311,9 @@ func (t *contrary) losses(c *checker) (map[string][]lost, error) {
 	var v *values
 	all := map[string][]lost{}
 	for group := range t.files {
-		words := strings.Fields(group)
+		classes, isOptional := strings.CutPrefix(group, optional)
+		words := strings.Fields(classes)
+		first := words[0]
 		place := map[string]int{} // the last one, for a class that is there twice
 		for i, word := range words {
 			place[word] = i
@@ -167,12 +321,15 @@ func (t *contrary) losses(c *checker) (map[string][]lost, error) {
 		slices.SortFunc(words, func(a, b string) int { return order[a] - order[b] })
 		var found []lost
 		for _, r := range merger.Explain(slices.Compact(words)...) {
+			if isOptional && r.Class != first {
+				continue
+			}
 			if v == nil {
 				if v, err = c.values(css, names); err != nil {
 					return nil, err
 				}
 			}
-			isLater := !slices.ContainsFunc(r.By, func(class string) bool { return place[class] > place[r.Class] })
+			isLater := isOptional || !slices.ContainsFunc(r.By, func(class string) bool { return place[class] > place[r.Class] })
 			// In [&.hidden]:hidden the class has a use of its own
 			isNamed := slices.ContainsFunc(words, func(class string) bool { return strings.Contains(class, "."+r.Class+"]") })
 			if (isLater || v.sets(r.Class, "display", "none")) && !isNamed && v.isLoss(r.Class, r.By) {
