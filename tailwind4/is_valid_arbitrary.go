@@ -1,5 +1,11 @@
 package tailwind4
 
+import (
+	"strconv"
+	"strings"
+	"unicode/utf8"
+)
+
 // Port of utils/is-valid-arbitrary.ts.
 
 // isValidArbitrary reports whether a string can be an arbitrary value: its brackets
@@ -9,6 +15,8 @@ package tailwind4
 // In the value of a declaration, such as `bg-[…]`, there can be a `/*` in an unquoted
 // `url(…)`, where it starts no comment: `bg-[url(/a/*.png)]`. But PostCSS sees one in
 // some forms, so these are not valid.
+//
+// Neither is a `</style`, which ends the element when the CSS stands in a page.
 func isValidArbitrary(input string, isDeclarationValue bool) bool {
 	var buf [16]byte
 	stack := buf[:0]
@@ -137,7 +145,48 @@ func isValidArbitrary(input string, isDeclarationValue bool) bool {
 			escaped = false
 		}
 	}
-	return len(stack) == 0
+	return len(stack) == 0 && !hasStyleEndTag(input)
+}
+
+// hasStyleEndTag reports whether there is a `</style` in the input, in any case, also
+// with escapes such as `\3c /style` and `<\/style`.
+func hasStyleEndTag(input string) bool {
+	if !strings.ContainsAny(input, `<\`) {
+		return false
+	}
+	decoded := make([]byte, 0, len(input))
+	for i := 0; i < len(input); i++ {
+		if input[i] != '\\' {
+			decoded = append(decoded, input[i])
+			continue
+		}
+		rest := input[i+1:]
+		n := 0
+		for n < min(len(rest), 6) && isHex(rest[n]) {
+			n++
+		}
+		switch {
+		case n > 0:
+			code, _ := strconv.ParseInt(rest[:n], 16, 32)
+			decoded = utf8.AppendRune(decoded, rune(code))
+			// One whitespace ends the escape, and an `_` becomes one
+			if strings.HasPrefix(rest[n:], "\r\n") {
+				n += 2
+			} else if n < len(rest) && (isCSSSpace(rest[n]) || rest[n] == '_') {
+				n++
+			}
+		// The end of a line behind a backslash is no part of the text
+		case strings.HasPrefix(rest, "\r\n"):
+			n = 2
+		case rest != "" && (rest[0] == '\n' || rest[0] == '\r' || rest[0] == '\f'):
+			n = 1
+		case rest != "":
+			decoded = append(decoded, rest[0])
+			n = 1
+		}
+		i += n
+	}
+	return strings.Contains(asciiLower(string(decoded)), "</style")
 }
 
 // isNameByte reports whether a byte can be in a name, where an `_` stands for a space.

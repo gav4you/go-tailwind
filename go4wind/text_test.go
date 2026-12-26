@@ -98,11 +98,12 @@ const textCSS = `@import "tailwindcss" source(none);
 @custom-variant dark (&:where(.dark, .dark *));
 @source inline("underline");
 .own { color: var(--color-red-500); @apply p-3 hover:italic; }
+.ends::after { content: '</style>'; --a: '</STYLE>'; }
 `
 
 var textPages = []string{
 	`<p class="flex wide:p-4 tab-4"><a class='btn dark:text-brand prose'>`,
-	`before:content-['</style>'] [--a:</STYLE>] text-[13px] test`,
+	`before:content-['</style>'] [--a:</STYLE>] text-[13px] test`, // the first two are left out
 	"",
 }
 
@@ -130,8 +131,9 @@ func TestBuildText(t *testing.T) {
 		must(t, os.WriteFile(input, []byte(css), 0o644))
 		want, err := go4wind.Build(go4wind.Options{Dir: folder, Input: input, Minify: o.Minify, Optimize: o.Optimize})
 		must(t, err)
-		if n := strings.Count(strings.ToLower(want.CSS), "</style"); n < 2 {
-			t.Fatalf("the CSS from files has %d ends of a style element:\n%s", n, want.CSS)
+		ends := 2 * strings.Count(css, ".ends")
+		if n := strings.Count(strings.ToLower(want.CSS), "</style"); n != ends {
+			t.Fatalf("the CSS from files has %d ends of a style element, want %d:\n%s", n, ends, want.CSS)
 		}
 		// The slash after a backslash is only a slash in CSS
 		want.CSS = regexp.MustCompile(`(?i)</style`).ReplaceAllStringFunc(want.CSS, func(end string) string { return `<\` + end[1:] })
