@@ -16,8 +16,7 @@ import { createRequire } from 'node:module'
 import os from 'node:os'
 import path from 'node:path'
 import { gzipSync } from 'node:zlib'
-import { compile } from '@tailwindcss/node'
-import { VERSION, random } from './lib.mjs'
+import { numbers as random } from '../fuzz/random.mjs'
 
 const NAMES = ['zeta', 'alpha', 'mid', 'Beta', '_x']
 
@@ -875,6 +874,8 @@ const CRASHES = ['Cannot convert a Symbol value to a string', 'Maximum call stac
 
 /** Adds what Tailwind makes of a project: the CSS, or an error. */
 async function build(project, folder) {
+  // Not at the start, because ../fuzz/loading3.mjs needs the projects where only Tailwind 3 is installed
+  const { compile } = await import('@tailwindcss/node')
   for (const [file, text] of Object.entries(project.files)) {
     fs.mkdirSync(path.dirname(path.join(folder, file)), { recursive: true })
     fs.writeFileSync(path.join(folder, file), text)
@@ -911,5 +912,6 @@ export async function record(projects) {
 if (process.argv[1]?.endsWith('loading.mjs')) {
   const [, , count, seed, out] = process.argv
   const recorded = await record(randomProjects(+count, +seed))
+  const { VERSION } = await import('./lib.mjs')
   fs.writeFileSync(out, gzipSync(JSON.stringify({ version: VERSION, ...recorded })))
 }

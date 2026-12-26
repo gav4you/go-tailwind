@@ -243,8 +243,8 @@ func (a *pluginAPI) matchUtilities(utilities, options any) {
 			a.ds.utilities.add(prefix+name, functionalUtility, utility{types: types, compile: func(c *candidate) []*node {
 				value, modifier, ok := m.resolve(c)
 				switch {
-				case !ok && c.value != nil && c.value.arbitrary && value != nil:
-					return nothing
+				case !ok && c.value != nil && c.value.arbitrary && value != nil && len(types) > 0:
+					return nothing // with an empty list of types, the next utility gets to try it
 				case !ok:
 					return nil
 				case prefix != "":
