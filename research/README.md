@@ -190,6 +190,7 @@ What the answers speak against:
 |---|---|---|---|---|---|---|
 | Q100 | [Can a stranger move a project to go4wind with nothing but the documentation?](questions/100-can-a-stranger-move-a-project-to-go4wind-with.md) | 4.0 | 5 | 4 | 5 | The lab: everybody who tried go4wind so far knew it. It needs a published version and a person |
 | Q113 | [Which sizes do nothing because the element is a part of the text, such as w-4 on a <span>, and can go4wind check say so?](questions/113-which-sizes-do-nothing-because-the-element-is-a.md) | 4.0 | 4 | 4 | 4 | question 112: the developer tools of Firefox name it, and the trial there left it out |
+| Q114 | [Which texts with truncate are not cut when they are long, and can go4wind check say so?](questions/114-which-texts-with-truncate-are-not-cut-when-they.md) | 4.0 | 4 | 4 | 4 | the trial for question 113: it has the elements around each one, and laid out by a browser many long texts are not cut |
 <!-- /open -->
 
 The score is reach × impact ÷ effort. Reach is how many Go developers a question is about, impact is how much the answer can change what gets built, and effort is the work to answer it, each from 1 to 5. They are estimates, and only there to put the questions in an order.
