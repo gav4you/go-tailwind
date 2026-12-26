@@ -72,6 +72,7 @@
 - In development with htmx 1 or 2 and `hx-boost` or `hx-push-url`, a page showed its old text after someone went back to it, if its template had changed. And with htmx and Turbo, the message about a mistake in the stylesheet went away with the next link.
 - In watch mode, the reason why a stylesheet has no classes no longer counts pages that are gone.
 - When the messages of `go4wind -watch` go into a file of the project, as with `nohup`, each message was a change to that file and led to the next message, without end, as with Tailwind's own command. Only a name with `.log` at its end prevented it. Now `go4wind` sees that the change is its own message.
+- With Tailwind 4, an app that writes to its SQLite database in the project no longer makes watch mode build the stylesheet each time, nor Vite update the page. Tailwind ignores `app.db`, but it scans `app.db-wal`, `app.db-shm` and `app.db-journal`, which SQLite keeps beside it, and takes words of the data for class names.
 
 ## v1.1.0 (2026-12-25)
 

@@ -31,6 +31,11 @@ var binaryExtensions = set(`
 	.wbmp .wdp .weba .webm .webp .whl .wim .wm .wma .wmv .wmx .woff .woff2 .wrm .wvx .xbm .xif .xla .xlam .xls
 	.xlsb .xlsm .xlsx .xlt .xltm .xltx .xm .xmind .xpi .xpm .xwd .xz .z .zip .zipx`)
 
+// besideDatabases are the files that SQLite keeps beside a database and writes with it.
+// Tailwind ignores only the database, and builds again for each change of the data.
+var besideDatabases = set(`
+	.db-journal .db-shm .db-wal .sqlite-journal .sqlite-shm .sqlite-wal .sqlite3-journal .sqlite3-shm .sqlite3-wal`)
+
 func set(words string) map[string]bool {
 	result := map[string]bool{}
 	for _, word := range strings.Fields(words) {
@@ -47,4 +52,7 @@ func ignoredByDefault(name string, folder bool) bool {
 }
 
 // isBinary tells whether a file has no text, judging by its name.
-func isBinary(file string) bool { return binaryExtensions[path.Ext(file)] }
+func isBinary(file string) bool {
+	extension := path.Ext(file)
+	return binaryExtensions[extension] || besideDatabases[extension]
+}

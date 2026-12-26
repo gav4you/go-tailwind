@@ -23,6 +23,7 @@ If PostCSS builds your stylesheet, as in `postcss input.css -o static/app.css`, 
 - **Options that do nothing,** such as `--clean`, or `--content` with Tailwind 4, get a warning. Tailwind says nothing. An option that looks like a typing mistake, such as `--minfy`, is an error.
 - **Without a config,** `go4wind` scans all files for Tailwind 3 too. Tailwind's command then finds no class, and gives a warning.
 - **What Go puts into a project** isn't scanned: compiled programs, go4wind's own source in `vendor`, and Go's caches, which a CI job can have there. They are full of class names that no page uses.
+- **What SQLite keeps beside a database**, such as `app.db-wal`, isn't scanned either, from version 1.2 on. Tailwind ignores only `app.db`, so the words of your data are class names for it.
 - **`tailwindcss init`** writes a config that has to be filled in. The one from [`go4wind init`](../README.md#start-a-project) is complete. In a project that has nothing for Tailwind 3 yet, add `-tailwind 3`. A PostCSS config, which `-p` asks for, isn't needed.
 - **Tailwind's program without Node,** for version 4, writes the base styles with other quotes and line breaks than the npm package. `go4wind` writes them as the npm package does. With `--minify` all three are the same.
 
