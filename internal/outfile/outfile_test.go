@@ -96,6 +96,54 @@ func TestWritePipe(t *testing.T) {
 	}
 }
 
+// TestWriteWhileRead reads a stylesheet all the time while longer and shorter ones replace it.
+// It is never empty then, and never shorter than the shortest of them. It stays the same file
+// too, for its other name and for a container that it is mounted into.
+func TestWriteWhileRead(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "app.css")
+	texts := []string{strings.Repeat(".a{b:c}\n", 5000), strings.Repeat(".d{e:f}\n", 4000)}
+	if _, err := Write(path, texts[0]); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(path, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	before, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stop, stopped := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(stopped)
+		for {
+			select {
+			case <-stop:
+				return
+			default:
+			}
+			if b, err := os.ReadFile(path); err != nil || len(b) < len(texts[1]) {
+				t.Errorf("a read got %d bytes, %v", len(b), err)
+				return
+			}
+		}
+	}()
+	for i := range 1000 {
+		text := texts[(i+1)%2]
+		if wrote, err := Write(path, text); !wrote || err != nil {
+			t.Errorf("wrote %v, err %v", wrote, err)
+		}
+		if b, err := os.ReadFile(path); err != nil || string(b) != text {
+			t.Fatalf("the file has %d bytes, %v, want %d", len(b), err, len(text))
+		}
+	}
+	close(stop)
+	<-stopped
+	after, err := os.Stat(path)
+	if err != nil || !os.SameFile(before, after) || before.Mode() != after.Mode() {
+		t.Errorf("another file took its place: %v, %v, was %v", after, err, before)
+	}
+}
+
 // contents are the texts of the files in dir, without links.
 func contents(t *testing.T, dir string) map[string]string {
 	files := map[string]string{}
