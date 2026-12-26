@@ -227,26 +227,61 @@ func (f *flattener) exit(n *node, _ *visit[*node]) nodeAction {
 // outermost is the selector of a rule that is not in another one: a `&` in it
 // is the root of the document, or that of a `@scope`.
 func (f *flattener) outermost(selector string) string {
-	if !strings.Contains(selector, "&") {
+	inScope := slices.ContainsFunc(f.atRules, func(a openAtRule) bool { return a.name == "@scope" })
+	usesRoot := strings.Contains(selector, "&")
+	if !usesRoot && !(inScope && hasLeadingCombinator(selector)) {
 		return selector
-	}
-	root := ":scope"
-	if slices.ContainsFunc(f.atRules, func(a openAtRule) bool { return a.name == "@scope" }) {
-		root = ":where(:scope)"
 	}
 	ast := parseSelector(selector)
 	changed := false
-	walk(&ast, func(n *selectorNode, _ *visit[*selectorNode]) selectorAction {
-		if n.kind == simpleSelector && n.value == "&" {
-			n.value = root
-			changed = true
+	if usesRoot {
+		root := ":scope"
+		if inScope {
+			root = ":where(:scope)"
 		}
-		return selectorAction{}
-	}, nil)
+		walk(&ast, func(n *selectorNode, _ *visit[*selectorNode]) selectorAction {
+			if n.kind == simpleSelector && n.value == "&" {
+				n.value = root
+				changed = true
+			}
+			return selectorAction{}
+		}, nil)
+	}
+	if inScope && prefixRelativeSelectors(ast) {
+		changed = true
+	}
 	if !changed {
 		return selector
 	}
 	return selectorToCSS(ast)
+}
+
+// hasLeadingCombinator reports whether one of the selectors is relative, such as
+// `> .item`.
+func hasLeadingCombinator(selector string) bool {
+	return slices.ContainsFunc(segment(selector, ','), func(part string) bool {
+		part = trimStart(part)
+		return part != "" && (part[0] == '>' || part[0] == '+' || part[0] == '~')
+	})
+}
+
+// prefixRelativeSelectors writes the root of the scope in front of the relative
+// selectors, because Lightning CSS drops them in a `@scope`. It reports whether there
+// are any.
+func prefixRelativeSelectors(ast []*selectorNode) (changed bool) {
+	for _, n := range ast {
+		selectors := []*selectorNode{n}
+		if n.kind == listSelector {
+			selectors = n.nodes
+		}
+		for _, s := range selectors {
+			if s.kind == complexSelector && len(s.nodes) > 0 && s.nodes[0].kind == combinatorSelector {
+				s.nodes = append([]*selectorNode{{value: ":where(:scope)"}}, s.nodes...)
+				changed = true
+			}
+		}
+	}
+	return changed
 }
 
 // nested combines the selector of a rule with that of the rule around it, and

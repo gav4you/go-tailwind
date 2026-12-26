@@ -1,0 +1,74 @@
+{
+  "what": "Relative selectors in a `@scope` start with `:where(:scope)`, because lightningcss drops them otherwise",
+  "version": "0.0.0-insiders.Xe4b450a",
+  "cases": [
+    {
+      "test": "a utility with a scope",
+      "css": "\n    @utility join { display: inline-flex; @scope (&) { > .item { z-index: 2; } } }\n    @layer utilities { @tailwind utilities; }\n  ",
+      "base": "/base",
+      "builds": [
+        {
+          "candidates": [
+            "join",
+            "hover:join",
+            "md:join"
+          ],
+          "css": "/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */\n@layer utilities {\n  .join {\n    display: inline-flex;\n  }\n  @scope (:is(.join)) {\n    :where(:scope) > .item {\n      z-index: 2;\n    }\n  }\n  @media (hover: hover) {\n    .hover\\:join:hover {\n      display: inline-flex;\n    }\n    @scope (:is(.hover\\:join:hover)) {\n      :where(:scope) > .item {\n        z-index: 2;\n      }\n    }\n  }\n}\n"
+        }
+      ],
+      "features": 16,
+      "root": null,
+      "sources": [],
+      "optimized": "/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */\n@layer utilities{.join{display:inline-flex}@scope(.join){:where(:scope)>.item{z-index:2}}@media (hover:hover){.hover\\:join:hover{display:inline-flex}@scope(.hover\\:join:hover){:where(:scope)>.item{z-index:2}}}}"
+    },
+    {
+      "test": "scopes in a stylesheet",
+      "css": "\n    .a { @scope (&) { > .b, + .c { color: red; } ~ .d { color: red; } } }\n    @scope (.a) { > .b { color: red; } }\n    @scope (.a) to (.b) { @media (hover: hover) { > .b:hover { color: red; } } }\n    @scope (.a) { > .b, .c { color: red; } .d, + .e { color: red; } }\n    @scope (.a) { > &.b { color: red; } & > .c { color: red; } + .d & { color: red; } }\n    @scope (.a) { > .b { color: red; > .c { color: red; } + .d { color: blue; } } }\n    @scope (.a) { >.b{ @scope (.c) { ~.d { color: red; } } } }\n    @scope { > .b { color: red; } }\n    > .b { color: red; }\n    @media print { > .b { color: red; } }\n    @tailwind utilities;\n  ",
+      "base": "/base",
+      "builds": [
+        {
+          "candidates": [],
+          "css": "/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */\n@scope (:is(.a)) {\n  :where(:scope) > .b, :where(:scope) + .c {\n    color: red;\n  }\n  :where(:scope) ~ .d {\n    color: red;\n  }\n}\n@scope (.a) {\n  :where(:scope) > .b {\n    color: red;\n  }\n}\n@scope (.a) to (.b) {\n  @media (hover: hover) {\n    :where(:scope) > .b:hover {\n      color: red;\n    }\n  }\n}\n@scope (.a) {\n  :where(:scope) > .b, .c {\n    color: red;\n  }\n  .d, :where(:scope) + .e {\n    color: red;\n  }\n  :where(:scope) > :where(:scope).b {\n    color: red;\n  }\n  :where(:scope) > .c {\n    color: red;\n  }\n  :where(:scope) + .d :where(:scope) {\n    color: red;\n  }\n  :where(:scope) > .b {\n    color: red;\n    > .c {\n      color: red;\n    }\n    + .d {\n      color: blue;\n    }\n  }\n  @scope (:where(:scope) > .b .c) {\n    :where(:scope) ~ .d {\n      color: red;\n    }\n  }\n}\n@scope {\n  :where(:scope) > .b {\n    color: red;\n  }\n}\n> .b {\n  color: red;\n}\n@media print {\n  > .b {\n    color: red;\n  }\n}\n"
+        }
+      ],
+      "features": 16,
+      "root": null,
+      "sources": [],
+      "optimized": "/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */\n@scope(.a){:where(:scope)>.b,:where(:scope)+.c,:where(:scope)~.d{color:red}}@scope(.a){:where(:scope)>.b{color:red}}@scope(.a) to (.b){@media (hover:hover){:where(:scope)>.b:hover{color:red}}}@scope(.a){:where(:scope)>.b,.c,.d,:where(:scope)+.e,:where(:scope)>:where(:scope).b,:where(:scope)>.c,:where(:scope)+.d :where(:scope),:where(:scope)>.b,:where(:scope)>.b>.c{color:red}:where(:scope)>.b+.d{color:#00f}@scope(:where(:scope)>.b .c){:where(:scope)~.d{color:red}}}@scope{:where(:scope)>.b{color:red}}"
+    },
+    {
+      "test": "odd selectors",
+      "css": "\n    @scope (.a) { [data-x=\">\"] { color: red; } }\n    @scope (.a) { :is(> .b) { color: red; } }\n    @scope (.a) { > { color: red; } }\n    @scope (.a) { .b, > .c , .d ~ .e { color: red; } }\n    @scope (.a) { >>> .c { color: red; } }\n    @tailwind utilities;\n  ",
+      "base": "/base",
+      "builds": [
+        {
+          "candidates": [],
+          "css": "/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */\n@scope (.a) {\n  [data-x=\">\"] {\n    color: red;\n  }\n  :is(> .b) {\n    color: red;\n  }\n  :where(:scope) >  {\n    color: red;\n  }\n  .b, :where(:scope) > .c, .d ~ .e {\n    color: red;\n  }\n  :where(:scope) >>> .c {\n    color: red;\n  }\n}\n"
+        }
+      ],
+      "features": 16,
+      "root": null,
+      "sources": []
+    },
+    {
+      "test": "a variant with a scope",
+      "css": "\n    @custom-variant in-card { @scope (.card) { @slot; } }\n    @custom-variant child { @scope (.card) { > & { @slot; } } }\n    @utility list { > li { margin: 0; } + & { margin: 1px; } }\n    @tailwind utilities;\n  ",
+      "base": "/base",
+      "builds": [
+        {
+          "candidates": [
+            "in-card:list",
+            "child:flex",
+            "child:list",
+            "in-card:[>img]:flex",
+            "[&>img]:in-card:flex"
+          ],
+          "css": "/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */\n@scope (.card) {\n  .in-card\\:list > li {\n    margin: 0;\n  }\n   + .in-card\\:list {\n    margin: 1px;\n  }\n   > .child\\:list > li {\n    margin: 0;\n  }\n   + :is( > .child\\:list) {\n    margin: 1px;\n  }\n   > .child\\:flex {\n    display: flex;\n  }\n  .\\[\\&\\>img\\]\\:in-card\\:flex > img {\n    display: flex;\n  }\n}\n"
+        }
+      ],
+      "features": 16,
+      "root": null,
+      "sources": []
+    }
+  ]
+}
