@@ -134,6 +134,11 @@ type CheckResult struct {
 // something else than a class on the same element. They win against all of Tailwind's
 // classes, so that one has no effect. Such a problem is at the place of the rule, and
 // Class is the first class that it takes the effect from.
+//
+// And it reports a class that has no effect because of others in the same list, as
+// text-transparent in "text-white bg-clip-text text-transparent". Of two classes for the
+// same the one wins that comes later in the stylesheet, not in the list. That is a problem
+// when the class that was written last loses, and when hidden does.
 func Check(o Options, co CheckOptions) (res CheckResult, err error) {
 	defer func() {
 		if r := recover(); r != nil {
@@ -168,6 +173,7 @@ func Check(o Options, co CheckOptions) (res CheckResult, err error) {
 		return res, err
 	}
 	c.others = &others{missing: c.missing}
+	c.contrary = contrary{files: map[string][]string{}, names: map[string]bool{}}
 	c.forbid, c.allow = c.rules(co.Forbid), c.rules(co.Ignore)
 	var found [][]Problem // in each of the files
 	for _, file := range files {
@@ -188,6 +194,16 @@ func Check(o Options, co CheckOptions) (res CheckResult, err error) {
 			return res, errors.New("go4wind: no classes to check, because " + why)
 		}
 	}
+	lost, err := c.contrary.problems(c)
+	if err != nil {
+		return res, err
+	}
+	for i, file := range res.Files {
+		if lost[file] != nil {
+			found[i] = append(found[i], lost[file]...)
+			slices.SortStableFunc(found[i], byPlace)
+		}
+	}
 	pages, err := c.missing.pages(c, co.Files)
 	for _, p := range pages {
 		i := -1
@@ -200,7 +216,7 @@ func Check(o Options, co CheckOptions) (res CheckResult, err error) {
 			res.Files = append(res.Files, filepath.FromSlash(p.name))
 		}
 		found[i] = append(found[i], p.problem)
-		slices.SortStableFunc(found[i], func(a, b Problem) int { return cmp.Or(a.Line-b.Line, a.Column-b.Column) })
+		slices.SortStableFunc(found[i], byPlace)
 	}
 	res.Problems = slices.Concat(found...)
 	if c.unlayered != nil && err == nil {
@@ -222,6 +238,9 @@ func Check(o Options, co CheckOptions) (res CheckResult, err error) {
 	}
 	return res, err
 }
+
+// byPlace compares the places of two problems in the same file.
+func byPlace(a, b Problem) int { return cmp.Or(a.Line-b.Line, a.Column-b.Column) }
 
 // findInput returns the stylesheet in the project that loads Tailwind, for
 // options that name no input CSS and that version was chosen for. It is "" when
@@ -290,11 +309,9 @@ func (b *Builder) checker3(co CheckOptions) (c *checker, files []string, err err
 		return nil, nil, err
 	}
 	own.add(classfind.Styles{Classes: append(slices.Clone(b.cfg.Safelist), b.cfg.Blocklist...)})
-	build := func(classes []string) (string, error) {
-		return tailwind.Build(b.cfg, "@tailwind components; @tailwind utilities;", classes)
-	}
+	engine := tailwind.NewBuilder(b.cfg, "@tailwind components; @tailwind utilities;", tailwind.Options{})
 	c = &checker{
-		Checker: classcheck.Tailwind3(b.cfg, own.has), strict: co.Strict, separator: b.cfg.Separator, build: build, plugins: b.cfgPath,
+		Checker: classcheck.Tailwind3(b.cfg, own.has), strict: co.Strict, separator: b.cfg.Separator, build: engine.Build, plugins: b.cfgPath,
 		missing: b.newMissing(3, own, scanned, b.input, b.config),
 	}
 	c.missing.content = b.cfg.Content
@@ -408,6 +425,7 @@ type checker struct {
 	missing   *missing
 	others    *others
 	unlayered *unlayered // with Tailwind 4
+	contrary  contrary
 
 	forbid, allow []rule
 
@@ -499,6 +517,7 @@ func (c *checker) lists(file, src string) []list {
 func (c *checker) check(file, src string) (problems []Problem, classes int) {
 	lists := c.lists(file, src)
 	c.unlayered.look(c, file, src, lists)
+	c.contrary.look(c, file, src, lists)
 	exist, utilities := 0, 0
 	for _, l := range lists {
 		classes += len(l.Words)

@@ -161,7 +161,11 @@ func blankStyleComments(src string) string {
 		src = src[i+2+n+2:]
 	}
 	b.WriteString(src)
-	return lineCommentRe.ReplaceAllString(b.String(), "$1")
+	src = b.String()
+	if !strings.Contains(src, "//") {
+		return src // the expression takes far longer to find that out
+	}
+	return lineCommentRe.ReplaceAllString(src, "$1")
 }
 
 var lineCommentRe = lazyregexp.New(`(?m)(^|\s)//.*$`)
