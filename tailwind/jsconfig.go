@@ -366,7 +366,7 @@ func (r *jsRun) parse(abs, shown string, src []byte) *jsread.File {
 	f := r.parsed[abs]
 	if f == nil {
 		var err error
-		if f, err = jsread.Parse(shown, string(src)); err != nil {
+		if f, err = jsread.Parse(shown, jsmodule.Text(src)); err != nil {
 			panic(err)
 		}
 		if r.parsed == nil {

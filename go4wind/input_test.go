@@ -1,6 +1,7 @@
 package go4wind
 
 import (
+	"encoding/binary"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -8,6 +9,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf16"
 )
 
 // TestInputImportsAndLayers builds an input with a custom layer and two
@@ -272,6 +274,108 @@ func TestWrite(t *testing.T) {
 		}
 		if err := os.Chtimes(path, long, long); err != nil {
 			t.Fatal(err)
+		}
+	}
+}
+
+// TestNotUTF8 builds a project whose files are in Windows-1252, as old editors write them.
+// The expected CSS is what the Tailwind CLI prints, which reads them as UTF-8.
+func TestNotUTF8(t *testing.T) {
+	p := newProject(t, map[string]string{
+		"src/page.html":      "<p class=\"flex before:content-['\xe9']\">",
+		"css/other.css":      "/*! \xa9 */\n.b { color: red }\n",
+		"css/v3.css":         "@import './other.css';\n@tailwind utilities;\n.a::before { content: 'caf\xe9' }\n",
+		"css/v4.css":         "@import 'tailwindcss/utilities' source('../src');\n@import './other.css';\n.a::before { content: 'caf\xe9' }\n",
+		"tailwind.config.js": "module.exports = { content: ['src/*.html'] }",
+	})
+	for input, want := range map[string]string{
+		"css/v3.css": `/*! � */
+
+.b {
+  color: red
+}
+
+.flex {
+  display: flex
+}
+
+.a::before {
+  content: 'caf�'
+}
+
+.before\:content-\[\'\FFFD\'\]::before {
+  --tw-content: '�';
+  content: var(--tw-content)
+}
+`,
+		"css/v4.css": `/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */
+.flex {
+  display: flex;
+}
+/*! � */
+.b {
+  color: red;
+}
+.a::before {
+  content: 'caf�';
+}
+`,
+	} {
+		o := Options{Dir: p.dir, Input: p.path(input)}
+		if input == "css/v3.css" {
+			o.ConfigPath = p.path("tailwind.config.js")
+		}
+		if res, err := Build(o); err != nil || res.CSS != want {
+			t.Errorf("%s: got %q and error %v, want %q", input, res.CSS, err, want)
+		}
+	}
+}
+
+// TestUTF16 builds projects whose files are all in UTF-16, as > in the PowerShell of
+// Windows writes them. The CSS is the same as in UTF-8.
+func TestUTF16(t *testing.T) {
+	files := map[string]string{
+		"src/page.html":      "<p class=\"flex before:content-['é😀']\">",
+		"css/other.css":      ".b { @apply underline }\n",
+		"css/v3.css":         "@import './other.css';\n@tailwind utilities;\n.a::before { content: 'café' }\n",
+		"css/v4.css":         "@import 'tailwindcss/utilities' source('../src');\n@import './other.css';\n.a::before { content: 'café' }\n",
+		"tailwind.config.js": "module.exports = { content: ['src/*.html'], theme: { extend: { content: { x: '\"é\"' } } } }",
+	}
+	build := func(order binary.AppendByteOrder) (css []string) {
+		written := files
+		if order != nil {
+			written = map[string]string{}
+			for name, text := range files {
+				var data []byte
+				for _, unit := range utf16.Encode([]rune("\ufeff" + text)) {
+					data = order.AppendUint16(data, unit)
+				}
+				written[name] = string(data)
+			}
+		}
+		p := newProject(t, written)
+		for _, o := range []Options{
+			{Dir: p.dir, Input: p.path("css/v3.css"), ConfigPath: p.path("tailwind.config.js")},
+			{Dir: p.dir, Input: p.path("css/v3.css")}, // which looks in all files
+			{Dir: p.dir, Input: p.path("css/v4.css")},
+		} {
+			res, err := Build(o)
+			if err != nil {
+				t.Fatal(err)
+			}
+			css = append(css, res.CSS)
+		}
+		return css
+	}
+	want := build(nil)
+	for _, css := range want {
+		if !strings.Contains(css, "'é😀'") || !strings.Contains(css, "'café'") || !strings.Contains(css, "underline") {
+			t.Fatalf("this CSS lacks something:\n%s", css)
+		}
+	}
+	for _, order := range []binary.AppendByteOrder{binary.LittleEndian, binary.BigEndian} {
+		if got := build(order); !slices.Equal(got, want) {
+			t.Errorf("%v: got %q, want %q", order, got, want)
 		}
 	}
 }

@@ -11,7 +11,6 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strings"
 	"syscall"
@@ -260,7 +259,7 @@ func (im *importer) parseImport(n *Node, before []*Node) *importStmt {
 	params := vpParse(n.Params)
 	uri := importURI(params)
 	if uri == "" {
-		im.warn(n, "Unable to find uri in '%s'", strings.TrimSpace("@import "+n.Params))
+		im.warn(n, "Unable to find uri in '%s'", n)
 		return nil
 	}
 	s := &importStmt{kind: "import", node: n, uri: uri, fullURI: vpStringifyNode(params[0])}
@@ -438,7 +437,7 @@ func decodeBase64(s string) string {
 		return -1
 	}, s)
 	b, _ := base64.RawStdEncoding.DecodeString(s)
-	return string(b)
+	return jsmodule.Decode(string(b))
 }
 
 // checkLayerNames is assign-layer-names.js without the nameLayer option.
@@ -472,8 +471,9 @@ func applyImportRaws(bundle []*importStmt) {
 // applyImportMedia writes each statement's media and layers: into the params of
 // an @import or @media rule, or as rules around the statement.
 func applyImportMedia(bundle []*importStmt) {
-	wrap := func(name, params string) *Node {
-		return &Node{Type: AtRuleNode, Name: name, Params: params}
+	// from is what the rule comes from in messages
+	wrap := func(from *Node, name, params string) *Node {
+		return &Node{Type: AtRuleNode, Name: name, Params: params, src: from.src, pos: from.pos}
 	}
 	for _, s := range bundle {
 		if (len(s.media) == 0 && len(s.layer) == 0) || s.kind == "charset" {
@@ -501,29 +501,29 @@ func applyImportMedia(bundle []*importStmt) {
 				s.node.Params = media
 				continue
 			}
-			outer := wrap("layer", layer)
+			outer := wrap(s.node, "layer", layer)
 			inner := outer
 			if len(s.parentMedia) > 0 {
-				outer = wrap("media", strings.Join(s.parentMedia, ", "))
+				outer = wrap(s.node, "media", strings.Join(s.parentMedia, ", "))
 				outer.Append(inner)
 			}
 			inner.Append(s.node)
 			s.node = outer
 		default:
+			first := s.nodes[0]
 			var outer, inner *Node
 			if len(s.layer) > 0 {
-				inner = wrap("layer", layer)
+				inner = wrap(first.Parent, "layer", layer)
 				outer = inner
 			}
 			if len(s.media) > 0 {
-				outer = wrap("media", media)
+				outer = wrap(first.Parent, "media", media)
 				if inner == nil {
 					inner = outer
 				} else {
 					outer.Append(inner)
 				}
 			}
-			first := s.nodes[0]
 			first.Parent.InsertBefore(first, outer)
 			for _, n := range s.nodes {
 				n.Parent = nil
@@ -559,8 +559,8 @@ func (r cssResolver) resolve(id, base string) (file, css string, ok bool) {
 				return file, css, true
 			}
 		}
-		file, css, ok = r.asDirectory(path, 0)
-		return jsmodule.RealPath(file), css, ok
+		file, css, _ = r.asDirectory(path, 0)
+		return jsmodule.RealPath(file), css, file != ""
 	}
 	for dir := base; ; dir = filepath.Dir(dir) {
 		for _, modules := range []string{"web_modules", "node_modules"} {
@@ -572,7 +572,7 @@ func (r cssResolver) resolve(id, base string) (file, css string, ok bool) {
 				file, css, ok = r.asDirectory(path, 0)
 			}
 			if ok {
-				return jsmodule.RealPath(file), css, true
+				return jsmodule.RealPath(file), css, file != ""
 			}
 		}
 		if dir == filepath.Dir(dir) {
@@ -583,15 +583,12 @@ func (r cssResolver) resolve(id, base string) (file, css string, ok bool) {
 
 // file reads the file at path, if there is one.
 func (r cssResolver) file(path string) (string, bool) {
-	if runtime.GOOS == "windows" && strings.ContainsAny(path[len(filepath.VolumeName(path)):], `<>:"|?*`) {
-		return "", false // Windows refuses the name instead of finding no file
-	}
 	if st, err := os.Stat(path); err == nil && st.Mode()&(fs.ModeDevice|fs.ModeSocket) != 0 {
 		return "", false
 	}
 	b, err := r.read(path)
 	if err == nil {
-		return string(b), true
+		return jsmodule.Text(b), true
 	}
 	if !errors.Is(err, fs.ErrNotExist) && !errors.Is(err, syscall.ENOTDIR) {
 		if st, e := os.Stat(path); e != nil || !st.IsDir() {
@@ -611,33 +608,45 @@ func (r cssResolver) asFile(path string) (file, css string, ok bool) {
 }
 
 // asDirectory finds the stylesheet of a directory: what its package.json
-// names (style, or a main that is CSS), or index.css. depth is the number of
+// names (style, or a main that is CSS), or index.css. done is also set without a
+// file, if the name is no text: then nobody looks further. depth is the number of
 // package.json files on the way here.
-func (r cssResolver) asDirectory(path string, depth int) (file, css string, ok bool) {
+func (r cssResolver) asDirectory(path string, depth int) (file, css string, done bool) {
 	index := filepath.Join(path, "index")
 	var pkg map[string]any
 	b, _ := r.file(filepath.Join(jsmodule.RealPath(path), "package.json"))
 	if json.Unmarshal([]byte(b), &pkg) != nil || pkg == nil {
 		return r.asFile(index)
 	}
-	main, isString := pkg["style"].(string)
-	if (!isString && pkg["style"] != nil) || depth > 32 { // 32: they name each other
-		return "", "", false
-	}
-	if main == "" {
-		if main, _ = pkg["main"].(string); !strings.HasSuffix(main, ".css") {
-			main = "index.css"
+	name := pkg["style"]
+	if !truthy(name) {
+		if name = pkg["main"]; !isCSS(name) {
+			name = "index.css"
 		}
+	}
+	main, isText := name.(string)
+	if !isText || depth > 32 { // 32: they name each other
+		return "", "", true
 	}
 	if main == "." || main == "./" {
 		main = "index"
 	}
 	target := jsmodule.From(path, main)
-	if file, css, ok = r.asFile(target); !ok {
-		file, css, ok = r.asDirectory(target, depth+1)
+	if file, css, done = r.asFile(target); !done {
+		file, css, done = r.asDirectory(target, depth+1)
 	}
-	if !ok {
-		file, css, ok = r.asFile(index)
+	if !done {
+		file, css, done = r.asFile(index)
 	}
-	return file, css, ok
+	return file, css, done
+}
+
+// isCSS reports whether a value in a package.json ends in .css as a text. A list does
+// if its last item does.
+func isCSS(v any) bool {
+	if list, ok := v.([]any); ok && len(list) > 0 {
+		return isCSS(list[len(list)-1])
+	}
+	name, _ := v.(string)
+	return strings.HasSuffix(name, ".css")
 }

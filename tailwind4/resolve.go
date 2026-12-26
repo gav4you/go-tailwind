@@ -34,7 +34,7 @@ func LoadFile(id, base string) (sheet Stylesheet, err error) {
 		return sheet, err
 	}
 	content, err := jsmodule.FromDisk(path)
-	return Stylesheet{Content: string(content), Base: filepath.Dir(path), Path: path}, err
+	return Stylesheet{Content: jsmodule.Text(content), Base: filepath.Dir(path), Path: path}, err
 }
 
 // FindStylesheet returns the file that [LoadFile] reads. There is none for a stylesheet

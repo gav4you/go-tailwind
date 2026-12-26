@@ -1,88 +1,149 @@
 package tailwind
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
 )
 
-// TestImportFixtures builds the stylesheets in testdata/imports, self-written
-// ones and random sets (random-*), like the Tailwind CLI, postcss([tailwindcss])
-// and postcss([postcss-import, tailwindcss]) did for
-// reference/make-import-fixtures.cjs. There is no tailwindcss package next to
-// them here, so @import "tailwindcss/..." must do without.
+// importCase is a project of stylesheets that import each other, and what the pipelines
+// of reference/make-import-fixtures.cjs made of it.
+type importCase struct {
+	Name, Input, Content string
+	Files, Links         map[string]string
+	Imported, CLI        *importResult
+}
+
+type importResult struct {
+	CSS, Error string
+	Warnings   []string // the command prints none
+}
+
+// write puts the files of the case in a new directory.
+func (c *importCase) write(t *testing.T) (dir string) {
+	t.Helper()
+	dir = writeSheets(t, c.Files)
+	for link, target := range c.Links {
+		path := filepath.Join(dir, link)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(filepath.FromSlash(target), path); err != nil {
+			t.Skip("no symbolic links here:", err)
+		}
+	}
+	if c.Input == "" {
+		c.Input = "in.css"
+	}
+	return dir
+}
+
+// errorRe splits an error, behind the name of the plugin that stopped, into the place and
+// the rest.
+var errorRe = regexp.MustCompile(`(?s)^(?:[a-z-]+: )?(DIR/[^\n]*?:\d+:\d+: )?(.*)$`)
+
+// check compares what build makes of a case in the directory dir. There is no tailwindcss
+// package next to the files here, so @import "tailwindcss/..." must do without.
+func (want *importResult) check(t *testing.T, dir string, build func(opts Options) (string, error)) {
+	t.Helper()
+	// Messages have the directory as DIR and slashes, as in the recording. That was the
+	// working directory there, to which a data: URL belongs.
+	here := absPath(".") + string(filepath.Separator) + "data:"
+	clean := func(s string) string {
+		return filepath.ToSlash(strings.NewReplacer(dir, "DIR", here, "DIR/data:").Replace(s))
+	}
+	warnings := []string{}
+	got, err := build(Options{Warn: func(m string) {
+		if at, m, ok := strings.Cut(clean(m), ": postcss-import: "); ok {
+			warnings = append(warnings, "postcss-import: "+at+": "+m)
+		}
+	}})
+	if want.Error != "" {
+		if err == nil {
+			t.Fatalf("no error, want %q", want.Error)
+		}
+		m, w := errorRe.FindStringSubmatch(clean(err.Error())), errorRe.FindStringSubmatch(want.Error)
+		// Tailwind knows no place in a selector, and for an @apply in a @layer it has the
+		// place of the @tailwind rule.
+		isElsewhere := w[1] == "" || m[1] != "" && strings.Contains(w[2], "class does not exist")
+		if !strings.HasPrefix(m[2], w[2]) || m[1] != w[1] && !isElsewhere { // there can be a hint behind it
+			t.Fatalf("want error %q, got %q", want.Error, m[0])
+		}
+		return
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got = strings.ReplaceAll(got, filepath.ToSlash(dir), "DIR"); got != want.CSS {
+		t.Errorf("mismatch\n--- want\n%s\n--- got\n%s", want.CSS, got)
+	}
+	if want.Warnings != nil && !reflect.DeepEqual(warnings, want.Warnings) {
+		t.Errorf("want warnings %q, got %q", want.Warnings, warnings)
+	}
+}
+
+// TestImportFixtures builds the stylesheets in testdata/imports like the Tailwind CLI,
+// postcss([tailwindcss]) and postcss([postcss-import, tailwindcss]).
 func TestImportFixtures(t *testing.T) {
-	var cases []struct {
-		Name, Input, Content string
-		Files, Links         map[string]string
-	}
-	var expected map[string]map[string]struct {
-		CSS, Error string
-		Warnings   []string
-	}
+	var cases []importCase
+	var expected map[string]map[string]*importResult
 	readJSON(t, "../testdata/imports/cases.json", &cases)
 	readJSON(t, "../testdata/imports/expected.json", &expected)
 	cfg := fixtureConfig{CorePlugins: map[string]bool{"preflight": false}}.load(t)
 	for _, c := range cases {
 		t.Run(c.Name, func(t *testing.T) {
-			dir := writeSheets(t, c.Files)
-			for link, target := range c.Links {
-				path := filepath.Join(dir, link)
-				if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-					t.Fatal(err)
-				}
-				if err := os.Symlink(filepath.FromSlash(target), path); err != nil {
-					t.Skip("no symbolic links here:", err)
-				}
-			}
-			if c.Input == "" {
-				c.Input = "in.css"
-			}
-			// Messages have the directory as DIR and slashes, as in expected.json.
-			clean := func(s string) string {
-				return filepath.ToSlash(strings.ReplaceAll(s, dir, "DIR"))
-			}
-			for pipeline, opts := range map[string]Options{"cli": {}, "postcss": {PostCSS: true}, "inline": {PostCSS: true, InlineImports: true}} {
+			dir := c.write(t)
+			for pipeline, set := range map[string]Options{"cli": {}, "postcss": {PostCSS: true}, "inline": {PostCSS: true, InlineImports: true}} {
 				t.Run(pipeline, func(t *testing.T) {
-					want := expected[c.Name][pipeline]
-					warnings := []string{}
-					opts.From = filepath.Join(dir, c.Input)
-					opts.Warn = func(m string) {
-						if at, m, ok := strings.Cut(clean(m), ": postcss-import: "); ok {
-							warnings = append(warnings, "postcss-import: "+at+": "+m)
-						}
-					}
-					got, err := BuildWith(cfg, c.Files[c.Input], candidatesIn(cfg, c.Content), opts)
-					if want.Error != "" {
-						// Behind the name of the plugin that stopped.
-						if err == nil || !strings.HasSuffix(want.Error, clean(err.Error())) {
-							t.Fatalf("want error %q, got %v", want.Error, err)
-						}
-						return
-					}
-					if err != nil {
-						t.Fatal(err)
-					}
-					if got != want.CSS {
-						t.Errorf("mismatch\n--- want\n%s\n--- got\n%s", want.CSS, got)
-					}
-					// The CLI prints no warnings, so there are none to compare with.
-					if pipeline != "cli" && !reflect.DeepEqual(warnings, want.Warnings) {
-						t.Errorf("want warnings %q, got %q", want.Warnings, warnings)
-					}
+					expected[c.Name][pipeline].check(t, dir, func(opts Options) (string, error) {
+						opts.From, opts.PostCSS, opts.InlineImports = filepath.Join(dir, c.Input), set.PostCSS, set.InlineImports
+						return BuildWith(cfg, c.Files[c.Input], candidatesIn(cfg, c.Content), opts)
+					})
 				})
 			}
 		})
 	}
 }
 
-// writeSheets writes files in a new directory and returns its real path.
+// TestImportRandom does the same with random projects (reference/fuzz/imports.mjs): with
+// the imports alone, and with some of them for the command. IMPORT_CASES is a recording to
+// compare with instead.
+func TestImportRandom(t *testing.T) {
+	file := cmp.Or(os.Getenv("IMPORT_CASES"), "../testdata/random/imports.json.gz")
+	var recorded struct{ Projects []importCase }
+	readJSON(t, file, &recorded)
+	cfg := fixtureConfig{CorePlugins: map[string]bool{"preflight": false}}.load(t)
+	for i, c := range recorded.Projects {
+		t.Run(fmt.Sprint(i), func(t *testing.T) {
+			t.Parallel()
+			dir := c.write(t)
+			from, css := filepath.Join(dir, c.Input), strings.ReplaceAll(c.Files[c.Input], "/ROOT/", filepath.ToSlash(dir)+"/")
+			c.Imported.check(t, dir, func(opts Options) (out string, err error) {
+				defer catchBuildError(&err)
+				root := parseCSSFile(css, from)
+				(&Context{opts: opts}).inlineImports(root)
+				return Format(root), nil
+			})
+			if c.CLI != nil {
+				c.CLI.check(t, dir, func(opts Options) (string, error) {
+					opts.From = from
+					return BuildWith(cfg, css, candidatesIn(cfg, c.Content), opts)
+				})
+			}
+		})
+	}
+}
+
+// writeSheets writes files in a new directory and returns its real path. In the files
+// /ROOT/ stands for it.
 func writeSheets(t *testing.T, files map[string]string) string {
 	t.Helper()
 	dir, err := filepath.EvalSymlinks(t.TempDir())
@@ -94,7 +155,7 @@ func writeSheets(t *testing.T, files map[string]string) string {
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
+		if err := os.WriteFile(path, []byte(strings.ReplaceAll(text, "/ROOT/", filepath.ToSlash(dir)+"/")), 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}

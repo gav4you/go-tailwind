@@ -65,6 +65,24 @@
   }
  },
  {
+  "name": "package-fields",
+  "content": "",
+  "files": {
+   "in.css": "@import \"empty-style\";\n@import \"zero-style\";\n@import \"main-list\";\n@import \"main-js\";\n@import \"folder-style\";\n.in { color: red }\n",
+   "node_modules/empty-style/package.json": "{ \"style\": \"\", \"main\": \"a.css\" }",
+   "node_modules/empty-style/a.css": ".empty-style { color: red }\n",
+   "node_modules/zero-style/package.json": "{ \"style\": 0 }",
+   "node_modules/zero-style/index.css": ".zero-style { color: red }\n",
+   "node_modules/main-list/package.json": "{ \"main\": [\"a.js\", 5] }",
+   "node_modules/main-list/index.css": ".main-list { color: red }\n",
+   "node_modules/main-js/package.json": "{ \"main\": \"a.js\" }",
+   "node_modules/main-js/index.css": ".main-js { color: red }\n",
+   "node_modules/folder-style/package.json": "{ \"style\": \"css\" }",
+   "node_modules/folder-style/css/package.json": "{ \"style\": \"./main\" }",
+   "node_modules/folder-style/css/main.css": ".folder-style { color: red }\n"
+  }
+ },
+ {
   "name": "linked-package",
   "content": "",
   "files": {
@@ -120,6 +138,13 @@
   "content": "",
   "files": {
    "in.css": "@import url(data:text/css;base64,LmRhdGEgeyBjb2xvcjogcmVkIH0K);\n@import \"data:text/css;base64,QGltcG9ydCAiaHR0cHM6Ly9hLmV4YW1wbGUvYS5jc3MiOwouZGF0YTIgeyBjb2xvcjogcmVkIH0=\" print;\n@tailwind components;\n@tailwind utilities;\n"
+  }
+ },
+ {
+  "name": "data-url-encoding",
+  "content": "",
+  "files": {
+   "in.css": "@import \"data:text/css;base64,LmE6OmJlZm9yZSB7IGNvbnRlbnQ6ICJjYWbpIPCfmCDDqSIgfQo=\";\n.in { color: red }\n"
   }
  },
  {
@@ -207,6 +232,25 @@
   }
  },
  {
+  "name": "err-package-style",
+  "content": "",
+  "files": {
+   "in.css": "@import \"number\";\n",
+   "node_modules/number/package.json": "{ \"style\": 5 }",
+   "node_modules/number/index.css": ".b { color: red }\n"
+  }
+ },
+ {
+  "name": "err-package-main-list",
+  "content": "",
+  "files": {
+   "in.css": "@import \"list\";\n",
+   "node_modules/list/package.json": "{ \"main\": [\"a.css\"] }",
+   "node_modules/list/a.css": ".a { color: red }\n",
+   "node_modules/list/index.css": ".b { color: red }\n"
+  }
+ },
+ {
   "name": "err-charset",
   "files": {
    "in.css": "@charset \"utf-8\";\n@import \"./a.css\";\n@tailwind components;\n@tailwind utilities;\n",
@@ -225,6 +269,14 @@
   "files": {
    "in.css": "@import \"./a.css\";\n@tailwind components;\n@tailwind utilities;\n",
    "a.css": ".a { color: red }\n.b {\n  colour red;\n}\n"
+  }
+ },
+ {
+  "name": "err-import-layer",
+  "content": "",
+  "files": {
+   "in.css": "@import \"./styles/a.css\" layer(components) print;\n@tailwind utilities;\n",
+   "styles/a.css": ".a { color: red }\n"
   }
  },
  {

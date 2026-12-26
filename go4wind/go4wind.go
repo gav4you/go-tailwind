@@ -65,6 +65,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/gav4you/go4wind/internal/jsmodule"
 	"github.com/gav4you/go4wind/internal/lightningcss"
 	"github.com/gav4you/go4wind/internal/outfile"
 	"github.com/gav4you/go4wind/tailwind"
@@ -407,7 +408,7 @@ func (o Options) readInput(readFile func(string) ([]byte, error)) (string, error
 		return o.InputCSS, nil
 	}
 	css, err := readFile(o.Input)
-	return string(css), err
+	return jsmodule.Text(css), err
 }
 
 // loadInput returns the input CSS for Tailwind 3.

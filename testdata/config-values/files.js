@@ -55,6 +55,7 @@ module.exports = {
   buffers: ['', 'a', 'é😀'].map((text) => [Buffer.from(text).toString('base64'), Buffer.from(text).length, Buffer.from(text).toString()]),
   noFolder: ['ENOTDIR', 'ENOENT'].includes(attempt(() => fs.readFileSync(here('data.json/x')))[1]), // the second one on Windows
   noFile: [() => fs.readFileSync(here('nope.json')), () => fs.readFileSync(here('dir')), () => fs.readFileSync(), () => fs.readdirSync(here('nope')), () => fs.readdirSync(here('data.json')), () => fs.statSync(here('nope')), () => fs.lstatSync(here('nope'))].map(attempt),
+  notOnWindows: ['what?', 'a*b.json', 'line\nbreak'].map((name) => [fs.existsSync(here(name)), fs.statSync(here(name), { throwIfNoEntry: false }), attempt(() => fs.readFileSync(here(name)))[1], attempt(() => fs.readdirSync(here(name)))[1]]), // no file can have this name there
   folder: ['dir', 'node_modules', 'node_modules/@scope/kit/dist'].map((name) => fs.readdirSync(here(name))),
   folderKinds: fs.readdirSync(here('node_modules/@scope/kit'), { withFileTypes: true }).map((entry) => [entry.name, ...kinds(entry)]),
   stats: ['data.json', 'dir'].map((name) => [...kinds(fs.statSync(here(name))), ...kinds(fs.lstatSync(here(name)))]),
