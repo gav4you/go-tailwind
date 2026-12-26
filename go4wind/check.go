@@ -141,6 +141,10 @@ type CheckResult struct {
 // when the class that was written last loses, when hidden does, and when a class that is
 // there under a condition loses against one that is always there, as border-blue-600 in
 // class={ "border-transparent", templ.KV("border-blue-600", isOpen) }.
+//
+// Classes of form fields are often written for the plugin @tailwindcss/forms, as in
+// <input class="border-gray-300">. If the project does not load it, those that then have
+// no effect are reported as well: here the field has no border that could be gray.
 func Check(o Options, co CheckOptions) (res CheckResult, err error) {
 	defer func() {
 		if r := recover(); r != nil {
@@ -176,6 +180,7 @@ func Check(o Options, co CheckOptions) (res CheckResult, err error) {
 	}
 	c.others = &others{missing: c.missing}
 	c.contrary = contrary{files: map[string][]string{}, names: map[string]bool{}}
+	c.fields = fields{names: map[string]bool{}}
 	c.forbid, c.allow = c.rules(co.Forbid), c.rules(co.Ignore)
 	var found [][]Problem // in each of the files
 	for _, file := range files {
@@ -200,9 +205,13 @@ func Check(o Options, co CheckOptions) (res CheckResult, err error) {
 	if err != nil {
 		return res, err
 	}
+	bare, err := c.fields.problems(c)
+	if err != nil {
+		return res, err
+	}
 	for i, file := range res.Files {
-		if lost[file] != nil {
-			found[i] = append(found[i], lost[file]...)
+		if more := slices.Concat(lost[file], bare[file]); more != nil {
+			found[i] = append(found[i], more...)
 			slices.SortStableFunc(found[i], byPlace)
 		}
 	}
@@ -288,7 +297,8 @@ func (b *Builder) checker3(co CheckOptions) (c *checker, files []string, err err
 	if _, err := b.loadConfig(); err != nil {
 		return nil, nil, err
 	}
-	if err := b.tryInput(); err != nil {
+	sheet, err := b.tryInput()
+	if err != nil {
 		return nil, nil, err
 	}
 	b.found, err = search(b.find)
@@ -314,7 +324,7 @@ func (b *Builder) checker3(co CheckOptions) (c *checker, files []string, err err
 	engine := tailwind.NewBuilder(b.cfg, "@tailwind components; @tailwind utilities;", tailwind.Options{})
 	c = &checker{
 		Checker: classcheck.Tailwind3(b.cfg, own.has), strict: co.Strict, separator: b.cfg.Separator, build: engine.Build, plugins: b.cfgPath,
-		missing: b.newMissing(3, own, scanned, b.input, b.config),
+		missing: b.newMissing(3, own, scanned, b.input, b.config), sheet: sheet,
 	}
 	c.missing.content = b.cfg.Content
 	if b.o.Content != nil {
@@ -326,22 +336,23 @@ func (b *Builder) checker3(co CheckOptions) (c *checker, files []string, err err
 	return c, files, own.addVariants(c)
 }
 
-// tryInput returns the error that stops a build with Tailwind 3. No class is in a
-// stylesheet then. A bundler can have Sass for it, though, and its own way to find
-// what is imported, as with ~bootstrap/scss/grid.
-func (b *Builder) tryInput() error {
+// tryInput returns the stylesheet without the classes of the pages, or the error that
+// stops a build with Tailwind 3. No class is in a stylesheet then. A bundler can have
+// Sass for it, though, and its own way to find what is imported, as with
+// ~bootstrap/scss/grid.
+func (b *Builder) tryInput() (css string, err error) {
 	switch filepath.Ext(b.o.inputName()) {
 	case ".scss", ".sass", ".less", ".styl":
-		return nil
+		return b.css, nil
 	}
 	opts := b.o.engineOptions()
 	opts.Autoprefixer = false
-	_, err := tailwind.BuildWith(b.cfg, b.css, nil, opts)
+	css, err = tailwind.BuildWith(b.cfg, b.css, nil, opts)
 	if err != nil && notFoundRe.MatchString(err.Error()) {
 		opts.PostCSS = true // it leaves the imports alone
-		_, err = tailwind.BuildWith(b.cfg, b.css, nil, opts)
+		css, err = tailwind.BuildWith(b.cfg, b.css, nil, opts)
 	}
-	return b.explain3(err)
+	return css, b.explain3(err)
 }
 
 var notFoundRe = lazyregexp.New(`^Failed to find '[^.]`)
@@ -390,6 +401,9 @@ func (b *Builder) checker4(co CheckOptions) (c *checker, files []string, err err
 	if err := own.addVariants(c); err != nil {
 		return nil, nil, err
 	}
+	if c.sheet, err = compiled.Build(nil); err != nil {
+		return nil, nil, err
+	}
 	c.unlayered = findUnlayered(compiled.Tree())
 	return c, files, nil
 }
@@ -428,6 +442,8 @@ type checker struct {
 	others    *others
 	unlayered *unlayered // with Tailwind 4
 	contrary  contrary
+	fields    fields
+	sheet     string // the stylesheet without the classes of the pages
 
 	forbid, allow []rule
 
@@ -520,6 +536,7 @@ func (c *checker) check(file, src string) (problems []Problem, classes int) {
 	lists := c.lists(file, src)
 	c.unlayered.look(c, file, src, lists)
 	c.contrary.look(c, file, src, lists)
+	c.fields.look(c, file, src, lists)
 	exist, utilities := 0, 0
 	for _, l := range lists {
 		classes += len(l.Words)
@@ -555,12 +572,12 @@ func (c *checker) check(file, src string) (problems []Problem, classes int) {
 			} else if !f.Likely {
 				// Next to Tailwind's classes, or in a file of them, one that is
 				// close to another of them is a slip as well, and text-heading
-				// needs a color that the theme lacks. And prose is that of
-				// Tailwind's plugin.
+				// needs a color that the theme lacks. And prose and form-input are
+				// those of Tailwind's plugins.
 				lacks := f.Lacks != "" && l.Kind != classfind.Loose && !ownStartRe.MatchString(w.Text)
 				near := (len(f.Suggestions) > 0 || f.Default || lacks) && (l.utilities >= 2 || mostExist && strings.Contains(w.Text, "-")) && !c.hasFamily(l, w.Text)
-				isProse := w.Text == "prose" && f.Plugin != "" && l.utilities > 0
-				if !near && !isProse && (!c.strict || l.Kind == classfind.Loose || l.Kind == classfind.Code && l.exist == 0 || c.missing.has(w.Text)) {
+				isPlugins := (w.Text == "prose" || f.Plugin == classcheck.Forms) && f.Plugin != "" && l.utilities > 0
+				if !near && !isPlugins && (!c.strict || l.Kind == classfind.Loose || l.Kind == classfind.Code && l.exist == 0 || c.missing.has(w.Text)) {
 					continue
 				}
 			}

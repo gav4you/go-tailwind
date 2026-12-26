@@ -54,13 +54,16 @@ type use struct {
 	file  string // where it is first, or "" when that is not known
 	line  int
 	count int
+
+	by        int // the rule that wins against it, or -1, once losses has looked
+	isSettled bool
 }
 
 // plainRe matches the selectors that only ask for the name and the classes of an
 // element.
-var plainRe = lazyregexp.New(`^(\*|[a-zA-Z][\w-]*)?((?:\.(?:[\w-]|[^\x00-\x7f]|\\.)+)*)$`)
+var plainRe = lazyregexp.New(`^(\*|[a-zA-Z][\w-]*)?((?:\.(?:` + escape + `|[\w-]|[^\x00-\x7f])+)*)$`)
 
-var oneClassRe = lazyregexp.New(`\.((?:[\w-]|[^\x00-\x7f]|\\.)+)`)
+var oneClassRe = lazyregexp.New(`\.((?:` + escape + `|[\w-]|[^\x00-\x7f])+)`)
 
 // findUnlayered returns the project's rules in no layer of a stylesheet.
 func findUnlayered(sheet *tailwind4.Tree) *unlayered {
@@ -273,19 +276,27 @@ func (u *unlayered) place(r *looseRule) *tailwind4.Place {
 
 // withoutEffect returns a warning for each rule in no layer that is for all elements, and
 // wins against classes in the stylesheet that c built last. These have no effect on any
-// page.
-func withoutEffect(c *tailwind4.Compiler, css string, names []string) (warnings []string) {
+// page. known has the classes of earlier builds of the same stylesheet, for which it doesn't
+// look again.
+func withoutEffect(c *tailwind4.Compiler, css string, names []string, known map[string]*use) (warnings []string) {
 	if !strings.Contains(css, "\n*") { // it takes much longer to look for it in the tree
 		return nil
 	}
 	sheet := c.Tree()
 	u := findUnlayered(sheet)
-	rules := u.byTag["*"]
-	if rules == nil {
+	u.rules = slices.DeleteFunc(u.rules, func(r *looseRule) bool { return r.tag != "*" || r.classes != nil })
+	if len(u.rules) == 0 {
 		return nil
 	}
+	var all []int // their places are the same in each build
+	for i := range u.rules {
+		all = append(all, i)
+	}
 	for _, name := range names {
-		u.uses = append(u.uses, &use{class: name, rules: rules, count: 1})
+		if known[name] == nil {
+			known[name] = &use{class: name, rules: all, count: 1}
+		}
+		u.uses = append(u.uses, known[name])
 	}
 	for _, l := range u.losses(sheet) {
 		warning := tailwind4.Error{Message: l.String(), Place: u.place(l.rule)}
@@ -354,13 +365,16 @@ func (l *loss) String() string {
 // losses returns the rules that win against classes that say something else. sheet has
 // the CSS of these.
 func (u *unlayered) losses(sheet *tailwind4.Tree) (all []*loss) {
-	v := values{page: map[string]string{}, classes: map[string]*classRule{}}
-	for i, use := range u.uses {
-		if v.classes[use.class] == nil {
-			v.classes[use.class] = &classRule{number: "c" + strconv.Itoa(i), isPlain: true}
+	var names []string
+	for _, use := range u.uses {
+		if !use.isSettled {
+			names = append(names, use.class)
 		}
 	}
-	v.read(sheet.Nodes, 0, true)
+	v := newValues(names)
+	if names != nil {
+		v.read(sheet.Nodes, 0, true)
+	}
 
 	// A class has no effect when the rules set all that it is for, and go4windmerge
 	// knows what that is. So each declaration of the rules is a class that comes later.
@@ -436,10 +450,11 @@ func (u *unlayered) losses(sheet *tailwind4.Tree) (all []*loss) {
 		return layer
 	}
 
-	for _, use := range u.uses {
+	// winner returns the rule that wins against a class, or -1.
+	winner := func(use *use) int {
 		class := v.classes[use.class]
 		if class.sets == nil || class.isForMore {
-			continue
+			return -1
 		}
 		// A rule can be for a class that Tailwind has too: .flex-col, .card.hidden. Then
 		// "flex-col flex-row" is a contradiction in any case, but "flex-col md:flex-row" is
@@ -451,7 +466,7 @@ func (u *unlayered) losses(sheet *tailwind4.Tree) (all []*loss) {
 			})
 		}
 		if class.isPlain && slices.ContainsFunc(use.rules, isNamed) {
-			continue
+			return -1
 		}
 		list := class.number
 		for _, i := range use.rules {
@@ -469,14 +484,21 @@ func (u *unlayered) losses(sheet *tailwind4.Tree) (all []*loss) {
 				by = i
 			}
 		}
-		if by < 0 {
+		return by
+	}
+
+	for _, use := range u.uses {
+		if !use.isSettled {
+			use.by, use.isSettled = winner(use), true
+		}
+		if use.by < 0 {
 			continue
 		}
-		rule := u.rules[by]
+		rule := u.rules[use.by]
 		i := slices.IndexFunc(all, func(l *loss) bool { return l.rule.node == rule.node })
 		if i < 0 {
 			i = len(all)
-			all = append(all, &loss{rule: rule, first: use, layer: layerFor(by)})
+			all = append(all, &loss{rule: rule, first: use, layer: layerFor(use.by)})
 		}
 		all[i].count += use.count
 	}

@@ -81,6 +81,9 @@ type Node struct {
 	near  int // where Index found a child last
 	// clean says that a run of PostCSS's plugins has seen the node as it is now: see markDirty.
 	clean bool
+	// overwrites says of a root that it is as in PostCSS before 8.5.19: what is put behind
+	// the first node loses its own Before.
+	overwrites bool
 
 	ap     *apState // autoprefixer's per-node cache (node._autoprefixer*)
 	src    *cssSource
@@ -177,7 +180,7 @@ func (n *Node) last() *Node {
 // (non-space characters removed), and at the root apply Root's rules.
 func (n *Node) normalize(nodes []*Node, sample *Node, prepend bool) []*Node {
 	var keep map[*Node]bool
-	if n.Type == RootNode {
+	if n.Type == RootNode && !n.overwrites {
 		keep = map[*Node]bool{}
 		for _, c := range nodes {
 			if c.Parent == nil && c.BeforeSet {

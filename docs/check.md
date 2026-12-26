@@ -79,6 +79,13 @@ With Tailwind 4 it can also be `hidden` that loses. Next to `inline-flex`, `inli
 
 HTML's attribute `hidden` always works there, and so does `hidden!`. Use one of them, too, when a script hides such an element, because the check doesn't see that.
 
+Classes for form fields are often written for Tailwind's plugin `@tailwindcss/forms`. Without it a field has no border and no ring, and a browser draws checkboxes in a color of its own:
+
+    views/login.templ:9:31: "border-gray-300" and "focus:ring-blue-500" have no effect, because nothing gives this <input> a border or a ring; add "border" and "focus:ring-2", or load the plugin @tailwindcss/forms
+    views/login.templ:12:47: "text-blue-600" has no effect, because a browser draws checkboxes itself; write "accent-blue-600", or load the plugin @tailwindcss/forms
+
+The plugin is part of go4wind and takes [one line](config.md#plugins). It changes the look of every field in the app, so look at them all afterwards.
+
 It checks the files that a [build](command.md) scans, without tests and bundled scripts. With Tailwind 4 it also leaves out documents and data, such as Markdown and JSON. To check other files, name them after the options. `-c`, `-content`, `-cwd`, `-frontend`, `-i`, `-plugins` and `-tailwind` work as they do for a build. Without `-i` it uses the stylesheet in the project that has `@import "tailwindcss"`, if there is just one. The exit status is 1 when there are problems and 2 when it could not check, because the stylesheet doesn't build or [no classes are found](command.md#when-no-classes-are-found).
 
 Tailwind 4 takes class names from every text file of the project. When a file that is no page makes a large part of the stylesheet, such as a plugin or instructions for an AI assistant, there is a remark with the line that leaves it out:

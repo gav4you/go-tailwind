@@ -2,10 +2,12 @@ package tailwind4
 
 import (
 	_ "embed"
+	"fmt"
 	"slices"
 	"strings"
 	"sync"
 
+	"github.com/gav4you/go4wind/internal/jsread"
 	"github.com/gav4you/go4wind/tailwind"
 )
 
@@ -56,17 +58,20 @@ func (c *resolvedConfig) extract(file configFile) {
 	get := func(key string) any { v, _ := file.config.Get(key); return orNil(v) }
 
 	var plugins []configPlugin
-	list, _ := get("plugins").([]any)
-	for _, p := range list {
+	for _, p := range listAt("plugins", get("plugins")) {
 		plugins = append(plugins, configPlugin{asPlugin(p), file.reference, file.src})
 	}
 
-	presets, ok := get("presets").([]any)
-	if ok && len(presets) == 0 {
+	presets := listAt("presets", get("presets"))
+	if presets != nil && len(presets) == 0 {
 		throw("Error in the config file/plugin/preset. An empty preset (`preset: []`) is not currently supported.")
 	}
 	for _, preset := range presets {
-		config, _ := preset.(*tailwind.Obj)
+		switch preset.(type) {
+		case nil, tailwind.Null, bool, int, float64, string:
+			throw("Error in the config file/plugin/preset. The `presets` key contains something that is not a config: %s", jsString(preset))
+		}
+		config, _ := preset.(*tailwind.Obj) // a list or a function has no settings
 		c.extract(configFile{config, file.base, file.reference, file.src})
 	}
 
@@ -81,12 +86,13 @@ func (c *resolvedConfig) extract(file configFile) {
 	}
 
 	content := get("content")
+	isGiven := content != nil
 	if o, ok := content.(*tailwind.Obj); ok {
 		content, _ = o.Get("files")
 	}
 	files, ok := content.([]any)
-	if !ok && content != nil {
-		throw("Error in the config file/plugin/preset. The `content` key must be a list of files.")
+	if !ok && isGiven {
+		notFiles()
 	}
 	for _, entry := range files {
 		switch entry := entry.(type) {
@@ -100,10 +106,25 @@ func (c *resolvedConfig) extract(file configFile) {
 			} else {
 				c.content = append(c.content, contentFile{base: jsString(base), pattern: jsString(pattern)})
 			}
+		default:
+			notFiles()
 		}
 	}
 
 	c.configs = append(c.configs, file.config)
+}
+
+// listAt returns the `plugins` or the `presets` of a config.
+func listAt(key string, v any) []any {
+	list, ok := v.([]any)
+	if !ok && v != nil && v != "" {
+		throw("Error in the config file/plugin/preset. The `%s` key must be a list.", key)
+	}
+	return list
+}
+
+func notFiles() {
+	throw("Error in the config file/plugin/preset. The `content` key must be a list of files.")
 }
 
 // asPlugin reads an entry of the `plugins` of a config.
@@ -117,6 +138,12 @@ func asPlugin(entry any) *tailwind.PluginDef {
 		return &tailwind.PluginDef{Handler: p}
 	case string: // in a JSON file, the name of a plugin that is written in Go
 		return namedPlugin(p, nil)
+	case jsread.PluginName:
+		var hint string
+		if slices.Contains(PluginNames(), string(p)) {
+			hint = fmt.Sprintf(" The plugin itself is require(%q).", p)
+		}
+		throw("Error in the config file/plugin/preset. The `plugins` key contains the text %q and not a plugin.%s", p, hint)
 	case []any: // or that and its options
 		name, _ := arguments(p).at(0).(string)
 		options, ok := arguments(p).at(1).(*tailwind.Obj)

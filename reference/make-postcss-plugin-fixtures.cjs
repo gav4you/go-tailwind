@@ -4,10 +4,11 @@
 //   reads  ../testdata/postcss-plugin/cases.json {files, sheets, cases}
 //          files: {path: text} of the project that all cases are in
 //          sheets: [{name, file, css}] that are built before those of some cases
-//          cases: [{name, css, file, noFile, config, imports, after}] (css is the
-//          text of styles/app.css, of another file, or of no file; config: the
+//          cases: [{name, css, file, noFile, config, imports, after, postcss}] (css is
+//          the text of styles/app.css, of another file, or of no file; config: the
 //          option of the plugin; imports: postcss-import runs first; after: the
-//          names of the sheets that both plugins build before it)
+//          names of the sheets that both plugins build before it; postcss:
+//          "8.4.31" if that version runs the plugins)
 //   writes ../testdata/postcss-plugin/expected.json {name: {request, ...}}: the
 //          CSS that the plugin sends to go4wind, and what tailwindcss makes of it:
 //          css, sources (for each node of css, the byte in the request where the
@@ -18,14 +19,16 @@
 // It then builds these cases, the projects in ../testdata/config, the stylesheets of
 // ../testdata/layers and the projects of ../testdata/random/tailwind3.json.gz with both
 // plugins, and prints where the CSS, a node, its source or an error is not the same, or
-// a file to watch is missing. That is a failure. Needs Go.
+// a file to watch is missing. That is a failure. Every second random project is for
+// PostCSS 8.4.31. Needs Go and the network.
 //
 // To build other random projects with both plugins, and only these:
 //   node fuzz/tailwind3.mjs 2000 7 /tmp/tailwind3.json.gz
 //   TAILWIND3_CASES=/tmp/tailwind3.json.gz node make-postcss-plugin-fixtures.cjs
-const fs = require('fs'), path = require('path'), os = require('os'), { execFileSync, spawn } = require('child_process')
+const fs = require('fs'), path = require('path'), os = require('os'), { execFileSync, execSync, spawn } = require('child_process')
+const { createHash } = require('crypto')
 const { gunzipSync } = require('zlib')
-const postcss = require('postcss'), atImport = require('postcss-import')
+const newest = require('postcss'), atImport = require('postcss-import')
 const { version } = require('tailwindcss/package.json')
 
 const top = path.join(__dirname, '..'), modules = path.join(__dirname, 'node_modules'), td = path.join(top, 'testdata')
@@ -36,11 +39,23 @@ const command = [path.join(folder, 'go4wind.exe')], plugin = path.join(folder, '
 if (!parts) {
   execFileSync('go', ['build', '-o', command[0], './cmd/go4wind'], { cwd: top, stdio: 'inherit' })
   execFileSync(command[0], ['-postcss-plugin', '-o', plugin], { stdio: 'inherit' })
+  fetchOlder()
 }
 const go4wind = require(plugin)
 process.env.NODE_PATH = modules // for the configs
 process.env.BROWSERSLIST_IGNORE_OLD_DATA = '1'
 require('module').Module._initPaths()
+
+// fetchOlder gets PostCSS 8.4.31, which Next.js 14 and 15 bring along. It is not in
+// package.json, because everyone who reads that would hear of the alerts about it. The
+// packages that it needs are there.
+function fetchOlder() {
+  const file = 'postcss-8.4.31.tgz'
+  execSync('npm pack --loglevel error postcss@8.4.31', { cwd: folder, stdio: ['ignore', 'ignore', 'inherit'] })
+  const sum = createHash('sha512').update(fs.readFileSync(path.join(folder, file))).digest('base64')
+  if (sum !== 'PS08Iboia9mts/2ygV3eLpY5ghnUcfLV/EXTOW1E2qYxJKGGBUtNjN76FYHnMs36RmARn41bC0AZmn+rR0OVpQ==') throw new Error(`${file} is another file than before`)
+  execFileSync('tar', ['-xzf', file], { cwd: folder }) // into the folder "package"
+}
 
 // tailwindcss keeps what it built by file name, so each case gets a new one.
 function tailwindcss(config) {
@@ -65,7 +80,8 @@ function describe(node, sourceOf) {
   }
 }
 
-async function build(plugin, { css, from, imports }) {
+async function build(plugin, { css, from, imports, postcss: version }) {
+  const postcss = version ? require(path.join(folder, 'package')) : newest
   const out = { request: '' }, starts = new Map() // by source, the byte in out.request
   const before = {
     postcssPlugin: 'before',
@@ -180,7 +196,7 @@ async function random() {
       'tailwind.config.js': config ? config.replace('./index.html', page) : `module.exports = { content: ['${page}'] }`,
       [page]: content,
     })
-    await compare(`random/${name}`, undefined, { css, from: path.join(dir, 'in.css') }, [], true)
+    await compare(`random/${name}`, undefined, { css, from: path.join(dir, 'in.css'), postcss: i % 2 ? '8.4.31' : undefined }, [], true)
     remove(dir)
   }
 }

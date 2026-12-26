@@ -32,6 +32,9 @@ type Options struct {
 	// the Tailwind CLI: no postcss-import step and no formatNodes, so the
 	// output keeps the input's raws and postcss infers the rest.
 	PostCSS bool
+	// PostCSSVersion is the version of PostCSS that runs the plugin, if it isn't the newest.
+	// Before 8.5.19, some rules get other spaces around them.
+	PostCSSVersion string
 	// InlineImports runs postcss-import before Tailwind in the PostCSS
 	// pipeline, like postcss([postcssImport, tailwindcss]). Without it only
 	// @import "tailwindcss/base" and its siblings are read, and Warn hears of
@@ -96,6 +99,7 @@ func (c *Context) Build(inputCSS string, candidates []string) (out string, err e
 	}
 	root := parseCSSFile(inputCSS, from)
 	root.src.input = true
+	root.overwrites = parsePostCSSVersion(c.opts.PostCSSVersion).before(5, 19)
 	c.warnOpen(root)
 	if !c.opts.PostCSS {
 		c.inlineImportsCLI(root)

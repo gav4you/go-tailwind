@@ -217,6 +217,8 @@ type stdioRequest struct {
 	Tree      json.RawMessage `json:"tree,omitempty"` // a tailwind4.Tree
 	// Nodes says that the plugin takes the Root of an answer in place of its CSS.
 	Nodes bool `json:"nodes,omitempty"`
+	// PostCSS is the version of PostCSS that runs the plugin.
+	PostCSS string `json:"postcss,omitempty"`
 	// These are the options of npm @tailwindcss/postcss. RebaseURLs is its
 	// transformAssetUrls.
 	Optimize   bool `json:"optimize"`
@@ -390,6 +392,7 @@ type stdioProject struct {
 
 type stdioSheet struct {
 	css      string
+	postcss  string // the version of PostCSS that the plugin runs in
 	engine   *tailwind.Builder
 	nodes    bool // whether the plugin takes root in place of the CSS
 	warnings []string
@@ -513,11 +516,11 @@ func (s *stdio) build(req stdioRequest, a *stdioAnswer) error {
 		}
 	}
 	sheet, isMain := p.sheets[req.From], tailwindRules.MatchString(req.CSS)
-	switch isSame := sheet != nil && sheet.css == req.CSS && sheet.nodes == req.Nodes; {
+	switch isSame := sheet != nil && sheet.css == req.CSS && sheet.nodes == req.Nodes && sheet.postcss == req.PostCSS; {
 	case !isMain:
-		sheet = newSheet(p.layersFor(req.From), req.CSS, req.From, req.Nodes)
+		sheet = newSheet(p.layersFor(req.From), req.CSS, req.From, req.PostCSS, req.Nodes)
 	case !isSame:
-		sheet = newSheet(p.base, req.CSS, req.From, req.Nodes)
+		sheet = newSheet(p.base, req.CSS, req.From, req.PostCSS, req.Nodes)
 		p.newest = req.From
 		if p.layers[req.From] == nil {
 			p.layers[req.From] = sheet
@@ -586,20 +589,21 @@ func (p *stdioProject) layersFor(from string) *tailwind.Builder {
 	}
 	p.mains[from] = main
 	if sheet.engine == nil {
-		sheet = newSheet(p.base, sheet.css, main, sheet.nodes)
+		sheet = newSheet(p.base, sheet.css, main, sheet.postcss, sheet.nodes)
 		p.layers[main] = sheet
 		sheet.engine.Build(nil) // its own answer has the mistakes
 	}
 	return sheet.engine
 }
 
-func newSheet(shared *tailwind.Builder, css, from string, nodes bool) *stdioSheet {
-	s := &stdioSheet{css: css, nodes: nodes}
+func newSheet(shared *tailwind.Builder, css, from, postcss string, nodes bool) *stdioSheet {
+	s := &stdioSheet{css: css, postcss: postcss, nodes: nodes}
 	s.engine = shared.Sheet(css, tailwind.Options{
-		PostCSS: true,
-		From:    from,
-		Bundled: true,
-		Warn:    func(message string) { s.warnings = append(s.warnings, message) },
+		PostCSS:        true,
+		PostCSSVersion: postcss,
+		From:           from,
+		Bundled:        true,
+		Warn:           func(message string) { s.warnings = append(s.warnings, message) },
 		Tree: func(root *tailwind.Node) {
 			if nodes {
 				s.root = asPostCSS(root)

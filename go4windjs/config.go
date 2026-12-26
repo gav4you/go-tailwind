@@ -87,7 +87,7 @@ func (e *engine) preset(v goja.Value) any {
 	if !ok {
 		return e.toGo(v)
 	}
-	if f, ok := goja.AssertFunction(o); ok {
+	if f, ok := goja.AssertFunction(o); ok && !e.v4 { // Tailwind 4 reads its properties
 		return tailwind.ConfigFunc(func(*tailwind.FuncArgs) (out any) {
 			e.run(func() {
 				if o, ok := e.call(f).(*goja.Object); ok {
@@ -251,6 +251,9 @@ func (e *engine) toPlugin(v goja.Value) any {
 		}
 		if s, ok := v.Export().(string); ok {
 			return jsread.PluginName(s)
+		}
+		if e.v4 {
+			return e.toGo(v)
 		}
 		return &tailwind.PluginDef{}
 	}
