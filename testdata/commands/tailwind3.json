@@ -145,6 +145,12 @@
 			}
 		},
 		{
+			"line": "-i in.css -oout.css",
+			"failed": true,
+			"stdout": "",
+			"files": {}
+		},
+		{
 			"line": "-i in.css -o out.css --minify --minify",
 			"failed": false,
 			"stdout": "",

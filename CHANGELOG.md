@@ -103,6 +103,8 @@
 - With Tailwind 3, a config stopped the build with "contains itself" if it imports a file that exports an object by its name and also as the default, as in `export const colors = {…}; export default colors`. And `import tokens from "./tokens.cjs"` was `undefined` for a file that TypeScript compiled and that has no default export. Tailwind can use both with newer versions of Node, and now `go4wind` can too.
 - With Tailwind 3, a content pattern that leaves out several folders with a `/` at the end, as in `!./src/{old/,generated/}`, had no effect. Now it leaves them out, as with `tailwindcss`. And `./src/*/(app)/*.tsx` found files in a folder `app`. It finds none now, as with `tailwindcss`: write `[(]app[)]` for a folder `(app)` after a wildcard.
 - With Tailwind 4, a class such as `foo-[3px]/bar` was missing if a plugin makes `foo` twice with `matchUtilities()`, the first time with `type: []`. A random test found it.
+- `go4wind` stopped at rare forms of types in a config in TypeScript: type arguments without a call, as in `const rem = toRem<string>`, or with a function in them, as in `Array<<T>(x: T) => T>`, a type such as `string[]` inside a template, and `x as number < 6`. It also stopped at `debugger`. And `go4windjs` runs configs with async generators now. Random tests found these.
+- `go4wind -i in.css -oout.css`, without a space behind the `-o`, printed the stylesheet and wrote no file. Now it is an error that says so.
 - A config that never ends stops the build with an error. With some, such as `while (!list.includes(name)) {}` and a long list, the build went on all the same.
 
 ## v1.1.0 (2026-12-25)
