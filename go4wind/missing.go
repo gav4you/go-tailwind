@@ -37,9 +37,10 @@ type missing struct {
 	sources []tailwind4.Source
 
 	words   map[string]bool // in the files that are scanned
-	built   bool            // the next three are there
+	built   bool            // the next four are there
 	engine  engine
-	css     map[string]bool // the classes in the stylesheet
+	sheet   string          // the stylesheet
+	css     map[string]bool // the classes in it
 	tried   map[string]bool // what added found out
 	project *classfind.Project
 	inGit   map[string]bool // the project's files that git does not ignore
@@ -100,7 +101,7 @@ func (m *missing) build() (ok bool) {
 		m.built, m.tried = true, map[string]bool{}
 		b := NewBuilder(m.o)
 		if _, err := b.Build(); err == nil {
-			m.engine, m.css = b.engine, styled(b.built)
+			m.engine, m.sheet, m.css = b.engine, b.built, styled(b.built)
 		}
 	}
 	return m.css != nil
