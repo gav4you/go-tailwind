@@ -26,8 +26,9 @@
 //             that wrote this file)
 //   base      the folder of the project, if it isn't the working directory
 //   optimize  whether to optimize and minify the CSS, or { minify: false } to only
-//             optimize it (default: when NODE_ENV is 'production', and in Rsbuild
-//             for a production build, minified if its option output.minify says so)
+//             optimize it (default: when webpack's mode or NODE_ENV is 'production', and
+//             in Rsbuild for a production build, minified if its option output.minify
+//             says so)
 
 /* eslint-disable */
 // @ts-nocheck
@@ -61,7 +62,7 @@ module.exports.pluginTailwindcss = (options = {}) => ({
 
 async function build(loader, css) {
   const options = loader.getOptions() ?? {}
-  const optimize = options.optimize ?? process.env.NODE_ENV === 'production'
+  const optimize = options.optimize ?? (loader.mode === 'production' || process.env.NODE_ENV === 'production')
   const { resource, resourcePath } = loader
   const answer = await ask(options.command ?? go4wind, {
     css,
