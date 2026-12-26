@@ -1,0 +1,220 @@
+Plugins that change what theme() gives, the blocklist and the dark mode of their config, and the
+options of their utilities and variants. With Tailwind 4 theme() gives a new object each time, but
+what is in that is the theme's own.
+
+input: app.css
+-- app.css --
+@layer theme, utilities;
+@import "tailwindcss/theme" layer(theme);
+@import "tailwindcss/utilities" layer(utilities) source(none);
+@source "./page.html";
+@config "./tailwind.config.js";
+@plugin "./plugin.js";
+.page {
+  color: theme(colors.brand.late, none);
+  background: theme(colors.mine, none);
+  margin: theme(spacing.wide, none);
+}
+-- page.html --
+<main class="p-wide p-3xl gap-wide bg-brand bg-brand-late text-mine text-pair text-lines rounded-own dark:flex tablet:flex wide:flex
+  same after tab-small tab-large tab-late tab-late/wide tab-late/thin tab-other stick-wide stick-late
+  kid-first:flex kid-second:flex kid-3:flex plugged-2xl plugged-late max-w-xs line-through underline
+  flat-brand flat-brand-100 flat-brand-late flat-after"></main>
+-- tailwind.config.js --
+const plugin = require('tailwindcss/plugin')
+
+const spacing = { wide: '70px' }
+const brand = { DEFAULT: '#aabbcc', 100: '#000100' }
+const tabs = { values: { small: '2', large: '8' }, modifiers: { wide: 'w' } }
+const kids = { values: { first: '1' }, sort: (a, z) => a.value - z.value }
+const blocklist = ['line-through'], night = ['class', '.night'], late = ['.a &']
+
+module.exports = {
+  darkMode: night,
+  blocklist,
+  theme: {
+    screens: { tablet: { min: '640px' }, wide: '1024px' },
+    extend: {
+      spacing,
+      colors: { brand },
+      fontSize: { pair: ['10px', '12px'], lines: ['14px', { lineHeight: '20px' }] },
+      borderRadius: { own: '5px' },
+    },
+  },
+  plugins: [
+    function changesTheTheme({ theme, addUtilities }) {
+      const before = theme('colors')
+      theme('spacing')['3xl'] = '90px'
+      theme('colors').mine = '#112233'
+      theme('colors').brand.late = '#000200'
+      brand[100] = '#000300'
+      spacing.wide = '71px'
+      theme('fontSize').pair[0] = '11px'
+      theme('fontSize').lines[0] = '15px'
+      theme('fontSize').lines[1].letterSpacing = '1px'
+      delete theme('borderRadius').own
+      addUtilities({
+        '.same': { '--same': [before === theme('colors'), theme('colors').brand === before.brand, theme('colors').brand === brand, theme('spacing') === spacing].join(' ') },
+      })
+    },
+    function seesIt({ theme, addUtilities }) {
+      addUtilities({
+        '.after': {
+          color: theme('colors.mine', 'none'),
+          background: theme('colors.brand.late'),
+          borderColor: theme('colors.brand.100'),
+          padding: theme('spacing.wide'),
+          borderRadius: theme('borderRadius.own', 'none'),
+          font: JSON.stringify(theme('fontSize.pair')),
+          '--screens': JSON.stringify(theme('screens')),
+        },
+      })
+    },
+    plugin(function changesItsOptions({ theme, matchUtilities, matchVariant, addVariant }) {
+      matchUtilities({ tab: (value, { modifier }) => ({ tabSize: value, '--name': modifier }) }, tabs)
+      tabs.values.late = '16'
+      delete tabs.values.small
+      tabs.modifiers = { ...tabs.modifiers, thin: 't' }
+      const own = theme('spacing')
+      matchUtilities({ stick: (value) => ({ top: value, bottom: value }) }, { values: own })
+      own.late = '72px'
+      matchVariant('kid', (value) => `& > :nth-child(${value})`, kids)
+      kids.values = { 3: '3', second: '2', ...kids.values }
+    }),
+    function changesTheSettings({ config }) {
+      blocklist.push('underline')
+      night[1] = '.late'
+    },
+    function changesTheValuesOfAnother() {
+      tabs.values.other = '32'
+    },
+  ],
+}
+-- plugin.js --
+// A file of its own, which has the theme that the plugins of the config changed.
+const flattenColorPalette = require('tailwindcss/lib/util/flattenColorPalette')
+
+module.exports = function ({ theme, matchUtilities }) {
+  const flat = flattenColorPalette(theme('colors')), color = () => 'red'
+  flat.after = color
+  delete flat['brand-late']
+  matchUtilities({ flat: (value) => ({ color: value === color ? value() : value }) }, { values: flat, type: 'any' })
+  const sizes = theme('maxWidth')
+  matchUtilities({ plugged: (value) => ({ width: value, '--late': theme('colors.brand.late') }) }, { values: sizes })
+  sizes.late = '73px'
+  delete sizes['2xl']
+}
+-- want.css --
+/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */
+@layer theme, utilities;
+@layer theme {
+  :root, :host {
+    --container-xs: 20rem;
+  }
+}
+@layer utilities {
+  .stick-late {
+    top: 72px;
+    bottom: 72px;
+  }
+  .stick-wide {
+    top: 70px;
+    bottom: 70px;
+  }
+  .plugged-late {
+    width: 73px;
+    --late: #000200;
+  }
+  .max-w-xs {
+    max-width: var(--container-xs);
+  }
+  .gap-wide {
+    gap: 70px;
+  }
+  .after {
+    color: none;
+    background: #000200;
+    border-color: #000300;
+    padding: 70px;
+    border-radius: 5px;
+    font: ["11px","12px"];
+    --screens: {"tablet":"640px","wide":"1024px","sm":"40rem","md":"48rem","lg":"64rem","xl":"80rem","2xl":"96rem","__CSS_VALUES__":{"sm":4,"md":4,"lg":4,"xl":4,"2xl":4}};
+  }
+  .rounded-own {
+    border-radius: 5px;
+  }
+  .bg-brand {
+    background-color: #aabbcc;
+  }
+  .bg-brand-late {
+    background-color: #000200;
+  }
+  .p-wide {
+    padding: 70px;
+  }
+  .text-lines {
+    font-size: 15px;
+    line-height: var(--tw-leading, 20px);
+    letter-spacing: var(--tw-tracking, 1px);
+  }
+  .text-pair {
+    font-size: 11px;
+    line-height: var(--tw-leading, 12px);
+  }
+  .tab-late\/thin {
+    tab-size: 16;
+    --name: t;
+  }
+  .tab-late\/wide {
+    tab-size: 16;
+    --name: w;
+  }
+  .tab-large {
+    tab-size: 8;
+  }
+  .tab-late {
+    tab-size: 16;
+  }
+  .tab-other {
+    tab-size: 32;
+  }
+  .flat-after {
+    color: red;
+  }
+  .flat-brand {
+    color: #aabbcc;
+  }
+  .flat-brand-100 {
+    color: #000100;
+  }
+  .same {
+    --same: false true true false;
+  }
+  @media (width >= 640px) {
+    .tablet\:flex {
+      display: flex;
+    }
+  }
+  @media (width >= 1024px) {
+    .wide\:flex {
+      display: flex;
+    }
+  }
+  .dark\:flex:is(.late *) {
+    display: flex;
+  }
+  .kid-first\:flex > :nth-child(1) {
+    display: flex;
+  }
+  .kid-second\:flex > :nth-child(2) {
+    display: flex;
+  }
+  .kid-3\:flex > :nth-child(3) {
+    display: flex;
+  }
+}
+.page {
+  color: #000200;
+  background: none;
+  margin: 70px;
+}

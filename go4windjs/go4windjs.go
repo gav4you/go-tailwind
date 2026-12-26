@@ -152,6 +152,7 @@ type engine struct {
 	depth                     int                  // see deeper
 	given                     map[any]*goja.Object // what give made, by the object or list of Go
 	giving, giving4           bool
+	twins                     *tailwind.Twins
 	resolving                 bool                               // given has what the config itself made too, see resolved
 	entries                   map[*tailwind.PluginDef]goja.Value // what the config has for its plugins
 	asking                    bool                               // see themeCall
@@ -201,6 +202,7 @@ func newEngine(readFile func(string) ([]byte, error)) *engine {
 		console:   func(text string) { fmt.Fprintln(os.Stderr, text) },
 		start:     time.Now(),
 	}
+	e.twins = tailwind.NewTwins(twinValues{e}, false)
 	e.natives = e.modules
 	e.vm.SetMaxCallStackSize(10_000)
 	e.setLanguage()

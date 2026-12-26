@@ -23,6 +23,42 @@ func TestPackages(t *testing.T) {
 	}
 }
 
+// TestProjects4 builds the projects of package go4wind for Tailwind 4 that have a plugin or a
+// config in JavaScript.
+func TestProjects4(t *testing.T) {
+	paths, _ := filepath.Glob("../testdata/tailwind4/projects/*.txtar")
+	built := 0
+	for _, path := range paths {
+		text, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(text), ".js --\n") {
+			continue
+		}
+		t.Run(strings.TrimSuffix(filepath.Base(path), ".txtar"), func(t *testing.T) {
+			p, err := recorded.ReadProject(path, t.TempDir())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if p.CSS == "" {
+				t.Skip("Tailwind stops with an error, which package go4wind has a test for")
+			}
+			built++
+			res, err := go4wind.Build(go4wind.Options{Dir: p.Dir, Input: p.Input, Minify: p.Minify, Optimize: p.Optimize, LoadModule: go4windjs.LoadModule})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if res.CSS != p.CSS {
+				t.Errorf("got:\n%s\nwant:\n%s", res.CSS, p.CSS)
+			}
+		})
+	}
+	if built == 0 {
+		t.Error("no projects")
+	}
+}
+
 // TestLoading builds projects for Tailwind 4 whose plugin or config imports
 // other files. Tailwind loads them with Node, or with jiti if that fails.
 func TestLoading(t *testing.T) {

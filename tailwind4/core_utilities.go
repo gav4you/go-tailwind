@@ -166,7 +166,7 @@ func (u *utilities) sizing() {
 
 	u.static("container", func() []*node {
 		var breakpoints []string
-		for _, value := range u.theme.namespace("--breakpoint").all() {
+		for _, value := range u.theme.namespace("--breakpoint") {
 			breakpoints = append(breakpoints, value)
 		}
 		slices.SortStableFunc(breakpoints, func(a, z string) int { return compareBreakpoints(a, z, true) })

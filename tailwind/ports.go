@@ -45,6 +45,12 @@ func (p *Port) Other(readFile func(string) ([]byte, error), dir string) (version
 	return version, ok && (version != p.Version || p.Name == flowbiteName)
 }
 
+// IsPluginObject reports whether the package with a name exports a plugin as the object that
+// Tailwind's plugin() returns, and not as a function of its options. v4 is for Tailwind 4.
+func IsPluginObject(name string, v4 bool) bool {
+	return slices.Contains(npmPluginObjects, name) && !(v4 && name == "daisyui") // a function since version 5
+}
+
 // SameCalls reports whether the port calls the functions of the plugin API with the same
 // arguments as the plugin on npm, so that a config can give it functions of its own.
 func (p *Port) SameCalls() bool {
@@ -172,14 +178,14 @@ func (r *jsRun) portValue(name, version string, make PluginWithOptions) (v any) 
 	if v = r.ports[key]; v != nil {
 		return v
 	}
-	names := npmPluginNames[name]
-	if r.reader != nil && (name == "daisyui" || name == "daisyui/theme") {
-		names = optionsPlugin // it is a function since version 5
-	} else if slices.Contains(npmPluginObjects, name) {
+	if IsPluginObject(name, r.is4()) {
 		d, err := make(nil)
 		v = r.portObject(&jsPort{name: name, plugin: d, err: err}, nil)
-	}
-	if v == nil {
+	} else {
+		names := npmPluginNames[name]
+		if r.is4() && (name == "daisyui" || name == "daisyui/theme") {
+			names = optionsPlugin
+		}
 		v = &jsNamedPlugin{name, make, names}
 	}
 	if r.ports == nil {

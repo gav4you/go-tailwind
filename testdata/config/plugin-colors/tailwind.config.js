@@ -19,5 +19,12 @@ module.exports = {
       matchUtilities({ edge: (value) => ({ borderColor: text(value) }) }, { values: theme('borderColor'), type: ['color', 'any'] })
       matchUtilities({ mark: (value) => ({ backgroundColor: text(value) }) }, { values: { DEFAULT: variable('--mark'), own: variable('--own'), none: 'transparent' }, type: 'color' })
     },
+    ({ matchUtilities, theme }) => {
+      // The list is new, so the plugin can change it, and the functions in it are the config's.
+      const flat = flattenColorPalette(theme('colors'))
+      flat.late = variable('--late')
+      delete flat['shop-sale']
+      matchUtilities({ flat: (value) => ({ color: text(value), '--same': String(value === theme('colors').brand) }) }, { values: flat, type: ['color', 'any'] })
+    },
   ],
 }

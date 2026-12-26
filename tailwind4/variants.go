@@ -36,7 +36,7 @@ type variants struct {
 	names   []string // in the order of their definitions
 	longest int      // the length of the longest name
 
-	suggested map[string][]string // the values that plugins have for their variants
+	suggested map[string]func() []string // the values that plugins have for their variants
 
 	// Variants of a group have the same order and compare with a function of
 	// their own.
@@ -295,7 +295,7 @@ func newVariants(t *theme) *variants {
 	vs := &variants{
 		theme:        t,
 		byName:       map[string]*variantDefinition{},
-		suggested:    map[string][]string{},
+		suggested:    map[string]func() []string{},
 		compareGroup: map[int]func(a, z *variant) int{},
 	}
 
@@ -496,8 +496,8 @@ func (vs *variants) breakpoints() {
 
 	vs.group(compareBy(resolve, false), func() { register("max", "<") })
 	vs.group(compareBy(resolve, true), func() {
-		for name, value := range vs.theme.namespace("--breakpoint").all() {
-			if name != "" {
+		for name, value := range vs.theme.namespace("--breakpoint") {
+			if name != itself {
 				vs.static(name, compoundsAtRules, func(n *node) {
 					n.nodes = []*node{atRule("@media", "(width >= "+value+")", n.nodes...)}
 				})

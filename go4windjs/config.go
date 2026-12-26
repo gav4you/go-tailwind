@@ -61,7 +61,21 @@ func (e *engine) value(key string, v goja.Value) (g any, ok bool) {
 			g, ok = nil, false
 		}
 	}()
-	if key == "darkMode" { // a function in it is one for addVariant()
+	if !e.resolving {
+		switch key {
+		case "darkMode": // a function in it is one for addVariant()
+			g, ok = e.twins.ConvertAPI(v)
+		case "theme", "safelist", "blocklist":
+			g, ok = e.twins.Convert(v)
+		default:
+			return e.toGo(v), true
+		}
+		if !ok && key == "theme" {
+			e.throw("the theme contains itself")
+		}
+		return g, ok
+	}
+	if key == "darkMode" {
 		return e.argument(v), true
 	}
 	return e.toGo(v), true
@@ -105,7 +119,7 @@ func (e *engine) preset(v goja.Value) any {
 func (e *engine) content(v goja.Value) any {
 	o, ok := v.(*goja.Object)
 	if !ok || o.ClassName() == "Array" {
-		return e.toGo(v)
+		return e.contentValue(v)
 	}
 	defer e.deeper("the content setting")()
 	out := tailwind.NewObj()
@@ -119,8 +133,20 @@ func (e *engine) content(v goja.Value) any {
 		case "options":
 			out.Set(k, e.content(v))
 		default:
-			out.Set(k, e.toGo(v))
+			out.Set(k, e.contentValue(v))
 		}
+	}
+	return out
+}
+
+// contentValue is a list of files, for example. A plugin that changes it is an error.
+func (e *engine) contentValue(v goja.Value) any {
+	if e.resolving {
+		return e.toGo(v)
+	}
+	out, ok := e.twins.Convert(v)
+	if !ok {
+		e.throw("a value contains itself")
 	}
 	return out
 }
@@ -286,7 +312,7 @@ func (e *engine) toPlugin(v goja.Value) any {
 	}
 	if f, ok := goja.AssertFunction(handler); ok {
 		d.Handler = func(api *tailwind.PluginAPI) {
-			e.run(func() { e.call(f, e.pluginAPI(api)) })
+			e.run(func() { e.twins.Handle(api, func() { e.call(f, e.pluginAPI(api)) }) })
 		}
 	} else if e.v4 {
 		e.throw("a plugin is not a function, and not what plugin() returns")
@@ -302,7 +328,7 @@ func (e *engine) pluginAPI(api *tailwind.PluginAPI) goja.Value {
 	o := e.toJS(api.JS()).(*goja.Object)
 	for _, name := range []string{"theme", "config"} {
 		f, _ := api.JS().Get(name)
-		set(o, name, e.withDefault(f.(tailwind.JSFunc)))
+		set(o, name, e.withDefault(api, name, f.(tailwind.JSFunc)))
 	}
 	if e.watch != nil {
 		for _, name := range o.Keys() {
@@ -400,11 +426,16 @@ func (e *engine) pluginModule() goja.Value {
 	return plugin
 }
 
-const lineClamp = "@tailwindcss/line-clamp"
-
 // goPlugin is a plugin from npm that go4wind has in Go, as its module
-// exports it: a function of its options, but for the one that has none.
+// exports it: a function of its options, or an object if it has none.
 func (e *engine) goPlugin(name string, plugin tailwind.PluginWithOptions) goja.Value {
+	if tailwind.IsPluginObject(name, e.v4) {
+		d, err := plugin(nil)
+		if err != nil {
+			e.throw("%s: %v", name, err)
+		}
+		return e.pluginObject(name, d, nil)
+	}
 	var f *goja.Object
 	f = e.function("optionsFunction", func(c goja.FunctionCall) goja.Value {
 		var options *tailwind.Obj
@@ -422,12 +453,6 @@ func (e *engine) goPlugin(name string, plugin tailwind.PluginWithOptions) goja.V
 		e.made[o] = f
 		return o
 	})
-	if name == lineClamp {
-		make, _ := goja.AssertFunction(f)
-		o := e.call(make).(*goja.Object)
-		delete(e.made, o)
-		return o
-	}
 	set(f, "__isOptionsFunction", true)
 	return f
 }
@@ -453,6 +478,7 @@ func (e *engine) pluginObject(name string, d *tailwind.PluginDef, options goja.V
 			colors, _ := e.toGo(e.builtin(nil, "tailwindcss/colors").exports).(*tailwind.Obj)
 			api = tailwind.NewPluginAPI(functions, colors, e.console)
 		}
+		e.twins.Look()
 		d.Handler(api)
 		return goja.Undefined()
 	}))

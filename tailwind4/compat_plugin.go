@@ -211,10 +211,37 @@ func (a *pluginAPI) finish(nodes []*node, name string, c *candidate) []*node {
 	return nodes
 }
 
-func (a *pluginAPI) matchUtilities(utilities, options any) {
-	option := func(key string) any { v, _ := own(options, key); return orNil(v) }
+// pluginOptions are those of matchUtilities() or matchVariant(). A plugin can change them later:
+// Tailwind looks at them for each class.
+type pluginOptions struct {
+	from    any
+	budget  *budget
+	letters map[string]any // what budget.letters returned for a text
+}
+
+func (a *pluginAPI) options(from any) *pluginOptions {
+	return &pluginOptions{from: from, budget: a.ds.budget, letters: map[string]any{}}
+}
+
+func (o *pluginOptions) get(key string) any { v, _ := own(o.from, key); return orNil(v) }
+
+// values returns an option that has values by their names.
+func (o *pluginOptions) values(key string) any {
+	v := o.get(key)
+	s, isText := v.(string)
+	if !isText {
+		return v
+	}
+	if o.letters[s] == nil {
+		o.letters[s] = o.budget.letters(s)
+	}
+	return o.letters[s]
+}
+
+func (a *pluginAPI) matchUtilities(utilities, from any) {
+	options := a.options(from)
 	types := []string{"any"}
-	switch t := option("type").(type) {
+	switch t := options.get("type").(type) {
 	case string:
 		if t != "" {
 			types = []string{t}
@@ -229,16 +256,11 @@ func (a *pluginAPI) matchUtilities(utilities, options any) {
 			types = []string{jsString(t)}
 		}
 	}
-	values, modifiers := a.ds.budget.letters(option("values")), option("modifiers")
-	if modifiers != "any" {
-		modifiers = a.ds.budget.letters(modifiers)
-	}
-
 	for name, f := range entries(a.ds.budget.letters(utilities)) {
 		if !validUtilityName.MatchString(name) {
 			throwToPlugin("`matchUtilities({ '%s' : … })` defines an invalid utility name. Utilities should be alphanumeric and start with a lowercase letter, eg. `scrollbar`.", name)
 		}
-		m := matchedUtility{types: types, values: values, modifiers: modifiers}
+		m := matchedUtility{types, options}
 		add := func(prefix string) {
 			a.ds.utilities.add(prefix+name, functionalUtility, utility{types: types, compile: func(c *candidate) []*node {
 				value, modifier, ok := m.resolve(c)
@@ -253,14 +275,14 @@ func (a *pluginAPI) matchUtilities(utilities, options any) {
 				return a.finish(a.css(call(f, value, tailwind.NewObj("modifier", modifier))), name, c)
 			}})
 		}
-		negative := truthy(option("supportsNegativeValues"))
+		negative := truthy(options.get("supportsNegativeValues"))
 		if negative {
 			add("-")
 		}
 		add("")
 		a.ds.utilities.suggest(name, func() []suggestion {
 			var all []suggestion
-			for value := range entries(m.values) {
+			for value := range entries(options.values("values")) {
 				switch value {
 				case "__BARE_VALUE__", cssValues:
 				case "DEFAULT":
@@ -276,9 +298,8 @@ func (a *pluginAPI) matchUtilities(utilities, options any) {
 
 // matchedUtility is how matchUtilities() reads the values of class names.
 type matchedUtility struct {
-	types     []string
-	values    any
-	modifiers any
+	types   []string
+	options *pluginOptions
 }
 
 // resolve returns the value and the modifier for a class name. A value that is
@@ -297,21 +318,22 @@ func (m *matchedUtility) resolve(c *candidate) (value, modifier any, ok bool) {
 
 	isColor := slices.Contains(m.types, "color")
 	ignoreModifier := false
+	values := m.options.values("values")
 	switch v := c.value; {
 	case v == nil:
-		value, _ = m.value("DEFAULT", isColor)
+		value, _ = valueOf(values, "DEFAULT", isColor)
 		value = orNull(value)
 	case v.arbitrary:
 		value = v.value
 	default:
 		if v.fraction != "" {
-			value, ignoreModifier = m.value(v.fraction, isColor)
+			value, ignoreModifier = valueOf(values, v.fraction, isColor)
 		}
 		if !ignoreModifier {
-			if value, ok = m.value(v.value, isColor); ok {
+			if value, ok = valueOf(values, v.value, isColor); ok {
 				break
 			}
-			bare, _ := own(m.values, "__BARE_VALUE__")
+			bare, _ := own(values, "__BARE_VALUE__")
 			if !truthy(bare) {
 				return nil, nil, false
 			}
@@ -329,13 +351,11 @@ func (m *matchedUtility) resolve(c *candidate) (value, modifier any, ok bool) {
 
 	modifier = tailwind.Null{}
 	if c.modifier != nil {
-		known, isKnown := own(m.modifiers, c.modifier.value)
-		switch {
-		case m.modifiers == "any" || c.modifier.arbitrary:
+		if m.options.get("modifiers") == "any" || c.modifier.arbitrary {
 			modifier = c.modifier.value
-		case isKnown:
+		} else if known, ok := own(m.options.values("modifiers"), c.modifier.value); ok {
 			modifier = known
-		case isColor && toNumber(c.modifier.value) == toNumber(c.modifier.value):
+		} else if isColor && toNumber(c.modifier.value) == toNumber(c.modifier.value) {
 			modifier = c.modifier.value + "%"
 		}
 		if modifier == any(tailwind.Null{}) && !ignoreModifier {
@@ -348,9 +368,9 @@ func (m *matchedUtility) resolve(c *candidate) (value, modifier any, ok bool) {
 	return value, modifier, true
 }
 
-// value finds a value by its name.
-func (m *matchedUtility) value(name string, isColor bool) (any, bool) {
-	if value, ok := own(m.values, name); ok {
+// valueOf finds a value of a utility by its name.
+func valueOf(values any, name string, isColor bool) (any, bool) {
+	if value, ok := own(values, name); ok {
 		return value, true
 	}
 	// Tailwind 3 had these for all colors
@@ -451,7 +471,7 @@ func (a *pluginAPI) variantNodes(selectors []string, nodes []*node) []*node {
 	return out
 }
 
-func (a *pluginAPI) matchVariant(name string, f, options any) {
+func (a *pluginAPI) matchVariant(name string, f, from any) {
 	apply := func(n *node, value any, m *modifier) bool {
 		n.nodes = a.variantNodes(variantSelectors(call(f, value, variantExtra(m))), n.nodes)
 		return true
@@ -460,13 +480,14 @@ func (a *pluginAPI) matchVariant(name string, f, options any) {
 		return
 	}
 
-	given, _ := own(options, "values")
-	values := a.ds.budget.letters(given)
-	var names []string
-	for name := range entries(values) {
-		names = append(names, name)
+	options := a.options(from)
+	namesNow := func() (names []string) {
+		for name := range entries(options.values("values")) {
+			names = append(names, name)
+		}
+		return names
 	}
-	sort, _ := own(options, "sort")
+	names := namesNow()
 
 	// value is what a variant is sorted by
 	value := func(v *variant) (name string, value any) {
@@ -474,7 +495,7 @@ func (a *pluginAPI) matchVariant(name string, f, options any) {
 		if v.value != nil {
 			name = v.value.value
 		}
-		if value, _ = own(values, name); isNullish(value) {
+		if value, _ = own(options.values("values"), name); isNullish(value) {
 			value = name
 		}
 		return name, value
@@ -485,7 +506,7 @@ func (a *pluginAPI) matchVariant(name string, f, options any) {
 		}
 		aName, aValue := value(a)
 		zName, zValue := value(z)
-		if _, ok := sort.(tailwind.JSFunc); ok {
+		if sort, ok := options.get("sort").(tailwind.JSFunc); ok {
 			extra := func(value any, m *modifier) *tailwind.Obj {
 				o := variantExtra(m)
 				o.Set("value", value)
@@ -525,21 +546,23 @@ func (a *pluginAPI) matchVariant(name string, f, options any) {
 	a.ds.variants.group(compare, func() {
 		a.ds.variants.functional(name, compoundsStyleRules, func(n *node, v *variant) bool {
 			if v.value == nil {
-				if _, isText := given.(string); isText && given != "" {
+				if given, _ := options.get("values").(string); given != "" {
 					throw("Cannot use 'in' operator to search for 'DEFAULT' in %s", given)
 				}
-				value, ok := own(values, "DEFAULT")
+				value, ok := own(options.values("values"), "DEFAULT")
 				return ok && apply(n, value, v.modifier)
 			}
 			if v.value.arbitrary {
 				return apply(n, v.value.value, v.modifier)
 			}
-			value, _ := own(values, v.value.value)
+			value, _ := own(options.values("values"), v.value.value)
 			_, ok := value.(string)
 			return ok && apply(n, value, v.modifier)
 		})
 	})
-	a.ds.variants.suggested[name] = slices.DeleteFunc(slices.Clone(names), func(name string) bool { return name == "DEFAULT" })
+	a.ds.variants.suggested[name] = func() []string {
+		return slices.DeleteFunc(namesNow(), func(name string) bool { return name == "DEFAULT" })
+	}
 }
 
 func variantExtra(m *modifier) *tailwind.Obj {
