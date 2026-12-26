@@ -32,6 +32,7 @@ function settings(folder, config, more) {
   return { root: folder, configFile: false, envFile: false, logLevel: 'silent', css: { postcss: {}, ...css }, ...rest, ...more }
 }
 
+const OWN = /^(go4wind|@tailwindcss\/vite)/
 const CHANGED = 'a map for another text'
 const matches = (list, id) => [list].flat().some((ids) => ids.test(id))
 
@@ -39,7 +40,7 @@ const matches = (list, id) => [list].flat().some((ids) => ids.test(id))
 async function run(plugin, folder, { from = 'src/app.css', id = from, text, root = '.', command, meta, config, edits = [] }) {
   const short = shortener(folder)
   const resolved = await vite.resolveConfig(settings(folder, config, { root: path.join(folder, root), plugins: [plugin] }), command)
-  const { transform } = resolved.plugins.find(({ name, transform }) => transform && /^(go4wind|@tailwindcss\/vite)/.test(name))
+  const { transform } = resolved.plugins.find(({ name, transform }) => transform && OWN.test(name))
   const file = path.join(folder, from)
   if (id[0] !== '\0') id = vite.normalizePath(path.join(folder, id))
 
@@ -50,18 +51,19 @@ async function run(plugin, folder, { from = 'src/app.css', id = from, text, root
     saveEdit(folder, files, i)
     const watched = new Set(), step = { warnings: [] }
     const context = {
-      meta,
+      meta: { watchMode: false, ...meta },
       environment: resolved.environments && { name: 'client', config: resolved },
       addWatchFile: (name) => watched.add(name),
       warn: (warning) => step.warnings.push(warning.message ?? warning),
     }
+    if (command === 'build') for (const { name, buildStart } of resolved.plugins) if (OWN.test(name)) buildStart?.call(context)
     try {
       const { include, exclude } = transform.filter.id
       const isAsked = matches(include, id) && !matches(exclude, id)
       const result = isAsked && (await transform.handler.call(context, text ?? fs.readFileSync(file, 'utf8'), id))
       step.unchanged = !result
       if (result) step.css = result.code
-      if (result?.map) {
+      if (typeof result?.map === 'string') { // npm's can be an empty one, which says that there is none
         const { sources, sourcesContent, ...map } = JSON.parse(result.map)
         // npm's map is for the text in which it has already changed the addresses
         const isChanged = sources.some((name, i) => name !== id && fs.existsSync(name) && fs.readFileSync(name, 'utf8') !== sourcesContent[i])
@@ -99,6 +101,8 @@ async function compare(go4wind, { name, files, dir = '.', at = UNKNOWN, options,
     if (step.error?.startsWith('ENOENT') || CRASH.test(step.error)) step.error = got[i].error // which npm does not expect
     if (first && second && css.includes(first) && css.includes(second)) step.error = got[i].error // npm looks for both at the same time
     if (step.map === CHANGED) got[i].map = CHANGED
+    // Since the version after 4.3.5, npm's names only files to a build that watches
+    if (c.command === 'build' && !c.meta?.watchMode && !step.files.length) Object.assign(step, { files: got[i].files, globs: got[i].globs })
     check(i ? `${name}, edit ${i}` : name, step, got[i])
   }
   process.chdir(top)
