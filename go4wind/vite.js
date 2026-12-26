@@ -46,6 +46,7 @@ export default (options = {}) => {
   // For `vite build --watch`
   const isBuilding = new Map() // for each environment with an open watcher, whether it builds right now
   let builtAt, nextLook, signal, outputs
+  let lookTime = 10 // about how long one look for other classes takes
   const isWatched = ({ meta }) => config.command === 'build' && meta?.watchMode
   return plugin({
     name: 'go4wind',
@@ -151,14 +152,14 @@ export default (options = {}) => {
       const start = Date.now()
       const answers = await buildAgain([...sheets.values()].filter(({ scans, isTold, environment }) => scans && !isTold && isBuilding.has(environment)))
       const isNew = answers.some(hasNews)
-      const took = Date.now() - start // which is a long time if the computer slept
+      lookTime = Math.min(Math.max(10, Date.now() - start), 1.5 * lookTime) // one can take long because the computer is busy
       if (isNew) await sleep(200) // Vite can have noticed it as well
       if (nextLook !== look) return
       if (isNew) {
         change(signal)
         for (const [sheet] of answers) sheet.isTold = true // the build replaces it, if it is still in use
       }
-      lookLater(Math.min(Math.max(1000, 100 * took), 10000))
+      lookLater(Math.min(100 * lookTime, 10000))
     }, ms)
     look.unref?.() // Deno has none
     nextLook = look

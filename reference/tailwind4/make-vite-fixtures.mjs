@@ -194,6 +194,9 @@ function save(file, text) {
   fs.writeFileSync(file, text.padEnd(size), { flag: fs.constants.O_WRONLY | fs.constants.O_CREAT })
 }
 
+/** How long a new file can take to lead to a build: the plugin looks for it at least every ten seconds. */
+const LONGEST = 15000
+
 /** Runs `vite build --watch` in a folder where git ignores nothing, and returns the builds and classes after each save. */
 async function buildAndWatch(plugin) {
   const files = {
@@ -238,7 +241,7 @@ async function buildAndWatch(plugin) {
   for (const [name, text] of [['start'], ...saves]) {
     if (text !== undefined) save(path.join(folder, name), text)
     if (name === 'views/old.templ') fs.renameSync(path.join(folder, 'web/node_modules/old.templ'), path.join(folder, name))
-    for (const end = Date.now() + (text === '' || name === 'nothing' ? 1500 : 5000); !builds && Date.now() < end; ) await sleep(20)
+    for (const end = Date.now() + (text === '' || name === 'nothing' ? 1500 : LONGEST); !builds && Date.now() < end; ) await sleep(20)
     await sleep(500)
     out.push(`${name}: ${builds} build, ${read(read('index.html').match(/assets\/.*\.css/)[0]).match(/\.(m-\d|x)/g)}`)
     builds = 0
@@ -273,7 +276,7 @@ async function buildBothAndWatch(plugin, isSvelteKit) {
   const out = []
   for (const [name, text] of [['start'], ['new.html', 'm-1'], ['nothing'], ['main.js', 'import "./app.css" // m-2'], ['nothing'], ['newer.html', 'm-3']]) {
     if (text) save(path.join(folder, name), text)
-    for (const end = Date.now() + (name === 'nothing' ? 1500 : 8000); !builds && Date.now() < end; ) await sleep(20)
+    for (const end = Date.now() + (name === 'nothing' ? 1500 : LONGEST); !builds && Date.now() < end; ) await sleep(20)
     await sleep(500)
     out.push(`${name}: ${builds} build, ${fs.readFileSync(path.join(folder, 'dist/client/app.css'), 'utf8').match(/\.m-\d/g)}`)
     builds = 0
