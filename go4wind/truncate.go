@@ -39,8 +39,8 @@ func (t *cuts) look(c *checker, file, src string) {
 	if !strings.Contains(src, "truncate") && !strings.Contains(src, "ellipsis") || filepath.Ext(file) == ".go" || c.missing.isApart(file) {
 		return
 	}
-	plain := classfind.WithoutComments(src)
-	for _, b := range boxes(file, plain) {
+	plain, all := c.boxes(file, src)
+	for _, b := range all {
 		i := slices.IndexFunc(b.classes, func(w classfind.Word) bool {
 			return (strings.Contains(w.Text, "truncate") || strings.Contains(w.Text, "ellipsis")) && c.Has(w.Text) && !c.isIgnored(w.Text)
 		})

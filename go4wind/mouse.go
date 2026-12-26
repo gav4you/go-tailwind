@@ -62,8 +62,7 @@ func (t *hovers) look(c *checker, file, src string) {
 	if t.isTried = true; t.isTapped {
 		return
 	}
-	plain := classfind.WithoutComments(src)
-	all := boxes(file, plain)
+	plain, all := c.boxes(file, src)
 	for i, b := range all {
 		if b.isBound || !slices.ContainsFunc(b.classes, func(w classfind.Word) bool {
 			return showsRe.MatchString(w.Text) && c.Has(w.Text) && !c.isIgnored(w.Text)
@@ -393,10 +392,7 @@ func (e *hovered) problem(c *checker, l *layout) Problem {
 	if isOne {
 		focus = "focus-visible"
 	}
-	lead := c.Full("")
-	if !strings.HasSuffix(lead, ":") {
-		lead = "" // the name has that prefix
-	}
+	lead := c.lead()
 	var add, addFocus []string
 	for _, w := range classes {
 		parts := splitOutside(w.Text, ":")
@@ -418,4 +414,13 @@ func (e *hovered) problem(c *checker, l *layout) Problem {
 		p.Message += ", or open it with a click as well"
 	}
 	return p
+}
+
+// lead returns the variant that is before all others in Tailwind 4 with a prefix: "tw:". In
+// version 3 the names have the prefix.
+func (c *checker) lead() string {
+	if lead := c.Full(""); strings.HasSuffix(lead, ":") {
+		return lead
+	}
+	return ""
 }

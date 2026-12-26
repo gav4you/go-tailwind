@@ -154,6 +154,10 @@ type CheckResult struct {
 // With Tailwind 4, hover: and group-hover: are only for devices with a mouse or the like. A
 // button, a link or a field that nothing else brings out is reported, as in
 // <button class="opacity-0 group-hover:opacity-100">, because nobody sees it on a phone.
+//
+// A button, a link or a field without a caret is reported too when nothing shows that the
+// keyboard is at it, because a class takes away the outline that browsers draw for that:
+// focus:outline-none, or with Tailwind 4 outline-none next to focus-visible:outline-2.
 func Check(o Options, co CheckOptions) (res CheckResult, err error) {
 	defer func() {
 		if r := recover(); r != nil {
@@ -192,6 +196,7 @@ func Check(o Options, co CheckOptions) (res CheckResult, err error) {
 	c.fields = fields{names: map[string]bool{}}
 	c.cuts = cuts{names: map[string]bool{}}
 	c.hovers = hovers{names: map[string]bool{}}
+	c.tabs = tabs{names: map[string]bool{}}
 	c.forbid, c.allow = c.rules(co.Forbid), c.rules(co.Ignore)
 	var found [][]Problem // in each of the files
 	for _, file := range files {
@@ -228,8 +233,12 @@ func Check(o Options, co CheckOptions) (res CheckResult, err error) {
 	if err != nil {
 		return res, err
 	}
+	unmarked, err := c.tabs.problems(c)
+	if err != nil {
+		return res, err
+	}
 	for i, file := range res.Files {
-		if more := slices.Concat(lost[file], bare[file], uncut[file], unseen[file]); more != nil {
+		if more := slices.Concat(lost[file], bare[file], uncut[file], unseen[file], unmarked[file]); more != nil {
 			found[i] = append(found[i], more...)
 			slices.SortStableFunc(found[i], byPlace)
 		}
@@ -464,7 +473,13 @@ type checker struct {
 	fields    fields
 	cuts      cuts
 	hovers    hovers
-	sheet     string // the stylesheet without the classes of the pages
+	tabs      tabs
+	boxed     struct { // the last file that a rule asked for
+		file, plain string
+		all         []*box
+	}
+	styles []style // of the whole project, once a rule needs them
+	sheet  string  // the stylesheet without the classes of the pages
 
 	forbid, allow []rule
 
@@ -560,6 +575,7 @@ func (c *checker) check(file, src string) (problems []Problem, classes int) {
 	c.fields.look(c, file, src, lists)
 	c.cuts.look(c, file, src)
 	c.hovers.look(c, file, src)
+	c.tabs.look(c, file, src)
 	exist, utilities := 0, 0
 	for _, l := range lists {
 		classes += len(l.Words)
