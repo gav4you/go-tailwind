@@ -130,7 +130,6 @@
  "miss": [
   "!--",
   "!DOCTYPE",
-  "\"focus-visible:outline-none",
   "*",
   "*.go",
   "--",
@@ -228,7 +227,6 @@
   "cardClass",
   "children",
   "class",
-  "class=\"peer-checked:bg-emerald-500",
   "classList",
   "classList.toggle",
   "code",
