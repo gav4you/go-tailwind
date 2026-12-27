@@ -34,7 +34,8 @@ type openAtRule struct {
 }
 
 type flattener struct {
-	result []*node
+	result    []*node
+	utilities *[]*node // the list in the result that has the utilities, once they are there
 
 	rules   []openRule
 	atRules []openAtRule
@@ -55,6 +56,25 @@ type flattener struct {
 	parsed    int                        // how long they are
 
 	budget *budget
+}
+
+// endOfUtilities comes after the last rule for a class name.
+var endOfUtilities = context(contextValues{})
+
+// isInAtRules reports whether a node, which is the place for the utilities, has at most
+// at-rules around it that can go around a style rule. Then Tailwind makes the rules for
+// new class names alone and puts them between the others (incremental.ts).
+func isInAtRules(nodes []*node, place *node) bool {
+	return slices.ContainsFunc(nodes, func(n *node) bool {
+		switch {
+		case n == place:
+			return true
+		case n.kind == atRuleNode && (!hoistableAtRules[n.name] || n.name == "@scope" || strings.Contains(n.params, "color-mix(")),
+			n.kind == contextNode && (n.context.theme || n.context.reference || n.context.source != ""):
+			return false
+		}
+		return (n.kind == atRuleNode || n.kind == contextNode) && isInAtRules(n.nodes, place)
+	})
 }
 
 func flattenNesting(ast []*node, b *budget) []*node {
@@ -193,11 +213,33 @@ func (f *flattener) enter(n *node, _ *visit[*node]) nodeAction {
 		}
 
 	case contextNode:
+		if n == endOfUtilities {
+			f.utilities = f.current()
+			f.nodes = nil
+			return done()
+		}
 		if n.context.source != "" {
 			f.sources = append(f.sources, n.context.source)
 		}
 	}
 	return nodeAction{}
+}
+
+// current returns the list in the result that the at-rules around the walk lead to, or
+// nil when there is none yet.
+func (f *flattener) current() *[]*node {
+	list := &f.result
+	for _, a := range f.atRules {
+		if len(*list) == 0 {
+			return nil
+		}
+		l := (*list)[len(*list)-1]
+		if l.kind != atRuleNode || l.name != a.name || l.params != a.params {
+			return nil
+		}
+		list = &l.nodes
+	}
+	return list
 }
 
 func (f *flattener) exit(n *node, _ *visit[*node]) nodeAction {
@@ -448,6 +490,14 @@ func (f *flattener) emit(n *node) {
 		l := last(*target)
 		if l.kind != atRuleNode || l.name != atRules[0].name || l.params != atRules[0].params {
 			break
+		}
+		// `@layer foo;` gets what is in the next `@layer foo`. After the utilities both go
+		// into one that comes before them
+		if i := len(*target) - 2; target == f.utilities && len(l.nodes) == 0 && i >= 0 {
+			if b := (*target)[i]; b.kind == atRuleNode && len(b.nodes) > 0 && b.name == l.name && b.params == l.params {
+				*target = (*target)[:i+1]
+				l = b
+			}
 		}
 		target = &l.nodes
 		atRules = atRules[1:]

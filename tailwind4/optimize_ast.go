@@ -29,6 +29,7 @@ func addDeclaration(m *declarationsIn, list *[]*node, n *node) {
 
 type optimizer struct {
 	ds        *designSystem
+	utilities *node
 	polyfills polyfills
 	budget    *budget
 
@@ -47,9 +48,11 @@ type optimizer struct {
 	inherited, notInherited []*node
 }
 
-func (ds *designSystem) optimizeAST(ast []*node, p polyfills, b *budget) []*node {
+// optimizeAST returns another tree. utilities is the place for them, or nil.
+func (ds *designSystem) optimizeAST(ast []*node, utilities *node, p polyfills, b *budget) []*node {
 	o := optimizer{
 		ds:             ds,
+		utilities:      utilities,
 		polyfills:      p,
 		budget:         b,
 		seenProperties: map[string]bool{},
@@ -150,8 +153,12 @@ func (o *optimizer) transform(n *node, parent *[]*node, context contextValues, d
 				*parent = append(*parent, c)
 			}
 		default:
+			before := len(*parent)
 			for _, child := range n.nodes {
 				o.transform(child, parent, context, depth)
+			}
+			if n == o.utilities && len(*parent) > before {
+				*parent = append(*parent, endOfUtilities)
 			}
 		}
 	}

@@ -297,7 +297,7 @@ func (ds *designSystem) isValidClass(class string) bool {
 	for _, r := range ds.compileCandidates([]string{class}, true, func(string) { valid = false }) {
 		nodes = append(nodes, r.node)
 	}
-	return valid && len(ds.optimizeAST(nodes, 0, ds.budget)) > 0
+	return valid && len(ds.optimizeAST(nodes, nil, 0, ds.budget)) > 0
 }
 
 // applyParts lists what an `@apply` has: utilities, and mixins such as
