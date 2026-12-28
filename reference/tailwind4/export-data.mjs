@@ -49,9 +49,20 @@ async function suggestions() {
     keys.forEach((key) => variables.add(key))
     return keys.includes(set) ? 'set' : null
   }
+  const lists = new Map() // of modifiers, by their names
+  const modifiers = (g) => {
+    if (g.modifiers.length < 2) return g.modifiers.map((m) => `/${m}`).join() // the names in the theme
+    const text = g.modifiers.join(' ')
+    if (!lists.has(text)) {
+      const name = text.startsWith('oklab ') ? 'interpolations' : text.endsWith(' --opacity-*') ? 'opacities' : 'numbers'
+      if ([...lists.values()].includes(name)) throw new Error(`no name for the modifiers ${text}`)
+      lists.set(text, name)
+    }
+    return `/${lists.get(text)}`
+  }
   const all = () => new Map(utilities.keys('functional').map((name) => {
     const groups = utilities.getCompletions(name)
-    return [name, new Set(groups.flatMap((g) => g.values.map((v) => (g.supportsNegative ? '±' : '') + (v ?? 'DEFAULT'))))]
+    return [name, new Set(groups.flatMap((g) => g.values.map((v) => (g.supportsNegative ? '±' : '') + (v ?? 'DEFAULT') + modifiers(g))))]
   }))
 
   const values = all()
@@ -65,13 +76,15 @@ async function suggestions() {
       if (set === '--spacing') {
         spacing = added.map((value) => value.slice(sign.length))
         word = `${sign}spacing`
-      } else if (added.join() !== 'DEFAULT') throw new Error(`${name} has ${added} because of ${set}`)
+      } else if (/^DEFAULT(\/\w+)?$/.test(added.join())) {
+        word += added[0].slice('DEFAULT'.length)
+      } else throw new Error(`${name} has ${added} because of ${set}`)
       values.get(name).add(word)
     }
   }
-  const fractions = [...values.get('w')].filter((value) => value.includes('/'))
+  const fractions = [...values.get('w')].filter((value) => /^\d+\/\d+$/.test(value))
 
-  const lines = [['fractions', fractions.join(' ')], ['spacing', spacing.join(' ')]]
+  const lines = [['fractions', fractions.join(' ')], ['spacing', spacing.join(' ')], ...[...lists].map(([text, name]) => [name, text])]
   const groups = new Map()
   for (const [name, set] of values) {
     let text = [...set].join(' ')
@@ -81,7 +94,7 @@ async function suggestions() {
     groups.get(text).push(name)
   }
   const deprecated = utilities.keys('static').filter((name) => utilities.getCompletions(name).length === 0)
-  lines.push(['deprecated', deprecated.join(' ')])
+  lines.push(['deprecated', deprecated.join(' ')], ['order-of-utilities', utilities.keys('functional').join(' ')])
   return lines.map(([names, text]) => `${[names].flat().join(' ')}: ${text}\n`).join('')
 }
 
