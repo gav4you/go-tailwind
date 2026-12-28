@@ -33,7 +33,7 @@ func Lost(files []File) map[string]string {
 			lost[f.Path] = err.Error()
 			continue
 		}
-		top := repositoryOf(filepath.Dir(path))
+		top := RepositoryOf(filepath.Dir(path))
 		if top == "" {
 			lost[f.Path] = "it is not in a git repository"
 			continue
@@ -53,8 +53,8 @@ func Lost(files []File) map[string]string {
 	return lost
 }
 
-// repositoryOf returns the folder of a git repository that a folder is in, or "".
-func repositoryOf(folder string) string {
+// RepositoryOf returns the folder of a git repository that a folder is in, or "".
+func RepositoryOf(folder string) string {
 	for {
 		if _, err := os.Lstat(filepath.Join(folder, ".git")); err == nil {
 			return folder

@@ -92,7 +92,7 @@ func (c *Compiler) suggestedClasses() []*suggestedClass {
 	u := c.ds.utilities
 	static := append(slices.Collect(maps.Keys(fixedUtilities())), slices.Collect(maps.Keys(u.byName[staticUtility]))...)
 	for _, name := range static {
-		if !slices.Contains(suggestions()["deprecated"], name) {
+		if !slices.Contains(suggestions()["deprecated"], name) && !u.unlisted[name] {
 			add(name, name, false, nil)
 		}
 	}

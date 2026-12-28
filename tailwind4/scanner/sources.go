@@ -219,3 +219,7 @@ func restrict(entries []entry) []entry {
 	}
 	return result
 }
+
+// IgnoredByGit reports whether git ignores a file: because of a .gitignore file in one of
+// the folders above it, up to the one with the repository.
+func IgnoredByGit(file string) bool { return ignoredByGit(file, jsmodule.FromDisk) }

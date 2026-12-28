@@ -13,9 +13,11 @@ import (
 	"os"
 	"runtime"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
+	"unicode/utf8"
 
 	"github.com/gav4you/go4wind/internal/jsmodule"
 	"github.com/gav4you/go4wind/tailwind4"
@@ -161,4 +163,32 @@ func (s *Scanner) read(path string, before version) version {
 	extension, _ := extensionOf(path)
 	s.content.Set(path, text, extension)
 	return now
+}
+
+// A Candidate is what looks like a class name, and the byte of the text where it starts.
+type Candidate struct {
+	Name string
+	Pos  int
+}
+
+// Candidates returns what looks like a class name in a text, each time that it is there, in
+// the order of the text. Unlike [Extract] it reads the text as it is, whatever language it is
+// in, and it finds names such as `group-[]:flex` too, which only Tailwind 3 knows.
+func Candidates(text string) (all []Candidate) {
+	// Nothing can be between the brackets of a name in Tailwind 4
+	in := strings.ReplaceAll(text, "-[]", "XYZ")
+	var spans []span
+	var m memo
+	pos := 0
+	for line := range strings.SplitAfterSeq(in, "\n") {
+		spans = candidates(strings.TrimSuffix(line, "\n"), spans[:0], &m)
+		for _, s := range spans {
+			if name := text[pos+s.start : pos+s.end+1]; utf8.ValidString(name) {
+				all = append(all, Candidate{name, pos + s.start})
+			}
+		}
+		pos += len(line)
+	}
+	slices.SortStableFunc(all, func(a, b Candidate) int { return a.Pos - b.Pos })
+	return all
 }

@@ -1,0 +1,346 @@
+package tailwind4
+
+import (
+	"cmp"
+	"slices"
+	"strings"
+
+	"github.com/gav4you/go4wind/internal/lazyregexp"
+	"github.com/gav4you/go4wind/tailwind"
+)
+
+// Port of codemods/config/migrate-js-config.ts in packages/@tailwindcss-upgrade: a config
+// for Tailwind 3 as rules in a stylesheet for Tailwind 4.
+
+// UpgradedConfig is what a config for Tailwind 3 is in a stylesheet for Tailwind 4. Each
+// part is CSS, and empty when the config has nothing for it.
+type UpgradedConfig struct {
+	Variants  string // `@custom-variant`
+	Theme     string // `@theme`
+	Utilities string // `@utility`, for a container that is not the default one
+	// Left are the settings that the stylesheet can't have, such as `theme.typography`.
+	Left []string
+}
+
+var alphaValue = lazyregexp.New(`\s*/\s*<alpha-value>`)
+
+// upgradedSections are those of the theme that Tailwind 3 has itself, and that of the plugin
+// for container queries, which is a part of Tailwind 4. Other sections are for plugins.
+var upgradedSections = strings.Fields(`accentColor animation aria aspectRatio backdropBlur
+	backdropBrightness backdropContrast backdropGrayscale backdropHueRotate backdropInvert backdropOpacity
+	backdropSaturate backdropSepia backgroundColor backgroundImage backgroundOpacity backgroundPosition
+	backgroundSize blur borderColor borderOpacity borderRadius borderSpacing borderWidth boxShadow
+	boxShadowColor brightness caretColor colors columns container containers content contrast cursor data
+	divideColor divideOpacity divideWidth dropShadow fill flex flexBasis flexGrow flexShrink fontFamily
+	fontSize fontWeight gap gradientColorStops gradientColorStopPositions grayscale gridAutoColumns
+	gridAutoRows gridColumn gridColumnEnd gridColumnStart gridRow gridRowEnd gridRowStart
+	gridTemplateColumns gridTemplateRows height hueRotate inset invert keyframes letterSpacing lineHeight
+	listStyleImage listStyleType margin lineClamp maxHeight maxWidth minHeight minWidth objectPosition
+	opacity order outlineColor outlineOffset outlineWidth padding placeholderColor placeholderOpacity
+	ringColor ringOffsetColor ringOffsetWidth ringOpacity ringWidth rotate saturate scale screens
+	scrollMargin scrollPadding sepia skew size space spacing stroke strokeWidth supports
+	textDecorationColor textDecorationThickness textColor textIndent textOpacity textUnderlineOffset
+	transformOrigin transitionDelay transitionDuration transitionProperty transitionTimingFunction
+	translate willChange width zIndex`)
+
+// Config turns the theme and the dark mode of a config into CSS. Its plugins and its content
+// are not a part of that. The Upgrader has to have the same config in `@config`.
+func (u *Upgrader) Config(config *tailwind.Obj) (result *UpgradedConfig, err error) {
+	defer catch(&err)
+	result = &UpgradedConfig{}
+
+	var variants []*node
+	addVariant := func(name string, nodes ...*node) {
+		variants = append(variants, atRule("@custom-variant", name, nodes...))
+	}
+	if mode, ok := config.Get("darkMode"); ok {
+		var warnings []string
+		switch dark := darkSelectors(orNil(mode), func(text string) { warnings = append(warnings, text) }).(type) {
+		case string:
+			addVariant("dark (" + dark + ")")
+		case []any:
+			var nodes []*node
+			for _, selector := range dark {
+				nodes = append(nodes, inVariant(jsString(selector)))
+			}
+			if len(dark) == 1 && nodes[0].nodes[0].name == "@slot" {
+				addVariant("dark (" + jsString(dark[0]) + ")")
+			} else if len(dark) > 0 {
+				addVariant("dark", nodes...)
+			}
+		}
+	}
+
+	given, _ := config.Get("theme")
+	if o, ok := given.(*tailwind.Obj); ok {
+		sections := func(v any) {
+			for name := range entries(v) {
+				if name != "extend" && !slices.Contains(upgradedSections, name) && !slices.Contains(result.Left, "theme."+name) {
+					result.Left = append(result.Left, "theme."+name)
+				}
+			}
+		}
+		sections(o)
+		extend, _ := o.Get("extend")
+		sections(extend)
+	}
+
+	// The theme of the config alone, since its plugins have their own in their place
+	alone := tailwind.NewObj()
+	for name, value := range config.All() {
+		if name != "plugins" && name != "content" {
+			alone.Set(name, value)
+		}
+	}
+	merged := resolveConfig(u.ds.theme, nil, configFile{config: alone}).theme
+	theme := deepMerge(merged.object())
+	drop := func(name string) any {
+		section, _ := theme.Get(name)
+		theme.Delete(name)
+		return orNil(section)
+	}
+	resets := map[string]bool{}
+	for _, name := range merged.replaced {
+		resets[name] = true
+	}
+	if !resets["spacing"] {
+		u.dropMultiples(theme)
+	}
+
+	var keyframes []*node
+	for name, steps := range entries(drop("keyframes")) {
+		keyframes = append(keyframes, atRule("@keyframes", name, cssInJS(u.ds.budget, steps)...))
+	}
+	if container := drop("container"); container != nil {
+		if nodes := u.ds.containerNodes(container); len(nodes) > 0 {
+			result.Utilities = toCSS([]*node{atRule("@utility", "container", nodes...)})
+		}
+	}
+	for name, value := range entries(drop("aria")) {
+		if text, isTrue := strings.CutPrefix(jsString(value), name+"="); !isTrue || strings.Trim(text, `"'`) != "true" {
+			addVariant("aria-" + name + " (&[aria-" + jsString(value) + "])")
+		}
+	}
+	for name, value := range entries(drop("data")) {
+		if jsString(value) != name {
+			addVariant("data-" + name + " (&[data-" + jsString(value) + "])")
+		}
+	}
+	for name, value := range entries(drop("supports")) {
+		if !isVariableTest(name, jsString(value)) {
+			addVariant("supports-"+name, atRule("@supports", "("+jsString(value)+")", atRule("@slot", "")))
+		}
+	}
+	if screens, ok := theme.Get("screens"); ok {
+		widths := tailwind.NewObj()
+		var others []*node
+		for name, value := range entries(screens) {
+			if width, ok := onlyMinimum(value); ok {
+				widths.Set(name, width)
+			} else if query := mediaQuery(value); query != "" {
+				others = append(others, decl("--breakpoint-"+escape(name), "initial"))
+				addVariant(name, atRule("@media", query, atRule("@slot", "")))
+			}
+		}
+		theme.Set("screens", widths)
+		if !resets["screens"] {
+			keyframes = append(others, keyframes...)
+		}
+	}
+
+	result.Theme = u.themeCSS(theme, resets, keyframes)
+	result.Variants = toCSS(variants)
+	return result, nil
+}
+
+// inVariant returns a rule for a selector or an at-rule such as `@media print { & }` of a
+// variant, with `@slot` in it.
+func inVariant(selector string) *node {
+	outer := styleRule(selector, atRule("@slot", ""))
+	if !strings.HasPrefix(selector, "@") {
+		return outer
+	}
+	before, inner, hasBlock := strings.Cut(strings.TrimSuffix(trim(selector), "}"), "{")
+	if n := rule(trim(before), atRule("@slot", "")); !hasBlock || trim(inner) == "" || trim(inner) == "&" {
+		return n
+	}
+	return rule(trim(before), inVariant(trim(inner)))
+}
+
+// onlyMinimum returns the width of a screen that is one: `640px` or `{ min: '640px' }`.
+func onlyMinimum(screen any) (any, bool) {
+	switch screen := screen.(type) {
+	case string:
+		return screen, true
+	case *tailwind.Obj:
+		if min, ok := screen.Get("min"); ok && screen.Len() == 1 {
+			return min, true
+		}
+	}
+	return nil, false
+}
+
+// isVariableTest reports whether a condition such as `(gap: var(--x))` is what `supports-gap`
+// tests without a config.
+func isVariableTest(name, value string) bool {
+	ast := parseValue(value)
+	if len(ast) == 1 && ast[0].isFunction("") {
+		ast = ast[0].nodes
+	}
+	return len(ast) == 3 && ast[0].kind == wordValue && ast[0].value == name && ast[2].isFunction("var")
+}
+
+// dropMultiples is removeUnnecessarySpacingKeys: a value in `spacing` that `--spacing` gives
+// by itself is not needed.
+func (u *Upgrader) dropMultiples(theme *tailwind.Obj) {
+	scale, _ := u.ds.theme.get("--spacing")
+	size, unit, ok := splitNumber(scale)
+	spacing, _ := theme.Get("spacing")
+	if !ok || unit == "" {
+		return
+	}
+	multiples := map[string]any{}
+	for key, value := range entries(spacing) {
+		multiples[key] = value
+	}
+	for key, value := range multiples {
+		s, _ := value.(string)
+		n, itsUnit, ok := splitNumber(s)
+		if ok && itsUnit == unit && isValidSpacingMultiplier(key) && n == toNumber(key)*size {
+			spacing.(*tailwind.Obj).Delete(key)
+			u.ds.theme.clearNamespace(escape("--spacing-"+strings.ReplaceAll(key, ".", "_")), 0)
+		}
+	}
+}
+
+var numberAndUnit = lazyregexp.New(`^([0-9.]+)(.*)$`)
+
+func splitNumber(value string) (n float64, unit string, ok bool) {
+	m := numberAndUnit.FindStringSubmatch(value)
+	if m == nil {
+		return 0, "", false
+	}
+	return parseFloatPrefix(m[1]), m[2], true
+}
+
+// themeCSS writes the theme as `@theme`. rules come after its variables.
+func (u *Upgrader) themeCSS(theme *tailwind.Obj, resets map[string]bool, rules []*node) string {
+	var sections [][]string
+	last, isDone := "", map[string]bool{}
+	add := func(section, line string) {
+		if len(sections) == 0 || section != last {
+			sections = append(sections, nil)
+			last = section
+		}
+		sections[len(sections)-1] = append(sections[len(sections)-1], line)
+	}
+	reset := func(section, name string) {
+		if resets[name] && !isDone[name] {
+			isDone[name] = true
+			if namespace, ok := variableName([]string{name}); ok && namespace != "" {
+				add(section, escape("--"+namespace)+"-*: initial;")
+			}
+		}
+	}
+	eachThemeValue(theme, nil, func(keys []string, value any) {
+		text, isString := value.(string)
+		n, isNumber := number(value)
+		switch {
+		case isNumber:
+			text = numberString(n)
+		case isString:
+			text = strings.Replace(alphaValue.ReplaceAllString(text, ""), "<alpha-value>", "1", 1)
+			n = parseFloatPrefix(text)
+		default:
+			return
+		}
+		if keys[0] == "opacity" {
+			if n >= 0 && n <= 1 {
+				text = numberString(n*100) + "%"
+			}
+			if len(keys) > 1 && keys[1] == strings.TrimSuffix(text, "%") && isValidOpacityValue(keys[1]) {
+				return
+			}
+		}
+		name, ok := variableName(keys)
+		if !ok || name == "border-color" { // which only the base styles of Tailwind 3 have
+			return
+		}
+		section := sectionOf(keys)
+		if !strings.HasPrefix(name, "default-") {
+			reset(section, keys[0])
+		}
+		add(section, escape("--"+name)+": "+text+";")
+	})
+	if len(sections) == 0 && len(rules) == 0 {
+		return ""
+	}
+
+	var b strings.Builder
+	b.WriteString("@theme {\n")
+	for i, lines := range sections {
+		if i > 0 {
+			b.WriteString("\n")
+		}
+		for _, line := range lines {
+			b.WriteString("  " + line + "\n")
+		}
+	}
+	for i, n := range rules {
+		if b.Len() > len("@theme {\n") && (i == 0 || n.kind != declarationNode) {
+			b.WriteString("\n")
+		}
+		for line := range strings.Lines(toCSS([]*node{n})) {
+			b.WriteString("  " + line)
+		}
+	}
+	b.WriteString("}\n")
+	return b.String()
+}
+
+// sectionOf is createSectionKey: variables of the same section stand together.
+func sectionOf(keys []string) string {
+	end := len(keys) - 1
+	for i := range end {
+		if strings.HasPrefix(keys[i+1], "-") {
+			end = i
+			break
+		}
+	}
+	return strings.Join(keys[:max(end, 0)], "-")
+}
+
+// NewPrefix returns the prefix that Tailwind 4 can have for one of Tailwind 3: `tw` for `tw-`.
+func NewPrefix(prefix string) string {
+	return cmp.Or(prefixLetters.FindString(strings.ToLower(prefix)), "tw")
+}
+
+var prefixLetters = lazyregexp.New(`[a-z]+`)
+
+// Value replaces `theme(…)` in a value by the variable of the theme, as Tailwind 4 recommends
+// it: `var(--color-red-500)` for `theme('colors.red.500')`. In the condition of a rule such as
+// `@media` a variable doesn't work, so there it is `--theme(--breakpoint-md)`.
+func (u *Upgrader) Value(value string, isCondition bool) string {
+	if !strings.Contains(value, "theme(") {
+		return value
+	}
+	converted := value
+	u.z.try(func() {
+		if isCondition {
+			converted = replaceTheme(parseValue(value), u.z.themeCall)
+		} else {
+			converted, _ = u.z.convertTheme(value, false)
+		}
+	})
+	return converted
+}
+
+// Variable returns the variable of the theme for a path such as `borderColor.DEFAULT`, or ""
+// when the theme has none.
+func (u *Upgrader) Variable(path string) string { return u.z.variableFor(path) }
+
+// IsUtilityName reports whether a class can be the name of a `@utility`.
+func IsUtilityName(class string) bool {
+	kind, ok := cssUtilityKind(class)
+	return ok && kind == staticUtility
+}

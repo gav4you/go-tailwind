@@ -157,7 +157,7 @@ func TestLostWithoutGit(t *testing.T) {
 	dir := t.TempDir()
 	file := filepath.Join(dir, "a.html")
 	write(t, file, "a")
-	if repositoryOf(dir) != "" {
+	if RepositoryOf(dir) != "" {
 		t.Skip("the folder for temporary files is in a repository")
 	}
 	if lost := Lost([]File{{Path: file, Old: "a"}}); lost[file] != "it is not in a git repository" {

@@ -1,0 +1,445 @@
+package go4wind
+
+import (
+	"cmp"
+	"errors"
+	"fmt"
+	"maps"
+	"path/filepath"
+	"slices"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/gav4you/go4wind/internal/edit"
+	"github.com/gav4you/go4wind/internal/filekind"
+	"github.com/gav4you/go4wind/internal/jsmodule"
+	"github.com/gav4you/go4wind/internal/upgrade"
+	"github.com/gav4you/go4wind/tailwind"
+	"github.com/gav4you/go4wind/tailwind4"
+	"github.com/gav4you/go4wind/tailwind4/scanner"
+)
+
+// This file moves a project from Tailwind 3 to Tailwind 4. internal/upgrade changes the
+// texts, and here is what they are changed to and which files that is about.
+
+// UpgradeOptions are the options of [Upgrade].
+type UpgradeOptions struct {
+	// Respell also changes class names that look the same in both versions to the way that
+	// Tailwind 4 recommends, as Tailwind's own upgrade tool does it: rounded to rounded-sm
+	// and flex-shrink-0 to shrink-0.
+	Respell bool
+	// NewColors takes the colours of Tailwind 4, whose shades of blue, for example, are not
+	// quite those of Tailwind 3. Otherwise the stylesheet gets the old ones that the project
+	// uses.
+	NewColors bool
+
+	// likeTailwind leaves out what Tailwind's own tool does not do, to compare with it.
+	likeTailwind bool
+}
+
+// UpgradeResult is what [Upgrade] would change.
+type UpgradeResult struct {
+	// Files are the ones to change: first the stylesheets, then the configs, then the files
+	// with class names.
+	Files []UpgradedFile
+	// Notes say what is left to do by hand, or worth a look.
+	Notes []UpgradeNote
+}
+
+// UpgradedFile is a file with its text before and after the upgrade.
+type UpgradedFile struct {
+	File     string
+	Old, New string
+	Removed  bool // it is not needed any more
+}
+
+// UpgradeNote says what somebody has to look at.
+type UpgradeNote struct {
+	File         string // "" when it is not about a file
+	Line, Column int    // 0 when it is about all of the file
+	Message      string
+}
+
+// String returns "file:line:column: message", which editors turn into a link.
+func (n UpgradeNote) String() string {
+	switch {
+	case n.File == "":
+		return n.Message
+	case n.Line == 0:
+		return n.File + ": " + n.Message
+	}
+	return fmt.Sprintf("%s:%d:%d: %s", n.File, n.Line, n.Column, n.Message)
+}
+
+// Write changes the files. Before that it makes sure that git can bring all of them back
+// as they are now. If it can't, nothing is changed, and the error is an [*UnsafeError] that
+// names the files. With force they are changed all the same.
+func (r UpgradeResult) Write(force bool) error {
+	var files []edit.File
+	for _, f := range r.Files {
+		files = append(files, edit.File{Path: f.File, Old: f.Old, New: f.New, Removed: f.Removed})
+	}
+	return write(files, force)
+}
+
+// Upgrade finds out what has to change in a project for Tailwind 3 so that it works with
+// Tailwind 4 and looks the same: the config goes into the stylesheet, and class names get
+// the names that they have there. It changes no file, that is what [UpgradeResult.Write]
+// does.
+//
+// Without o.Input it is for all stylesheets of the project that load Tailwind.
+func Upgrade(o Options, uo UpgradeOptions) (res UpgradeResult, err error) {
+	if err := o.check(); err != nil {
+		return res, err
+	}
+	if o.Config != nil || o.InputCSS != "" || o.Candidates != nil {
+		return res, errors.New("go4wind: only a project whose stylesheet and config are files can be upgraded")
+	}
+	err = guard(func() error {
+		u := &upgrader{o: o, uo: uo, sheets: map[string]*upgradeSheet{}, configs: map[string]*upgradeConfig{}, texts: map[string]*UpgradedFile{}}
+		if err := u.run(); err != nil {
+			return err
+		}
+		res = u.result()
+		return nil
+	})
+	return res, err
+}
+
+type upgrader struct {
+	o   Options
+	uo  UpgradeOptions
+	dir string // o.Dir, absolute
+
+	sheets  map[string]*upgradeSheet // by their files
+	order   []*upgradeSheet
+	configs map[string]*upgradeConfig // by their files
+	auto    map[string]bool           // the files that Tailwind 4 scans without being told
+
+	variables map[string]bool // custom properties that the stylesheets set
+
+	texts                       map[string]*UpgradedFile
+	changedSheets, changedFiles []string
+	notes                       []UpgradeNote
+}
+
+// upgradeSheet is a stylesheet of the project.
+type upgradeSheet struct {
+	*upgrade.Sheet
+	imports []upgradeImport
+	parents []*upgradeSheet
+	isRoot  bool
+	root    *upgradeSheet // the one with the config for it
+	config  *upgradeConfig
+	theme   *upgradeSheet // see themeSheet
+}
+
+type upgradeImport struct {
+	upgrade.Import
+	sheet *upgradeSheet
+}
+
+func (u *upgrader) run() (err error) {
+	if u.dir, err = filepath.Abs(u.o.Dir); err != nil {
+		return err
+	}
+	u.dir = jsmodule.RealPath(u.dir)
+	if err := u.findSheets(); err != nil {
+		return err
+	}
+	roots, err := u.findRoots()
+	if err != nil {
+		return err
+	}
+	for _, root := range roots {
+		if root.config, err = u.configOf(root); err != nil {
+			return err
+		}
+		u.addSheets(root, root)
+	}
+	for _, root := range roots {
+		if err := u.prepare(root); err != nil {
+			return err
+		}
+	}
+	for _, s := range u.order {
+		if s.root != nil {
+			u.upgradeSheet(s)
+		}
+	}
+	u.removeConfigs()
+	for _, root := range roots {
+		if err := u.upgradeTemplates(root); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (u *upgrader) note(file string, line, column int, format string, args ...any) {
+	if file != "" {
+		file = display(file)
+	}
+	n := UpgradeNote{file, line, column, fmt.Sprintf(format, args...)}
+	if !slices.Contains(u.notes, n) {
+		u.notes = append(u.notes, n)
+	}
+}
+
+func (u *upgrader) result() (res UpgradeResult) {
+	files := slices.Concat(u.changedSheets, slices.Sorted(maps.Keys(u.configs)), u.changedFiles)
+	for _, file := range files {
+		if f := u.texts[file]; f != nil && (f.Removed || f.New != f.Old) {
+			res.Files = append(res.Files, *f)
+		}
+	}
+	res.Notes = u.notes
+	return res
+}
+
+// ---- which stylesheets there are ----
+
+// findSheets reads the stylesheets of the project.
+func (u *upgrader) findSheets() error {
+	if u.o.Input != "" {
+		file, err := filepath.Abs(u.o.Input)
+		if err != nil {
+			return err
+		}
+		_, err = u.addSheet(file)
+		return err
+	}
+	var files []string
+	err := u.o.walk(func(file string, copied bool) {
+		if !copied && filekind.IsStylesheet(file) {
+			files = append(files, file)
+		}
+	})
+	if err != nil {
+		return err
+	}
+	slices.Sort(files)
+	for _, file := range files {
+		if file, err = filepath.Abs(file); err != nil {
+			return err
+		}
+		if _, err := u.addSheet(file); err != nil {
+			line, column, message := 0, 0, err.Error()
+			if e, ok := err.(*tailwind.BuildError); ok {
+				message = e.Error()
+			}
+			u.note(file, line, column, "stays as it is, because it can't be read: %s", message)
+		}
+	}
+	return nil
+}
+
+// addSheet reads a stylesheet and those that it imports. It is nil for one that isn't for
+// people to change.
+func (u *upgrader) addSheet(file string) (*upgradeSheet, error) {
+	if s, ok := u.sheets[file]; ok {
+		return s, nil
+	}
+	u.sheets[file] = nil
+	b, err := jsmodule.FromDisk(file)
+	if err != nil {
+		return nil, err
+	}
+	text := string(b)
+	if !utf8.ValidString(text) || isOutput(text) || scanner.IgnoredByGit(file) {
+		return nil, nil
+	}
+	switch ext := filepath.Ext(file); ext {
+	case ".scss", ".sass", ".less", ".styl":
+		if s, _ := filekind.FindSign(text); s.Kind.Version() == 3 {
+			u.note(file, 0, 0, "stays as it is. Tailwind 4 doesn't work together with %s, so its rules have to move to a CSS file", map[string]string{".less": "Less", ".styl": "Stylus"}[ext]+map[bool]string{true: "Sass"}[ext[1] == 's' && ext != ".styl"])
+		}
+		return nil, nil
+	}
+	s := &upgradeSheet{}
+	if err := guard(func() error { s.Sheet = upgrade.Parse(file, text); return nil }); err != nil {
+		return nil, err
+	}
+	u.sheets[file] = s
+	u.texts[file] = &UpgradedFile{File: file, Old: text, New: text}
+	for _, i := range s.LocalImports() {
+		child, err := u.addSheet(i.File)
+		if err != nil || child == nil {
+			continue
+		}
+		s.imports = append(s.imports, upgradeImport{i, child})
+		child.parents = append(child.parents, s)
+	}
+	u.order = append(u.order, s)
+	return s, nil
+}
+
+// isOutput reports whether a stylesheet is one that Tailwind has made.
+func isOutput(css string) bool {
+	return strings.Contains(css, "! tailwindcss v") || filekind.HasLongLine([]byte(css)) && !strings.Contains(css, "@tailwind")
+}
+
+// findRoots is the second half of analyzeStylesheets: it finds the stylesheets that the
+// config belongs to. That is the one which loads Tailwind, or, when several do so for the
+// same page, the one that imports them all.
+func (u *upgrader) findRoots() ([]*upgradeSheet, error) {
+	var tops [][]*upgradeSheet // sheets with all that import them, the nearest first
+	for _, s := range u.order {
+		if u.o.Input != "" && len(s.parents) > 0 && !s.LoadsTailwind() {
+			continue
+		}
+		if s.LoadsTailwind() || s.ConfigFile() != "" {
+			tops = append(tops, s.ancestors())
+		}
+	}
+	for i := 0; i < len(tops); i++ {
+		for j := i + 1; j < len(tops); j++ {
+			common := slices.IndexFunc(tops[i], func(s *upgradeSheet) bool { return slices.Contains(tops[j], s) })
+			if common >= 0 {
+				tops[i] = tops[i][common:]
+				tops = slices.Delete(tops, j, j+1)
+				i = -1 // it can have more in common with the others now
+				break
+			}
+		}
+	}
+	if len(tops) == 0 {
+		return nil, errors.New("go4wind: no stylesheet of the project loads Tailwind 3, with a rule such as @tailwind base")
+	}
+	var roots []*upgradeSheet
+	for _, top := range tops {
+		top[0].isRoot = true
+		roots = append(roots, top[0])
+	}
+	return roots, nil
+}
+
+// ancestors returns a sheet and all that import it, the nearest first.
+func (s *upgradeSheet) ancestors() []*upgradeSheet {
+	all := []*upgradeSheet{s}
+	for i := 0; i < len(all); i++ {
+		for _, p := range all[i].parents {
+			if !slices.Contains(all, p) {
+				all = append(all, p)
+			}
+		}
+	}
+	return all
+}
+
+// addSheets finds out for the stylesheets that a root imports in which layer they are.
+func (u *upgrader) addSheets(root, s *upgradeSheet) {
+	s.root = root
+	for _, i := range s.imports {
+		child := i.sheet
+		if child.root != nil || child.isRoot {
+			if child.root != nil && child.root.config != root.config {
+				u.note(child.File, 0, 0, "is upgraded with the config for %s, but %s imports it too", display(child.root.File), display(root.File))
+			}
+			if child.IsUtilities && i.IsExplicit {
+				i.DropLayer()
+			}
+			continue
+		}
+		child.Layer = cmp.Or(i.Layer, s.Layer)
+		child.IsUtilities = s.IsUtilities || i.IsExplicit && (i.Layer == "utilities" || i.Layer == "components")
+		child.IsConditional = s.IsConditional || i.IsConditional
+		u.addSheets(root, child)
+		if i.IsExplicit && child.IsUtilities && !child.IsConditional {
+			i.DropLayer() // a `@utility` in it could not be in a layer
+		}
+	}
+}
+
+// themeSheet returns the stylesheet of a root that loads the theme of Tailwind.
+func (root *upgradeSheet) themeSheet() *upgradeSheet {
+	if root.theme == nil {
+		var all []*upgradeSheet
+		var add func(s *upgradeSheet)
+		add = func(s *upgradeSheet) {
+			if !slices.Contains(all, s) {
+				all = append(all, s)
+				for _, i := range s.imports {
+					add(i.sheet)
+				}
+			}
+		}
+		add(root)
+		for _, layer := range []string{"utilities", "base"} {
+			if i := slices.IndexFunc(all, func(s *upgradeSheet) bool { return s.Loads(layer) }); i >= 0 {
+				root.theme = all[i]
+			}
+		}
+	}
+	return root.theme
+}
+
+func (u *upgrader) upgradeSheet(s *upgradeSheet) {
+	r := s.root.config.rules
+	r.Quote = s.QuoteOf()
+	if s.isRoot {
+		s.config.addTo(s, &r)
+	}
+	r.HasTheme = s.root.themeSheet() != s
+	if !s.Loads("base") {
+		r.Compatible = nil
+	}
+	f := u.texts[s.File]
+	f.New = s.Upgrade(s.root.config.names, r, s.isRoot)
+	u.changedSheets = append(u.changedSheets, s.File)
+}
+
+// ---- templates ----
+
+func (u *upgrader) upgradeTemplates(root *upgradeSheet) error {
+	c := root.config
+	options := u.options(filepath.Dir(root.File))
+	options.From = root.File
+	names, err := tailwind4.NewUpgrader(u.texts[root.File].New, options, u.nameOptions(c))
+	if err != nil {
+		u.note(root.File, 0, 0, "Tailwind 4 can't build the new stylesheet: %v", err)
+		names = c.names
+	}
+	own := &ownClasses{names: map[string]bool{}, prefix: c.cfg.Prefix, skipsBuilt: true}
+	t := &upgrade.Templates{Names: names, Loose: u.uo.likeTailwind}
+	if !u.uo.likeTailwind {
+		t.Keeps = own.has
+	}
+	for _, file := range c.files {
+		if u.texts[file] != nil || filekind.IsStylesheet(file) {
+			continue
+		}
+		b, err := jsmodule.FromDisk(file)
+		if err != nil {
+			return err
+		}
+		if filekind.Skip(file, b) || !utf8.Valid(b) {
+			continue
+		}
+		f := &UpgradedFile{File: file, Old: string(b)}
+		var notes []upgrade.Note
+		f.New, _, notes = t.Upgrade(file, f.Old)
+		u.texts[file] = f
+		u.changedFiles = append(u.changedFiles, file)
+		for _, n := range notes {
+			line, column := position(f.Old, n.Pos)
+			u.note(file, line, column, "%s", n.Message)
+		}
+	}
+	return nil
+}
+
+// ---- the files that are scanned ----
+
+// scans returns the files that Tailwind 4 would scan for sources, by their absolute paths.
+func scans(sources ...tailwind4.Source) (map[string]bool, error) {
+	files, err := scanner.Files(sources)
+	if err != nil {
+		return nil, err
+	}
+	all := map[string]bool{}
+	for _, file := range files {
+		all[filepath.Clean(file)] = true
+	}
+	return all, nil
+}
