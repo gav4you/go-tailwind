@@ -1257,7 +1257,7 @@
 			"need": "Parts of a regular expression count as a class",
 			"tailwind": "Known, corrected for the next version",
 			"go4wind": "no",
-			"how": "Built, waits for the release",
+			"how": "Same as Tailwind, until Tailwind releases it",
 			"work": "small",
 			"switch": true,
 			"waiting": 248,
@@ -1832,6 +1832,18 @@
 			"how": "Finds saves by itself where the system does not report them",
 			"sources": ["https://github.com/gav4you/go-tailwind/blob/main/docs/command.md#watch-mode"],
 			"checked": "test"
+		},
+		{
+			"area": "build",
+			"section": "Watching",
+			"need": "A page that loads during a save finds no styles",
+			"tailwind": "The stylesheet is empty for a moment while it is written",
+			"go4wind": "no",
+			"how": "Same as Tailwind",
+			"work": "small",
+			"waiting": 245,
+			"sources": ["https://github.com/tailwindlabs/tailwindcss/blob/v4.3.5/packages/%40tailwindcss-cli/src/commands/build/utils.ts"],
+			"checked": "tried"
 		},
 		{
 			"area": "build",

@@ -184,7 +184,7 @@ What people need and Tailwind doesn't give them, and whether go4wind does. Made 
 |---|---|---|---|---:|---|---|
 | What git ignores on the whole computer is read | Reads only the .gitignore of the project | no | Same as Tailwind | 1 | small, switch | [issue 20509](https://github.com/tailwindlabs/tailwindcss/issues/20509), [pull 20524](https://github.com/tailwindlabs/tailwindcss/pull/20524), 1 vote |
 | One file in node_modules brings in its whole folder | Reads the folder | no | Same as Tailwind | 1 | small, switch | [issue 20637](https://github.com/tailwindlabs/tailwindcss/issues/20637), [pull 20649](https://github.com/tailwindlabs/tailwindcss/pull/20649), [pull 20406](https://github.com/tailwindlabs/tailwindcss/pull/20406), 2 votes |
-| Parts of a regular expression count as a class | Known, corrected for the next version | no | Built, waits for the release. Built in [#248](https://github.com/gav4you/go-tailwind/pull/248), not merged yet | 1 | small, switch | [issue 20654](https://github.com/tailwindlabs/tailwindcss/issues/20654), [pull 20656](https://github.com/tailwindlabs/tailwindcss/pull/20656), 1 vote |
+| Parts of a regular expression count as a class | Known, corrected for the next version | no | Same as Tailwind, until Tailwind releases it. Built in [#248](https://github.com/gav4you/go-tailwind/pull/248), not merged yet | 1 | small, switch | [issue 20654](https://github.com/tailwindlabs/tailwindcss/issues/20654), [pull 20656](https://github.com/tailwindlabs/tailwindcss/pull/20656), 1 vote |
 | A compiled program in the folder adds the words in it to the CSS | Reads it like a page | yes | Leaves compiled programs out. After go build one lies in the folder of 6 in 10 projects | 1 |  | [Q36](../questions/036-what-does-a-compiled-go-program-in-the-project.md) |
 | Go's caches and vendored tools are read too | Reads them | yes | Leaves them out | 1 |  | [Q25](../questions/025-what-does-a-go-developer-have-to-do-and-wait-for.md) |
 | A file that is no page makes up a large part of the stylesheet | Says nothing | yes | The check names the file and the line that leaves it out | 1 |  | [Q24](../questions/024-how-many-projects-scan-minified-or-generated.md) |
@@ -258,7 +258,7 @@ What people need and Tailwind doesn't give them, and whether go4wind does. Made 
 
 ## Building and watching
 
-**37.9%.** What a build can write, and whether each save arrives.
+**36.1%.** What a build can write, and whether each save arrives.
 
 ### What a build can write: 16.6%
 
@@ -277,10 +277,11 @@ What people need and Tailwind doesn't give them, and whether go4wind does. Made 
 | See what makes a stylesheet large | No | partly | The check names a file that asks for a large part of it. No list by class or theme | 1 | small | [Q24](../questions/024-how-many-projects-scan-minified-or-generated.md), [windicss-analysis](https://github.com/windicss/windicss-analysis), 128 stars |
 | The same input always gives the same file | Its minifier loses a rule in one of 128 runs | yes | Every run gives the same bytes | 1 |  | [run.sh](https://github.com/gav4you/go-tailwind/blob/main/research/bench/run.sh) |
 
-### Watching: 100%
+### Watching: 85.7%
 
 | What people need | Tailwind | go4wind | How | Counts | Work | Source |
 |---|---|---|---|---:|---|---|
+| A page that loads during a save finds no styles | The stylesheet is empty for a moment while it is written | no | Same as Tailwind. Built in [#245](https://github.com/gav4you/go-tailwind/pull/245), not merged yet | 1 | small | [utils.ts](https://github.com/tailwindlabs/tailwindcss/blob/v4.3.5/packages/%40tailwindcss-cli/src/commands/build/utils.ts) |
 | A stylesheet or config outside of the folder is saved | The command misses it | yes | Arrives | 1 |  | [pull 20876](https://github.com/tailwindlabs/tailwindcss/pull/20876) |
 | A missing import is there again | Stays an error for seconds | yes | Arrives | 1 |  | [issue 20638](https://github.com/tailwindlabs/tailwindcss/issues/20638), [pull 20639](https://github.com/tailwindlabs/tailwindcss/pull/20639), 2 votes |
 | A class that is gone from the pages | Stays in the stylesheet until a new build | yes | Goes at once | 1 |  | [14730](https://github.com/tailwindlabs/tailwindcss/issues/14730) |
