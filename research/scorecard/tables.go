@@ -162,8 +162,8 @@ func writeLeftOut(b *strings.Builder, list []leftOut) {
 func (c *card) sources(g *gap) string {
 	var out []string
 	for _, s := range g.Sources {
-		link, _ := c.source(s)
-		out = append(out, link)
+		l, _ := c.source(s)
+		out = append(out, "["+l.Name+"]("+l.URL+")")
 	}
 	if g.Votes > 0 {
 		out = append(out, plural(g.Votes, "vote"))
@@ -194,21 +194,21 @@ var (
 
 // source makes a link of a source: "discussion 11669" and the like in Tailwind's
 // repositories, "Q44" in the research log, or a whole address.
-func (c *card) source(s string) (string, error) {
+func (c *card) source(s string) (link, error) {
 	if m := numbered.FindStringSubmatch(s); m != nil {
-		return fmt.Sprintf("[%s](https://github.com/tailwindlabs/%s%s)", s, repositories[m[1]], m[2]), nil
+		return link{s, "https://github.com/tailwindlabs/" + repositories[m[1]] + m[2]}, nil
 	}
 	if m := question.FindStringSubmatch(s); m != nil {
 		id, _ := strconv.Atoi(m[1])
 		files, _ := filepath.Glob(filepath.Join(c.dir, "..", "questions", fmt.Sprintf("%03d-*.md", id)))
 		if len(files) != 1 {
-			return "", fmt.Errorf("there is no question %s", s)
+			return link{}, fmt.Errorf("there is no question %s", s)
 		}
-		return fmt.Sprintf("[%s](../questions/%s)", s, filepath.Base(files[0])), nil
+		return link{s, "../questions/" + filepath.Base(files[0])}, nil
 	}
 	u, err := url.Parse(s)
 	if err != nil || u.Scheme != "https" || u.Host == "" {
-		return "", fmt.Errorf("the source %q is no address, and none of the short forms", s)
+		return link{}, fmt.Errorf("the source %q is no address, and none of the short forms", s)
 	}
 	name := strings.TrimPrefix(u.Host, "www.")
 	path := strings.Trim(u.Path, "/")
@@ -221,7 +221,7 @@ func (c *card) source(s string) (string, error) {
 	case name == "developer.mozilla.org":
 		name = parts[len(parts)-1]
 	}
-	return fmt.Sprintf("[%s](%s)", name, s), nil
+	return link{name, s}, nil
 }
 
 func pulls(ids []int) string {

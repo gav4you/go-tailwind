@@ -146,3 +146,27 @@ func TestCheck(t *testing.T) {
 		}
 	}
 }
+
+// Another tool has no folder to look a source up in, so it gets whole addresses.
+func TestExport(t *testing.T) {
+	c, err := load(".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, side := range c.export().Sides {
+		for _, a := range side.Areas {
+			for _, s := range a.Sections {
+				for _, g := range s.Gaps {
+					if g.Weight == 0 || len(g.Links) != len(g.Sources) {
+						t.Errorf("%s: weight %v, and %d addresses for %d sources", g.Need, g.Weight, len(g.Links), len(g.Sources))
+					}
+					for _, l := range g.Links {
+						if !strings.HasPrefix(l.URL, "https://") || l.Name == "" {
+							t.Errorf("%s: the source %+v", g.Need, l)
+						}
+					}
+				}
+			}
+		}
+	}
+}

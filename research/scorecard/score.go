@@ -95,6 +95,16 @@ type gap struct {
 	Stars    int    `json:"stars,omitempty"`   // of a tool that people use because of the gap
 	Checked  string `json:"checked"`           // how go4wind's part is known, see kindsOfProof
 	Waiting  int    `json:"waiting,omitempty"` // the pull request that fills it
+
+	// Worked out, for go run ./scorecard json only.
+	Weight float64 `json:"weight,omitempty"`
+	Links  []link  `json:"links,omitempty"`
+}
+
+// A link is a source with its address.
+type link struct {
+	Name string `json:"name"`
+	URL  string `json:"url"`
 }
 
 type leftOut struct {
@@ -404,6 +414,9 @@ func (c *card) check() []error {
 		if kindsOfProof[g.Checked] == "" {
 			fail("%s: say how go4wind's part is known, not %q", where, g.Checked)
 		}
+		if g.Weight != 0 || g.Links != nil {
+			fail("%s: weight and links are worked out, so they have to go", where)
+		}
 		if g.Projects[0] > g.Projects[1] {
 			fail("%s: %d of %d projects", where, g.Projects[0], g.Projects[1])
 		}
@@ -471,8 +484,19 @@ type exportedRecord struct {
 	Score float64 `json:"score"`
 }
 
+// export gives everything with its scores, and an address for each source.
 func (c *card) export() exported {
 	e := exported{Made: c.gaps.Made, Sides: c.sides(), LeftOut: [2][]leftOut{c.matching.LeftOut, c.gaps.LeftOut}}
+	for _, g := range c.gaps.Gaps {
+		g.Weight, g.Links = g.weight(), nil
+		for _, s := range g.Sources {
+			l, _ := c.source(s)
+			if file, ok := strings.CutPrefix(l.URL, "../"); ok {
+				l.URL = "https://github.com/gav4you/go-tailwind/blob/main/research/" + file
+			}
+			g.Links = append(g.Links, l)
+		}
+	}
 	for _, r := range c.history {
 		e.History = append(e.History, exportedRecord{r.date, r.side, r.area, r.score})
 	}
