@@ -380,6 +380,11 @@ func (u *upgrader) upgradeSheet(s *upgradeSheet) {
 	if s.isRoot {
 		s.config.addTo(s, &r)
 	}
+	r.Elements = u.elements(s.root.config)
+	r.Note = func(message string) { u.note(s.File, 0, 0, "in an @apply: %s", message) }
+	if !u.uo.likeTailwind {
+		r.Applied = u.ownApplied(s.root.config)
+	}
 	r.HasTheme = s.root.themeSheet() != s
 	if !s.Loads("base") {
 		r.Compatible = nil
@@ -405,6 +410,7 @@ func (u *upgrader) upgradeTemplates(root *upgradeSheet) error {
 	if !u.uo.likeTailwind {
 		t.Keeps = own.has
 	}
+	t.Elements = u.elements(c)
 	for _, file := range c.files {
 		if u.texts[file] != nil || filekind.IsStylesheet(file) {
 			continue

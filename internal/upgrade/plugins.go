@@ -23,8 +23,11 @@ type Plugin struct {
 // Option is an option of a plugin.
 type Option struct {
 	Name  string
-	Value any // a string, a float64, a bool, jsread.Null or a list of those
+	Value any // a string, a Word, a float64, a bool, jsread.Null or a list of those
 }
+
+// Word is the value of an option that is written without quotes.
+type Word string
 
 // ConfigSource is what the text of a config says about it.
 type ConfigSource struct {
@@ -217,6 +220,8 @@ func (p *Plugin) Rule(dir, from, quote string) string {
 			switch v := value.(type) {
 			case string:
 				texts = append(texts, quoted(v, quote))
+			case Word:
+				texts = append(texts, string(v))
 			case float64:
 				texts = append(texts, strconv.FormatFloat(v, 'f', -1, 64))
 			case bool:

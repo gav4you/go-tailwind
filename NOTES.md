@@ -1338,6 +1338,59 @@ Whole runs of `go4wind` on published Go projects, with their modules in the modu
   - The new name has a character that may need an escape in this place, such as a quote.
 - **Without losing work** (`internal/edit`). Writing needs that git could bring each file back as it is. That is so when the index of the repository has a blob for it with the hash of its text, whether committed or only added. `internal/edit/git.go` reads the index and makes the hash. It doesn't run git: a repository from somebody else can name programs in its config that `git status` starts, and `go4wind` promises to run nothing from a project. All files are compared with what was read before the first one is written, each is written next to the old one and renamed, and if one fails the others are changed back.
 
+## From Tailwind 3 to Tailwind 4
+
+**State (28 December 2026): being built on the branch `upgrade`, which is on top of `tools` (the shortener).** What is done and what is left is at the end of this section, so that somebody else can go on from here.
+
+- **What it is:** `go4wind.Upgrade`, for a command `go4wind upgrade`. It changes a project's config, stylesheets and class names so that it works with Tailwind 4 and looks the same. It is a port of `packages/@tailwindcss-upgrade` (version 4.3.5 and its later fixes #20436, #20745 and #20807), except where that tool fails or leaves something broken.
+- **Why:** Tailwind's own tool went through 380 of 551 public Go projects ([data](research/data/upgrade-2026-12-24.md)). It needs Node and all packages of the project. daisyUI 4 in the config stops it (104 projects), and it says nothing about classes such as `bg-opacity-50`, which Tailwind 4 doesn't have: in 58 projects a backdrop is opaque after it.
+
+### Which code does what
+
+| File | |
+|---|---|
+| `go4wind/upgrade.go` | `Upgrade` and its result. Finds the stylesheets, which of them are for the same page and which one gets the config (`findRoots`), and changes the files with class names |
+| `go4wind/upgrade_config.go` | Finds and reads the config of a stylesheet, what of it can move, the files with class names, and which plugins work with Tailwind 4 (`newNames`) |
+| `go4wind/upgrade_daisyui.go` | Options and themes of daisyUI 4 as `@plugin "daisyui"` and `@plugin "daisyui/theme"` for version 5 |
+| `go4wind/upgrade_old.go` | What Tailwind 3 makes of a class, from the engine in `tailwind/` |
+| `tailwind4/upgrade_classes.go` | `Upgrader.Class`: the new name of one class name, step by step as in `codemods/template` |
+| `tailwind4/upgrade_config.go` | `Upgrader.Config`: theme, dark mode and screens as `@theme` and `@custom-variant`, as in `migrate-js-config.ts` |
+| `internal/upgrade/sheet.go` | One stylesheet: `@tailwind`, `@apply`, `theme()`, `screen()`, layers, imports |
+| `internal/upgrade/utilities.go` | Rules in `@layer utilities` and `@layer components` as `@utility` |
+| `internal/upgrade/print.go` | Puts the rules in order and writes them, with the project's own indentation |
+| `internal/upgrade/plugins.go` | Reads the plugins and their options from the text of a config |
+| `internal/upgrade/template.go`, `safe.go` | Finds class names in a file, and which words are one (`is-safe-migration.ts`) |
+| `internal/upgrade/opacity.go`, `daisyui.go` | Classes of an element that only change together |
+| `internal/edit` | Writes the files, all or none, and only when git could bring them back |
+
+### What was decided, and why
+
+- **Only what a page needs to look the same changes** (agreed with the owner). Of the 9,628 names that Tailwind's tool changes, three quarters look the same without it. `UpgradeOptions.Respell` does all that Tailwind's does, also to compare with it. A name counts as needed when the old one makes other CSS in version 4, with the fallbacks of variables that the project doesn't set: `rounded` is `var(--radius, 0.25rem)` there, and shadcn/ui sets `--radius`.
+- **Nothing is written without being asked**, and then only files that git could bring back as they are, as for the shortener.
+- **The config goes into the stylesheet when all of it can.** What stays and why is in the notes of the result. A setting or a section of the theme that nothing reads is no reason to stay.
+- **daisyUI moves to version 5**, since there is no other for Tailwind 4. Its components look different there, whatever a tool does. Themes of the project are read from the CSS that version 4 makes, because it works out colours that a theme leaves open.
+- **`bg-black bg-opacity-50` is `bg-black/50`**, also under variants and conditions: `Opacity` goes through all states that the variants of an element can be in, and makes sure that each has the same colour before and after. Where it can't, it says so and changes nothing.
+- **Rules after `@tailwind utilities` go into `@layer utilities`.** Tailwind's tool leaves them in no layer, where they win against every utility, so `a { color: blue }` would beat `text-red-500`.
+- **An imported file stays one file.** Tailwind's tool splits off `name.utilities.css` when there are classes and other rules in it. Here the other rules get their `@layer` inside the file, and the import needs none.
+- **A stylesheet with only `@tailwind utilities` gets the theme too.** Without it no colour has a value; Tailwind's tool forgets it.
+
+### How it is checked
+
+- **Tailwind's own test projects:** its 70 integration tests write a project, run the tool and look at the files. The projects before and after are recorded. Of the 62 with version 3, 39 come out the same after comments, quotes, spaces and `@layer` around rules are left out. The others differ by the decisions above.
+- **Class names:** 10,000 random ones with two themes give the same as in Tailwind's tool. With a prefix, 213 of 5,000 differ, because Tailwind's tool looks for `shadow-sm` in place of `tw-shadow-sm`, so it leaves `tw-shadow-sm`, `tw-rounded` and `tw-ring` as they are.
+- **Real projects:** the 539 stylesheets for Tailwind 3 of `research/bench`, with go4windjs, which runs their configs. This needs the same box as `research/bench/run.sh`: no network and a user that can write to one folder only. 503 of 530 went through at the first complete run, and most of the others need an npm package that wasn't installed.
+
+### What is left
+
+1. Take daisyUI out of a config that has to stay, because its version 4 stops Tailwind 4.
+2. Colours: version 4 has other shades in its default palette. By default the old ones that a project uses should go into `@theme`, and `UpgradeOptions.NewColors` should leave them out.
+3. Base styles that changed: the colour of rings and placeholders, the pointer on buttons, the margin of `<dialog>`. Only where a project has these.
+4. Settings of the config that Tailwind's tool drops without a word: `safelist` and `blocklist` as `@source inline(…)`, `corePlugins.preflight`, `separator`, presets.
+5. Proof: build each project before and after, and name each class whose look changes.
+6. `package.json` and the config of PostCSS (#20745, #20807), and notes about commands that load version 3 or name the old config.
+7. The commands `go4wind upgrade` and `go4windjs upgrade`, `docs/upgrade.md`, the changelog.
+8. Tests: the recordings above, Tailwind's unit tests, and files of our own for each decision. Aim for as much coverage as the shortener has (95%).
+
 ## Finished stylesheets
 - **What it is:** [`go4wind.Diff`](docs/go.md#publish-the-stylesheet-or-not) (`go4wind/diff.go`) makes the stylesheet, writes nothing, and says how the file that is there is different. `go4wind -diff` prints that. Its exit status is 1 for a difference and 2 when there is no stylesheet to compare with.
 - **Why:** 28 of 381 public Go projects that publish their stylesheet do so without classes that their pages use. 28 check theirs, by building it again and asking git for a difference. That does not say which page needs what.

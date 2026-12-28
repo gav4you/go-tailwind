@@ -34,6 +34,7 @@ type Upgrader struct {
 	options UpgradeOptions
 	own     *theme // Tailwind's, without that of the project
 	names   map[string]string
+	screens map[string]string // the queries of those that are no plain width
 }
 
 // NewUpgrader returns an Upgrader for a stylesheet for Tailwind 4 that has the theme of the
@@ -89,6 +90,13 @@ func (u *Upgrader) Class(name string) string {
 		u.names[name] = upgraded
 	}
 	return upgraded
+}
+
+// Sort is [Compiler.SortClasses].
+func (u *Upgrader) Sort(classes []string) []string {
+	sorted := classes
+	u.z.try(func() { sorted = u.ds.sortClasses(classes) })
+	return sorted
 }
 
 func (u *Upgrader) upgrade(old string) string {

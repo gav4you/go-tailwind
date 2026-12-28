@@ -94,6 +94,7 @@ func (u *Upgrader) Config(config *tailwind.Obj) (result *UpgradedConfig, err err
 	}
 	merged := resolveConfig(u.ds.theme, nil, configFile{config: alone}).theme
 	theme := deepMerge(merged.object())
+	u.screens = map[string]string{}
 	drop := func(name string) any {
 		section, _ := theme.Get(name)
 		theme.Delete(name)
@@ -138,6 +139,7 @@ func (u *Upgrader) Config(config *tailwind.Obj) (result *UpgradedConfig, err err
 			if width, ok := onlyMinimum(value); ok {
 				widths.Set(name, width)
 			} else if query := mediaQuery(value); query != "" {
+				u.screens[name] = query
 				others = append(others, decl("--breakpoint-"+escape(name), "initial"))
 				addVariant(name, atRule("@media", query, atRule("@slot", "")))
 			}
@@ -333,6 +335,18 @@ func (u *Upgrader) Value(value string, isCondition bool) string {
 		}
 	})
 	return converted
+}
+
+// Screen returns the condition for a media query that a screen of the config stands for, or ""
+// when there is no such screen. It is only for after [Upgrader.Config].
+func (u *Upgrader) Screen(name string) string {
+	if query := u.screens[name]; query != "" {
+		return query
+	}
+	if u.Variable("screens."+name) == "" {
+		return ""
+	}
+	return "(width >= theme(--breakpoint-" + name + "))"
 }
 
 // Variable returns the variable of the theme for a path such as `borderColor.DEFAULT`, or ""

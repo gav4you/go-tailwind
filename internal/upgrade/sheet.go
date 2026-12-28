@@ -20,6 +20,8 @@ type Names interface {
 	Class(name string) string
 	Value(value string, isCondition bool) string
 	Variable(path string) string
+	// Screen returns the condition of a media query for a screen, or "".
+	Screen(name string) string
 }
 
 // Rules are what a stylesheet gets besides its own rules.
@@ -37,11 +39,15 @@ type Rules struct {
 	// Applied are the class names of the project that an `@apply` needs, although they are
 	// in no layer for utilities.
 	Applied map[string]bool
+	// Elements changes the classes of an `@apply` that only change together. What it has to
+	// say goes to Note.
+	Elements []Element
+	Note     func(message string)
 	// NoPreflight says that the config turns the base styles off.
 	NoPreflight bool
 	// HasTheme says that another stylesheet for the same page loads the theme.
-	HasTheme bool
-	Important   bool
+	HasTheme  bool
+	Important bool
 	// Quote is `'` or `"`.
 	Quote string
 }
@@ -242,7 +248,7 @@ func (s *Sheet) Variables(names map[string]bool) {
 // gets the config.
 func (s *Sheet) Upgrade(names Names, r Rules, isRoot bool) string {
 	s.fixImports()
-	s.upgradeApply(names)
+	s.upgradeApply(names, r)
 	s.replaceScreens(names)
 	s.makeUtilities(r.Applied)
 	s.addLayers()
@@ -288,7 +294,7 @@ func (s *Sheet) exists(name string) bool {
 }
 
 // upgradeApply is migrateAtApply.
-func (s *Sheet) upgradeApply(names Names) {
+func (s *Sheet) upgradeApply(names Names, r Rules) {
 	s.root.WalkAtRules(func(n *tailwind.Node) {
 		if n.Name != "apply" {
 			return
@@ -298,18 +304,31 @@ func (s *Sheet) upgradeApply(names Names) {
 		if last := words[len(words)-1]; last == "!important" || last == "#{!important}" {
 			important, words = true, words[:len(words)-1]
 		}
-		var b strings.Builder
+		classes := make([]*Class, len(words))
 		for i, word := range words {
-			if i > 0 {
-				b.WriteString(gaps[i-1][0])
-			}
-			parts := splitList(word, ':')
-			if last := parts[len(parts)-1]; important && !strings.HasPrefix(last, "!") && !strings.HasSuffix(last, "!") {
-				word += "!"
-			}
-			b.WriteString(names.Class(word))
+			classes[i] = &Class{Name: word}
 		}
-		n.Params = strings.TrimSpace(b.String())
+		for _, e := range r.Elements {
+			e.Upgrade(classes, func(_ *Class, message string) { r.Note(message) })
+		}
+		var b strings.Builder
+		for i, c := range classes {
+			for j, word := range strings.Fields(cmpNew(c)) {
+				if j > 0 {
+					b.WriteString(" ")
+				} else if b.Len() > 0 {
+					b.WriteString(gaps[i-1][0])
+				}
+				parts := splitList(word, ':')
+				if last := parts[len(parts)-1]; important && !strings.HasPrefix(last, "!") && !strings.HasSuffix(last, "!") {
+					word += "!"
+				}
+				b.WriteString(names.Class(word))
+			}
+		}
+		if n.Params = strings.TrimSpace(b.String()); n.Params == "" {
+			n.Remove()
+		}
 	})
 }
 
@@ -328,8 +347,8 @@ func (s *Sheet) replaceScreens(names Names) {
 		}
 		if m := screenCall.FindStringSubmatch(n.Params); n.Name == "media" && m != nil {
 			screen := strings.Trim(m[1], `"' `)
-			if names.Variable("screens."+screen) != "" {
-				n.Params = strings.Replace(n.Params, m[0], "(width >= theme(--breakpoint-"+screen+"))", 1)
+			if query := names.Screen(screen); query != "" {
+				n.Params = strings.Replace(n.Params, m[0], query, 1)
 			}
 		}
 	})

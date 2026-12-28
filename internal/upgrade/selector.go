@@ -83,6 +83,11 @@ func classesIn(selector string) (classes []classAt) {
 	return classes
 }
 
+// HasClass reports whether a selector goes by a class.
+func HasClass(selector, class string) bool {
+	return slices.ContainsFunc(classesIn(selector), func(c classAt) bool { return c.name == class })
+}
+
 func isNameByte(c byte) bool {
 	return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '-' || c == '_' || c == '\\' || c >= 0x80
 }

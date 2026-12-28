@@ -288,3 +288,11 @@ func daisyUIFile(r ModuleRequest, path string) (module Module, ok bool) {
 	module.PluginWithOptions = r.reader().PluginOr(port, other, path)
 	return module, true
 }
+
+// DaisyUIThemes returns the names of the themes that daisyUI has itself.
+func DaisyUIThemes() (names []string) {
+	for name := range daisyUIData("themes", "").All() {
+		names = append(names, name)
+	}
+	return names
+}

@@ -27,11 +27,15 @@ type upgradeConfig struct {
 	cfg    *tailwind.Config // with all that Tailwind 3 adds
 	source upgrade.ConfigSource
 
+	before   string   // what Tailwind 3 makes of the stylesheet, or "" when that failed
 	files    []string // of the project, with class names
 	names    *tailwind4.Upgrader
 	rules    upgrade.Rules
-	isMoved  bool // nothing of it is left
-	plugins  []upgrade.Plugin
+	isMoved  bool             // nothing of it is left
+	plugins  []upgrade.Plugin // for the stylesheet
+	daisyUI  *upgrade.DaisyUI // nil without it
+	opacity  *upgrade.Opacity
+	old      *oldClasses
 	contents []content3
 }
 
@@ -112,11 +116,18 @@ func (u *upgrader) prepare(root *upgradeSheet) error {
 	if prefix != "" {
 		r.Prefix = tailwind4.NewPrefix(prefix)
 	}
+	o := u.o
+	o.Version, o.Input, o.ConfigPath, o.NoAutoprefixer = 3, root.File, c.file, true
+	if built, err := Build(o); err != nil {
+		u.note(root.File, 0, 0, "could not be built with Tailwind 3, so nothing is known about how it looked: %v", err)
+	} else {
+		c.before = built.CSS
+	}
 	if err := u.newNames(c); err != nil {
 		return err
 	}
 	if c.file != "" {
-		moved, err := c.names.Config(c.user)
+		moved, err := c.names.Config(configFor4(c.user, func(int) bool { return true }))
 		if err != nil {
 			return err
 		}
@@ -131,27 +142,142 @@ func (u *upgrader) prepare(root *upgradeSheet) error {
 	return u.addCompatible(c)
 }
 
-// newNames makes what finds the new class names, which knows the theme of the project.
-func (u *upgrader) newNames(c *upgradeConfig) error {
-	css := `@import "tailwindcss"`
+// newNames makes what finds the new class names, which knows the theme of the project. It also
+// finds out which plugins work with Tailwind 4.
+func (u *upgrader) newNames(c *upgradeConfig) (err error) {
+	head := `@import "tailwindcss"`
 	if c.rules.Prefix != "" {
-		css += " prefix(" + c.rules.Prefix + ")"
+		head += " prefix(" + c.rules.Prefix + ")"
 	}
-	css += ";\n"
-	if c.file != "" {
-		css += "@config \"config\";\n"
+	head += ";\n"
+	isNamed := len(listOf(c.user, "plugins")) == len(c.source.Plugins)
+	hasDaisyUI := c.user.Has("daisyui")
+	for _, p := range c.source.Plugins {
+		hasDaisyUI = hasDaisyUI || p.Name == "daisyui"
 	}
-	options := u.options(u.dir)
-	load := options.LoadModule
-	options.LoadModule = func(r tailwind4.ModuleRequest) (tailwind4.Module, error) {
-		if r.Kind == tailwind4.ConfigModule && r.ID == "config" {
-			r.ID = c.file
+	for _, p := range c.source.Plugins {
+		if p.Name != "daisyui" {
+			c.plugins = append(c.plugins, p)
 		}
-		return load(r)
 	}
-	names, err := tailwind4.NewUpgrader(css, options, u.nameOptions(c))
-	c.names = names
+	if hasDaisyUI {
+		rules := u.daisyUI(c, c.before)
+		c.plugins = append(c.plugins, rules...)
+		prefix, _ := orDefault(objectOf(c.user, "daisyui"), "prefix", "").(string)
+		before := ruledClasses(c.before)
+		c.daisyUI = &upgrade.DaisyUI{Prefix: c.cfg.Prefix, Own: prefix, Separator: c.cfg.Separator, Has: func(class string) bool { return before[class] }}
+		for _, p := range rules {
+			head += p.Rule("", "", `"`) + "\n"
+		}
+	}
+	if c.file == "" {
+		c.names, err = tailwind4.NewUpgrader(head, u.options(u.dir), u.nameOptions(c))
+		return err
+	}
+
+	compile := func(isLeftOut func(i int) bool) (*tailwind4.Upgrader, error) {
+		options := u.options(u.dir)
+		load := options.LoadModule
+		options.LoadModule = func(r tailwind4.ModuleRequest) (tailwind4.Module, error) {
+			if r.Kind != tailwind4.ConfigModule || r.ID != "config" {
+				return load(r)
+			}
+			r.ID = c.file
+			m, err := load(r)
+			if err == nil {
+				m.Config = configFor4(m.Config, func(i int) bool {
+					return isNamed && c.source.Plugins[i].Name == "daisyui" || isLeftOut(i)
+				})
+			}
+			return m, err
+		}
+		return tailwind4.NewUpgrader(head+"@config \"config\";\n", options, u.nameOptions(c))
+	}
+	if c.names, err = compile(func(int) bool { return false }); err == nil {
+		return nil
+	}
+	broken := map[int]error{}
+	for only := range listOf(c.user, "plugins") {
+		if _, err := compile(func(i int) bool { return i != only }); err != nil {
+			broken[only] = err
+		}
+	}
+	if len(broken) == 0 {
+		return err
+	}
+	for i, err := range broken {
+		name := "a plugin of the config"
+		if isNamed && c.source.Plugins[i].Name != "" {
+			name = "the plugin " + c.source.Plugins[i].Name
+			c.plugins = slices.DeleteFunc(c.plugins, func(p upgrade.Plugin) bool { return p.Name == c.source.Plugins[i].Name })
+		}
+		if isNamed && c.source.Plugins[i].Name == "daisyui" {
+			continue
+		}
+		u.note(c.file, 0, 0, "%s doesn't work with Tailwind 4, so it is left out: %v", name, err)
+	}
+	c.names, err = compile(func(i int) bool { return broken[i] != nil })
 	return err
+}
+
+func objectOf(o *tailwind.Obj, name string) *tailwind.Obj {
+	v, _ := o.Get(name)
+	if o, _ := v.(*tailwind.Obj); o != nil {
+		return o
+	}
+	return tailwind.NewObj()
+}
+
+func listOf(o *tailwind.Obj, name string) []any {
+	v, _ := o.Get(name)
+	list, _ := v.([]any)
+	return list
+}
+
+// configFor4 returns a config without what Tailwind 3 let pass and Tailwind 4 stops at, and
+// without some of its plugins.
+func configFor4(config *tailwind.Obj, isLeftOut func(i int) bool) *tailwind.Obj {
+	o := config.Clone()
+	var plugins []any
+	for i, p := range listOf(o, "plugins") {
+		if _, isText := p.(string); !isText && !isLeftOut(i) {
+			plugins = append(plugins, p)
+		}
+	}
+	o.Set("plugins", plugins)
+	if list, ok := o.Get("presets"); ok && len(listOf(o, "presets")) == 0 && list != nil {
+		o.Delete("presets")
+	}
+	isSection := func(v any) bool {
+		switch v.(type) {
+		case string, float64, bool, []any:
+			return false
+		}
+		return true
+	}
+	if theme := objectOf(o, "theme").Clone(); theme.Len() > 0 {
+		for _, of := range []string{"", "extend"} {
+			sections := theme
+			if of != "" {
+				if !theme.Has(of) {
+					continue
+				}
+				sections = objectOf(theme, of).Clone()
+				theme.Set(of, sections)
+			}
+			var wrong []string
+			for name, v := range sections.All() {
+				if !isSection(v) {
+					wrong = append(wrong, name)
+				}
+			}
+			for _, name := range wrong {
+				sections.Delete(name)
+			}
+		}
+		o.Set("theme", theme)
+	}
+	return o
 }
 
 func (u *upgrader) nameOptions(c *upgradeConfig) tailwind4.UpgradeOptions {
@@ -172,8 +298,14 @@ func (u *upgrader) options(base string) tailwind4.Options {
 		load = tailwind4.LoadModule
 	}
 	return tailwind4.Options{
-		Base:       base,
-		LoadModule: load,
+		Base: base,
+		LoadModule: func(r tailwind4.ModuleRequest) (tailwind4.Module, error) {
+			if r.Kind == tailwind4.PluginModule && (r.ID == "daisyui" || r.ID == "daisyui/theme") {
+				r.Base = string(filepath.Separator) // the project has the old version installed still
+				return tailwind4.LoadModule(r)
+			}
+			return load(r)
+		},
 		LoadStylesheet: func(id, base string) (tailwind4.Stylesheet, error) {
 			sheet, err := tailwind4.LoadFile(id, base)
 			if f := u.texts[sheet.Path]; err == nil && f != nil {
@@ -196,12 +328,10 @@ func (u *upgrader) canMove(c *upgradeConfig, moved *tailwind4.UpgradedConfig) bo
 			return false
 		}
 	}
-	plugins, _ := c.user.Get("plugins")
-	if list, _ := plugins.([]any); len(list) != len(c.source.Plugins) || slices.ContainsFunc(c.source.Plugins, func(p upgrade.Plugin) bool { return p.IsOther }) {
+	if len(listOf(c.user, "plugins")) != len(c.source.Plugins) || slices.ContainsFunc(c.source.Plugins, func(p upgrade.Plugin) bool { return p.IsOther }) {
 		u.note(c.file, 0, 0, "stays, because a stylesheet can only have plugins by their name")
 		return false
 	}
-	c.plugins = c.source.Plugins
 	return true
 }
 
@@ -327,3 +457,12 @@ const borderRule = `
     border-color: COLOR;
   }
 }`
+
+// ruledClasses returns the classes that a stylesheet has rules for.
+func ruledClasses(css string) map[string]bool {
+	names := map[string]bool{}
+	if css != "" {
+		upgrade.Parse("", css).Classes(names)
+	}
+	return names
+}

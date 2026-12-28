@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/gav4you/go4wind/internal/classfind"
+	"github.com/gav4you/go4wind/internal/lazyregexp"
 	"github.com/gav4you/go4wind/tailwind4/scanner"
 )
 
@@ -45,8 +46,10 @@ type Class struct {
 	// It is for Tailwind 3 still, and gets its new name after that.
 	New     string
 	Changed bool
+	// Tag is that of the element, or "" when it isn't known.
+	Tag string
 
-	pos, value int
+	pos int
 }
 
 // Replace puts other names in the place of a class.
@@ -87,7 +90,7 @@ func (t *Templates) Upgrade(file, text string) (upgraded string, renames []Renam
 				continue // it is written with escapes
 			}
 			at[w.Pos] = w.Text
-			c := &Class{Name: w.Text, pos: w.Pos, value: l.Value}
+			c := &Class{Name: w.Text, Tag: tagOf(text, l.Value), pos: w.Pos}
 			if w.When != classfind.Always {
 				c.Branch = i + 1
 			}
@@ -180,4 +183,17 @@ func (t *Templates) isList(words []classfind.Word) bool {
 		}
 	}
 	return false
+}
+
+var tagStart = lazyregexp.New(`^<([a-zA-Z][\w.-]*)[^<>]*$`)
+
+// tagOf returns the name of the tag that an attribute is in.
+func tagOf(text string, value int) string {
+	from := max(0, value-1000)
+	if i := strings.LastIndexByte(text[from:value], '<'); i >= 0 {
+		if m := tagStart.FindStringSubmatch(text[from+i : value]); m != nil {
+			return m[1]
+		}
+	}
+	return ""
 }
