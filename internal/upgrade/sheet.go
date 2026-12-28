@@ -36,6 +36,8 @@ type Rules struct {
 	// Compatible are rules that keep the look of version 3 where version 4 has another
 	// default.
 	Compatible []string
+	// Theme are more lines for `@theme`.
+	Theme []string
 	// Applied are the class names of the project that an `@apply` needs, although they are
 	// in no layer for utilities.
 	Applied map[string]bool

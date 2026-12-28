@@ -106,6 +106,70 @@ func ReadSource(file, src string) (c ConfigSource) {
 	return c
 }
 
+// WithoutPlugin returns the text of a config without one of its plugins, and without the
+// setting of that name. ok is false when it can't be cut out.
+func WithoutPlugin(file, src, name string) (text string, ok bool) {
+	f, layout, err := jsread.ParseLayout(file, src)
+	if err != nil {
+		return src, false
+	}
+	config := ReadSource(file, src)
+	var cuts []jsread.Range
+	var visit func(n jsread.Node)
+	visit = func(n jsread.Node) {
+		o, isObject := n.(*jsread.Object)
+		if !isObject {
+			return
+		}
+		for _, p := range o.Props {
+			r, known := layout.Exprs[p.Value]
+			if p.Name == name && known {
+				cuts = append(cuts, jsread.Range{Start: r.Prop, End: r.End})
+			}
+			if list, isList := p.Value.(*jsread.Array); isList && p.Name == "plugins" && len(list.Elems) == len(config.Plugins) {
+				for i, e := range list.Elems {
+					if r, known := layout.Exprs[e]; known && config.Plugins[i].Name == name {
+						cuts = append(cuts, r)
+						ok = true
+					}
+				}
+			}
+		}
+	}
+	for _, stmt := range f.Body {
+		switch s := stmt.(type) {
+		case *jsread.VarDecl:
+			visit(s.Init)
+		case *jsread.ExportDefault:
+			visit(s.X)
+		case *jsread.ExprStmt:
+			if a, isAssign := s.X.(*jsread.Assign); isAssign {
+				visit(a.Value)
+			}
+		}
+	}
+	slices.SortFunc(cuts, func(a, b jsread.Range) int { return b.Start - a.Start })
+	for _, r := range cuts {
+		src = cut(src, r.Start, r.End)
+	}
+	return src, ok
+}
+
+// cut takes an item out of a list, with the comma and the empty line that it leaves.
+func cut(src string, start, end int) string {
+	rest := strings.TrimLeft(src[end:], " \t")
+	if after, has := strings.CutPrefix(rest, ","); has {
+		rest = after
+	} else if before := strings.TrimRight(src[:start], " \t\r\n"); strings.HasSuffix(before, ",") {
+		start = len(before) - 1
+	}
+	line := strings.TrimRight(src[:start], " \t")
+	if after := strings.TrimLeft(rest, " \t\r"); strings.HasSuffix(line, "\n") && strings.HasPrefix(after, "\n") {
+		return line + after[1:]
+	}
+	return src[:start] + strings.TrimLeft(rest, " \t")
+}
+
 func defaultNames(s *jsread.Import) (names []string) {
 	for _, n := range s.Names {
 		if n.Name == "default" {

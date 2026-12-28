@@ -84,6 +84,9 @@ func (s *Sheet) addConfig(r Rules) {
 	remove := func(b bucket, name string) {
 		s.buckets[b] = slices.DeleteFunc(s.buckets[b], func(n *tailwind.Node) bool { return n.Type == tailwind.AtRuleNode && n.Name == name })
 	}
+	for _, plugin := range r.Plugins {
+		s.add(pluginBucket, plugin)
+	}
 	if r.Config == nil {
 		if len(s.buckets[configBucket]) == 0 && r.ConfigFile != "" {
 			s.add(configBucket, "@config "+r.Quote+r.ConfigFile+r.Quote+";")
@@ -93,12 +96,17 @@ func (s *Sheet) addConfig(r Rules) {
 		for _, source := range r.Sources {
 			s.add(sourceBucket, "@source "+source+";")
 		}
-		for _, plugin := range r.Plugins {
-			s.add(pluginBucket, plugin)
-		}
 		s.add(variantBucket, r.Config.Variants)
 		s.add(themeBucket, r.Config.Utilities)
 		s.add(themeBucket, r.Config.Theme)
+	}
+	s.AddTheme(r.Theme)
+}
+
+// AddTheme adds a `@theme` with more lines.
+func (s *Sheet) AddTheme(lines []string) {
+	if len(lines) > 0 {
+		s.add(themeBucket, "@theme {\n  "+strings.Join(lines, "\n  ")+"\n}")
 	}
 }
 

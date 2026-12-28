@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/gav4you/go4wind/internal/edit"
 	"github.com/gav4you/go4wind/internal/filekind"
@@ -70,6 +71,7 @@ func (u *upgrader) configOf(root *upgradeSheet) (*upgradeConfig, error) {
 		if file, err = filepath.Abs(file); err != nil {
 			return nil, err
 		}
+		file = jsmodule.RealPath(file)
 	}
 	if c := u.configs[file]; c != nil {
 		return c, nil
@@ -134,12 +136,19 @@ func (u *upgrader) prepare(root *upgradeSheet) error {
 		c.isMoved = u.canMove(c, moved)
 		if c.isMoved {
 			r.Config = moved
+		} else if c.daisyUI != nil {
+			// Its version for Tailwind 3 stops Tailwind 4, and the new one is in the stylesheet
+			f, ok := u.texts[c.file], false
+			if f.New, ok = upgrade.WithoutPlugin(c.file, f.Old, "daisyui"); !ok {
+				u.note(c.file, 0, 0, "has daisyUI for Tailwind 3, which has to go out of it by hand")
+			}
 		}
 	}
 	if err := u.findFiles(c); err != nil {
 		return err
 	}
-	return u.addCompatible(c)
+	u.addCompatible(c)
+	return nil
 }
 
 // newNames makes what finds the new class names, which knows the theme of the project. It also
@@ -218,6 +227,14 @@ func (u *upgrader) newNames(c *upgradeConfig) (err error) {
 	}
 	c.names, err = compile(func(i int) bool { return broken[i] != nil })
 	return err
+}
+
+// read reads a file of the project, as it is after the upgrade.
+func (u *upgrader) read(name string) ([]byte, error) {
+	if f := u.texts[name]; f != nil && !f.Removed {
+		return []byte(f.New), nil
+	}
+	return jsmodule.FromDisk(name)
 }
 
 func objectOf(o *tailwind.Obj, name string) *tailwind.Obj {
@@ -304,6 +321,7 @@ func (u *upgrader) options(base string) tailwind4.Options {
 				r.Base = string(filepath.Separator) // the project has the old version installed still
 				return tailwind4.LoadModule(r)
 			}
+			r.ReadFile = u.read
 			return load(r)
 		},
 		LoadStylesheet: func(id, base string) (tailwind4.Stylesheet, error) {
@@ -316,34 +334,55 @@ func (u *upgrader) options(base string) tailwind4.Options {
 	}
 }
 
+// plainPlugins are plugins that read nothing of the config that isn't known here.
+var plainPlugins = []string{"@tailwindcss/typography", "@tailwindcss/forms", "@tailwindcss/aspect-ratio", "@tailwindcss/container-queries", "@tailwindcss/line-clamp", "daisyui"}
+
 // canMove is canMigrateConfig: it reports whether all of a config can be in the stylesheet.
 func (u *upgrader) canMove(c *upgradeConfig, moved *tailwind4.UpgradedConfig) bool {
-	if len(moved.Left) > 0 {
-		u.note(c.file, 0, 0, "stays, because a stylesheet can't have %s", enumerate(moved.Left))
+	plugins := c.source.Plugins
+	if len(listOf(c.user, "plugins")) != len(plugins) || slices.ContainsFunc(plugins, func(p upgrade.Plugin) bool { return p.IsOther }) {
+		u.note(c.file, 0, 0, "stays, and the stylesheet loads it, because a plugin is written in it or has options that a stylesheet can't have")
 		return false
 	}
+	// Anything else is for a plugin, or for nothing
+	var others []string
 	for name := range c.user.All() {
 		if !slices.Contains(knownSettings, name) {
-			u.note(c.file, 0, 0, "stays, because of the setting %s, which is not one of Tailwind's", name)
-			return false
+			others = append(others, name)
 		}
 	}
-	if len(listOf(c.user, "plugins")) != len(c.source.Plugins) || slices.ContainsFunc(c.source.Plugins, func(p upgrade.Plugin) bool { return p.IsOther }) {
-		u.note(c.file, 0, 0, "stays, because a stylesheet can only have plugins by their name")
+	others = append(others, moved.Left...)
+	if len(others) == 0 {
+		return true
+	}
+	hasTypography := slices.ContainsFunc(plugins, func(p upgrade.Plugin) bool { return p.Name == "@tailwindcss/typography" })
+	isRead := slices.ContainsFunc(plugins, func(p upgrade.Plugin) bool { return !slices.Contains(plainPlugins, p.Name) })
+	if isRead || hasTypography && slices.Contains(others, "theme.typography") {
+		u.note(c.file, 0, 0, "stays, and the stylesheet loads it, because a stylesheet can't have %s", enumerate(others))
 		return false
 	}
+	if u.uo.likeTailwind {
+		return false
+	}
+	u.note(c.file, 0, 0, "has %s, which nothing reads, so it is left out", enumerate(others))
 	return true
 }
 
-// addTo adds what a stylesheet has of a config that depends on where the stylesheet is.
-func (c *upgradeConfig) addTo(s *upgradeSheet, r *upgrade.Rules) {
+// addConfig adds what a stylesheet has of a config that depends on where the stylesheet is.
+func (u *upgrader) addConfig(c *upgradeConfig, s *upgradeSheet, r *upgrade.Rules) {
 	dir := filepath.Dir(s.File)
 	if c.file == "" {
 		return
 	}
 	r.ConfigFile = upgrade.Relative(dir, c.file)
 	for _, p := range c.plugins {
+		if !c.isMoved && !strings.HasPrefix(p.Name, "daisyui") {
+			continue
+		}
 		r.Plugins = append(r.Plugins, p.Rule(dir, filepath.Dir(c.file), r.Quote))
+	}
+	if !u.uo.likeTailwind {
+		r.Sources = append(r.Sources, u.inlined(c, r.Quote)...)
 	}
 	for _, source := range c.contents {
 		path := upgrade.Relative(dir, filepath.Join(source.base, filepath.FromSlash(source.pattern)))
@@ -379,6 +418,9 @@ func (u *upgrader) findFiles(c *upgradeConfig) (err error) {
 		}
 	}
 	slices.Sort(c.files)
+	if err := u.readFiles(c); err != nil {
+		return err
+	}
 
 	scanned := maps.Clone(u.auto)
 	for _, isNegated := range []bool{false, true} {
@@ -393,7 +435,8 @@ func (u *upgrader) findFiles(c *upgradeConfig) (err error) {
 			}
 			matched, err := scans(tailwind4.Source{Base: s.base, Pattern: s.pattern})
 			if err != nil {
-				return err
+				u.note(c.file, 0, 0, "has a pattern in its content that Tailwind 4 can't read: %v", err)
+				continue
 			}
 			isNeeded := false
 			for file := range matched {
@@ -405,6 +448,32 @@ func (u *upgrader) findFiles(c *upgradeConfig) (err error) {
 			}
 		}
 	}
+	return nil
+}
+
+// readFiles reads the files with class names, and leaves out those that are something else.
+func (u *upgrader) readFiles(c *upgradeConfig) error {
+	kept := c.files[:0]
+	for _, file := range c.files {
+		if u.texts[file] == nil {
+			if filekind.IsStylesheet(file) {
+				continue
+			}
+			b, err := jsmodule.FromDisk(file)
+			if err != nil {
+				return err
+			}
+			if filekind.Skip(file, b) || !utf8.Valid(b) {
+				continue
+			}
+			u.texts[file] = &UpgradedFile{File: file, Old: string(b), New: string(b)}
+			u.changedFiles = append(u.changedFiles, file)
+		} else if !slices.Contains(u.changedFiles, file) {
+			continue // a stylesheet or a config
+		}
+		kept = append(kept, file)
+	}
+	c.files = kept
 	return nil
 }
 
@@ -423,40 +492,6 @@ func (u *upgrader) isTheirs(file string) bool {
 	top := cmp.Or(edit.RepositoryOf(u.dir), u.dir)
 	return within(top, file) && !slices.ContainsFunc(strings.Split(filepath.ToSlash(file[len(top):]), "/"), filekind.IsOthers) && !scanner.IgnoredByGit(file)
 }
-
-func (u *upgrader) addCompatible(c *upgradeConfig) error {
-	border := "currentColor"
-	if colors, ok := c.cfg.Theme.Get("borderColor"); ok {
-		if o, ok := colors.(*tailwind.Obj); ok {
-			if value, ok := o.Get("DEFAULT"); ok {
-				border, _ = value.(string)
-			}
-		}
-	}
-	if !strings.EqualFold(border, "currentColor") {
-		value := border
-		if c.names.Variable("borderColor.DEFAULT") == "" {
-			value = "var(--color-gray-200, currentcolor)"
-		}
-		c.rules.Compatible = append(c.rules.Compatible, strings.Replace(borderRule, "COLOR", cmp.Or(value, "currentcolor"), 1))
-	}
-	return nil
-}
-
-const borderRule = `
-/*
-  In Tailwind 3 a border without a color was gray, and in Tailwind 4 it has the color of the
-  text. This keeps the gray ones. It can go once every border has a color.
-*/
-@layer base {
-  *,
-  ::after,
-  ::before,
-  ::backdrop,
-  ::file-selector-button {
-    border-color: COLOR;
-  }
-}`
 
 // ruledClasses returns the classes that a stylesheet has rules for.
 func ruledClasses(css string) map[string]bool {

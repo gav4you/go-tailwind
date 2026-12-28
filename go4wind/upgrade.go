@@ -206,7 +206,7 @@ func (u *upgrader) findSheets() error {
 		if err != nil {
 			return err
 		}
-		_, err = u.addSheet(file)
+		_, err = u.addSheet(jsmodule.RealPath(file))
 		return err
 	}
 	var files []string
@@ -378,7 +378,7 @@ func (u *upgrader) upgradeSheet(s *upgradeSheet) {
 	r := s.root.config.rules
 	r.Quote = s.QuoteOf()
 	if s.isRoot {
-		s.config.addTo(s, &r)
+		u.addConfig(s.config, s, &r)
 	}
 	r.Elements = u.elements(s.root.config)
 	r.Note = func(message string) { u.note(s.File, 0, 0, "in an @apply: %s", message) }
@@ -412,21 +412,12 @@ func (u *upgrader) upgradeTemplates(root *upgradeSheet) error {
 	}
 	t.Elements = u.elements(c)
 	for _, file := range c.files {
-		if u.texts[file] != nil || filekind.IsStylesheet(file) {
-			continue
+		f := u.texts[file]
+		if f.New != f.Old {
+			continue // another stylesheet is for it too
 		}
-		b, err := jsmodule.FromDisk(file)
-		if err != nil {
-			return err
-		}
-		if filekind.Skip(file, b) || !utf8.Valid(b) {
-			continue
-		}
-		f := &UpgradedFile{File: file, Old: string(b)}
 		var notes []upgrade.Note
 		f.New, _, notes = t.Upgrade(file, f.Old)
-		u.texts[file] = f
-		u.changedFiles = append(u.changedFiles, file)
 		for _, n := range notes {
 			line, column := position(f.Old, n.Pos)
 			u.note(file, line, column, "%s", n.Message)
