@@ -1,0 +1,66 @@
+# Start here
+
+For AI agents, and for everybody else who is new to this repository. It says what go4wind is for, how work is done and checked here, and where everything is. What another page says is not repeated.
+
+## What it is for
+
+go4wind is Tailwind CSS 3 and 4 written in Go: no Node, no cgo, no dependencies. [The README](README.md) shows it to people who use it.
+
+**The goal is everything that Tailwind has, and more.**
+
+1. **Match Tailwind.** From the same input go4wind writes the same bytes as Tailwind's own command. What Tailwind corrects gets corrected here too, for both versions.
+2. **Beat Tailwind.** What people miss in Tailwind, and what it does wrong, gets a solution here.
+3. **Keep the two apart.** Each has its own scores in [the scorecard](research/scorecard/README.md).
+4. **One area at a time.** Take one from the scorecard, and raise it as close to 100% as it goes before the next.
+5. **Other CSS is something that people switch on.** Without the switch, the CSS stays Tailwind's to the byte. That is the one thing about go4wind that everybody can check, and all else rests on it.
+
+## Where things are
+
+| | |
+|---|---|
+| [research/scorecard/](research/scorecard/README.md) | **What to do next:** the scores of each area, what is missing, how to pick, when a score may go up, and the decisions |
+| [NOTES.md](NOTES.md) | How each part works, how it was checked, and what was tried. Long: search it for the part that you change |
+| [research/](research/README.md) | 129 questions about real projects, with measurements and decisions. Look here before you find something out again |
+| [docs/](docs) | For people who use go4wind. [Known limits](docs/limits.md#known-limits) says what is missing |
+| [CHANGELOG.md](CHANGELOG.md) | What is new in each version |
+| [RELEASING.md](RELEASING.md) | How a version comes out. A person does that |
+| [.github/workflows/](.github/workflows/README.md) | What GitHub runs, and when |
+| [CREDITS.md](CREDITS.md), [THIRD-PARTY.md](THIRD-PARTY.md) | What is ported from where, in which version, under which licence |
+| [PM-DECISIONS.md](PM-DECISIONS.md) | Decisions of the first days, which the code names by number |
+
+The code:
+
+| | |
+|---|---|
+| `cmd/go4wind`, `internal/cli` | The command |
+| `go4wind` | The package behind it: builds, watching, `check`, `init`, `-diff` and the plugins for Node builds |
+| `tailwind`, `tailwind4`, `tailwind4/scanner` | The engines for version 3 and version 4, and what finds class names |
+| `internal/lightningcss` | The minifier |
+| `internal/jsread`, `internal/jsmodule` | Read configs and plugins in JavaScript, without running them |
+| `internal/classcheck`, `internal/templpages` | What `go4wind check` knows, and templ components put together to pages |
+| `go4windhttp`, `go4windmerge` | Serving a stylesheet, and merging classes |
+| `go4windjs` | The add-on with an engine for JavaScript. A module of its own, because it has dependencies and the rest has none |
+| `testdata` | What the real tools wrote. Recorded by the scripts in `reference/`, never edited by hand |
+| `tools` | Small programs for releases, speed and licences |
+
+## How work is done
+
+- **Tailwind is right.** Before you write code for something that Tailwind has, run Tailwind's own on the same input and record what it writes. Where go4wind differs on purpose, `NOTES.md` says so with the reason.
+- **Measure, don't guess.** A claim in the documentation has a number behind it, and a new feature starts with the question who needs it.
+- **Port, then say so.** Code that is ported names its origin, and `CREDITS.md` and `NOTICE` get the project and its licence.
+- **No new dependencies** in the root module, no cgo, and nothing in a project that is built is ever run. [Why](docs/limits.md#projects-you-dont-trust).
+- **What version 1 promises stays.** [tools/api/v1.txt](tools/api/v1.txt) has every name and option, and a test keeps it.
+- **Say it simply.** The documentation is in short, plain sentences, and so are comments and messages. Something that the last version doesn't have is marked, as in "From version 1.2 on".
+
+## Before a pull request
+
+    go vet ./... && go test ./...
+    (cd go4windjs && go vet ./... && go test ./...)   # needs Go 1.26, and downloads its modules
+    (cd research && go vet ./... && go test ./...)    # if you changed something there
+
+- The change has a test that fails without it.
+- `docs/`, `CHANGELOG.md` and `NOTES.md` say what is new, for whom, and how it was checked.
+- The [scorecard](research/scorecard/README.md#how-to-go-on) is up to date.
+- One thing in each pull request, with a title that says what it does in plain words.
+
+What takes long runs on GitHub: 896 public projects and random input each night, other systems each week, and the newest Tailwind every day.

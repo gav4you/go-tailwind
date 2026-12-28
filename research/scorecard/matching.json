@@ -1,0 +1,625 @@
+{
+	"areas": [
+		{
+			"id": "css4",
+			"name": "CSS of version 4",
+			"about": "The same input gives the same bytes as Tailwind 4.3.5.",
+			"sections": [
+				{
+					"name": "Class names",
+					"counts": "class names with the same CSS",
+					"have": 336085,
+					"of": 336085,
+					"full": "Every class name that was recorded gives the same CSS",
+					"how": "`go test ./tailwind4`",
+					"measured": "2026-12-27"
+				},
+				{
+					"name": "Tailwind's own stylesheets",
+					"counts": "stylesheets in its tests",
+					"have": 2316,
+					"of": 2321,
+					"full": "Every stylesheet in its tests gives the same CSS",
+					"missing": "Five with plugins that only a JavaScript engine can run. The add-on builds three of them",
+					"work": "medium",
+					"how": "`go test ./tailwind4`",
+					"measured": "2026-12-27"
+				},
+				{
+					"name": "Finding class names",
+					"counts": "texts, folders and patterns with the same class names found",
+					"have": 73818,
+					"of": 73818,
+					"full": "The same class names are found in every one",
+					"how": "`go test ./tailwind4/scanner ./tailwind4`",
+					"measured": "2026-12-27"
+				},
+				{
+					"name": "Source maps",
+					"counts": "stylesheets with the same map",
+					"have": 6475,
+					"of": 6475,
+					"full": "Every map is the same",
+					"how": "`go test ./tailwind4`",
+					"measured": "2026-12-27"
+				}
+			]
+		},
+		{
+			"id": "css3",
+			"name": "CSS of version 3",
+			"about": "The same input gives the same bytes as Tailwind 3.4.19.",
+			"sections": [
+				{
+					"name": "Class names",
+					"counts": "class names with the same CSS",
+					"have": 173898,
+					"of": 173898,
+					"full": "Every class name that was recorded gives the same CSS",
+					"how": "`go test ./tailwind`",
+					"measured": "2026-12-27"
+				},
+				{
+					"name": "Tailwind's own stylesheets",
+					"counts": "stylesheets in its tests",
+					"have": 561,
+					"of": 561,
+					"full": "Every stylesheet in its tests gives the same CSS",
+					"how": "`go test ./tailwind`",
+					"measured": "2026-12-27"
+				},
+				{
+					"name": "Random projects and prefixes",
+					"counts": "projects and prefix cases",
+					"have": 1297,
+					"of": 1297,
+					"full": "Every one gives the same CSS",
+					"how": "`go test ./tailwind`",
+					"measured": "2026-12-27"
+				}
+			]
+		},
+		{
+			"id": "small",
+			"name": "Small files and older browsers",
+			"about": "`-minify`, `-optimize` and `-browsers` give the same bytes as the tools that Tailwind uses.",
+			"sections": [
+				{
+					"name": "Minified, version 4",
+					"counts": "class names and stylesheets",
+					"have": 85188,
+					"of": 85188,
+					"full": "Every one is the same",
+					"how": "`go test ./internal/lightningcss ./tailwind4`",
+					"measured": "2026-12-27"
+				},
+				{
+					"name": "Minified, version 3",
+					"counts": "stylesheets, images and projects",
+					"have": 4702,
+					"of": 4702,
+					"full": "Every one is the same",
+					"how": "`go test ./tailwind`",
+					"measured": "2026-12-27"
+				},
+				{
+					"name": "Older browsers",
+					"counts": "class names and stylesheets",
+					"have": 83815,
+					"of": 83815,
+					"full": "Every one is the same",
+					"how": "`go test ./internal/lightningcss`",
+					"measured": "2026-12-27"
+				}
+			]
+		},
+		{
+			"id": "plugins",
+			"name": "Configs and plugins",
+			"about": "What a project brings along in JavaScript, read without an engine for it.",
+			"sections": [
+				{
+					"name": "Tailwind's own plugins",
+					"counts": "plugins written in Go",
+					"list": [
+						{"name": "typography", "has": "yes"},
+						{"name": "forms", "has": "yes"},
+						{"name": "aspect-ratio", "has": "yes"},
+						{"name": "container-queries", "has": "yes"},
+						{"name": "line-clamp", "has": "yes"}
+					],
+					"full": "Each of them is part of go4wind",
+					"how": "[docs/config.md](../../docs/config.md#plugins)",
+					"measured": "2026-12-27"
+				},
+				{
+					"name": "Configs",
+					"counts": "configs and projects with imports that give the same CSS",
+					"have": 4324,
+					"of": 4324,
+					"full": "Every one gives the same CSS, or the same error",
+					"how": "`go test ./tailwind ./tailwind4`",
+					"measured": "2026-12-27"
+				},
+				{
+					"name": "Plugins from npm, version 3",
+					"counts": "plugins that go4wind builds without the add-on",
+					"have": 100,
+					"of": 109,
+					"full": "Each builds without the add-on, with the same CSS",
+					"missing": "Seven do more than can be read without an engine, and two bring another Tailwind along. The add-on builds them",
+					"work": "large",
+					"how": "[NOTES.md](../../NOTES.md#config-without-node)",
+					"measured": "2026-12-27"
+				}
+			]
+		},
+		{
+			"id": "projects",
+			"name": "Real projects",
+			"about": "Public projects, built by Tailwind and by go4wind.",
+			"sections": [
+				{
+					"name": "The same stylesheet, every night",
+					"counts": "stylesheets of 896 public Go projects",
+					"have": 950,
+					"of": 950,
+					"full": "No difference that nobody can explain",
+					"how": "`research/bench/run.sh`, each night. Eight more differ on purpose, see [known.txt](../bench/known.txt)",
+					"measured": "2026-12-27"
+				},
+				{
+					"name": "Without the add-on",
+					"counts": "stylesheets of public Go projects",
+					"have": 1335,
+					"of": 1344,
+					"full": "Every project builds without the add-on",
+					"missing": "Nine have a config or a plugin that needs an engine for JavaScript",
+					"work": "large",
+					"how": "[data/progress.md](../data/progress.md)",
+					"measured": "2026-12-26"
+				},
+				{
+					"name": "Without a change in the command",
+					"counts": "projects whose own build command gives the same with go4wind in it",
+					"have": 653,
+					"of": 674,
+					"full": "Every command works as it is",
+					"missing": "Fifteen need the add-on, five had a daisyUI of their own that go4wind reads since then, and one was taken for the wrong version",
+					"work": "small",
+					"how": "[Question 20](../questions/020-do-the-commands-that-go-projects-run-today-work.md)",
+					"measured": "2026-12-25"
+				},
+				{
+					"name": "Popular projects outside Go",
+					"counts": "stylesheets",
+					"have": 732,
+					"of": 740,
+					"full": "Every one gives the same CSS",
+					"missing": "Three configs ask another program for their folders, one plugin in TypeScript could not be read then, and four are no real cases",
+					"work": "small",
+					"how": "[data/front-ends-2026-12-26.md](../data/front-ends-2026-12-26.md#popular-projects-outside-go)",
+					"measured": "2026-12-26"
+				}
+			]
+		},
+		{
+			"id": "command",
+			"name": "Command and watch mode",
+			"about": "Everything that Tailwind's command can do.",
+			"sections": [
+				{
+					"name": "Options and commands",
+					"counts": "options of the commands build, init and canonicalize, and the timings of DEBUG",
+					"list": [
+						{"name": "`-i`", "has": "yes"},
+						{"name": "`-o`", "has": "yes"},
+						{"name": "`--watch`", "has": "yes"},
+						{"name": "`--poll`", "has": "yes"},
+						{"name": "`--minify`", "has": "yes"},
+						{"name": "`--optimize`", "has": "yes"},
+						{"name": "`--cwd`", "has": "yes"},
+						{"name": "`--map`", "has": "yes"},
+						{"name": "`--silent`", "has": "yes"},
+						{"name": "`--help`", "has": "yes"},
+						{"name": "`-i` in version 3", "has": "yes"},
+						{"name": "`-o` in version 3", "has": "yes"},
+						{"name": "`--watch` in version 3", "has": "yes"},
+						{"name": "`--poll` in version 3", "has": "yes"},
+						{"name": "`--content`", "has": "yes"},
+						{"name": "`--minify` in version 3", "has": "yes"},
+						{"name": "`--config`", "has": "yes"},
+						{"name": "`--no-autoprefixer`", "has": "yes"},
+						{"name": "`--help` in version 3", "has": "yes"},
+						{"name": "`canonicalize`", "has": "no"},
+						{"name": "`canonicalize --css`", "has": "no"},
+						{"name": "`canonicalize --format`", "has": "no"},
+						{"name": "`canonicalize --stream`", "has": "no"},
+						{"name": "`--postcss` in version 3", "has": "no"},
+						{"name": "`init --esm`", "has": "no"},
+						{"name": "`init --ts`", "has": "no"},
+						{"name": "`init --postcss`", "has": "no"},
+						{"name": "`init --full`", "has": "no"},
+						{"name": "the timings of `DEBUG=tailwindcss`", "has": "no"}
+					],
+					"full": "Each does the same as with Tailwind",
+					"missing": "The command canonicalize with its three options, --postcss and four options of init in version 3, and how long each step takes",
+					"work": "medium",
+					"how": "The list below, against its code",
+					"measured": "2026-12-28"
+				},
+				{
+					"name": "Watching",
+					"counts": "situations after which the stylesheet has to be right",
+					"list": [
+						{"name": "a new class in a page", "has": "yes"},
+						{"name": "a new file", "has": "yes"},
+						{"name": "a deleted file", "has": "yes"},
+						{"name": "a class that is gone", "has": "yes"},
+						{"name": "an edited stylesheet", "has": "yes"},
+						{"name": "an import that was missing", "has": "yes"},
+						{"name": "a stylesheet outside of the folder", "has": "yes"},
+						{"name": "a config outside of the folder", "has": "yes"},
+						{"name": "a mistake and its repair", "has": "yes"}
+					],
+					"full": "Right after every one",
+					"how": "Nine cases with both commands: new, changed and deleted files, an import that was missing, files outside of the folder, a mistake and its repair",
+					"measured": "2026-12-28"
+				}
+			]
+		},
+		{
+			"id": "frontends",
+			"name": "Builds with Node",
+			"about": "Vite, webpack, Next.js and PostCSS, with go4wind behind them.",
+			"sections": [
+				{
+					"name": "Plugins for Vite, PostCSS and webpack",
+					"counts": "recorded cases with the same answer",
+					"have": 420,
+					"of": 420,
+					"full": "Every case gives the same",
+					"how": "`go test ./go4wind`",
+					"measured": "2026-12-27"
+				},
+				{
+					"name": "Whole front ends",
+					"counts": "front ends of real projects",
+					"have": 315,
+					"of": 316,
+					"full": "Every one writes the same CSS files",
+					"missing": "One reads a compiled program with npm's plugin, which go4wind leaves out on purpose",
+					"work": "small",
+					"how": "[Question 85](../questions/085-do-the-front-ends-of-real-go-projects-build-the.md)",
+					"measured": "2026-12-26"
+				},
+				{
+					"name": "In development",
+					"counts": "front ends without a fault after eleven steps each",
+					"have": 277,
+					"of": 277,
+					"full": "None shows a fault after a step",
+					"how": "[Question 85](../questions/085-do-the-front-ends-of-real-go-projects-build-the.md)",
+					"measured": "2026-12-26"
+				}
+			]
+		},
+		{
+			"id": "tools",
+			"name": "Tailwind's other tools",
+			"about": "What Tailwind has beside the compiler.",
+			"sections": [
+				{
+					"name": "Shorten class names",
+					"counts": "Tailwind's tests for it",
+					"have": 0,
+					"of": 1909,
+					"full": "All of its tests pass",
+					"missing": "The whole tool. In work",
+					"work": "large",
+					"how": "Count of `canonicalize-candidates.test.ts` and `canonicalize.test.ts`",
+					"measured": "2026-12-28"
+				},
+				{
+					"name": "Upgrade from version 3 to 4",
+					"counts": "Tailwind's tests for it",
+					"have": 0,
+					"of": 347,
+					"full": "All of its tests pass, and every project that its tool can move moves here too",
+					"missing": "The whole tool. Next, after the one that shortens",
+					"work": "large",
+					"how": "Count of the tests in `@tailwindcss-upgrade`",
+					"measured": "2026-12-28"
+				},
+				{
+					"name": "Sort class names",
+					"counts": "abilities",
+					"list": [
+						{"name": "the order of the class names", "has": "no"},
+						{"name": "in HTML and templ", "has": "no"},
+						{"name": "in Go and JavaScript", "has": "no"},
+						{"name": "in functions such as `cn()`", "has": "no"},
+						{"name": "in `@apply`", "has": "no"},
+						{"name": "without spaces and duplicates", "has": "no"}
+					],
+					"full": "Order of the class names; in HTML and templ; in Go and JavaScript; in functions; in `@apply`; spaces and duplicates removed",
+					"missing": "Nothing yet. The order comes with the tool that shortens",
+					"work": "medium",
+					"how": "The list below, against its code",
+					"measured": "2026-12-28"
+				},
+				{
+					"name": "Editors",
+					"counts": "abilities of its language server",
+					"list": [
+						{"name": "problems while typing", "has": "partly"},
+						{"name": "suggestions", "has": "no"},
+						{"name": "the CSS of a class under the mouse", "has": "no"},
+						{"name": "colors next to class names", "has": "no"},
+						{"name": "repairs for problems", "has": "no"},
+						{"name": "links to files", "has": "no"},
+						{"name": "sorting", "has": "no"},
+						{"name": "highlighting of `@theme` and the like", "has": "no"}
+					],
+					"full": "Suggestions; the CSS of a class; colors; problems; repairs; links to files; sorting; the CSS above a list",
+					"missing": "`go4wind check` finds problems, but not while somebody types",
+					"work": "large",
+					"how": "The list below, against its code",
+					"measured": "2026-12-28"
+				},
+				{
+					"name": "In the browser",
+					"counts": "scripts that build in the page",
+					"list": [
+						{"name": "the script for version 4", "has": "no"},
+						{"name": "the script for version 3", "has": "no"}
+					],
+					"full": "A page can load go4wind in place of either script",
+					"missing": "It runs in a browser already, with 3 MB to load. Tailwind has 270 KB for version 4",
+					"work": "medium",
+					"how": "The list below, against its code",
+					"measured": "2026-12-28"
+				},
+				{
+					"name": "For other programs",
+					"counts": "functions of the design system",
+					"list": [
+						{"name": "`getClassList`", "has": "yes"},
+						{"name": "`getVariants`", "has": "yes"},
+						{"name": "`getClassOrder`", "has": "no"},
+						{"name": "`parseCandidate`", "has": "no"},
+						{"name": "`parseVariant`", "has": "no"},
+						{"name": "`compileAstNodes`", "has": "no"},
+						{"name": "`printCandidate`", "has": "no"},
+						{"name": "`printVariant`", "has": "no"},
+						{"name": "`getVariantOrder`", "has": "no"},
+						{"name": "`resolveThemeValue`", "has": "no"},
+						{"name": "`trackUsedVariables`", "has": "no"},
+						{"name": "`canonicalizeCandidates`", "has": "no"},
+						{"name": "`candidatesToCss`", "has": "no"},
+						{"name": "`candidatesToAst`", "has": "no"}
+					],
+					"full": "Each has its counterpart in Go",
+					"missing": "Order, CSS of one class, its parts, and values of the theme. Some come with the tool that shortens",
+					"work": "small",
+					"how": "Count of the functions in `design-system.ts`",
+					"measured": "2026-12-28"
+				}
+			]
+		},
+		{
+			"id": "current",
+			"name": "Keeping up",
+			"about": "Tailwind's releases and corrections, and those of the packages that are part of go4wind.",
+			"sections": [
+				{
+					"name": "Newest releases",
+					"counts": "versions",
+					"list": [
+						{"name": "4.3.5", "has": "yes"},
+						{"name": "3.4.19", "has": "yes"}
+					],
+					"full": "Both follow the newest release",
+					"how": "`tailwind-releases.yml`, every day",
+					"measured": "2026-12-28"
+				},
+				{
+					"name": "Corrections that wait for a release",
+					"counts": "corrections on its main branches",
+					"have": 15,
+					"of": 50,
+					"full": "Each is right in go4wind, or built",
+					"missing": "Eleven belong to the two tools that are missing",
+					"work": "large",
+					"how": "The unreleased notes of both branches, each tried. Three more need nothing",
+					"measured": "2026-12-28",
+					"waiting": {"have": 39, "pulls": [248, 249]}
+				},
+				{
+					"name": "Packages that are part of go4wind",
+					"counts": "packages at their newest version",
+					"list": [
+						{"name": "tailwindcss", "has": "yes"},
+						{"name": "@tailwindcss/typography", "has": "yes"},
+						{"name": "@tailwindcss/forms", "has": "yes"},
+						{"name": "@tailwindcss/aspect-ratio", "has": "yes"},
+						{"name": "@tailwindcss/container-queries", "has": "yes"},
+						{"name": "@tailwindcss/line-clamp", "has": "yes"},
+						{"name": "daisyUI", "has": "yes"},
+						{"name": "lightningcss", "has": "yes"},
+						{"name": "tw-animate-css", "has": "yes"},
+						{"name": "shadcn", "has": "yes"},
+						{"name": "tailwindcss-animate", "has": "yes"},
+						{"name": "tailwind-merge", "has": "yes"},
+						{"name": "browserslist", "has": "yes"},
+						{"name": "PostCSS", "has": "no"},
+						{"name": "tailwind-scrollbar", "has": "no"},
+						{"name": "tailwindcss-rtl", "has": "no"},
+						{"name": "Flowbite", "has": "no"}
+					],
+					"full": "Each is at the newest version, or a note says why not",
+					"missing": "PostCSS, tailwind-scrollbar, tailwindcss-rtl and Flowbite. Projects with a newer one get theirs",
+					"work": "small",
+					"how": "[CREDITS.md](../../CREDITS.md)",
+					"measured": "2026-12-27",
+					"waiting": {"have": 14, "pulls": [244]}
+				}
+			]
+		},
+		{
+			"id": "tests",
+			"name": "Tests",
+			"about": "How much of the code and of the behavior the tests watch.",
+			"sections": [
+				{
+					"name": "go4wind's own code",
+					"counts": "statements that run in the tests",
+					"have": 63927,
+					"of": 67432,
+					"full": "Every statement runs in a test",
+					"missing": "Most of it is in the small tools and the examples. The two engines have 97.8 and 94.5%",
+					"work": "medium",
+					"how": "`go test -coverpkg=./... -coverprofile=c.out ./...`, then `go run ./scorecard cover c.out`",
+					"measured": "2026-12-28"
+				},
+				{
+					"name": "Code of the add-on go4windjs",
+					"counts": "statements that run in the tests",
+					"not_measured": "Not measured yet, because it needs eight modules that have to be downloaded first",
+					"how": "`go test -coverpkg=./... -coverprofile=c.out ./...` in `go4windjs`"
+				},
+				{
+					"name": "Tailwind's tests of stylesheets",
+					"counts": "tests",
+					"have": 1517,
+					"of": 1579,
+					"full": "Each runs here as well",
+					"missing": "62, mostly about the order of class names and the inside of the compiler",
+					"work": "small",
+					"how": "Names in `testdata/tailwind4/upstream.json.gz` and `testdata/tailwind3/tests.json.gz`, against the tests in both repositories",
+					"measured": "2026-12-28"
+				},
+				{
+					"name": "Tailwind's tests of whole builds",
+					"counts": "tests",
+					"have": 106,
+					"of": 190,
+					"full": "Each passes with go4wind in place of its package",
+					"missing": "Those for the command and for PostCSS have not been tried",
+					"work": "medium",
+					"how": "Those for Vite, webpack and Turbopack pass, see [NOTES.md](../../NOTES.md)",
+					"measured": "2026-12-28"
+				},
+				{
+					"name": "Planted mistakes",
+					"counts": "small mistakes in the two engines and the minifier that a test notices",
+					"have": 51,
+					"of": 52,
+					"full": "Every one that changes something is noticed",
+					"missing": "One in the estimate of how much memory a plugin takes",
+					"work": "small",
+					"how": "`research/mutate` with 60 changes and the seed 20261228. Seven did not compile, and one changes nothing",
+					"measured": "2026-12-28"
+				}
+			]
+		},
+		{
+			"id": "getting",
+			"name": "Getting and using it",
+			"about": "What stands between somebody and the first build.",
+			"sections": [
+				{
+					"name": "Installing",
+					"counts": "ways that work",
+					"list": [
+						{"name": "`go install`", "has": "no"},
+						{"name": "the programs to download", "has": "no"},
+						{"name": "the website", "has": "no"}
+					],
+					"full": "`go install`, the programs to download, and the website",
+					"missing": "All three are prepared. The repository has to get its new name first, and then a button is pressed",
+					"work": "small",
+					"how": "Tried",
+					"measured": "2026-12-28"
+				},
+				{
+					"name": "Systems",
+					"counts": "systems that Tailwind's program is made for",
+					"list": [
+						{"name": "Linux x64", "has": "yes"},
+						{"name": "Linux arm64", "has": "yes"},
+						{"name": "Linux x64 with musl", "has": "yes"},
+						{"name": "Linux arm64 with musl", "has": "yes"},
+						{"name": "macOS x64", "has": "yes"},
+						{"name": "macOS arm64", "has": "yes"},
+						{"name": "Windows x64", "has": "yes"}
+					],
+					"full": "A program for each",
+					"how": "`release.yml`",
+					"measured": "2026-12-28"
+				},
+				{
+					"name": "Documentation",
+					"counts": "real questions that the pages answer",
+					"have": 50,
+					"of": 52,
+					"full": "Every one has an answer",
+					"missing": "Two",
+					"work": "small",
+					"how": "[Question 98](../questions/098-does-go4wind-s-documentation-answer-the-questions.md)",
+					"measured": "2026-12-25"
+				}
+			]
+		},
+		{
+			"id": "speed",
+			"name": "Speed and memory",
+			"about": "At least as fast as Tailwind, with no more memory.",
+			"sections": [
+				{
+					"name": "Whole builds",
+					"counts": "cases where go4wind is as fast or faster",
+					"have": 8,
+					"of": 8,
+					"full": "In every case",
+					"how": "Both commands, small and large projects, versions 3 and 4, with and without minify",
+					"measured": "2026-12-28"
+				},
+				{
+					"name": "In Node builds and with icon sets",
+					"counts": "cases where go4wind is as fast or faster",
+					"have": 10,
+					"of": 16,
+					"full": "In every case",
+					"missing": "Plugins that run in the add-on, whole icon sets, and edits with version 3, by hundredths of a second",
+					"work": "large",
+					"how": "Tables in [NOTES.md](../../NOTES.md), and [question 83](../questions/083-can-a-first-build-with-icon-sets-be-as-fast-as.md)",
+					"measured": "2026-12-26"
+				},
+				{
+					"name": "Memory",
+					"counts": "cases where go4wind takes as much or less",
+					"have": 8,
+					"of": 8,
+					"full": "In every case",
+					"how": "Both commands, as above",
+					"measured": "2026-12-28"
+				}
+			]
+		}
+	],
+	"left_out": [
+		{
+			"what": "Types for TypeScript",
+			"why": "They belong to a package for Node, which go4wind is not"
+		},
+		{
+			"what": "Plugins for PostCSS inside the build of version 3 (`--postcss`)",
+			"why": "They are JavaScript of any kind. go4wind imports files and adds prefixes itself, which is what most of them are for. The option still counts as missing"
+		},
+		{
+			"what": "Tests of the inside of its compiler",
+			"why": "About 2,100 tests of functions in JavaScript that have no counterpart here. What they are for shows in the CSS"
+		}
+	]
+}
