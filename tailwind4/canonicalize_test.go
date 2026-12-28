@@ -92,7 +92,7 @@ func TestCanonicalize(t *testing.T) {
 	for i, record := range data.Records {
 		t.Run(fmt.Sprint("stylesheet ", i+1), func(t *testing.T) {
 			t.Parallel()
-			compiler, err := Compile(record.CSS, Options{})
+			compiler, err := Compile(record.CSS, Options{LoadModule: LoadModule})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -106,7 +106,7 @@ func TestCanonicalize(t *testing.T) {
 					t.Errorf("%s in order\n got %s\nwant %s", classes, got, record.Sorted[i])
 				}
 				for _, name := range names {
-					if got, want := z.Class(name), z.Classes([]string{name}); len(want) != 1 || got != want[0] {
+					if got, want := z.Canonical(name), z.Classes([]string{name}); len(want) != 1 || got != want[0] {
 						t.Errorf("%s alone is %s, and as a list %s", name, got, want)
 					}
 				}
@@ -143,6 +143,24 @@ func TestCanonicalizeBetter(t *testing.T) {
 				t.Errorf("%s: got %s, want %s", c.classes, got, c.want)
 			}
 		}
+	}
+}
+
+// With many class names for the same properties it can't try all combinations of them.
+func TestCanonicalizeMany(t *testing.T) {
+	css, names := `@import "tailwindcss";`, []string{"mt-1", "mb-1", "p-1"}
+	for i := range 20 {
+		css += fmt.Sprintf(" @utility space%d { margin-top: 4px; margin-bottom: %dpx; }", i, i)
+		names = append(names, fmt.Sprint("space", i))
+	}
+	compiler, err := Compile(css, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	z := compiler.Canonicalizer(CanonicalizeOptions{Collapse: true, LogicalToPhysical: true})
+	got := z.Classes(names)
+	if !z.LooksSame(names, got) || len(got) > 5 {
+		t.Errorf("%s is %s", names, got)
 	}
 }
 

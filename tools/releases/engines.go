@@ -117,7 +117,8 @@ var engines = []engine{
 		data:    []script{{file: "export-data.mjs"}},
 		record: [][]script{
 			// Each reads what the ones before it write
-			{{file: "harvest-tests.mjs", source: true}, {file: "make-fixtures.mjs"}, {file: "make-optimize-fixtures.mjs"}, {file: "make-postcss-fixtures.mjs", compares: true}, {file: "make-vite-fixtures.mjs", compares: true}, {file: "make-webpack-fixtures.mjs", compares: true}},
+			{{file: "harvest-tests.mjs", source: true}, {file: "make-fixtures.mjs"}, {file: "make-optimize-fixtures.mjs"}, {file: "make-postcss-fixtures.mjs", compares: true}, {file: "make-vite-fixtures.mjs", compares: true}, {file: "make-webpack-fixtures.mjs", compares: true}, {file: "canonicalize.mjs", source: true}},
+			{{file: "harvest-canonicalize.mjs", source: true}},
 			// The same random stylesheets as before
 			{{file: "any-css.mjs", args: []string{"../../testdata/lightningcss/examples.json.gz", "../../testdata/random/lightningcss.json.gz"}}},
 			{{file: "make-scanner-fixtures.mjs", source: true}},

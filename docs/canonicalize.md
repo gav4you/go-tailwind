@@ -50,6 +50,8 @@ You can also name the files. The command ends with status 1 if there is somethin
 
 ## In Go
 
+From version 1.2 on:
+
 ```go
 z, err := go4wind.NewCanonicalizer(go4wind.Options{Input: "input.css"}, tailwind4.CanonicalizeOptions{Collapse: true, LogicalToPhysical: true})
 if err != nil {
@@ -74,9 +76,9 @@ func TestShortClasses(t *testing.T) {
 
 ## Where it differs from Tailwind
 
-For 188,000 lists of class names in 428 public projects the result is the same as with Tailwind, but for a few on purpose:
+For 145,554 lists of class names with 372 stylesheets of public Go projects, the result is the same as with Tailwind but for 32. They differ on purpose:
 
-- **The result never depends on what came before.** With Tailwind `overflow-x-auto overflow-y-auto` stays as it is, but becomes `overflow-auto` after the command has seen `p-1`. And `gap-2 gap-x-[2px] gap-y-[2px]` gives another result in another order. go4wind always finds the shortest list.
+- **The result never depends on what came before.** This is what all 32 are about. With Tailwind `overflow-x-auto overflow-y-auto` stays as it is, but becomes `overflow-auto` after the command has seen `p-1`. And `gap-2 gap-x-[2px] gap-y-[2px]` gives another result in another order. go4wind always finds the shortest list.
 - **Three variants that Tailwind turns into something else:** `[&_&]:flex` stays, where Tailwind writes `in-[&]:flex`. `[&:nth-last-of-type(2)]:flex` becomes `nth-last-of-type-2:flex`. And `[&[aria-foo~="true"]]:flex` becomes `aria-[foo~="true"]:flex`, where Tailwind writes `aria-[aria-foo~="true"]:flex`, which finds nothing.
 
 It already has what Tailwind corrected in its command after 4.3.5.

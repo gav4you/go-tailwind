@@ -86,8 +86,8 @@ func (z *Canonicalizer) Classes(classes []string) []string {
 	return z.collapse(result.keys())
 }
 
-// Class returns one class name in its shortest form.
-func (z *Canonicalizer) Class(class string) string {
+// Canonical returns one class name in its shortest form.
+func (z *Canonicalizer) Canonical(class string) string {
 	defer z.start()()
 	return z.class(class)
 }
@@ -990,7 +990,9 @@ func (n *selectorNode) isAttribute() bool {
 	return n.kind == simpleSelector && strings.HasPrefix(n.value, "[") && strings.HasSuffix(n.value, "]")
 }
 
-func (n *selectorNode) is(kind selectorKind, value string) bool { return n.kind == kind && n.value == value }
+func (n *selectorNode) is(kind selectorKind, value string) bool {
+	return n.kind == kind && n.value == value
+}
 
 // modernizeSelector does it for a selector or a condition, and returns the variant that
 // has to come first, if there is one. isOutermost says that the variant is not inside

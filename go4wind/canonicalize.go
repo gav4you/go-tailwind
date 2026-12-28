@@ -359,7 +359,7 @@ func (s *shortener) run(src string, kind classfind.Kind, words []classfind.Word,
 		// Only one by one
 		var some []string
 		for _, name := range names {
-			if one := s.Class(name); one != name && s.isSafe(src[start:end], names, replaced(names, name, one), keeps, others) {
+			if one := s.Canonical(name); one != name && s.isSafe(src[start:end], names, replaced(names, name, one), keeps, others) {
 				name = one
 			}
 			if !slices.Contains(some, name) {
@@ -388,7 +388,7 @@ func (s *shortener) run(src string, kind classfind.Kind, words []classfind.Word,
 		}
 	}
 	for i, w := range words {
-		if one := s.Class(w.Text); places[i] == "" && take(one) {
+		if one := s.Canonical(w.Text); places[i] == "" && take(one) {
 			places[i] = one
 		}
 	}

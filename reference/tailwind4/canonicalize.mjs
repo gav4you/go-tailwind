@@ -1,5 +1,5 @@
 // Records what Tailwind's canonicalizer makes of random lists of class names and of names
-// that people rarely write, with four stylesheets: the oracle for TestCanonicalize.
+// that people rarely write, with five stylesheets: the oracle for TestCanonicalize.
 //
 // Run: cd reference/tailwind4 && npm ci && node canonicalize.mjs <checkout>
 //   <checkout>: a git checkout of tailwindlabs/tailwindcss. go4wind already has the
@@ -31,7 +31,8 @@ await esbuild.build({
   stdin: {
     contents: `export { __unstable__loadDesignSystem } from './index'
       export { createSignatureOptions, ${caches} } from './canonicalize-candidates'
-      export { compare } from './utils/compare'`,
+      export { compare } from './utils/compare'
+      export { segment } from './utils/segment'`,
     resolveDir: src,
     loader: 'ts',
   },
@@ -167,16 +168,35 @@ const stylesheets = [
   },
 ]
 
+// For what the random lists don't come across
+const cases = String.raw`
+  w-[1cm] w-[1mm] w-[1q] w-[1pc] w-[72pt] w-[1in]
+  w-[calc(1cm+1px)] w-[calc(1in/0)] w-[calc(1px*2px)] w-[calc(2px/1px)] w-[calc(0*var(--x))] w-[calc(0px*var(--x))] w-[calc(var(--x)*0px)] w-[calc(1*var(--x))]
+  w-[calc(var(--x)+1px+2px)] w-[calc((var(--x)+2px)+3px)] w-[calc(2*(3*var(--x)))] w-[calc(3px+(var(--x)+2px))] w-[calc((1px+var(--x))+(2px+var(--y)))] w-[calc(2rem+(1px+var(--x)))] w-[calc(2*(var(--x)+3px))] w-[calc((var(--x)*2)*3)]
+  rotate-[100grad] rotate-[3.14159rad] rotate-[0.5turn] rotate-[90deg] [voice-pitch:1khz] [transition-delay:100ms] [transition-delay:0.1s] delay-[1000ms]
+  [content:\'\\'] content-['\26_x'] content-['a_b'] content-[url('a_b.png')] content-[url(a_b.png)] [&_.a\+b]:flex [&_.\31_0]:flex [&_.\66oo]:flex [&_.\66_oo]:flex [&_.\000066oo]:flex [&_.\-a]:flex [&_.-\31]:flex
+  \66lex [--a\62:1px] [col\6Fr:red] before:content-['\201C'] bg-[url('a\_b.png')] w-[var(--a\_b)] w-[calc(1px_+_foo('a\"b_c'))] w-[foo('a\'b',(1px))] w-[foo((a),'b_c')]
+  bg-[theme(_colors.red.500_)] w-[theme(_spacing.4)] w-[theme('spacing.4',_1px)] w-[calc(1px-theme(spacing.4))] bg-[theme(colors.red.500/50%/2)] bg-[theme(colors.red.500/.5)]
+  w-[calc(var(--spacing)*4)] w-[calc(var(--spacing)*4+1px)] w-[calc(var(--spacing)-4)] w-[calc(var(--spacing)*x)] w-[calc(var(--spacing)*4*2)]
+  bg-[length:20px] bg-[color:red] text-[length:14px] text-[color:#fff] text-[color:var(--x)] border-[length:2px] bg-[position:10px]
+  has-focus/x:flex has-[:focus]/x:flex group-has-[:checked]:flex not-[:hover]:flex not-[.a_.b]:flex [&:not(:hover)]:flex [&:not(.a_.b)]:flex [&:is(.a,.b)]:flex [&:is(.a)]:flex [:is(.a_&)]:flex [@media_print]:flex [@media_not_print]:flex [@media_not_all_and_(hover)]:flex
+  [&>*]:flex [&_*]:flex [&>[data-a]]:flex [&_[data-a]]:flex [.dark_&]:flex [.a_.b_&]:flex [&_&:hover]:flex [&:nth-child(2n+1)]:flex [&:nth-child(even)]:flex [&:nth-last-child(3)]:flex [&:nth-of-type(odd)]:flex
+  border-t-2 border-r-2 border-b-2 border-l-2 border-x-2 border-y-2 border-s-2 border-e-2 border-2 [border-top-width:2px] [border-right-width:2px] [border-bottom-width:2px] [border-left-width:2px] [border-inline-width:2px]
+  mt-1 mr-1 mb-1 ml-1 mx-1 my-1 ms-1 me-1 [margin-top:0.25rem] [margin-left:0.25rem] [margin-bottom:0.25rem] [margin-right:0.25rem] [margin-inline:0.25rem]
+  text-sm leading-[1.25rem] tracking-tight font-bold
+  text-[14px] leading-[20px]
+`.trim().split('\n').map((line) => line.trim().split(' '))
+
 // ---- recording ----
 
 const records = []
-for (const { css, more = [], options } of stylesheets) {
+for (const { css, more = [], options, only } of [...stylesheets, { ...stylesheets[0], only: cases }]) {
   const system = await tw.__unstable__loadDesignSystem(css, { base: '/', loadStylesheet, loadModule })
   const forget = forgetful(system, options)
   const { prefix } = system.theme
-  let lists = Array.from({ length: count }, list)
+  let lists = only ? [...only, ...only.flat().map((name) => [name])] : Array.from({ length: count }, list)
   if (more.length) lists.push(...more.map((name) => [name]), ...Array.from({ length: count / 5 }, () => shuffle([...some(1, 3, () => pick(more)), ...list()])))
-  lists.push(...some(count, 1, () => [pick(unusual)]), ...some(count, 1, () => [pick(suggested)]))
+  if (!only) lists.push(...some(count, 1, () => [pick(unusual)]), ...some(count, 1, () => [pick(suggested)]))
   if (prefix) lists = lists.map((names) => names.map((name) => `${prefix}:${name}`))
   const run = (names) => {
     forget()
@@ -184,15 +204,19 @@ for (const { css, more = [], options } of stylesheets) {
   }
   const kept = { classes: [], results: [], sorted: [] }
   let left = 0
-  for (const names of new Map(lists.map((names) => [names.join(' '), names])).values()) {
+  for (const [list, names] of new Map(lists.map((names) => [names.join(' '), names]))) {
+    // Its command takes names with an open bracket and those after it as one name
+    if (tw.segment(list, ' ').length !== names.length) continue
     const result = run(names)
-    // Where the order makes a difference, go4wind always finds the shortest list
-    if (names.length > 1 && run(names.toReversed()).toSorted().join() !== result.toSorted().join()) {
+    // Where Tailwind gives another result for another order, or for its own result,
+    // go4wind always finds the shortest list
+    const others = names.length > 1 ? [names.toReversed(), result] : []
+    if (!only && others.some((names) => run(names).toSorted().join() !== result.toSorted().join())) {
       left++
       continue
     }
     const order = new Map(system.getClassOrder(result))
-    kept.classes.push(names.join(' '))
+    kept.classes.push(list)
     kept.results.push(result.join(' '))
     kept.sorted.push(result.toSorted((a, b) => {
       const [x, y] = [order.get(a), order.get(b)]
@@ -202,7 +226,7 @@ for (const { css, more = [], options } of stylesheets) {
     }).join(' '))
   }
   const changed = kept.classes.filter((names, i) => names !== kept.results[i]).length
-  console.log(`${kept.classes.length} lists, ${changed} changed, ${left} left out because their order counts`)
+  console.log(`${kept.classes.length} lists, ${changed} changed, ${left} left out because the order counts`)
   records.push({ css, options, ...kept })
 }
 fs.rmSync(work, { recursive: true })

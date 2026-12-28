@@ -133,8 +133,10 @@ For the project with templ files in `testdata/tailwind4/projects`, `go4wind` tak
       node canonicalize.mjs CHECKOUT           # random lists with five stylesheets: TestCanonicalize
       node canonicalize.mjs CHECKOUT 7         # other lists, and more of them, see the script
 
+- **Compared on real lists** (28 December 2026): 145,554 lists of class names from the files of 372 stylesheets of public Go projects, each with its own stylesheet. 54,767 of them have a shorter form. 32 are not as in Tailwind, all of them because its result depends on earlier lists: 30 have `translate-x-[-50%] translate-y-[-50%]`, for which Tailwind gives `translate-[-50%]` or `-translate-[50%]`. Another 56 stylesheets were left out, because they need an npm package that wasn't installed, or run code of the project.
+- **All class names one by one:** the 80,062 that Tailwind suggests or that `class-lists.json.gz` has give the same.
 - **What is different** is in `TestCanonicalizeBetter`:
-  - *The result doesn't depend on earlier lists.* Tailwind keeps an index of all names that it came across, and looks there for one name in place of several. So `overflow-x-auto overflow-y-auto` stays in a new process, and becomes `overflow-auto` after `p-1`. Here the index has all names from the start, and forgets those of a list when it is done. Of the random lists 1 in 200 gives another result in Tailwind when it is turned around. The script leaves these out.
+  - *The result doesn't depend on earlier lists.* Tailwind keeps an index of all names that it came across, and looks there for one name in place of several. So `overflow-x-auto overflow-y-auto` stays in a new process, and becomes `overflow-auto` after `p-1`. Here the index has all names from the start, and forgets those of a list when it is done. Of 3,900 random lists 78 give another result in Tailwind when they are turned around. The script leaves these out, and those for which Tailwind finds something shorter when it gets its own result.
   - *`[&_&]:flex` stays.* Tailwind takes it for `in-[&]:flex`, which looks for another element around this one.
   - *`[&:nth-last-of-type(2)]` is `nth-last-of-type-2`.* Tailwind's table has `nth-of-last-type` there, so nothing happens.
   - *`[&[aria-foo~="true"]]` is `aria-[foo~="true"]`.* Tailwind writes `aria-[aria-foo~="true"]`, which looks for `aria-aria-foo`.
