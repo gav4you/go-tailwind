@@ -44,6 +44,8 @@ func Main(name string, o go4wind.Options, more ...Command) {
 			run, args = runCheck, args[1:]
 		case "init":
 			run, args = runInit, args[1:]
+		case "canonicalize":
+			run, args = runCanonicalize, args[1:]
 		}
 	}
 	os.Exit(run(o, args, os.Stdout, os.Stderr))
@@ -100,7 +102,7 @@ func runBuild(o go4wind.Options, args []string, stdout, stderr io.Writer) int {
 	words, err := f.Parse(args)
 	switch {
 	case err == flag.ErrHelp, len(args) == 0 && isTerminal(stdout), len(args) > 0 && args[0] == "help":
-		fmt.Fprintf(stdout, "Usage: %[1]s [build] -i input.css -o output.css [options]\n       %[1]s check [options] [files]\n       %[1]s init [options]\n", command)
+		fmt.Fprintf(stdout, "Usage: %[1]s [build] -i input.css -o output.css [options]\n       %[1]s check [options] [files]\n       %[1]s init [options]\n       %[1]s canonicalize [options] [class names]\n", command)
 		for _, c := range others {
 			fmt.Fprintf(stdout, "       %s %s [options]\n", command, c.Name)
 		}

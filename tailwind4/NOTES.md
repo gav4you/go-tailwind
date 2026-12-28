@@ -120,6 +120,27 @@ A scan takes about as long as with the npm package: 45 ms for the 549 files of t
 
 For the project with templ files in `testdata/tailwind4/projects`, `go4wind` takes 9 ms and Tailwind's command 115 ms.
 
+## Shorter class names
+
+`Compiler.Canonicalizer` is a port of `canonicalize-candidates.ts`, which is behind `tailwindcss canonicalize`, the suggestions of Tailwind's extension for editors and a part of `@tailwindcss/upgrade`. [docs/canonicalize.md](../docs/canonicalize.md) says what it is for, and "Shorter class names in files" in the main `NOTES.md` what `go4wind` adds to it.
+
+- **How it works:** two class names mean the same when the CSS of both is the same in a form of its own, their *signature* (`canonicalize_signatures.go`): with the values of the theme in place of its variables, shorthands written out, what can be calculated calculated, and sorted. For each name `canonicalize_candidates.go` tries steps such as `mt-[0.5rem]` to `mt-2`, and keeps what has the same signature. `canonicalize_collapse.go` looks for one name with the signature of several.
+- **All names that it can suggest** (`allKnown`) are those that editors show, 20,000 with the default theme. Their signatures are made when the first list needs them, which takes about 0.8 of the 1.1 seconds that the command needs. Tailwind's command needs 3.1 on the same computer.
+- **It has seven changes that Tailwind made after 4.3.5:** #20697, #20698, #20715, #20719, #20720, #20737 and #20756. They were ported before the release that has them, so for now there is no npm package to compare with, only a checkout: `canonicalize.mjs` in `reference/tailwind4` says how to make it. After that release both scripts below take the release.
+- **Recordings:**
+
+      node harvest-canonicalize.mjs CHECKOUT   # Tailwind's own tests: TestCanonicalizeUpstream
+      node canonicalize.mjs CHECKOUT           # random lists with five stylesheets: TestCanonicalize
+      node canonicalize.mjs CHECKOUT 7         # other lists, and more of them, see the script
+
+- **What is different** is in `TestCanonicalizeBetter`:
+  - *The result doesn't depend on earlier lists.* Tailwind keeps an index of all names that it came across, and looks there for one name in place of several. So `overflow-x-auto overflow-y-auto` stays in a new process, and becomes `overflow-auto` after `p-1`. Here the index has all names from the start, and forgets those of a list when it is done. Of the random lists 1 in 200 gives another result in Tailwind when it is turned around. The script leaves these out.
+  - *`[&_&]:flex` stays.* Tailwind takes it for `in-[&]:flex`, which looks for another element around this one.
+  - *`[&:nth-last-of-type(2)]` is `nth-last-of-type-2`.* Tailwind's table has `nth-of-last-type` there, so nothing happens.
+  - *`[&[aria-foo~="true"]]` is `aria-[foo~="true"]`.* Tailwind writes `aria-[aria-foo~="true"]`, which looks for `aria-aria-foo`.
+  - *`theme()` without anything in it* is an error in Tailwind, and ends the command.
+  - *Many utilities of the project's own with the same properties* take time in Tailwind, which tries all combinations. Here only those are tried that can be one name together, and at most 12 names at once (`combinations`).
+
 ## Mistakes of Tailwind that are kept
 
 The goal is the same CSS, so these are the same as in 4.3.5. Each but the last has an example in `reference/tailwind4/examples.mjs`, or in `trees.mjs` for the scanner.
@@ -182,7 +203,10 @@ Most files are named after the one they are a port of, and the functions are in 
 | `optimize_ast.go`, `nesting.go` | `optimizeAst` in `ast.ts` |
 | `css_utility.go` | `createCssUtility` in `utilities.ts` |
 | `core_utilities.go`, `fixed_utilities.css` | `createUtilities` in `utilities.ts` |
-| `classes.go` | `intellisense.ts`, without the modifiers |
+| `classes.go` | `intellisense.ts` |
+| `canonicalize_candidates.go`, `canonicalize_signatures.go`, `canonicalize_collapse.go` | `canonicalize-candidates.ts`, its steps in the order of the file, its caches, and `collapseCandidates` |
+| `calc.go`, `expand_declaration.go`, `print_candidate.go` | `constant-fold-declaration.ts` and `canonicalize-calc-expressions.ts`, `expand-declaration.ts`, `printCandidate` and `printVariant` in `candidate.ts` |
+| `class_order.go`, `../internal/cli/canonicalize.go` | `sort.ts`, `packages/@tailwindcss-cli/src/commands/canonicalize/index.ts` |
 | `suggestions.go`, `suggestions.txt` | the calls of `suggest` in `createUtilities`: the values that editors show |
 | `arbitrary_value.go` | `decode-arbitrary-value.ts`, `math-operators.ts`, `is-valid-arbitrary.ts` |
 | `data_type.go` | `infer-data-type.ts`, `is-color.ts`, `dimensions.ts` |

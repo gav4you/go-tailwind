@@ -57,3 +57,50 @@ func (z *Canonicalizer) List(classes string) string {
 	}
 	return strings.Join(sorted, " ")
 }
+
+// LooksSame reports whether an element looks the same with the class names a as with b. It
+// goes by all of them at once, so `mt-2 mb-2 mt-4` is the same as `mt-4 mb-2`. For names
+// that are not Tailwind's it can't tell, and says that two of them are different.
+func (z *Canonicalizer) LooksSame(a, b []string) bool {
+	defer z.start()()
+	before, after := z.byVariants(a), z.byVariants(b)
+	if before.len() != after.len() {
+		return false
+	}
+	for variants, names := range before.all() {
+		others, ok := after.get(variants)
+		slices.Sort(names)
+		slices.Sort(others)
+		if !ok || !slices.Equal(names, others) && !z.utility(strings.Join(names, " ")).sameAs(z.utility(strings.Join(others, " "))) {
+			return false
+		}
+	}
+	return true
+}
+
+// byVariants returns class names without their variants and a `!important`, by these. The
+// variants are in their shortest form. Those that are not Tailwind's are under "?".
+func (z *Canonicalizer) byVariants(classes []string) (groups orderedMap[string, []string]) {
+	for _, class := range classes {
+		utility, variants := class, "?"
+		if found := z.ds.parse(class); len(found) > 0 {
+			c := *found[0]
+			variants = ""
+			for _, v := range slices.Backward(c.variants) {
+				for _, v := range z.variants(v) {
+					variants += printVariant(v) + ":"
+				}
+			}
+			if c.important {
+				variants += "!"
+			}
+			c.variants, c.important = nil, false
+			utility = z.ds.printCandidate(&c)
+		}
+		names, _ := groups.get(variants)
+		if !slices.Contains(names, utility) {
+			groups.set(variants, append(names, utility))
+		}
+	}
+	return groups
+}

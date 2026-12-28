@@ -86,6 +86,12 @@ func (z *Canonicalizer) Classes(classes []string) []string {
 	return z.collapse(result.keys())
 }
 
+// Class returns one class name in its shortest form.
+func (z *Canonicalizer) Class(class string) string {
+	defer z.start()()
+	return z.class(class)
+}
+
 // start makes the design system one that keeps the variables of an inline theme:
 // `max-w-(--breakpoint-md)` is not `max-w-3xl`, although both are 48rem. It returns the
 // function that changes it back.
