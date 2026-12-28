@@ -2,6 +2,8 @@
 
 For AI agents, and for everybody else who is new to this repository. It says what go4wind is for, how work is done and checked here, and where everything is. What another page says is not repeated.
 
+**If you take over, read [STATUS.md](STATUS.md) next.** It says what is finished, which pull requests wait for what, what only the owner can do, and what comes next. What isn't in this repository, that page says too.
+
 ## What it is for
 
 go4wind is Tailwind CSS 3 and 4 written in Go: no Node, no cgo, no dependencies. [The README](README.md) shows it to people who use it.
@@ -18,6 +20,7 @@ go4wind is Tailwind CSS 3 and 4 written in Go: no Node, no cgo, no dependencies.
 
 | | |
 |---|---|
+| [STATUS.md](STATUS.md) | **Where things stand today:** open pull requests, what is in work, known mistakes, the next steps |
 | [research/scorecard/](research/scorecard/README.md) | **What to do next:** the scores of each area, what is missing, how to pick, when a score may go up, and the decisions |
 | [NOTES.md](NOTES.md) | How each part works, how it was checked, and what was tried. Long: search it for the part that you change |
 | [research/](research/README.md) | 129 questions about real projects, with measurements and decisions. Look here before you find something out again |
@@ -25,6 +28,7 @@ go4wind is Tailwind CSS 3 and 4 written in Go: no Node, no cgo, no dependencies.
 | [CHANGELOG.md](CHANGELOG.md) | What is new in each version |
 | [RELEASING.md](RELEASING.md) | How a version comes out. A person does that |
 | [.github/workflows/](.github/workflows/README.md) | What GitHub runs, and when |
+| [research/tailwind-next.md](research/tailwind-next.md) | What to do on the day that Tailwind releases its next version |
 | [CREDITS.md](CREDITS.md), [THIRD-PARTY.md](THIRD-PARTY.md) | What is ported from where, in which version, under which licence |
 | [PM-DECISIONS.md](PM-DECISIONS.md) | Decisions of the first days, which the code names by number |
 
@@ -50,17 +54,21 @@ The code:
 - **Port, then say so.** Code that is ported names its origin, and `CREDITS.md` and `NOTICE` get the project and its licence.
 - **No new dependencies** in the root module, no cgo, and nothing in a project that is built is ever run. [Why](docs/limits.md#projects-you-dont-trust).
 - **What version 1 promises stays.** [tools/api/v1.txt](tools/api/v1.txt) has every name and option, and a test keeps it.
+- **Leave it so that somebody else can go on.** What was decided and why, what was tried, and what is left goes into the repository with the change, not into a chat or a comment.
+- **The owner merges, releases and changes settings,** nobody else. [STATUS.md](STATUS.md#what-only-the-owner-can-do) has what waits for that.
 - **Say it simply.** The documentation is in short, plain sentences, and so are comments and messages. Something that the last version doesn't have is marked, as in "From version 1.2 on".
 
 ## Before a pull request
 
     go vet ./... && go test ./...
-    (cd go4windjs && go vet ./... && go test ./...)   # needs Go 1.26, and downloads its modules
-    (cd research && go vet ./... && go test ./...)    # if you changed something there
+    (cd go4windjs && go vet ./... && go test ./...)   # needs Go 1.26, and downloads the seven modules in its go.mod
+    (cd research && go vet ./... && go test ./...)    # needs Go 1.26 too, if you changed something there
 
 - The change has a test that fails without it.
 - `docs/`, `CHANGELOG.md` and `NOTES.md` say what is new, for whom, and how it was checked.
-- The [scorecard](research/scorecard/README.md#how-to-go-on) is up to date.
+- The [scorecard](research/scorecard/README.md#how-to-go-on) and [STATUS.md](STATUS.md) are up to date.
 - One thing in each pull request, with a title that says what it does in plain words.
+
+None of these tests needs Node. The scripts in `reference/`, which record what the real tools write, need Node 24 and `npm ci` in `reference/` and `reference/tailwind4/`. Older versions of Node calculate some numbers in another way.
 
 What takes long runs on GitHub: 896 public projects and random input each night, other systems each week, and the newest Tailwind every day.

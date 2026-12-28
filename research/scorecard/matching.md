@@ -85,7 +85,7 @@ How much of what Tailwind has go4wind has too. [How the scores are made](README.
 
 | Section | Score | Counted | What is missing | Work |
 |---|---:|---|---|---|
-| Options and commands | 65.5% | 19 of 29 options of the commands build, init and canonicalize, and the timings of DEBUG | The command canonicalize with its three options, --postcss and four options of init in version 3, and how long each step takes | medium |
+| Options and commands | 65.5% | 19 of 29 options of the commands build, init and canonicalize, and the timings of DEBUG | The command canonicalize with its three options, --postcss and four options of init in version 3, and how long each step takes. 79.3% with [#251](https://github.com/gav4you/go-tailwind/pull/251), not merged yet | medium |
 | Watching | 100% | 9 of 9 situations after which the stylesheet has to be right |  |  |
 
 - **Options and commands** is at 100% when: each does the same as with Tailwind. Measured on 2026-12-28. How: The list below, against its code.
@@ -114,12 +114,12 @@ How much of what Tailwind has go4wind has too. [How the scores are made](README.
 
 | Section | Score | Counted | What is missing | Work |
 |---|---:|---|---|---|
-| Shorten class names | 0% | 0 of 1,909 Tailwind's tests for it | The whole tool. In work | large |
-| Upgrade from version 3 to 4 | 0% | 0 of 347 Tailwind's tests for it | The whole tool. Next, after the one that shortens | large |
-| Sort class names | 0% | 0 of 6 abilities | Nothing yet. The order comes with the tool that shortens | medium |
+| Shorten class names | 0% | 0 of 1,909 Tailwind's tests for it | The whole tool, which is built. 100% with [#251](https://github.com/gav4you/go-tailwind/pull/251), not merged yet | large |
+| Upgrade from version 3 to 4 | 0% | 0 of 347 Tailwind's tests for it | The whole tool. In work, on top of the one that shortens | large |
+| Sort class names | 0% | 0 of 6 abilities | Everything that changes files. The order itself is part of the tool that shortens. 16.6% with [#251](https://github.com/gav4you/go-tailwind/pull/251), not merged yet | medium |
 | Editors | 6.2% | 0.5 of 8 abilities of its language server | `go4wind check` finds problems, but not while somebody types | large |
 | In the browser | 0% | 0 of 2 scripts that build in the page | It runs in a browser already, with 3 MB to load. Tailwind has 270 KB for version 4 | medium |
-| For other programs | 14.2% | 2 of 14 functions of the design system | Order, CSS of one class, its parts, and values of the theme. Some come with the tool that shortens | small |
+| For other programs | 14.2% | 2 of 14 functions of the design system | Order, CSS of one class, its parts, and values of the theme. Some come with the tool that shortens. 28.5% with [#251](https://github.com/gav4you/go-tailwind/pull/251), not merged yet | small |
 
 - **Shorten class names** is at 100% when: all of its tests pass. Measured on 2026-12-28. How: Count of `canonicalize-candidates.test.ts` and `canonicalize.test.ts`.
 - **Upgrade from version 3 to 4** is at 100% when: all of its tests pass, and every project that its tool can move moves here too. Measured on 2026-12-28. How: Count of the tests in `@tailwindcss-upgrade`.
@@ -141,7 +141,7 @@ How much of what Tailwind has go4wind has too. [How the scores are made](README.
 | Section | Score | Counted | What is missing | Work |
 |---|---:|---|---|---|
 | Newest releases | 100% | 2 of 2 versions |  |  |
-| Corrections that wait for a release | 30% | 15 of 50 corrections on its main branches | Eleven belong to the two tools that are missing. 78% with [#248](https://github.com/gav4you/go-tailwind/pull/248) and [#249](https://github.com/gav4you/go-tailwind/pull/249), not merged yet | large |
+| Corrections that wait for a release | 30% | 15 of 50 corrections on its main branches | Three belong to the upgrade, which is missing. 94% with [#248](https://github.com/gav4you/go-tailwind/pull/248), [#249](https://github.com/gav4you/go-tailwind/pull/249) and [#251](https://github.com/gav4you/go-tailwind/pull/251), not merged yet | large |
 | Packages that are part of go4wind | 76.4% | 13 of 17 packages at their newest version | PostCSS, tailwind-scrollbar, tailwindcss-rtl and Flowbite. Projects with a newer one get theirs. 82.3% with [#244](https://github.com/gav4you/go-tailwind/pull/244), not merged yet | small |
 
 - **Newest releases** is at 100% when: both follow the newest release. Measured on 2026-12-28. How: `tailwind-releases.yml`, every day.
@@ -153,19 +153,19 @@ How much of what Tailwind has go4wind has too. [How the scores are made](README.
 
 ## Tests
 
-**70.9%.** How much of the code and of the behavior the tests watch.
+**71.5%.** How much of the code and of the behavior the tests watch.
 
 | Section | Score | Counted | What is missing | Work |
 |---|---:|---|---|---|
 | go4wind's own code | 94.8% | 63,927 of 67,432 statements that run in the tests | Most of it is in the small tools and the examples. The two engines have 97.8 and 94.5% | medium |
-| Code of the add-on go4windjs | not measured | statements that run in the tests | Not measured yet, because it needs eight modules that have to be downloaded first | |
+| Code of the add-on go4windjs | 92.1% | 5,511 of 5,982 statements that run in the tests | 471, spread over all of it. Most stand in for parts of Node, PostCSS and `Intl` that no plugin in the tests asks for, or write rare configs with `migrate` | medium |
 | Tailwind's tests of stylesheets | 96% | 1,517 of 1,579 tests | 62, mostly about the order of class names and the inside of the compiler | small |
 | Tailwind's tests of whole builds | 55.7% | 106 of 190 tests | Those for the command and for PostCSS have not been tried | medium |
 | Planted mistakes | 98% | 51 of 52 small mistakes in the two engines and the minifier that a test notices | One in the estimate of how much memory a plugin takes | small |
 
 - **go4wind's own code** is at 100% when: every statement runs in a test. Measured on 2026-12-28. How: `go test -coverpkg=./... -coverprofile=c.out ./...`, then `go run ./scorecard cover c.out`.
-- **Code of the add-on go4windjs:** measure it with `go test -coverpkg=./... -coverprofile=c.out ./...` in `go4windjs`.
-- **Tailwind's tests of stylesheets** is at 100% when: each runs here as well. Measured on 2026-12-28. How: Names in `testdata/tailwind4/upstream.json.gz` and `testdata/tailwind3/tests.json.gz`, against the tests in both repositories.
+- **Code of the add-on go4windjs** is at 100% when: every statement runs in a test. Measured on 2026-12-28. How: The same in `go4windjs`, which has modules of its own to download, see [how](README.md#measure-it-again).
+- **Tailwind's tests of stylesheets** is at 100% when: each runs here as well. Measured on 2026-12-28. How: `node count-tests.mjs` for version 4, 983 of 1,034. For version 3, 534 of 545, the names in `testdata/tailwind3/tests.json.gz` against the tests in its repository.
 - **Tailwind's tests of whole builds** is at 100% when: each passes with go4wind in place of its package. Measured on 2026-12-28. How: Those for Vite, webpack and Turbopack pass, see [NOTES.md](../../NOTES.md).
 - **Planted mistakes** is at 100% when: every one that changes something is noticed. Measured on 2026-12-28. How: `research/mutate` with 60 changes and the seed 20261228. Seven did not compile, and one changes nothing.
 

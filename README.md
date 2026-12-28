@@ -86,6 +86,7 @@ The finished `static/app.css` can be in your repository or not: [this is how to 
 | [Node front ends and Hugo](docs/front-ends.md) | [one stylesheet for both sides](docs/front-ends.md#a-go-back-end-with-a-node-front-end), <a name="in-a-node-build"></a>[Vite, Next.js and other Node builds](docs/front-ends.md#in-a-node-build), [in a Dockerfile](docs/front-ends.md#in-a-dockerfile), [on Vercel, Netlify or Cloudflare](docs/front-ends.md#on-vercel-netlify-or-cloudflare), [esbuild](docs/front-ends.md#with-esbuild), [Hugo](docs/front-ends.md#in-a-hugo-site) |
 | [Check class names](docs/check.md) | [misspelled and unknown classes](docs/check.md), [classes that Tailwind does not see](docs/check.md#classes-that-tailwind-does-not-see), [rules of your own](docs/check.md#rules-of-your-own), [editors](docs/check.md#in-an-editor), [AI assistants](docs/check.md#for-ai-assistants) |
 | [Safety and limits](docs/limits.md) | [projects you don't trust](docs/limits.md#projects-you-dont-trust), [known limits](docs/limits.md#known-limits) |
+| [Working on go4wind](AGENTS.md) | [where things stand](STATUS.md), [how go4wind compares with Tailwind](research/scorecard/README.md), [notes on each part](NOTES.md) |
 
 <!-- Messages of go4wind, also of older versions, have the addresses of the three anchors in this table. So they have to stay. -->
 

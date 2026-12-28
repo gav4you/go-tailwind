@@ -198,6 +198,8 @@ What the answers spoke against, by how many Go projects would gain from it. The 
 
 ## Next, best first
 
+This is the order among the open questions. [The scorecard](scorecard/README.md#how-to-go-on) comes first, and says when a question is worth looking into. Questions 125 and 126 are answered already, on the branch `research`.
+
 <!-- open -->
 | | Question | Score | Reach | Impact | Effort | Where it came from |
 |---|---|---|---|---|---|---|

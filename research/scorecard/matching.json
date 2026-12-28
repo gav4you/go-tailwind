@@ -246,7 +246,8 @@
 					"missing": "The command canonicalize with its three options, --postcss and four options of init in version 3, and how long each step takes",
 					"work": "medium",
 					"how": "The list below, against its code",
-					"measured": "2026-12-28"
+					"measured": "2026-12-28",
+					"waiting": {"have": 23, "pulls": [251]}
 				},
 				{
 					"name": "Watching",
@@ -315,10 +316,11 @@
 					"have": 0,
 					"of": 1909,
 					"full": "All of its tests pass",
-					"missing": "The whole tool. In work",
+					"missing": "The whole tool, which is built",
 					"work": "large",
 					"how": "Count of `canonicalize-candidates.test.ts` and `canonicalize.test.ts`",
-					"measured": "2026-12-28"
+					"measured": "2026-12-28",
+					"waiting": {"have": 1909, "pulls": [251]}
 				},
 				{
 					"name": "Upgrade from version 3 to 4",
@@ -326,7 +328,7 @@
 					"have": 0,
 					"of": 347,
 					"full": "All of its tests pass, and every project that its tool can move moves here too",
-					"missing": "The whole tool. Next, after the one that shortens",
+					"missing": "The whole tool. In work, on top of the one that shortens",
 					"work": "large",
 					"how": "Count of the tests in `@tailwindcss-upgrade`",
 					"measured": "2026-12-28"
@@ -343,10 +345,11 @@
 						{"name": "without spaces and duplicates", "has": "no"}
 					],
 					"full": "Order of the class names; in HTML and templ; in Go and JavaScript; in functions; in `@apply`; spaces and duplicates removed",
-					"missing": "Nothing yet. The order comes with the tool that shortens",
+					"missing": "Everything that changes files. The order itself is part of the tool that shortens",
 					"work": "medium",
 					"how": "The list below, against its code",
-					"measured": "2026-12-28"
+					"measured": "2026-12-28",
+					"waiting": {"have": 1, "pulls": [251]}
 				},
 				{
 					"name": "Editors",
@@ -403,7 +406,8 @@
 					"missing": "Order, CSS of one class, its parts, and values of the theme. Some come with the tool that shortens",
 					"work": "small",
 					"how": "Count of the functions in `design-system.ts`",
-					"measured": "2026-12-28"
+					"measured": "2026-12-28",
+					"waiting": {"have": 4, "pulls": [251]}
 				}
 			]
 		},
@@ -429,11 +433,11 @@
 					"have": 15,
 					"of": 50,
 					"full": "Each is right in go4wind, or built",
-					"missing": "Eleven belong to the two tools that are missing",
+					"missing": "Three belong to the upgrade, which is missing",
 					"work": "large",
 					"how": "The unreleased notes of both branches, each tried. Three more need nothing",
 					"measured": "2026-12-28",
-					"waiting": {"have": 39, "pulls": [248, 249]}
+					"waiting": {"have": 47, "pulls": [248, 249, 251]}
 				},
 				{
 					"name": "Packages that are part of go4wind",
@@ -485,8 +489,13 @@
 				{
 					"name": "Code of the add-on go4windjs",
 					"counts": "statements that run in the tests",
-					"not_measured": "Not measured yet, because it needs eight modules that have to be downloaded first",
-					"how": "`go test -coverpkg=./... -coverprofile=c.out ./...` in `go4windjs`"
+					"have": 5511,
+					"of": 5982,
+					"full": "Every statement runs in a test",
+					"missing": "471, spread over all of it. Most stand in for parts of Node, PostCSS and `Intl` that no plugin in the tests asks for, or write rare configs with `migrate`",
+					"work": "medium",
+					"how": "The same in `go4windjs`, which has modules of its own to download, see [how](README.md#measure-it-again)",
+					"measured": "2026-12-28"
 				},
 				{
 					"name": "Tailwind's tests of stylesheets",
@@ -496,7 +505,7 @@
 					"full": "Each runs here as well",
 					"missing": "62, mostly about the order of class names and the inside of the compiler",
 					"work": "small",
-					"how": "Names in `testdata/tailwind4/upstream.json.gz` and `testdata/tailwind3/tests.json.gz`, against the tests in both repositories",
+					"how": "`node count-tests.mjs` for version 4, 983 of 1,034. For version 3, 534 of 545, the names in `testdata/tailwind3/tests.json.gz` against the tests in its repository",
 					"measured": "2026-12-28"
 				},
 				{

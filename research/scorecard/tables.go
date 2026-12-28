@@ -229,7 +229,10 @@ func pulls(ids []int) string {
 	for _, id := range ids {
 		out = append(out, fmt.Sprintf("[#%d](https://github.com/gav4you/go-tailwind/pull/%d)", id, id))
 	}
-	return strings.Join(out, " and ")
+	if n := len(out) - 1; n > 0 {
+		return strings.Join(out[:n], ", ") + " and " + out[n]
+	}
+	return strings.Join(out, "")
 }
 
 func plural(n int, thing string) string {
