@@ -60,9 +60,15 @@ const plugin = {
   },
 }
 
-globalThis.__sourceOf = sourceOf
+// Some have the path of the checkout in them
+const withoutFolder = (text) => text.replaceAll(path.resolve(checkout), '/tailwindcss')
+globalThis.__sourceOf = (value) => withoutFolder(sourceOf(value))
 const texts = []
-globalThis.__text = (text) => (texts.includes(text) || texts.push(text), texts.indexOf(text))
+globalThis.__text = (text) => {
+  text = withoutFolder(text)
+  if (!texts.includes(text)) texts.push(text)
+  return texts.indexOf(text)
+}
 const records = (globalThis.__records = [])
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'tw4-harvest-'))
 const outfile = path.join(work, 'tests.mjs')
