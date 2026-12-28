@@ -7,15 +7,15 @@ import (
 	"github.com/gav4you/go4wind/internal/classfind"
 )
 
-// classAt is a class in a selector.
-type classAt struct {
-	name       string // without escapes
-	start, end int    // of the text with its dot
+// ClassAt is a class in a selector.
+type ClassAt struct {
+	Name       string // without escapes
+	Start, End int    // of the text with its dot
 	compound   int    // where the part between two combinators starts that it is in
 }
 
-// classesIn lists the classes of a selector, but not those in `:not(…)`.
-func classesIn(selector string) (classes []classAt) {
+// ClassesIn lists the classes of a selector, but not those in `:not(…)`.
+func ClassesIn(selector string) (classes []ClassAt) {
 	compound := 0
 	var outer []int // the compounds around the open parentheses
 	isAfterCombinator := true
@@ -49,7 +49,7 @@ func classesIn(selector string) (classes []classAt) {
 			i++
 		case '(':
 			if strings.HasSuffix(strings.ToLower(selector[:i]), ":not") {
-				i = endOfParentheses(selector, i)
+				i = EndOfParentheses(selector, i)
 				continue
 			}
 			outer = append(outer, compound)
@@ -72,7 +72,7 @@ func classesIn(selector string) (classes []classAt) {
 			}
 			end = min(end, len(selector))
 			if end > i+1 {
-				classes = append(classes, classAt{classfind.Unescape(selector[i+1 : end]), i, end, compound})
+				classes = append(classes, ClassAt{classfind.Unescape(selector[i+1 : end]), i, end, compound})
 			}
 			i = max(end, i+1)
 		default:
@@ -85,7 +85,7 @@ func classesIn(selector string) (classes []classAt) {
 
 // HasClass reports whether a selector goes by a class.
 func HasClass(selector, class string) bool {
-	return slices.ContainsFunc(classesIn(selector), func(c classAt) bool { return c.name == class })
+	return slices.ContainsFunc(ClassesIn(selector), func(c ClassAt) bool { return c.Name == class })
 }
 
 func isNameByte(c byte) bool {
@@ -106,8 +106,8 @@ func endOfString(text string, i int) int {
 	return len(text)
 }
 
-// endOfParentheses returns where the text goes on after the parenthesis for the one at i.
-func endOfParentheses(text string, i int) int {
+// EndOfParentheses returns where the text goes on after the parenthesis for the one at i.
+func EndOfParentheses(text string, i int) int {
 	depth := 0
 	for i < len(text) {
 		switch text[i] {
@@ -133,17 +133,17 @@ func endOfParentheses(text string, i int) int {
 // the selector doesn't have the class.
 func nested(selector, class string) (string, bool) {
 	found := false
-	for _, c := range slices.Backward(classesIn(selector)) {
-		if c.name == class {
+	for _, c := range slices.Backward(ClassesIn(selector)) {
+		if c.Name == class {
 			found = true
-			selector = selector[:c.compound] + "&" + selector[c.compound:c.start] + selector[c.end:]
+			selector = selector[:c.compound] + "&" + selector[c.compound:c.Start] + selector[c.End:]
 		}
 	}
 	return selector, found
 }
 
-// splitList splits a list at its commas, but not at those in parentheses, brackets or strings.
-func splitList(text string, separator byte) (parts []string) {
+// SplitList splits a list at its commas, but not at those in parentheses, brackets or strings.
+func SplitList(text string, separator byte) (parts []string) {
 	start, depth := 0, 0
 	for i := 0; i < len(text); {
 		switch c := text[i]; {

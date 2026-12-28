@@ -100,8 +100,7 @@ func (u *upgrader) elements(c *upgradeConfig) []upgrade.Element {
 	if u.uo.likeTailwind {
 		return nil
 	}
-	if c.old == nil {
-		c.old = newOldClasses(c.cfg)
+	if c.opacity == nil {
 		variants := map[string]string{}
 		c.opacity = &upgrade.Opacity{
 			Prefix:    c.cfg.Prefix,

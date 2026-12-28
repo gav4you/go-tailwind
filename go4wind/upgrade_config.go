@@ -2,6 +2,7 @@ package go4wind
 
 import (
 	"cmp"
+	"encoding/json"
 	"maps"
 	"path/filepath"
 	"slices"
@@ -26,6 +27,7 @@ type upgradeConfig struct {
 	src    string
 	user   *tailwind.Obj    // as it is written
 	cfg    *tailwind.Config // with all that Tailwind 3 adds
+	alone  *tailwind.Config // the same without plugins
 	source upgrade.ConfigSource
 
 	before   string   // what Tailwind 3 makes of the stylesheet, or "" when that failed
@@ -99,6 +101,12 @@ func (u *upgrader) configOf(root *upgradeSheet) (*upgradeConfig, error) {
 	if c.cfg, _, err = o.readConfig(file, jsmodule.FromDisk); err != nil {
 		return nil, err
 	}
+	alone := c.user.Clone()
+	alone.Set("plugins", []any{})
+	if c.alone, err = tailwind.ResolveConfigFile(file, alone); err != nil {
+		return nil, err
+	}
+	c.old = newOldClasses(c.cfg)
 	u.configs[file] = c
 	return c, nil
 }
@@ -129,7 +137,7 @@ func (u *upgrader) prepare(root *upgradeSheet) error {
 		return err
 	}
 	if c.file != "" {
-		moved, err := c.names.Config(configFor4(c.user, func(int) bool { return true }))
+		moved, err := c.names.Config(u.configFor4(c, c.user, func(int) bool { return true }))
 		if err != nil {
 			return err
 		}
@@ -173,8 +181,7 @@ func (u *upgrader) newNames(c *upgradeConfig) (err error) {
 		rules := u.daisyUI(c, c.before)
 		c.plugins = append(c.plugins, rules...)
 		prefix, _ := orDefault(objectOf(c.user, "daisyui"), "prefix", "").(string)
-		before := ruledClasses(c.before)
-		c.daisyUI = &upgrade.DaisyUI{Prefix: c.cfg.Prefix, Own: prefix, Separator: c.cfg.Separator, Has: func(class string) bool { return before[class] }}
+		c.daisyUI = &upgrade.DaisyUI{Prefix: c.cfg.Prefix, Own: prefix, Separator: c.cfg.Separator, Has: c.old.has}
 		for _, p := range rules {
 			head += p.Rule("", "", `"`) + "\n"
 		}
@@ -194,7 +201,7 @@ func (u *upgrader) newNames(c *upgradeConfig) (err error) {
 			r.ID = c.file
 			m, err := load(r)
 			if err == nil {
-				m.Config = configFor4(m.Config, func(i int) bool {
+				m.Config = u.configFor4(c, m.Config, func(i int) bool {
 					return isNamed && c.source.Plugins[i].Name == "daisyui" || isLeftOut(i)
 				})
 			}
@@ -251,9 +258,10 @@ func listOf(o *tailwind.Obj, name string) []any {
 	return list
 }
 
-// configFor4 returns a config without what Tailwind 3 let pass and Tailwind 4 stops at, and
-// without some of its plugins.
-func configFor4(config *tailwind.Obj, isLeftOut func(i int) bool) *tailwind.Obj {
+// configFor4 returns a config without some of its plugins and without what Tailwind 3 let
+// pass, and Tailwind 4 stops at. Where it has functions, their results in Tailwind 3 are in
+// their place: Tailwind 4 calls them with other values.
+func (u *upgrader) configFor4(c *upgradeConfig, config *tailwind.Obj, isLeftOut func(i int) bool) *tailwind.Obj {
 	o := config.Clone()
 	var plugins []any
 	for i, p := range listOf(o, "plugins") {
@@ -262,39 +270,113 @@ func configFor4(config *tailwind.Obj, isLeftOut func(i int) bool) *tailwind.Obj 
 		}
 	}
 	o.Set("plugins", plugins)
-	if list, ok := o.Get("presets"); ok && len(listOf(o, "presets")) == 0 && list != nil {
+	if o.Has("presets") && len(listOf(o, "presets")) == 0 {
 		o.Delete("presets")
 	}
-	isSection := func(v any) bool {
-		switch v.(type) {
-		case string, float64, bool, []any:
-			return false
-		}
-		return true
+	theme := objectOf(o, "theme").Clone()
+	if theme.Len() == 0 {
+		return o
 	}
-	if theme := objectOf(o, "theme").Clone(); theme.Len() > 0 {
-		for _, of := range []string{"", "extend"} {
-			sections := theme
-			if of != "" {
-				if !theme.Has(of) {
-					continue
-				}
-				sections = objectOf(theme, of).Clone()
-				theme.Set(of, sections)
-			}
-			var wrong []string
-			for name, v := range sections.All() {
-				if !isSection(v) {
-					wrong = append(wrong, name)
-				}
-			}
-			for _, name := range wrong {
+	o.Set("theme", theme)
+	extend := objectOf(theme, "extend").Clone()
+	if theme.Has("extend") {
+		theme.Set("extend", extend)
+	}
+	for _, sections := range []*tailwind.Obj{theme, extend} {
+		for name, v := range sections.Clone().All() {
+			switch v := v.(type) {
+			case string, float64, bool, []any:
 				sections.Delete(name)
+			case *tailwind.Obj:
+				if name != "extend" && !u.uo.likeTailwind {
+					sections.Set(name, withoutFunctions(v, objectOf(c.alone.Theme, name)))
+				}
+			default:
+				if old, ok := c.alone.Theme.Get(name); ok && sections == theme && !u.uo.likeTailwind {
+					if o, ok := old.(*tailwind.Obj); ok {
+						old = withoutFunctions(o, o)
+					}
+					sections.Set(name, old)
+				}
 			}
 		}
-		o.Set("theme", theme)
+		if container, ok := sections.Get("container"); ok && !u.uo.likeTailwind {
+			if o, ok := container.(*tailwind.Obj); ok {
+				sections.Set("container", u.containerFor4(c, o))
+			}
+		}
+	}
+	if !u.uo.likeTailwind { // what `tailwindcss init --full` writes is what there is anyway
+		defaults := tailwind.DefaultTheme()
+		for name := range theme.Clone().All() {
+			if !extend.Has(name) && name != "extend" && isSame(c.alone.Theme, defaults, name) {
+				theme.Delete(name)
+			}
+		}
 	}
 	return o
+}
+
+func isSame(a, b *tailwind.Obj, name string) bool {
+	x, inA := a.Get(name)
+	y, inB := b.Get(name)
+	if !inA || !inB {
+		return false
+	}
+	first, err1 := json.Marshal(x)
+	second, err2 := json.Marshal(y)
+	return err1 == nil && err2 == nil && string(first) == string(second)
+}
+
+// withoutFunctions returns values with what Tailwind 3 got from the functions among them. old
+// has the same values as they were there.
+func withoutFunctions(values, old *tailwind.Obj) *tailwind.Obj {
+	out := values.Clone()
+	for name, v := range values.All() {
+		was, _ := old.Get(name)
+		switch v := v.(type) {
+		case *tailwind.Obj:
+			inner, _ := was.(*tailwind.Obj)
+			if inner == nil {
+				inner = tailwind.NewObj()
+			}
+			out.Set(name, withoutFunctions(v, inner))
+		case string, float64, bool, nil, []any:
+		default:
+			if f, ok := was.(tailwind.ColorFunc); ok {
+				color, err := f(tailwind.ColorOptions{OpacityValue: "<alpha-value>"})
+				if text, ok := color.(string); ok && err == nil {
+					was = text
+				}
+			}
+			switch was.(type) {
+			case string, float64, []any, *tailwind.Obj:
+				out.Set(name, was)
+			}
+		}
+	}
+	return out
+}
+
+// containerFor4 leaves out the padding for screens that there are not.
+func (u *upgrader) containerFor4(c *upgradeConfig, container *tailwind.Obj) *tailwind.Obj {
+	padding := objectOf(container, "padding")
+	screens := objectOf(c.alone.Theme, "screens")
+	if own := objectOf(container, "screens"); own.Len() > 0 {
+		screens = own
+	}
+	kept := padding.Clone()
+	for name := range padding.All() {
+		if name != "DEFAULT" && !screens.Has(name) {
+			kept.Delete(name)
+		}
+	}
+	if kept.Len() == padding.Len() {
+		return container
+	}
+	container = container.Clone()
+	container.Set("padding", kept)
+	return container
 }
 
 func (u *upgrader) nameOptions(c *upgradeConfig) tailwind4.UpgradeOptions {

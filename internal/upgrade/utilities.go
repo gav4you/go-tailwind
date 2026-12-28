@@ -77,11 +77,11 @@ func (s *Sheet) takeUtilities(layer *tailwind.Node, takes func(class string) boo
 			return
 		}
 		for _, selector := range rule.Selectors() {
-			found := classesIn(selector)
+			found := ClassesIn(selector)
 			for _, c := range found {
-				isMarker := slices.Contains(markers, c.name) && slices.ContainsFunc(found, func(c classAt) bool { return !slices.Contains(markers, c.name) })
-				if !isMarker && !slices.Contains(classes, c.name) && takes(c.name) && tailwind4.IsUtilityName(c.name) {
-					classes = append(classes, c.name)
+				isMarker := slices.Contains(markers, c.Name) && slices.ContainsFunc(found, func(c ClassAt) bool { return !slices.Contains(markers, c.Name) })
+				if !isMarker && !slices.Contains(classes, c.Name) && takes(c.Name) && tailwind4.IsUtilityName(c.Name) {
+					classes = append(classes, c.Name)
 				}
 			}
 		}
@@ -109,7 +109,7 @@ func (s *Sheet) takeUtilities(layer *tailwind.Node, takes func(class string) boo
 	eachRule(layer, func(rule *tailwind.Node) {
 		var left []string
 		for _, selector := range rule.Selectors() {
-			if !slices.ContainsFunc(classesIn(selector), func(c classAt) bool { return slices.Contains(classes, c.name) }) {
+			if !slices.ContainsFunc(ClassesIn(selector), func(c ClassAt) bool { return slices.Contains(classes, c.Name) }) {
 				left = append(left, selector)
 			}
 		}

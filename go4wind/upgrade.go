@@ -111,6 +111,7 @@ type upgrader struct {
 	uo  UpgradeOptions
 	dir string // o.Dir, absolute
 
+	named   string                   // the stylesheet that the options name
 	sheets  map[string]*upgradeSheet // by their files
 	order   []*upgradeSheet
 	configs map[string]*upgradeConfig // by their files
@@ -206,7 +207,8 @@ func (u *upgrader) findSheets() error {
 		if err != nil {
 			return err
 		}
-		_, err = u.addSheet(jsmodule.RealPath(file))
+		u.named = jsmodule.RealPath(file)
+		_, err = u.addSheet(u.named)
 		return err
 	}
 	var files []string
@@ -246,7 +248,7 @@ func (u *upgrader) addSheet(file string) (*upgradeSheet, error) {
 		return nil, err
 	}
 	text := string(b)
-	if !utf8.ValidString(text) || isOutput(text) || scanner.IgnoredByGit(file) {
+	if !utf8.ValidString(text) || file != u.named && (isOutput(text) || scanner.IgnoredByGit(file)) {
 		return nil, nil
 	}
 	switch ext := filepath.Ext(file); ext {

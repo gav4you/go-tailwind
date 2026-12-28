@@ -18,6 +18,9 @@ type Plugin struct {
 	// IsOther says that it can't be written in a stylesheet: a function in the config, or one
 	// with options that aren't plain values.
 	IsOther bool
+	// IsText says that it is only a text, such as the name of a plugin for Prettier, which
+	// Tailwind 3 passed over.
+	IsText bool
 }
 
 // Option is an option of a plugin.
@@ -83,6 +86,9 @@ func ReadSource(file, src string) (c ConfigSource) {
 		}
 		return n
 	}
+	if config == nil { // `export const plugins = […]`
+		config = namedExports(f)
+	}
 	object, ok := resolve(config).(*jsread.Object)
 	if !ok {
 		return c
@@ -104,6 +110,17 @@ func ReadSource(file, src string) (c ConfigSource) {
 		}
 	}
 	return c
+}
+
+// namedExports returns the variables of a file as an object.
+func namedExports(f *jsread.File) jsread.Node {
+	o := &jsread.Object{}
+	for _, stmt := range f.Body {
+		if d, ok := stmt.(*jsread.VarDecl); ok && d.Target.Kind == jsread.NamePattern {
+			o.Props = append(o.Props, jsread.Prop{Name: d.Target.Name, Value: d.Init})
+		}
+	}
+	return o
 }
 
 // WithoutPlugin returns the text of a config without one of its plugins, and without the
@@ -136,17 +153,25 @@ func WithoutPlugin(file, src, name string) (text string, ok bool) {
 			}
 		}
 	}
+	hasDefault := false
 	for _, stmt := range f.Body {
 		switch s := stmt.(type) {
 		case *jsread.VarDecl:
 			visit(s.Init)
 		case *jsread.ExportDefault:
+			hasDefault = true
 			visit(s.X)
 		case *jsread.ExprStmt:
 			if a, isAssign := s.X.(*jsread.Assign); isAssign {
+				hasDefault = true
 				visit(a.Value)
 			}
 		}
+	}
+	if !hasDefault {
+		only := namedExports(f).(*jsread.Object)
+		only.Props = slices.DeleteFunc(only.Props, func(p jsread.Prop) bool { return p.Name != "plugins" })
+		visit(only)
 	}
 	slices.SortFunc(cuts, func(a, b jsread.Range) int { return b.Start - a.Start })
 	for _, r := range cuts {
@@ -206,6 +231,10 @@ func readPlugin(n jsread.Node, modules map[string]string) Plugin {
 	}
 	if name := module(n); name != "" {
 		return Plugin{Name: name}
+	}
+	if text, ok := literal(n); ok {
+		_, isText := text.(string)
+		return Plugin{IsText: isText, IsOther: !isText}
 	}
 	call, ok := n.(*jsread.Call)
 	if !ok {

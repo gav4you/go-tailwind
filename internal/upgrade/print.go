@@ -184,7 +184,7 @@ func (p *printer) node(n *tailwind.Node, depth int) {
 				selector = n.RawText
 			}
 			var lines []string
-			for _, part := range splitList(selector, ',') {
+			for _, part := range SplitList(selector, ',') {
 				lines = append(lines, strings.TrimSpace(part))
 			}
 			separator := ", "

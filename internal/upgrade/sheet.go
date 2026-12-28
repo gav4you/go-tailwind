@@ -128,7 +128,7 @@ func (s *Sheet) LocalImports() (all []Import) {
 			continue
 		}
 		i := Import{Rule: n, File: s.path(nameOf(n)), Layer: cmp.Or(last, first)}
-		for _, part := range splitList(strings.TrimSpace(n.Params), ' ')[1:] {
+		for _, part := range SplitList(strings.TrimSpace(n.Params), ' ')[1:] {
 			if layer, ok := strings.CutPrefix(part, "layer("); ok {
 				i.Layer, i.IsExplicit = strings.TrimSpace(strings.TrimSuffix(layer, ")")), true
 			} else if part != "" {
@@ -219,7 +219,7 @@ func (s *Sheet) Applied(names map[string]bool) {
 	s.root.WalkAtRules(func(n *tailwind.Node) {
 		if n.Name == "apply" {
 			for _, name := range strings.Fields(n.Params) {
-				parts := splitList(name, ':')
+				parts := SplitList(name, ':')
 				names[strings.Trim(parts[len(parts)-1], "!")] = true
 			}
 		}
@@ -229,8 +229,8 @@ func (s *Sheet) Applied(names map[string]bool) {
 // Classes adds the class names that the sheet has rules for.
 func (s *Sheet) Classes(names map[string]bool) {
 	s.root.WalkRules(func(n *tailwind.Node) {
-		for _, c := range classesIn(n.Selector) {
-			names[c.name] = true
+		for _, c := range ClassesIn(n.Selector) {
+			names[c.Name] = true
 		}
 	})
 }
@@ -321,7 +321,7 @@ func (s *Sheet) upgradeApply(names Names, r Rules) {
 				} else if b.Len() > 0 {
 					b.WriteString(gaps[i-1][0])
 				}
-				parts := splitList(word, ':')
+				parts := SplitList(word, ':')
 				if last := parts[len(parts)-1]; important && !strings.HasPrefix(last, "!") && !strings.HasSuffix(last, "!") {
 					word += "!"
 				}
@@ -420,7 +420,7 @@ func (s *Sheet) addLayers() {
 					layer = first
 				}
 				if layer != "" && !strings.Contains(n.Params, "layer") && !s.exists(nameOf(n)) {
-					parts := splitList(strings.TrimSpace(n.Params), ' ')
+					parts := SplitList(strings.TrimSpace(n.Params), ' ')
 					n.Params = strings.Join(slices.Insert(parts, 1, "layer("+layer+")"), " ")
 				}
 				continue
