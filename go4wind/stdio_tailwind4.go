@@ -173,25 +173,54 @@ type sharedScans struct {
 }
 
 type viteScans struct {
-	build string
-	names map[string][]string // by where they were looked for
+	build   string
+	names   map[string][]string // by where they were looked for
+	answers map[string]*sharedAnswer
+}
+
+// sharedAnswer is the answer for a stylesheet that all environments of a build have. They
+// have the same class names, so they would get the same CSS.
+type sharedAnswer struct {
+	sync.Mutex // while it is built
+	answer     *stdioAnswer
 }
 
 // maxViteBuilds is for how many builds there are class names. Several can run at the
 // same time.
 const maxViteBuilds = 8
 
-// of returns the class names for a build, which can be changed until the end of
-// the lock.
-func (s *sharedScans) of(build string) map[string][]string {
+// of returns what there is for a build, which can be changed until the end of the lock.
+func (s *sharedScans) of(build string) *viteScans {
 	i := slices.IndexFunc(s.builds, func(b viteScans) bool { return b.build == build })
 	if i < 0 {
-		i, s.builds = len(s.builds), append(s.builds, viteScans{build, map[string][]string{}})
+		i, s.builds = len(s.builds), append(s.builds, viteScans{build, map[string][]string{}, map[string]*sharedAnswer{}})
 		if i == maxViteBuilds {
 			i, s.builds = i-1, slices.Delete(s.builds, 0, 1)
 		}
 	}
-	return s.builds[i].names
+	return &s.builds[i]
+}
+
+// answerFor returns the answer that the environments of a build share for a stylesheet, or
+// nil outside of a build. They share it when nothing but their name is different.
+func (s *sharedScans) answerFor(req stdioRequest) *sharedAnswer {
+	if req.Vite == nil || req.Vite.Build == "" {
+		return nil
+	}
+	vite := *req.Vite
+	vite.Environment = ""
+	req.ID, req.Vite = 0, &vite
+	key, err := json.Marshal(req)
+	if err != nil {
+		return nil
+	}
+	s.Lock()
+	defer s.Unlock()
+	answers := s.of(vite.Build).answers
+	if answers[string(key)] == nil {
+		answers[string(key)] = &sharedAnswer{}
+	}
+	return answers[string(key)]
 }
 
 // takeScan is for a stylesheet that was just compiled. If its class names were looked for
@@ -204,7 +233,7 @@ func (b *Builder) takeScan(sources []tailwind4.Source) {
 	s.sources = fmt.Sprintf("%+v", sources)
 	s.scans.Lock()
 	defer s.scans.Unlock()
-	b.o.Candidates, s.isScanned = s.scans.of(s.build)[s.sources]
+	b.o.Candidates, s.isScanned = s.scans.of(s.build).names[s.sources]
 }
 
 // shareScan has the others in the build take the class names that were found.
@@ -215,7 +244,7 @@ func (b *Builder) shareScan(names []string) {
 	}
 	s.scans.Lock()
 	defer s.scans.Unlock()
-	if scans := s.scans.of(s.build); scans[s.sources] == nil {
+	if scans := s.scans.of(s.build).names; scans[s.sources] == nil {
 		scans[s.sources] = append([]string{}, names...) // which is not nil
 	}
 }
@@ -273,6 +302,26 @@ func (s *stdio) buildText(req stdioRequest, a *stdioAnswer) error {
 		a.Unchanged = err == nil
 		return err
 	}
+	shared := s.scans.answerFor(req)
+	if shared == nil {
+		return s.compileText(req, a)
+	}
+	shared.Lock()
+	defer shared.Unlock()
+	if shared.answer != nil {
+		*a = *shared.answer
+		a.ID = req.ID
+		return nil
+	}
+	err := s.compileText(req, a)
+	if err == nil {
+		answer := *a
+		shared.answer = &answer
+	}
+	return err
+}
+
+func (s *stdio) compileText(req stdioRequest, a *stdioAnswer) error {
 	b, done := s.builderFor(req)
 	defer done()
 	if css := []byte(req.CSS); !bytes.Equal(b.sheet.given, css) {
