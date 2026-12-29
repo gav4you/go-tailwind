@@ -12,6 +12,7 @@ import (
 	"github.com/gav4you/go4wind/internal/edit"
 	"github.com/gav4you/go4wind/internal/filekind"
 	"github.com/gav4you/go4wind/internal/jsmodule"
+	"github.com/gav4you/go4wind/internal/lazyregexp"
 	"github.com/gav4you/go4wind/internal/upgrade"
 	"github.com/gav4you/go4wind/tailwind"
 	"github.com/gav4you/go4wind/tailwind4"
@@ -144,6 +145,12 @@ func (u *upgrader) prepare(root *upgradeSheet) error {
 			return err
 		}
 		c.isMoved = u.canMove(c, moved)
+		if !c.isMoved && !u.uo.likeTailwind {
+			// Tailwind 4 has its own line heights for sizes of the config that have none
+			for _, m := range noLineHeight.FindAllStringSubmatch(moved.Theme, -1) {
+				r.Theme = append(r.Theme, m[0])
+			}
+		}
 		if c.isMoved {
 			r.Config = moved
 		} else if c.daisyUI != nil {
@@ -160,6 +167,8 @@ func (u *upgrader) prepare(root *upgradeSheet) error {
 	u.addCompatible(c)
 	return nil
 }
+
+var noLineHeight = lazyregexp.New(`--text-[^\s:]+--line-height: initial;`)
 
 // newNames makes what finds the new class names, which knows the theme of the project. It also
 // finds out which plugins work with Tailwind 4.

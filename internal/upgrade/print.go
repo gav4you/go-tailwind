@@ -106,13 +106,13 @@ func (s *Sheet) addConfig(r Rules) {
 	for _, variant := range r.Variants {
 		s.add(variantBucket, variant)
 	}
-	s.AddTheme(r.Theme)
+	s.AddTheme("", r.Theme)
 }
 
-// AddTheme adds a `@theme` with more lines.
-func (s *Sheet) AddTheme(lines []string) {
+// AddTheme adds a `@theme` with more lines. options are words such as " inline".
+func (s *Sheet) AddTheme(options string, lines []string) {
 	if len(lines) > 0 {
-		s.add(themeBucket, "@theme {\n  "+strings.Join(lines, "\n  ")+"\n}")
+		s.add(themeBucket, "@theme"+options+" {\n  "+strings.Join(lines, "\n  ")+"\n}")
 	}
 }
 

@@ -6,10 +6,12 @@ package look
 
 import (
 	"cmp"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
 
+	"github.com/gav4you/go4wind/internal/lazyregexp"
 	"github.com/gav4you/go4wind/internal/upgrade"
 	"github.com/gav4you/go4wind/tailwind"
 )
@@ -17,6 +19,7 @@ import (
 // Sheet is a stylesheet as Tailwind makes it.
 type Sheet struct {
 	rules  map[string][]*rule // by class
+	others map[string][]*rule // by selector, those for no class or for several
 	values map[string]string  // of the custom properties that Tailwind sets for the whole page
 	own    map[string]bool    // custom properties with more than one value, or for some elements only
 	layers []string           // the first one loses
@@ -39,7 +42,7 @@ type declaration struct {
 
 // New reads a stylesheet.
 func New(css string) *Sheet {
-	s := &Sheet{rules: map[string][]*rule{}, values: map[string]string{}, own: map[string]bool{}}
+	s := &Sheet{rules: map[string][]*rule{}, others: map[string][]*rule{}, values: map[string]string{}, own: map[string]bool{}}
 	root := tailwind.ParseCSS(css)
 	s.findLayers(root)
 	s.read(root, scope{layer: -1})
@@ -133,23 +136,43 @@ func (s *Sheet) add(in scope, decls []declaration) {
 		layer = len(s.layers)
 	}
 	for _, selector := range in.selectors {
+		r := &rule{at: s.count, layer: layer, spec: specificity(selector), decls: decls}
+		where := func(selector string) string {
+			return strings.Join(append(slices.Clone(in.conditions), relation(selector)), " | ")
+		}
 		classes := upgrade.ClassesIn(selector)
 		if len(classes) == 0 {
 			s.addValues(in, selector, decls)
+		}
+		class, ok := subject(classes)
+		if !ok {
+			r.where = where(selector)
+			s.others[r.where] = append(s.others[r.where], r)
 			continue
 		}
-		var names []string
-		for _, class := range classes {
-			if slices.Contains(names, class.Name) {
-				continue
-			}
-			names = append(names, class.Name)
-			r := &rule{at: s.count, layer: layer, spec: specificity(selector), decls: decls}
-			relative := selector[:class.Start] + "&" + selector[class.End:]
-			r.where = strings.Join(append(slices.Clone(in.conditions), relation(relative)), " | ")
-			s.rules[class.Name] = append(s.rules[class.Name], r)
+		r.where = where(selector[:class.Start] + "&" + selector[class.End:])
+		s.rules[class.Name] = append(s.rules[class.Name], r)
+	}
+}
+
+// subject returns the class that a rule is for. In one for `group-hover:flex` or `dark:flex`
+// that is the class with the variant and not `group` or `dark`. It is false for a rule about
+// how several classes are arranged.
+func subject(classes []upgrade.ClassAt) (subject upgrade.ClassAt, ok bool) {
+	for _, class := range classes {
+		if strings.Contains(class.Name, ":") {
+			return class, true
 		}
 	}
+	for _, class := range classes {
+		if class.Name != classes[0].Name {
+			return subject, false
+		}
+	}
+	if len(classes) == 0 {
+		return subject, false
+	}
+	return classes[0], true
 }
 
 // addValues reads the custom properties that a rule for all elements sets.
@@ -206,14 +229,33 @@ type Value struct {
 	By   string // the class that sets it
 }
 
+// Rules returns the selectors of the rules that Of knows nothing of, with their conditions.
+func (s *Sheet) Rules() []string { return slices.Sorted(maps.Keys(s.others)) }
+
+// Rule returns what these rules set.
+func (s *Sheet) Rule(where string) map[string]Value {
+	var sets []set
+	for _, r := range s.others[where] {
+		for _, d := range r.decls {
+			for _, d := range expand(d) {
+				sets = append(sets, set{d, r, ""})
+			}
+		}
+	}
+	values := map[string]Value{}
+	s.cascade(sets, "", func(prop string, value Value) { values[prop] = value })
+	return values
+}
+
+type set struct {
+	declaration
+	*rule
+	by string
+}
+
 // Of returns what classes set together, by "property" for the element itself and by
 // "selector | property" for others.
 func (s *Sheet) Of(classes ...Class) map[string]Value {
-	type set struct {
-		declaration
-		*rule
-		by string
-	}
 	groups := map[string][]set{}
 	for _, class := range classes {
 		full := s.rules[class.Name]
@@ -232,7 +274,33 @@ func (s *Sheet) Of(classes ...Class) map[string]Value {
 		}
 	}
 	look := map[string]Value{}
+	// What is there from some width on counts for wider ones too
+	narrower := map[string][]float64{}
+	for where := range groups {
+		if width, rest, ok := fromWidth(where); ok {
+			narrower[rest] = append(narrower[rest], width)
+		}
+	}
+	for rest, widths := range narrower {
+		slices.Sort(widths)
+		for i, width := range widths {
+			where := atWidth(width, rest)
+			if i > 0 {
+				groups[where] = append(slices.Clone(groups[atWidth(widths[i-1], rest)]), groups[where]...)
+			} else {
+				groups[where] = append(slices.Clone(groups[rest]), groups[where]...)
+			}
+		}
+	}
 	for where, sets := range groups {
+		s.cascade(sets, where, func(prop string, value Value) { look[prop] = value })
+	}
+	return look
+}
+
+// cascade finds out which declarations win, and gives them to add. Their names start with
+// where, unless that is the element itself.
+func (s *Sheet) cascade(sets []set, where string, add func(prop string, value Value)) {
 		slices.SortStableFunc(sets, func(a, b set) int {
 			if a.isImportant != b.isImportant {
 				return boolInt(a.isImportant) - boolInt(b.isImportant)
@@ -277,17 +345,30 @@ func (s *Sheet) Of(classes ...Class) map[string]Value {
 			lead = strings.TrimSuffix(where, newBetween) + between + " | "
 		case strings.HasSuffix(where, "| &"):
 			lead = strings.TrimSuffix(where, "&")
-		case where != "&":
+		case where != "&" && where != "":
 			lead = where + " | "
 		}
 		for prop, value := range settled {
 			if prop == "outline-style" && value == "none" && strings.Contains(where, "(forced-colors: active)") {
 				continue // the rest of what `outline-hidden` does is there without the condition
 			}
-			look[lead+prop] = Value{value, setBy(prop)}
+			add(lead+prop, Value{value, setBy(prop)})
 		}
+}
+
+var fromWidthOn = lazyregexp.New(`^@media \(width >= ([\d.]+)px\) \| (.*)$`)
+
+func fromWidth(where string) (width float64, rest string, ok bool) {
+	m := fromWidthOn.FindStringSubmatch(where)
+	if m == nil {
+		return 0, "", false
 	}
-	return look
+	width, err := strconv.ParseFloat(m[1], 64)
+	return width, m[2], err == nil
+}
+
+func atWidth(width float64, rest string) string {
+	return "@media (width >= " + strconv.FormatFloat(width, 'g', -1, 64) + "px) | " + rest
 }
 
 // Sets returns the custom properties that a class sets, when it sets nothing else.
@@ -373,17 +454,47 @@ type Difference struct {
 // Compare lists what is different in two looks.
 func Compare(old, now map[string]Value) (all []Difference) {
 	for prop, value := range old {
-		if other := now[prop]; !isSame(value.Text, other.Text) {
+		if other := at(now, prop); !isSame(orInitial(prop, value.Text), orInitial(prop, other.Text)) {
 			all = append(all, Difference{prop, value, other})
 		}
 	}
 	for prop, value := range now {
-		if _, ok := old[prop]; !ok {
-			all = append(all, Difference{prop, Value{}, value})
+		if _, ok := old[prop]; ok {
+			continue
+		}
+		if other := at(old, prop); !isSame(orInitial(prop, value.Text), orInitial(prop, other.Text)) {
+			all = append(all, Difference{prop, other, value})
 		}
 	}
 	slices.SortFunc(all, func(a, b Difference) int { return strings.Compare(a.Property, b.Property) })
 	return all
+}
+
+// orInitial returns what an element has for a property that no class sets, where that is known.
+func orInitial(prop, value string) string {
+	if value == "" && strings.HasSuffix(prop, "max-width") {
+		return "none"
+	}
+	return value
+}
+
+// at returns the value of a property, also of one for a width that the look has no rule for.
+func at(look map[string]Value, prop string) Value {
+	value, ok := look[prop]
+	width, rest, isWidth := fromWidth(prop)
+	if ok || !isWidth {
+		return value
+	}
+	most := -1.0
+	for name, v := range look {
+		if w, other, ok := fromWidth(name); ok && other == rest && w <= width && w > most {
+			most, value = w, v
+		}
+	}
+	if most < 0 {
+		value = look[rest]
+	}
+	return value
 }
 
 // isSame reports whether two values are the same to the eye: the shares of red, green and

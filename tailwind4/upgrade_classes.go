@@ -118,6 +118,7 @@ func (u *Upgrader) upgrade(old string) string {
 		(*Upgrader).renameSizes,
 		(*Upgrader).renameCorners,
 		(*Upgrader).keepGradient,
+		(*Upgrader).keepShadow,
 		(*Upgrader).useScreens,
 		(*Upgrader).orderVariants,
 		(*Upgrader).addVar,
@@ -369,6 +370,18 @@ func (u *Upgrader) keepGradient(name string) string {
 	})
 }
 
+// keepShadow marks a shadow whose color comes first, which Tailwind 4 takes for a color.
+func (u *Upgrader) keepShadow(name string) string {
+	return u.rename(name, func(base string) string {
+		value, ok := strings.CutPrefix(base, "shadow-[")
+		color, rest, _ := strings.Cut(value, ")")
+		if ok && !strings.HasPrefix(value, "shadow:") && strings.Contains(color, "(") && strings.Contains(rest, "_") && !strings.ContainsAny(color[:strings.IndexByte(color, '(')], "_,:") {
+			return "shadow-[shadow:" + value
+		}
+		return ""
+	})
+}
+
 // rename gives the utility in a class name another name, which is "" when it keeps its own.
 // base is without variants, prefix and !important.
 func (u *Upgrader) rename(name string, to func(base string) string) string {
@@ -410,27 +423,33 @@ func isSameText(a, b string) bool {
 	return strings.Join(strings.Fields(a), " ") == strings.Join(strings.Fields(b), " ")
 }
 
-// OldValue returns what a variable of the theme was in Tailwind 3, when the project has not
-// set it and it is something else in Tailwind 4: the colors, some shadows and the fonts.
-func (u *Upgrader) OldValue(name string) (value string, ok bool) {
-	from := name
+// OldValue is a variable of the theme that is something else in Tailwind 4.
+type OldValue struct{ Name, Old, Now string }
+
+// OldValues lists the variables that the project has not set and that Tailwind 4 has another
+// value for: colors, some shadows and a font.
+func (u *Upgrader) OldValues() (values []OldValue) {
+	renamed := map[string]string{} // from the new names of sizes
 	for _, size := range newSizes {
-		if size.to == name && size.from != "" {
-			from = size.from
+		if size.from != "" {
+			renamed[size.to] = size.from
 		}
 	}
-	old, isOld := u.old[from]
-	own, isOwn := u.own.resolveKey(themeInline, name)
-	now, isNow := u.ds.theme.resolveKey(themeInline, name)
-	if !isOld || !isOwn || !isNow || now != own || isSameText(old, own) {
-		return "", false
-	}
-	if n, unit, isLength := splitNumber(old); isLength && unit == "px" { // 640px is 40rem
-		if m, other, _ := splitNumber(own); other == "rem" && n == 16*m {
-			return "", false
+	for _, name := range u.own.values.keys() {
+		old, isOld := u.old[cmp.Or(renamed[name], name)]
+		own, isOwn := u.own.resolveKey(themeInline, name)
+		now, isNow := u.ds.theme.resolveKey(themeInline, name)
+		if !isOld || !isOwn || !isNow || now != own || isSameText(old, own) {
+			continue
 		}
+		if n, unit, isLength := splitNumber(old); isLength && unit == "px" { // 640px is 40rem
+			if m, other, _ := splitNumber(own); other == "rem" && n == 16*m {
+				continue
+			}
+		}
+		values = append(values, OldValue{name, old, own})
 	}
-	return old, true
+	return values
 }
 
 func prefixOf(ds *designSystem) string {

@@ -228,6 +228,8 @@ func splitNumber(value string) (n float64, unit string, ok bool) {
 // themeCSS writes the theme as `@theme`. rules come after its variables.
 func (u *Upgrader) themeCSS(theme *tailwind.Obj, resets map[string]bool, rules []*node) string {
 	var sections [][]string
+	var inline []string
+	inlined := ""
 	last, isDone := "", map[string]bool{}
 	add := func(section, line string) {
 		if len(sections) == 0 || section != last {
@@ -272,10 +274,24 @@ func (u *Upgrader) themeCSS(theme *tailwind.Obj, resets map[string]bool, rules [
 		if !strings.HasPrefix(name, "default-") {
 			reset(section, keys[0])
 		}
+		if !u.options.LikeTailwind && keys[0] == "dropShadow" && len(segment(text, ',')) > 1 {
+			// drop-shadow() has a single shadow in it. Tailwind 4 writes one for each only when
+			// it knows the value, and not for a variable
+			inline = append(inline, "  "+escape("--"+name)+": "+text+";\n")
+			return
+		}
 		add(section, escape("--"+name)+": "+text+";")
+		if height := "--" + name + "--line-height"; !u.options.LikeTailwind && keys[0] == "fontSize" && len(keys) == 2 && !resets["fontSize"] && !hasLineHeight(theme, keys[1]) {
+			if _, ok := u.own.resolveKey(0, height); ok {
+				add(section, escape(height)+": initial;")
+			}
+		}
 	})
+	if len(inline) > 0 {
+		inlined = "@theme inline {\n" + strings.Join(inline, "") + "}\n"
+	}
 	if len(sections) == 0 && len(rules) == 0 {
-		return ""
+		return inlined
 	}
 
 	var b strings.Builder
@@ -297,7 +313,22 @@ func (u *Upgrader) themeCSS(theme *tailwind.Obj, resets map[string]bool, rules [
 		}
 	}
 	b.WriteString("}\n")
+	if inlined != "" {
+		b.WriteString("\n" + inlined)
+	}
 	return b.String()
+}
+
+// hasLineHeight reports whether a size for text comes with a line height.
+func hasLineHeight(theme *tailwind.Obj, size string) bool {
+	sizes, _ := theme.Get("fontSize")
+	o, _ := sizes.(*tailwind.Obj)
+	if o == nil {
+		return false
+	}
+	value, _ := o.Get(size)
+	list, _ := value.([]any)
+	return len(list) > 1
 }
 
 // sectionOf is createSectionKey: variables of the same section stand together.

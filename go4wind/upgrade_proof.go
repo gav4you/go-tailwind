@@ -19,9 +19,13 @@ import (
 type LookChange struct {
 	// Old are the classes that set the property in Tailwind 3, and New those in Tailwind 4.
 	Old, New string
+	// Selector is that of a rule of the project, when the change is not about a class.
+	Selector string
 	// Variants are those of the state that this is about, such as "md:hover:", or "".
 	Variants string
 	Property string
+	// WasNothing says that the class did nothing in Tailwind 3, which didn't know it.
+	WasNothing bool
 	// Before and After are the values of the property. "" is for none.
 	Before, After string
 
@@ -41,15 +45,26 @@ func (l LookChange) String() string {
 		}
 		return value + " from " + class
 	}
+	if l.WasNothing {
+		return l.place() + l.New + " did nothing in Tailwind 3, and sets " + l.Property + ": " + l.After + " now" + l.places()
+	}
 	text := l.Property
+	if l.Selector != "" {
+		text = l.Selector + ": " + text
+	}
 	if l.Variants != "" {
 		text = l.Variants + " " + text
 	}
-	text = fmt.Sprintf("%s:%d:%d: %s was %s and is %s now", l.File, l.Line, l.Column, text, from(l.Before, l.Old), from(l.After, l.New))
-	if l.Places > 1 {
-		text += fmt.Sprintf(", in %d places", l.Places)
+	return l.place() + text + " was " + from(l.Before, l.Old) + " and is " + from(l.After, l.New) + " now" + l.places()
+}
+
+func (l LookChange) place() string { return fmt.Sprintf("%s:%d:%d: ", l.File, l.Line, l.Column) }
+
+func (l LookChange) places() string {
+	if l.Places < 2 {
+		return ""
 	}
-	return text
+	return fmt.Sprintf(", in %d places", l.Places)
 }
 
 type fileElements struct {
@@ -105,14 +120,19 @@ func (u *upgrader) prove(root *upgradeSheet) {
 		return
 	}
 	p.old, p.now = look.New(before.CSS), look.New(after)
+	p.ownNames = map[string]bool{}
+	for _, s := range u.order {
+		s.Classes(p.ownNames)
+	}
 	if c.daisyUI != nil {
 		p.plainClasses = newOldClasses(c.alone)
 	}
 	for _, f := range c.elements {
 		for _, element := range f.elements {
-			p.element(f.file, slices.DeleteFunc(element, func(pair upgrade.Pair) bool { return p.isMark(pair) || p.isDrawnAnew(pair) }))
+			p.element(f.file, slices.DeleteFunc(element, func(pair upgrade.Pair) bool { return p.isDrawnAnew(pair) || p.isAwake(f.file, pair) }))
 		}
 	}
+	p.ownRules(root)
 	for _, change := range p.all {
 		u.looks = append(u.looks, *change)
 	}
@@ -133,6 +153,7 @@ type proof struct {
 	seen     map[string]*LookChange
 	all      []*LookChange
 
+	ownNames     map[string]bool // the classes that the stylesheets of the project have rules for
 	plainClasses *oldClasses // without plugins, for a project with daisyUI
 }
 
@@ -143,11 +164,20 @@ func (p *proof) isDrawnAnew(pair upgrade.Pair) bool {
 	return p.plainClasses != nil && len(p.c.old.of(name)) != len(p.plainClasses.of(name))
 }
 
-// isMark reports whether a class is only for the elements in or next to the one with it, which
-// have a class of their own for what that does.
-func (p *proof) isMark(pair upgrade.Pair) bool {
-	name, _, _ := strings.Cut(strings.TrimPrefix(pair.Old, p.c.cfg.Prefix), "/")
-	return name == "group" || name == "peer"
+// isAwake reports whether a class did nothing in Tailwind 3 and does something now, such as
+// `w-18` without that size in the theme.
+func (p *proof) isAwake(file string, pair upgrade.Pair) bool {
+	if pair.Old != pair.New || !p.now.Has(pair.New) || p.c.old.has(pair.Old) || p.old.Has(pair.Old) || p.ownNames[pair.Old] {
+		return false
+	}
+	change := &LookChange{New: pair.New, WasNothing: true}
+	for _, d := range look.Compare(nil, p.now.Of(look.Class{Name: pair.New, Plain: p.plain4(pair.New)})) {
+		if change.Property == "" {
+			change.Property, change.After = d.Property, d.New.Text
+		}
+	}
+	p.add(file, change, pair.Pos)
+	return true
 }
 
 // now4 returns the new name of a class that Tailwind 3 found somewhere in the project.
@@ -242,20 +272,53 @@ func (p *proof) compare(file string, pairs []upgrade.Pair) {
 				Old: d.Old.By, New: d.New.By, Variants: s.text,
 				Property: d.Property, Before: d.Old.Text, After: d.New.Text,
 			}
-			key := strings.Join([]string{change.Old, change.New, change.Property, change.Before, change.After}, "\x00")
-			if known := p.seen[key]; known != nil {
-				known.Places++
-				continue
-			}
-			change.File, change.Places = display(file), 1
+			pos := pairs[0].Pos
 			for _, pair := range places {
 				if pair.Old == change.Old || slices.Contains(strings.Fields(pair.New), change.New) {
-					change.Line, change.Column = position(p.u.texts[file].Old, pair.Pos)
+					pos = pair.Pos
 					break
 				}
 			}
-			p.all = append(p.all, change)
-			p.seen[key] = change
+			p.add(file, change, pos)
+		}
+	}
+}
+
+// add adds a change, or a place to one that is there.
+func (p *proof) add(file string, change *LookChange, pos int) {
+	key := strings.Join([]string{change.Old, change.New, change.Property, change.Before, change.After}, "\x00")
+	if known := p.seen[key]; known != nil {
+		known.Places++
+		return
+	}
+	change.File, change.Places = display(file), 1
+	change.Line, change.Column = position(p.u.texts[file].Old, pos)
+	p.all = append(p.all, change)
+	p.seen[key] = change
+}
+
+// ownRules compares the rules of the project that are for no class or for several, which are
+// those that Tailwind doesn't make by itself.
+func (p *proof) ownRules(root *upgradeSheet) {
+	o := p.u.o
+	o.Version, o.Input, o.InputCSS, o.ConfigPath, o.NoAutoprefixer = 3, "", "@tailwind base; @tailwind components; @tailwind utilities;", p.c.file, true
+	o.Candidates = []string{}
+	alone, err := Build(o)
+	if err != nil {
+		return
+	}
+	theirs := look.New(alone.CSS)
+	for _, where := range p.old.Rules() {
+		old := p.old.Rule(where)
+		if len(theirs.Rule(where)) > 0 {
+			continue
+		}
+		now := p.now.Rule(where)
+		for _, d := range look.Compare(old, now) {
+			if d.Old.Text == "" {
+				continue // the base styles have the same selector
+			}
+			p.add(root.File, &LookChange{Selector: where, Property: d.Property, Before: d.Old.Text, After: d.New.Text}, 0)
 		}
 	}
 }

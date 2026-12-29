@@ -207,26 +207,44 @@ func (u *upgrader) keepValues(root *upgradeSheet, names *tailwind4.Upgrader, css
 	if u.uo.NewLook || u.uo.likeTailwind {
 		return false
 	}
-	var lines []string
+	lead := "--"
+	if c.rules.Prefix != "" {
+		lead += c.rules.Prefix + "-"
+	}
+	isUsed := map[string]bool{}
 	for _, m := range definedVariable.FindAllStringSubmatch(css, -1) {
-		name := m[1]
-		if c.rules.Prefix != "" {
-			name = "--" + strings.TrimPrefix(name, "--"+c.rules.Prefix+"-")
-		}
-		if value, ok := names.OldValue(name); ok && !strings.HasSuffix(name, "--line-height") {
-			if line := name + ": " + value + ";"; !slices.Contains(lines, line) {
-				lines = append(lines, line)
-			}
+		if name, ok := strings.CutPrefix(m[1], lead); ok {
+			isUsed["--"+name] = true
 		}
 	}
-	if len(lines) == 0 {
+	var lines, shadows []string
+	for _, v := range names.OldValues() {
+		if !isUsed[v.Name] && !strings.Contains(css, v.Now) || strings.HasSuffix(v.Name, "--line-height") {
+			continue
+		}
+		if line := v.Name + ": " + v.Old + ";"; strings.HasPrefix(v.Name, "--drop-shadow") {
+			shadows = append(shadows, line)
+		} else {
+			lines = append(lines, line)
+		}
+	}
+	if len(lines)+len(shadows) == 0 {
 		return false
 	}
 	s := root.themeSheet()
 	if s == nil {
 		s = root
 	}
-	s.AddTheme(append([]string{"/* What Tailwind 4 has other values for. Without a line, its new one counts */"}, lines...))
+	const why = "/* What Tailwind 4 has other values for. Without a line, its new one counts */"
+	if len(lines) > 0 {
+		s.AddTheme("", append([]string{why}, lines...))
+	}
+	if len(shadows) > 0 { // Tailwind 4 draws none for two in a variable
+		if len(lines) == 0 {
+			shadows = append([]string{why}, shadows...)
+		}
+		s.AddTheme(" inline", shadows)
+	}
 	u.texts[s.File].New = s.String()
 	return true
 }
