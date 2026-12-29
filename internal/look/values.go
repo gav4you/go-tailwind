@@ -546,6 +546,19 @@ func relation(selector string) string {
 		selector = selector[:at+1] + selector[at+5:end-1] + selector[end:]
 	}
 	selector = tightCombinator.ReplaceAllString(selector, "$1")
+	for {
+		// .peer:hover~:is(.peer:focus~&)
+		at := strings.LastIndex(selector[:max(0, strings.Index(selector, "&"))], ":is(")
+		if at < 1 {
+			break
+		}
+		end := upgrade.EndOfParentheses(selector, at+3)
+		inner := relation(selector[at+4 : max(at+4, end-1)])
+		if !strings.HasPrefix(inner, "&") {
+			break
+		}
+		selector = selector[:at] + inner + selector[end:]
+	}
 	if before, after, ok := strings.Cut(selector, "&"); ok && before != "" && !strings.Contains(after, "&") && !hasCombinator(after) {
 		if outer, isNext := strings.CutSuffix(before, "~"); isNext {
 			selector = "&" + after + ":is(" + outer + "~*)"

@@ -122,14 +122,14 @@ func Upgrade(o Options, uo UpgradeOptions) (res UpgradeResult, err error) {
 		return res, errors.New("go4wind: only a project whose stylesheet and config are files can be upgraded")
 	}
 	err = guard(func() error {
-		u, err := upgradeWith(o, uo, nil)
+		u, err := upgradeWith(o, uo, nil, otherFiles{})
 		if err != nil {
 			return err
 		}
 		// Without one class as a utility, another can lose against it
 		plain := u.losing
-		for len(plain) > 0 {
-			again, err := upgradeWith(o, uo, plain)
+		for tries := 0; len(plain) > 0 && tries < 2; tries++ {
+			again, err := upgradeWith(o, uo, plain, u.others)
 			if err != nil {
 				break
 			}
@@ -149,8 +149,9 @@ func Upgrade(o Options, uo UpgradeOptions) (res UpgradeResult, err error) {
 }
 
 // upgradeWith finds out what has to change when the classes in plain stay rules in a layer.
-func upgradeWith(o Options, uo UpgradeOptions, plain map[string]bool) (*upgrader, error) {
-	u := &upgrader{o: o, uo: uo, plain: plain, losing: map[string]bool{}, sheets: map[string]*upgradeSheet{}, configs: map[string]*upgradeConfig{}, texts: map[string]*UpgradedFile{}}
+// others can be from a run before.
+func upgradeWith(o Options, uo UpgradeOptions, plain map[string]bool, others otherFiles) (*upgrader, error) {
+	u := &upgrader{o: o, uo: uo, plain: plain, others: others, losing: map[string]bool{}, sheets: map[string]*upgradeSheet{}, configs: map[string]*upgradeConfig{}, texts: map[string]*UpgradedFile{}}
 	return u, u.run()
 }
 

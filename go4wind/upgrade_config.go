@@ -417,7 +417,11 @@ func (u *upgrader) nameOptions(c *upgradeConfig) tailwind4.UpgradeOptions {
 			s.Variables(u.variables)
 		}
 	}
-	return tailwind4.UpgradeOptions{Prefix: c.cfg.Prefix, Respell: u.uo.Respell, NewLook: u.uo.NewLook, LikeTailwind: u.uo.likeTailwind, SetsVariable: func(name string) bool { return len(u.variables[name]) > 0 }}
+	sets := func(name string) bool {
+		// A script can set one that only the config names
+		return len(u.variables[name]) > 0 || strings.Contains(c.src, "var("+name+")") || strings.Contains(c.src, "var("+name+",")
+	}
+	return tailwind4.UpgradeOptions{Prefix: c.cfg.Prefix, Respell: u.uo.Respell, NewLook: u.uo.NewLook, LikeTailwind: u.uo.likeTailwind, SetsVariable: sets}
 }
 
 // options are those for a stylesheet of the upgraded project in the folder base. It reads

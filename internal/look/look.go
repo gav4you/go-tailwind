@@ -200,6 +200,8 @@ func (s *Sheet) addValues(in scope, selector string, decls []declaration) {
 		switch {
 		case !strings.HasPrefix(d.prop, "--") || strings.HasPrefix(d.prop, "--tw-") && !isForAll:
 			// a class with --tw-… sets its own
+		case strings.Contains(d.value, "var("+d.prop+")") || strings.Contains(d.value, "var("+d.prop+","):
+			// one that names itself has no value
 		case !isForAll || len(in.conditions) > 0:
 			s.own[d.prop] = true
 		case layer >= s.from[d.prop]:
@@ -252,8 +254,15 @@ func (s *Sheet) Rules() []string { return slices.Sorted(maps.Keys(s.others)) }
 
 // Rule returns what these rules set.
 func (s *Sheet) Rule(where string) map[string]Value {
+	rules, lead := s.others[where], ""
+	if children, ok := strings.CutSuffix(where, between); ok && len(rules) == 0 {
+		// As Tailwind 4 writes it. The names of the properties have the selector then
+		rules, lead, where = s.others[children+newBetween], where+" | ", children+newBetween
+	} else {
+		where = ""
+	}
 	var sets []set
-	for _, r := range s.others[where] {
+	for _, r := range rules {
 		for _, d := range r.decls {
 			for _, d := range expand(d) {
 				sets = append(sets, set{d, r, ""})
@@ -261,7 +270,7 @@ func (s *Sheet) Rule(where string) map[string]Value {
 		}
 	}
 	values := map[string]Value{}
-	s.cascade(sets, "", func(prop string, value Value) { values[prop] = value })
+	s.cascade(sets, where, func(prop string, value Value) { values[strings.TrimPrefix(prop, lead)] = value })
 	return values
 }
 
@@ -310,7 +319,17 @@ func (s *Sheet) Of(classes ...Class) map[string]Value {
 			}
 		}
 	}
+	// A state has the custom properties that the element always has
+	var always []set
+	for _, d := range groups["&"] {
+		if strings.HasPrefix(d.prop, "--") {
+			always = append(always, d)
+		}
+	}
 	for where, sets := range groups {
+		if where != "&" {
+			sets = slices.Concat(always, sets)
+		}
 		s.cascade(sets, where, func(prop string, value Value) { look[prop] = value })
 	}
 	return look

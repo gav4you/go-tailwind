@@ -49,6 +49,8 @@ var (
 	// The same as a list of words, for a Dockerfile or Go
 	programInList = lazyregexp.New(`(["'](?:npx|bunx|pnpx)["']\s*,\s*(?:["'](?:-y|--yes)["']\s*,\s*)?["'])tailwind(?:css)?(@[\w.^~-]+)?(["'])`)
 
+	tailwindName = lazyregexp.New(`(?i)tailwind`)
+
 	option     = lazyregexp.New(`^--?[a-z]`)
 	download   = lazyregexp.New(`(tailwindcss/releases/(?:download/)?v?)3\.\d+(?:\.\d+)?`)
 	versionSet = lazyregexp.New(`(?i)(\btailwind\w*?_?-?version["'\s)}]*(?:\?=|:=|:-|=|:|\s)["'\s]*v?)3\.\d+(?:\.\d+)?\b`)
@@ -64,6 +66,9 @@ var (
 // In Tailwind 4 the package tailwindcss has no program any more, so `npx tailwindcss` fails. The
 // program has no option for a config either, and passes over it without a word.
 func UpgradeCommands(file, src, version string, isOurs func(c Command) bool) (c Commands) {
+	if !tailwindName.MatchString(src) {
+		return Commands{Text: src}
+	}
 	var edits []textEdit
 	isPackage := strings.EqualFold(filepath.Base(file), "package.json")
 	for _, m := range program.FindAllStringSubmatchIndex(src, -1) {

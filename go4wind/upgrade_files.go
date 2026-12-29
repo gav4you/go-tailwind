@@ -1,6 +1,7 @@
 package go4wind
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -21,6 +22,7 @@ import (
 type otherFiles struct {
 	packages, postCSS, commands []string
 	calls                       []call
+	isKnown                     bool // they were looked for
 }
 
 // call is a command that runs Tailwind's program.
@@ -34,6 +36,10 @@ const maxCommands = 1 << 20
 
 // findOthers finds the files. Nothing is changed yet.
 func (u *upgrader) findOthers() error {
+	if u.others.isKnown {
+		return nil
+	}
+	u.others.isKnown = true
 	add := func(file string, copied bool) {
 		file, err := filepath.Abs(file)
 		if err != nil || copied || slices.Contains(u.others.commands, file) || slices.Contains(u.others.postCSS, file) {
@@ -63,11 +69,17 @@ func (u *upgrader) findOthers() error {
 	for _, file := range workflows {
 		add(file, false)
 	}
-	for _, file := range u.others.commands {
+	files := u.others.commands
+	u.others.commands = nil
+	for _, file := range files {
 		b, err := jsmodule.FromDisk(file)
 		if err != nil {
 			return err
 		}
+		if !bytes.Contains(bytes.ToLower(b), []byte("tailwind")) {
+			continue
+		}
+		u.others.commands = append(u.others.commands, file)
 		for _, cmd := range upgrade.UpgradeCommands(file, string(b), tailwind4.Version, func(upgrade.Command) bool { return false }).Found {
 			u.others.calls = append(u.others.calls, call{cmd, file})
 		}
