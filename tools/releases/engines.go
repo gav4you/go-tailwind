@@ -72,6 +72,7 @@ var engines = []engine{
 		record: [][]script{
 			{{file: "harvest-tailwind-tests.cjs", source: true}},
 			{{file: "make-class-fixtures.cjs"}},
+			{{file: "make-order-fixtures.cjs"}},
 			{{file: "make-tailwind-full.cjs"}},
 			// The third reads what the other two write
 			{{file: "make-apply-fixtures.cjs"}, {file: "make-variant-fixture.cjs"}, {file: "make-settings-fixtures.cjs"}},
@@ -171,4 +172,5 @@ var otherScripts = map[string]string{
 	"reference/tailwind4/canonicalize.mjs":         "needs corrections of Tailwind that are in no release yet",
 	"reference/tailwind4/harvest-canonicalize.mjs": "needs corrections of Tailwind that are in no release yet",
 	"reference/make-merge-fixtures.cjs":            "is about tailwind-merge",
+	"reference/make-prettier-fixtures.mjs":         "is about Prettier and its plugin for Tailwind",
 }

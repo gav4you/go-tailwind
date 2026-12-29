@@ -209,7 +209,7 @@ Most files are named after the one they are a port of, and the functions are in 
 | `classes.go` | `intellisense.ts` |
 | `canonicalize_candidates.go`, `canonicalize_signatures.go`, `canonicalize_collapse.go` | `canonicalize-candidates.ts`, its steps in the order of the file, its caches, and `collapseCandidates` |
 | `calc.go`, `expand_declaration.go`, `print_candidate.go` | `constant-fold-declaration.ts` and `canonicalize-calc-expressions.ts`, `expand-declaration.ts`, `printCandidate` and `printVariant` in `candidate.ts` |
-| `class_order.go`, `../internal/cli/canonicalize.go` | `sort.ts`, `packages/@tailwindcss-cli/src/commands/canonicalize/index.ts` |
+| `class_order.go`, `../internal/cli/canonicalize.go` | `sort.ts` (see "Sorted class names" in the main `NOTES.md`), `packages/@tailwindcss-cli/src/commands/canonicalize/index.ts` |
 | `suggestions.go`, `suggestions.txt` | the calls of `suggest` in `createUtilities`: the values that editors show |
 | `arbitrary_value.go` | `decode-arbitrary-value.ts`, `math-operators.ts`, `is-valid-arbitrary.ts` |
 | `data_type.go` | `infer-data-type.ts`, `is-color.ts`, `dimensions.ts` |
