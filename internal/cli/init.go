@@ -138,9 +138,13 @@ func inNodeBuild(r *setup.Result) string {
     %s %s -o %s
 `, config, stylesheet, b.Package, howToRun(), b.Option, plugin)
 		if len(b.Changes) > 0 {
-			fmt.Fprintf(text, "\nThen change this in %s:\n\n", config)
-			for _, c := range b.Changes {
-				fmt.Fprintf(text, "    - %s\n    + %s\n", c.Old, c.New)
+			next := "Then change this"
+			for _, b := range append([]*setup.NodeBuild{b}, b.Also...) {
+				fmt.Fprintf(text, "\n%s in %s:\n\n", next, filepath.ToSlash(b.Config))
+				for _, c := range b.Changes {
+					fmt.Fprintf(text, "    - %s\n    + %s\n", c.Old, c.New)
+				}
+				next = "And this"
 			}
 		} else {
 			fmt.Fprintf(text, `
