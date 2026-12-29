@@ -231,10 +231,10 @@
 						{"name": "`--config`", "has": "yes"},
 						{"name": "`--no-autoprefixer`", "has": "yes"},
 						{"name": "`--help` in version 3", "has": "yes"},
-						{"name": "`canonicalize`", "has": "no"},
-						{"name": "`canonicalize --css`", "has": "no"},
-						{"name": "`canonicalize --format`", "has": "no"},
-						{"name": "`canonicalize --stream`", "has": "no"},
+						{"name": "`canonicalize`", "has": "yes"},
+						{"name": "`canonicalize --css`", "has": "yes"},
+						{"name": "`canonicalize --format`", "has": "yes"},
+						{"name": "`canonicalize --stream`", "has": "yes"},
 						{"name": "`--postcss` in version 3", "has": "no"},
 						{"name": "`init --esm`", "has": "no"},
 						{"name": "`init --ts`", "has": "no"},
@@ -243,11 +243,10 @@
 						{"name": "the timings of `DEBUG=tailwindcss`", "has": "no"}
 					],
 					"full": "Each does the same as with Tailwind",
-					"missing": "The command canonicalize with its three options, --postcss and four options of init in version 3, and how long each step takes",
+					"missing": "--postcss and four options of init in version 3, and how long each step takes",
 					"work": "medium",
 					"how": "The list below, against its code",
-					"measured": "2026-12-28",
-					"waiting": {"have": 23, "pulls": [251]}
+					"measured": "2026-12-29"
 				},
 				{
 					"name": "Watching",
@@ -313,14 +312,11 @@
 				{
 					"name": "Shorten class names",
 					"counts": "Tailwind's tests for it",
-					"have": 0,
+					"have": 1909,
 					"of": 1909,
 					"full": "All of its tests pass",
-					"missing": "The whole tool, which is built",
-					"work": "large",
 					"how": "Count of `canonicalize-candidates.test.ts` and `canonicalize.test.ts`",
-					"measured": "2026-12-28",
-					"waiting": {"have": 1909, "pulls": [251]}
+					"measured": "2026-12-29"
 				},
 				{
 					"name": "Upgrade from version 3 to 4",
@@ -337,7 +333,7 @@
 					"name": "Sort class names",
 					"counts": "abilities",
 					"list": [
-						{"name": "the order of the class names", "has": "no"},
+						{"name": "the order of the class names", "has": "yes"},
 						{"name": "in HTML and templ", "has": "no"},
 						{"name": "in Go and JavaScript", "has": "no"},
 						{"name": "in functions such as `cn()`", "has": "no"},
@@ -345,11 +341,10 @@
 						{"name": "without spaces and duplicates", "has": "no"}
 					],
 					"full": "Order of the class names; in HTML and templ; in Go and JavaScript; in functions; in `@apply`; spaces and duplicates removed",
-					"missing": "Everything that changes files. The order itself is part of the tool that shortens",
+					"missing": "Everything that changes files. The order itself is there, as part of the tool that shortens",
 					"work": "medium",
 					"how": "The list below, against its code",
-					"measured": "2026-12-28",
-					"waiting": {"have": 1, "pulls": [251]}
+					"measured": "2026-12-29"
 				},
 				{
 					"name": "Editors",
@@ -389,7 +384,7 @@
 					"list": [
 						{"name": "`getClassList`", "has": "yes"},
 						{"name": "`getVariants`", "has": "yes"},
-						{"name": "`getClassOrder`", "has": "no"},
+						{"name": "`getClassOrder`", "has": "yes"},
 						{"name": "`parseCandidate`", "has": "no"},
 						{"name": "`parseVariant`", "has": "no"},
 						{"name": "`compileAstNodes`", "has": "no"},
@@ -398,16 +393,15 @@
 						{"name": "`getVariantOrder`", "has": "no"},
 						{"name": "`resolveThemeValue`", "has": "no"},
 						{"name": "`trackUsedVariables`", "has": "no"},
-						{"name": "`canonicalizeCandidates`", "has": "no"},
+						{"name": "`canonicalizeCandidates`", "has": "yes"},
 						{"name": "`candidatesToCss`", "has": "no"},
 						{"name": "`candidatesToAst`", "has": "no"}
 					],
 					"full": "Each has its counterpart in Go",
-					"missing": "Order, CSS of one class, its parts, and values of the theme. Some come with the tool that shortens",
+					"missing": "CSS of one class, its parts, and values of the theme",
 					"work": "small",
 					"how": "Count of the functions in `design-system.ts`",
-					"measured": "2026-12-28",
-					"waiting": {"have": 4, "pulls": [251]}
+					"measured": "2026-12-29"
 				}
 			]
 		},
@@ -430,14 +424,14 @@
 				{
 					"name": "Corrections that wait for a release",
 					"counts": "corrections on its main branches",
-					"have": 15,
+					"have": 23,
 					"of": 50,
 					"full": "Each is right in go4wind, or built",
 					"missing": "Three belong to the upgrade, which is missing",
 					"work": "large",
 					"how": "The unreleased notes of both branches, each tried. Three more need nothing",
-					"measured": "2026-12-28",
-					"waiting": {"have": 47, "pulls": [248, 249, 251]}
+					"measured": "2026-12-29",
+					"waiting": {"have": 47, "pulls": [248, 249]}
 				},
 				{
 					"name": "Packages that are part of go4wind",

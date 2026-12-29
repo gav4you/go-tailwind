@@ -166,5 +166,9 @@ var otherScripts = map[string]string{
 	"reference/tailwind4/export-daisyui.mjs":   "is about daisyUI",
 	"reference/tailwind4/export-packages.mjs":  "is about tw-animate-css and shadcn",
 	"reference/export-flowbite.cjs":            "is about Flowbite",
-	"reference/make-merge-fixtures.cjs":        "is about tailwind-merge",
+	// From Tailwind's next release on they belong to its engine, see "Shorter class names" in
+	// tailwind4/NOTES.md
+	"reference/tailwind4/canonicalize.mjs":         "needs corrections of Tailwind that are in no release yet",
+	"reference/tailwind4/harvest-canonicalize.mjs": "needs corrections of Tailwind that are in no release yet",
+	"reference/make-merge-fixtures.cjs":            "is about tailwind-merge",
 }

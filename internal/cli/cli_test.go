@@ -39,6 +39,16 @@ func TestHeadroom(t *testing.T) {
 		metrics.Read(s)
 		return s[0].Value.Uint64()
 	}
+	wait := func(is func() bool) {
+		t.Helper()
+		for start := time.Now(); !is(); time.Sleep(time.Millisecond) {
+			if runtime.GC(); time.Since(start) > time.Minute {
+				t.Fatalf("GOGC is still %d", percent())
+			}
+		}
+	}
+	// A command that another test ran may have left it at 1600, until the next collection.
+	wait(func() bool { return percent() != 1600 })
 	defer debug.SetGCPercent(debug.SetGCPercent(50))
 	head := headroom()
 	if got := percent(); got != 50 {
@@ -46,11 +56,7 @@ func TestHeadroom(t *testing.T) {
 	}
 	debug.SetGCPercent(100)
 	head = headroom()
-	for start := time.Now(); percent() != 100; time.Sleep(time.Millisecond) {
-		if runtime.GC(); time.Since(start) > time.Minute {
-			t.Fatalf("GOGC is still %d", percent())
-		}
-	}
+	wait(func() bool { return percent() == 100 })
 	runtime.KeepAlive(head)
 }
 

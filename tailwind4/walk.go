@@ -164,6 +164,19 @@ func (v *visit[T]) index() int { return v.stack[len(v.stack)-1].index() }
 // after lists the node's siblings that come after it.
 func (v *visit[T]) after() []T { return v.stack[len(v.stack)-1].after() }
 
+// siblings lists the nodes that are in the same list now, the node itself too.
+func (v *visit[T]) siblings() []T {
+	f := &v.stack[len(v.stack)-1]
+	if f.new == nil {
+		return *f.nodes
+	}
+	nodes := slices.Clone(f.new.done)
+	for _, n := range slices.Backward(f.new.added) {
+		nodes = append(nodes, n)
+	}
+	return append(nodes, (*f.nodes)[f.offset:]...)
+}
+
 // path lists the node's ancestors, outermost first.
 func (v *visit[T]) path() []T {
 	path := make([]T, 0, len(v.stack))

@@ -282,13 +282,19 @@ func (a *pluginAPI) matchUtilities(utilities, from any) {
 		add("")
 		a.ds.utilities.suggest(name, func() []suggestion {
 			var all []suggestion
+			var modifiers []string // none for `any`
+			if values, ok := options.get("modifiers").(*tailwind.Obj); ok {
+				for name := range entries(values) {
+					modifiers = append(modifiers, name)
+				}
+			}
 			for value := range entries(options.values("values")) {
 				switch value {
 				case "__BARE_VALUE__", cssValues:
 				case "DEFAULT":
-					all = append(all, suggestion{"", negative})
+					all = append(all, suggestion{"", negative, modifiers})
 				default:
-					all = append(all, suggestion{value, negative})
+					all = append(all, suggestion{value, negative, modifiers})
 				}
 			}
 			return all
