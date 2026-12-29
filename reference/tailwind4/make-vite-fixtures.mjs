@@ -338,6 +338,59 @@ async function buildBothAndWatch(plugin, isSvelteKit) {
   return out
 }
 
+/**
+ * Runs `vite build --watch` while something happens of which no version of Vite hears: a stylesheet is saved while the first
+ * build still reads files, and a folder comes and goes that has nothing in it. Returns the builds and classes after each.
+ */
+async function buildAndMiss(plugin) {
+  const folder = write({ 'main.js': 'import "./app.css"\nimport "virtual.css"', 'app.css': '.first { color: red }' }), sub = path.join(folder, 'sub')
+  const css = '@import "tailwindcss/utilities" source("./sub");\n.second { color: red }'
+  let builds = 0, isWrong = false, isLate = false
+  const late = {
+    name: 'late',
+    resolveId: (id) => (id === 'virtual.css' ? '\0virtual.css' : undefined), // no file has such a name
+    load: (id) => (id === '\0virtual.css' ? '.virtual { color: red }' : undefined),
+    async buildEnd() {
+      if (isLate) return
+      isLate = true
+      await sleep(50)
+      save(path.join(folder, 'app.css'), css)
+    },
+  }
+  const output = { assetFileNames: 'app.css' }
+  const watcher = await vite.build(settings(folder, {}, { plugins: [plugin, late], build: { watch: {}, rollupOptions: { input: path.join(folder, 'main.js'), output } } }))
+  watcher.on('event', ({ code }) => {
+    if (code === 'START' || code === 'ERROR') isWrong = code === 'ERROR'
+    builds += code === 'END'
+  })
+  const out = []
+  const steps = [['start'], ['the save'], ['a folder', () => fs.mkdirSync(sub)], ['nothing'], ['no folder', () => fs.rmdirSync(sub)], ['nothing']]
+  for (const [name, step] of steps) {
+    step?.()
+    for (const end = Date.now() + (name === 'nothing' ? 1500 : LONGEST); !builds && Date.now() < end; ) await sleep(20)
+    await sleep(name === 'start' ? 0 : 500)
+    out.push(`${name}: ${builds} build, ${isWrong ? 'a mistake' : fs.readFileSync(path.join(folder, 'dist/app.css'), 'utf8').match(/\.(first|second)/g)}`)
+    builds = 0
+  }
+  await watcher.close()
+  fs.rmSync(folder, { recursive: true })
+  return out
+}
+
+/** Builds a stylesheet as in a build that watches, and returns which files the plugin names in which hook. */
+async function nameFiles(plugin, meta) {
+  const folder = write({ 'src/app.css': '@import "tailwindcss";', 'a.html': 'm-1' })
+  const config = await vite.resolveConfig(settings(folder, {}, { plugins: [plugin] }), 'build')
+  const named = []
+  const addWatchFile = (hook) => (name) => named.push(`${path.basename(name).replace(/^go4wind-.+/, 'the signal')} in ${hook}`)
+  const contextOf = (hook) => ({ meta, environment: { name: 'client', config }, warn() {}, addWatchFile: addWatchFile(hook) })
+  const id = vite.normalizePath(path.join(folder, 'src/app.css'))
+  plugin.buildStart.call(contextOf('buildStart'))
+  await plugin.transform.handler.call(contextOf('transform'), fs.readFileSync(id, 'utf8'), id)
+  fs.rmSync(folder, { recursive: true })
+  return named.sort()
+}
+
 const [program = buildProgram('-vite-plugin', 'go4wind.mjs'), part, parts] = process.argv.slice(2)
 const { default: plugin } = await import(pathToFileURL(path.join(path.dirname(program), 'go4wind.mjs')))
 const go4wind = (options) => plugin({ ...options, command: program })
@@ -421,15 +474,31 @@ if (parts) {
   ]
   const kinds = { script: ['/app.css'], text: ['full-reload *', '/other.css, full-reload *', 'main.js,other.css,app.css'], link: ['/app.css?direct'] }
   for (const [kind, told] of Object.entries(kinds)) check(`files in the dev server, for a page with the stylesheet from a ${kind}`, mended(...told), await mendFiles(go4wind(), kind))
-  const [added, watched, ...watchedBoth] = await Promise.all([addFiles(go4wind()), buildAndWatch(go4wind()), buildBothAndWatch(go4wind(), false), buildBothAndWatch(go4wind(), true)])
+  const missed = [
+    'start: 1 build, .first',
+    'the save: 1 build, a mistake',
+    'a folder: 1 build, .second',
+    'nothing: 0 build, .second',
+    'no folder: 1 build, a mistake',
+    'nothing: 0 build, a mistake',
+  ]
+  const [added, watched, watchedMore, ...watchedBoth] = await Promise.all([
+    addFiles(go4wind()),
+    buildAndWatch(go4wind()),
+    buildAndMiss(go4wind()),
+    buildBothAndWatch(go4wind(), false),
+    buildBothAndWatch(go4wind(), true),
+  ])
   check('new files in the dev server', wanted, added)
   check('vite build --watch', built, watched)
+  check('vite build --watch, and what Vite does not hear of', missed, watchedMore)
   check('vite build --watch with two builds', [builtBoth, builtBoth], watchedBoth)
-  // The watcher of Vite 5 to 7 ignores what matches a pattern that it no longer gets
-  const folder = write({ 'src/app.css': '@import "tailwindcss";' })
-  const [{ globs }] = await run(go4wind(), folder, { command: 'build', meta: { watchMode: true } })
-  check('patterns in vite build --watch', [], globs)
-  fs.rmSync(folder, { recursive: true })
+  // The watcher of Vite 5 to 7 ignores what matches a pattern that it no longer gets. And a file that is named in
+  // transform it loses when an editor puts a new one in its place. So each build has to make the stylesheets again
+  const meta = { rollupVersion: '4.71.1', watchMode: true }, names = ['a.html', 'the signal']
+  check('files in vite build --watch of Vite 5 to 7', names.map((name) => `${name} in buildStart`), await nameFiles(go4wind(), meta))
+  check('files in vite build --watch', names.map((name) => `${name} in transform`), await nameFiles(go4wind(), { ...meta, rolldownVersion: '1.0.0' }))
+  check('stylesheets in vite build --watch of Vite 5 to 7', ['true', 'undefined'], ['a.css', 'a.js'].map((id) => `${go4wind().shouldTransformCachedModule.handler({ id })}`))
   const isKept = []
   go4wind().configureVitest({ defineCacheKeyGenerator: (keyOf) => isKept.push(...['app.css?inline', 'app.vue?vue&type=style&index=0&lang.css', 'app.vue'].map((id) => keyOf({ id }) !== false)) })
   check('what Vitest keeps on the disk', [false, false, true], isKept)

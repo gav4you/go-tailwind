@@ -334,6 +334,45 @@ func TestStdioTailwind4Modules(t *testing.T) {
 	}
 }
 
+// TestStdioTailwind4Missing: the plugins hear which folders and files a stylesheet names that
+// are not there yet, so that a build starts when they come.
+func TestStdioTailwind4Missing(t *testing.T) {
+	p := newProject(t, map[string]string{"web/src/there/a.html": "flex", "web/src/b.html": "grid"})
+	const css = `@import "tailwindcss";
+		@source "../../views";
+		@source "../a/{b,c}/*.html";
+		@source "./one.html";
+		@source "./there";
+		@source "./b.html";
+		@source "./there/**/*.none";
+		@source not "./nobody";
+		@source inline("m-1");`
+	file, dir := p.path("web/src/app.css"), p.path("web")
+	b := startStdio(t, Options{})
+	expect := func(css, reason string, names ...string) {
+		t.Helper()
+		want := []string{}
+		for _, name := range names {
+			want = append(want, p.path(name))
+		}
+		for tool, req := range map[string]stdioRequest{
+			"PostCSS": {Tree: treeOf(t, css, file), From: file, Dir: dir},
+			"webpack": {CSS: css, From: file, Dir: dir, Webpack: &webpackRequest{File: file}},
+		} {
+			got := b.ask(req)
+			if (got.Error == nil) != (reason == "") || got.Error != nil && got.Error.Reason != reason {
+				t.Errorf("%s: error %v, want %q", tool, got.Error, reason)
+			}
+			if !slices.Equal(got.Missing, want) {
+				t.Errorf("%s: missing %q, want %q", tool, got.Missing, want)
+			}
+		}
+	}
+	expect(css, "", "views", "web/a/b", "web/a/c", "web/src/one.html")
+	expect(`@import "tailwindcss" source("../../views/**/*.html");`, "The `source(../../views/**/*.html)` does not exist or is not a directory.", "views")
+	expect(`@import "tailwindcss" source("./there");`, "")
+}
+
 // TestStdioTailwind4Places: PostCSS counts the places in a file from after its
 // byte order mark.
 func TestStdioTailwind4Places(t *testing.T) {

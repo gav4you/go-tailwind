@@ -30,7 +30,7 @@ const require = createRequire(import.meta.url)
 const tailwindcss = require('@tailwindcss/webpack')
 
 /** Has a loader build a stylesheet, again after each edit, and returns all that it did. */
-async function run(loader, folder, { from = 'src/app.css', query = '', css, options = {}, mode, edits = [] }) {
+async function run(loader, folder, { from = 'src/app.css', query = '', css, options = {}, mode, edits = [], missing = new Set() }) {
   const short = shortener(folder)
   const file = path.join(folder, from)
   const { log, warn, error } = console
@@ -50,6 +50,7 @@ async function run(loader, folder, { from = 'src/app.css', query = '', css, opti
           async: () => (error, css) => (error ? reject(error) : resolve(css)),
           addDependency: (name) => files.add(name),
           addContextDependency: (name) => folders.add(name),
+          addMissingDependency: (name) => missing.add(short(name)),
           emitWarning: (warning) => step.warnings.push(warning.message),
         }, text)
       })
@@ -74,6 +75,12 @@ async function compare(go4wind, { name, files, dir = '.', options = {}, at = UNK
   const folder = write(files)
   process.chdir(path.join(folder, dir))
   if (options.base) options = { ...options, base: path.join(folder, options.base) }
+  /** The folders of files, without the one of the project. */
+  const placesOf = (names) => {
+    const all = new Set(names.map((name) => path.dirname(path.join(folder, name))))
+    all.delete(path.resolve(options.base ?? '.'))
+    return [...all].map(shortener(folder)).sort()
+  }
   let want = await run(tailwindcss, folder, { ...c, options })
   undoEdits(folder, files, c.edits)
   talk.length = 0
@@ -87,6 +94,8 @@ async function compare(go4wind, { name, files, dir = '.', options = {}, at = UNK
     if (step.error) step.at ??= at === UNKNOWN ? got[i].at : at
     if (CRASH.test(step.error)) step.error = got[i].error // a mistake that npm does not expect
     if (step.error && i) step.files = got[i].files // npm's can be those of the build before
+    // With a mistake, ours names the folders where a file could come that is missing, but not the one of the project
+    if (step.error && placesOf([c.from ?? 'src/app.css', ...got[i].files]).join() === got[i].folders.join()) got[i].folders = step.folders
     check(i ? `${name}, edit ${i}` : name, step, got[i])
   }
   process.chdir(top)
@@ -162,6 +171,15 @@ const RSBUILD_CASES = [
   { name: 'a mistake', files: { 'src/base.module.css': '@reference "./app.css";\n.base { @apply nope; }' } },
 ]
 
+/**
+ * What a stylesheet names and is not there yet. Only ours says so, because then webpack builds again when it comes.
+ * Turbopack stops with an error if such a path is not in its root.
+ */
+const MISSING = {
+  files: { 'src/app.css': '@import "tailwindcss";\n@source "../views";\n@source "../a/*.html";\n@source "./one.html";\n@source "./there";', 'src/there/a.html': 'flex' },
+  names: { webpack: ['a', 'src/one.html', 'views'], Turbopack: [] },
+}
+
 const [program = buildProgram('-webpack-loader', 'go4wind-loader.cjs'), part, parts] = process.argv.slice(2)
 const go4wind = { command: program, loader: require(path.join(path.dirname(program), 'go4wind-loader.cjs')) }
 const OPTIONS = [{}, { optimize: true }, { optimize: { minify: false } }]
@@ -175,6 +193,14 @@ if (parts) {
   const cases = []
   for (const c of WEBPACK_CASES) cases.push(await compare(go4wind, c))
   if (isForRecords) writeFixture('webpack', { cases })
+  for (const [bundler, names] of Object.entries(MISSING.names)) {
+    const folder = write(MISSING.files), missing = new Set()
+    if (bundler === 'Turbopack') process.env.TURBOPACK = '1'
+    await run(go4wind.loader, folder, { missing, options: { command: go4wind.command } })
+    check(`what is not there yet, with ${bundler}`, names, [...missing].sort())
+    fs.rmSync(folder, { recursive: true })
+  }
+  delete process.env.TURBOPACK
   for (const { name, options, config = {}, files } of RSBUILD_CASES) {
     const folder = write({ ...site, ...files })
     const want = await buildSite(pluginTailwindcss(options), folder, config)

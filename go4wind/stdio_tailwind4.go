@@ -259,6 +259,11 @@ func (s *stdio) buildSheet(b *Builder, a *stdioAnswer) (*tailwind4Engine, error)
 		return engine, nil
 	}
 	a.Files, a.Globs = b.watchedFiles()
+	if b.scan != nil {
+		a.Missing = b.scan.Missing()
+	} else if b.noRoot != "" {
+		a.Missing = []string{b.noRoot}
+	}
 	if a.Unchanged || err != nil { // then res is that of the last good build
 		return engine, err
 	}

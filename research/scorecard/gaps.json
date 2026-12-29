@@ -1846,6 +1846,26 @@
 		{
 			"area": "build",
 			"section": "Watching",
+			"need": "vite build --watch notices saves after a change of the branch",
+			"tailwind": "With Vite 5 to 7 it never hears of a file again that git has changed",
+			"go4wind": "yes",
+			"how": "Arrives",
+			"sources": ["https://github.com/gav4you/go-tailwind/blob/main/NOTES.md"],
+			"checked": "test"
+		},
+		{
+			"area": "build",
+			"section": "Watching",
+			"need": "A build of webpack or Rspack goes on when a missing stylesheet comes",
+			"tailwind": "Waits until another file is saved",
+			"go4wind": "yes",
+			"how": "Arrives",
+			"sources": ["https://github.com/gav4you/go-tailwind/blob/main/NOTES.md"],
+			"checked": "test"
+		},
+		{
+			"area": "build",
+			"section": "Watching",
 			"need": "Folders on a network or in a container",
 			"tailwind": "Needs an option",
 			"go4wind": "yes",

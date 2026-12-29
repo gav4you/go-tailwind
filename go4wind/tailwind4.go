@@ -106,7 +106,7 @@ func (b *Builder) compile() error {
 	if err != nil {
 		return err
 	}
-	b.loaded, b.names, b.scan = nil, nil, nil
+	b.loaded, b.names, b.scan, b.noRoot = nil, nil, nil, ""
 	type name struct{ id, base string }
 	imported := map[name]tailwind4.Stylesheet{}
 	options.LoadStylesheet = func(id, base string) (tailwind4.Stylesheet, error) {
@@ -164,7 +164,7 @@ func (b *Builder) compile() error {
 	}
 	folder, err := findRoot(c.Root())
 	if err != nil {
-		b.missing = true
+		b.missing, b.noRoot = true, rootFolder(c.Root())
 		return err
 	}
 	if b.sheet == nil { // Tailwind's own plugins go on without the folder
@@ -423,17 +423,24 @@ func (b *Builder) stylesheet() (compile func(tailwind4.Options) (*tailwind4.Comp
 	return func(o tailwind4.Options) (*tailwind4.Compiler, error) { return tailwind4.Compile(css, o) }, options, nil
 }
 
-// findRoot returns the folder that the stylesheet names with `source(…)`, up to where a
-// pattern starts in it, or "" for none. It has to exist.
-func findRoot(root *tailwind4.Root) (folder string, err error) {
+// rootFolder returns the folder that the stylesheet names with `source(…)`, up to where a
+// pattern starts in it, or "" for none.
+func rootFolder(root *tailwind4.Root) string {
 	if root == nil || root.None {
-		return "", nil
+		return ""
 	}
-	folder = root.Pattern
+	folder := root.Pattern
 	if i := strings.IndexAny(folder, "*{"); i >= 0 {
 		folder = folder[:strings.LastIndexByte(folder[:i], '/')+1]
 	}
-	folder = jsmodule.OnDisk(jsmodule.From(root.Base, folder))
+	return jsmodule.OnDisk(jsmodule.From(root.Base, folder))
+}
+
+// findRoot is rootFolder for one that has to exist.
+func findRoot(root *tailwind4.Root) (folder string, err error) {
+	if folder = rootFolder(root); folder == "" {
+		return "", nil
+	}
 	if info, err := os.Stat(folder); err != nil || !info.IsDir() {
 		return "", &tailwind4.Error{Message: fmt.Sprintf("The `source(%s)` does not exist or is not a directory.", root.Pattern), Place: root.Place}
 	}

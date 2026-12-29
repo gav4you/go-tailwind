@@ -54,6 +54,7 @@ type Builder struct {
 	loaded  []string           // the files that the stylesheet for Tailwind 4 names, but none of an installed plugin
 	names   []named            // what is in it instead of their paths
 	scan    *scanner.Search    // the last search of Tailwind 4's scanner, or nil
+	noRoot  string             // the folder that the stylesheet names with `source(…)`, if it is not there, or ""
 	libs    libraryTracker     // the component libraries that content files import
 	files   map[string]*source // the content files, libraries included
 	content content            // their candidates

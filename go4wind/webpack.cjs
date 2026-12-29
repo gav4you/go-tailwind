@@ -34,7 +34,7 @@
 'use strict'
 
 const { spawn } = require('child_process')
-const { resolve } = require('path')
+const { dirname, resolve } = require('path')
 
 module.exports = function (css) {
   const done = this.async()
@@ -63,10 +63,11 @@ async function build(loader, css) {
   const options = loader.getOptions() ?? {}
   const optimize = options.optimize ?? process.env.NODE_ENV === 'production'
   const { resource, resourcePath } = loader
+  const dir = resolve(options.base ?? '.')
   const answer = await ask(options.command ?? go4wind, {
     css,
     from: resource,
-    dir: resolve(options.base ?? '.'),
+    dir,
     optimize: Boolean(optimize),
     minify: Boolean(typeof optimize === 'object' ? optimize.minify : optimize),
     webpack: { file: resourcePath, sourceMap: Boolean(loader.sourceMap) },
@@ -74,8 +75,15 @@ async function build(loader, css) {
 
   for (const file of answer.files) loader.addDependency(file)
   for (const { dir } of answer.globs) loader.addContextDependency(dir)
+  // When one of these comes, it can have classes. Turbopack stops with an error if it is not in its root
+  const missing = process.env.TURBOPACK ? [] : answer.missing ?? []
+  for (const path of missing) loader.addMissingDependency(path)
   for (const warning of answer.warnings) loader.emitWarning(new Error(warning))
   if (answer.error) {
+    // If a file is missing, it can come in these folders. The one of the project is left
+    // out, because the build can write there, and would start again each time
+    const folders = [resourcePath, ...answer.files].map((file) => dirname(resolve(file)))
+    for (const folder of new Set(folders)) if (folder !== dir) loader.addContextDependency(folder)
     const { reason, file, line, column } = answer.error
     const place = line ? `${file === resource ? resourcePath : file}:${line}:${column}: ` : ''
     throw Object.assign(new Error(place + reason), { hideStack: true }) // which has only this file in it

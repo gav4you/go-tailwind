@@ -27,7 +27,7 @@ const root = path.join(here, '../..')
 // the test, which build the recorded cases in Node with go4wind's plugins and the real ones.
 // With a seed, the Go test makes the cases itself, from the seed in that variable, and has a
 // browser judge them, or compares two ways to write the same page. Those with walks have a
-// program that goes through a front end in a browser for a minute. The others are Go fuzz
+// program that goes through front ends for a minute, while they change. The others are Go fuzz
 // tests, which mostly look for crashes. minimize is how much Go does to make each new input
 // shorter: by default it spends up to a minute.
 const HUNTS = {
@@ -58,6 +58,7 @@ const HUNTS = {
   components: { title: 'go4wind check: pages cut into components', pkg: 'go4wind', test: 'TestCheckComponents', seed: 'COMPONENTS_SEED' },
   live: { title: 'Live reload: pages of an app that changes', pkg: 'go4windhttp', test: 'TestLiveInBrowser', seed: 'LIVE_SEED' },
   vite: { title: "Vite's dev server: pages of a front end that changes", walks: 'reference/tailwind4/dev-server.mjs' },
+  watching: { title: 'Builds that watch a front end that changes', walks: 'reference/tailwind4/watched-builds.mjs', tools: ['webpack', 'webpack-postcss', 'rspack', 'rspack-postcss'] },
   build: { title: 'Crashes: Tailwind 3', pkg: 'tailwind', test: 'FuzzBuild' },
   config: { title: 'Crashes: tailwind.config.js', pkg: 'tailwind', test: 'FuzzReadConfig' },
   minify: { title: 'Crashes: minifier', pkg: 'internal/lightningcss', test: 'FuzzRun' },
@@ -78,6 +79,7 @@ const [, , what, minutes, seed, folder] = process.argv
 const end = Date.now() + minutes * 60e3
 const results = what.split(',').map((name) => ({ name, title: HUNTS[name].title, compared: 0, differences: [] }))
 const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'hunt-'))
+process.on('exit', () => fs.rmSync(temp, { recursive: true, force: true, maxRetries: 5 }))
 fs.mkdirSync(folder, { recursive: true })
 
 /**
@@ -159,20 +161,28 @@ function judge(result, seed) {
   result.differences.push({ different: count('wrong, ') || 1, repeat: `${driver}${variable}=${seed} go test -run ${test} ./${pkg}`, output: lines.slice(0, 5000) })
 }
 
-let walked = 0
-/** One round of walks, with each version of Vite in turn that is there. */
+const walked = {}
+/** One round of walks. What `npm ci` has installed takes turns: the versions of Vite, and for builds that watch the other tools. */
 function walk(result, seed) {
-  const { walks } = HUNTS[result.name]
-  const packages = 'reference/vite/node_modules'
-  const older = fs.existsSync(path.join(root, packages)) ? fs.readdirSync(path.join(root, packages)).filter((name) => /^vite\d+$/.test(name)) : []
-  const VITE = ['', ...older.map((name) => `${packages}/${name}`)][walked++ % (older.length + 1)]
-  const { ok, output } = run('node', [walks, 1, seed], { env: { VITE }, memory: 0 })
+  const { walks, tools = [] } = HUNTS[result.name]
+  const installed = (name) => (fs.existsSync(path.join(root, name, 'node_modules')) ? fs.readdirSync(path.join(root, name, 'node_modules')) : [])
+  const vite = tools.length ? { TOOL: 'vite' } : {}
+  const turns = [{ env: vite }]
+  for (const name of installed('reference/vite')) {
+    if (/^vite\d+$/.test(name)) turns.push({ needs: 'reference/vite', env: { ...vite, VITE: `reference/vite/node_modules/${name}` } })
+  }
+  if (installed('reference/webpack').length) for (const TOOL of tools) turns.push({ needs: 'reference/webpack', env: { TOOL } })
+  walked[result.name] = (walked[result.name] ?? -1) + 1
+  const { needs, env } = turns[walked[result.name] % turns.length]
+
+  const { ok, output } = run('node', [walks, 1, seed], { env, memory: 0 })
   const [, compared, wrong] = output.match(/(\d+) compared, (\d+) wrong/) ?? []
-  if (!compared) throw new Error(`VITE=${VITE} node ${walks} 1 ${seed}\n${output}`)
+  const variables = Object.entries(env).map(([name, value]) => `${name}=${value} `).join('')
+  const repeat = `${needs ? `npm ci --prefix ${needs} && ` : ''}${variables}node ${walks} 1 ${seed}`
+  if (!compared) throw new Error(`${repeat}\n${output}`)
   result.compared += +compared
   if (ok) return
   fs.writeFileSync(path.join(folder, `${result.name}-${seed}.txt`), output)
-  const repeat = `${VITE && `npm ci --prefix reference/vite && VITE=${VITE} `}node ${walks} 1 ${seed}`
   result.differences.push({ different: +wrong, repeat, output: output.slice(0, 5000) })
 }
 

@@ -32,7 +32,7 @@ An area is something to work on for a while and then leave behind at 100%, or as
 
 ### Beating Tailwind: 29.5%
 
-224 gaps are on the list, made on 2026-12-28. go4wind fills 64 of them. The list can never be complete.
+226 gaps are on the list, made on 2026-12-28. go4wind fills 66 of them. The list can never be complete.
 
 | Area | Score | Before | With what waits | Weakest section |
 |---|---:|---:|---:|---|
@@ -40,7 +40,7 @@ An area is something to work on for a while and then leave behind at 100%, or as
 | [Tailwind's known mistakes](gaps.md#tailwinds-known-mistakes) | 5% | 5% |  | Colors, shadows and gradients, 0% |
 | [Finding class names](gaps.md#finding-class-names) | 62.5% | 62.5% | 73.6% | Files that should not be read, 50% |
 | [Telling you what is wrong](gaps.md#telling-you-what-is-wrong) | 52% | 52% |  | Pages that some people cannot use, 34.6% |
-| [Building and watching](gaps.md#building-and-watching) | 36.5% | 36.1% | 37.9% | What a build can write, 16.6% |
+| [Building and watching](gaps.md#building-and-watching) | 36.7% | 36.1% | 37.9% | What a build can write, 16.6% |
 | [Writing and sharing classes](gaps.md#writing-and-sharing-classes) | 12.5% | 12.5% |  | Shorter to write, 0% |
 | [Themes and design](gaps.md#themes-and-design) | 2.7% | 2.7% |  | Colors and tokens, 0% |
 | [Where the CSS is used](gaps.md#where-the-css-is-used) | 16.6% | 16.6% |  | Inside other pages, 0% |

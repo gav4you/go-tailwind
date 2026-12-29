@@ -44,8 +44,10 @@ export default (options = {}) => {
   let timer
   // For `vite build --watch`
   const isBuilding = new Map() // for each environment with an open watcher, whether it builds right now
+  const contexts = new WeakMap() // the one of buildStart, by what is in both, for Vite 5 to 7
   let builtAt, nextLook, signal, outputs
   let lookTime = 10 // about how long one look for other classes takes
+  const missed = new Map() // the date of each file that was saved while it was not watched
   const isWatched = ({ meta }) => config.command === 'build' && meta?.watchMode
   return plugin({
     name: 'go4wind',
@@ -80,20 +82,22 @@ export default (options = {}) => {
           vite: { file: fileOf(id), environment, sourceMap: Boolean(config.css.devSourcemap) },
         }
         const build = () => ask(command, request, finders.get(environment))
-        const start = Date.now()
+        // The date of a file can be ahead of this clock by so many milliseconds on Windows, and behind it on Linux
+        const start = Date.now() + (process.platform === 'win32' ? 20 : -4)
         const answer = await build()
 
         const watched = isWatched(this)
-        for (const file of answer.files) if (!watched || !isOutput(file)) this.addWatchFile(file)
+        const context = contexts.get(this.meta) ?? this
+        for (const file of answer.files) if (!watched || !isOutput(file)) context.addWatchFile(file)
         // In such a build, the watcher of Vite 5 to 7 ignores what matches a pattern that is gone
         for (const { dir, glob } of watched ? [] : answer.globs) {
-          this.addWatchFile(path.posix.join(relativeTo(config.root, dir), glob))
+          context.addWatchFile(path.posix.join(relativeTo(config.root, dir), glob))
         }
         for (const warning of answer.warnings) if (!said.get(id)?.includes(warning)) this.warn(warning)
         // Other files can matter if some have classes, or if one is missing. A source that is not there yet has no glob
         const scans = answer.globs.length > 0 || css.includes('@source') || Boolean(answer.error)
         sheets.set(`${name ?? ssr} ${id}`, { ...answer, id, environment: name, scans, build, start })
-        if (scans && watched) this.addWatchFile((signal ??= createSignal(config.root)))
+        if (watched) context.addWatchFile((signal ??= createSignal(config.root)))
         if (answer.error) throw mistake(answer.error, id, config)
         said.set(id, answer.warnings)
         if (!answer.unchanged) return { code: answer.css, map: answer.map ?? null }
@@ -120,9 +124,17 @@ export default (options = {}) => {
     // `vite build --watch` builds again only when a file changes that it knows. So between
     // two builds this looks for other classes itself
     buildStart() {
-      if (isWatched(this)) isBuilding.set(this.environment?.name, true)
+      if (isWatched(this)) {
+        isBuilding.set(this.environment?.name, true)
+        if (!this.meta.rolldownVersion) contexts.set(this.meta, this)
+      }
       stopLooking()
     },
+    // Vite 5 to 7 keep the result for a stylesheet until a file changes that was named with it. But
+    // of such a file they hear nothing any more once an editor has put another one in its place. So
+    // the files are named for the whole build, and each build makes the stylesheets again. The first
+    // plugin with an answer decides, so there is none for other modules
+    shouldTransformCachedModule: { order: 'pre', handler: ({ id }) => isStylesheet(id) || undefined },
     buildEnd() {
       const { name } = this.environment ?? {}
       if (isBuilding.has(name)) isBuilding.set(name, false)
@@ -146,14 +158,15 @@ export default (options = {}) => {
     if (!isBuilding.size || [...isBuilding.values()].includes(true)) return
     const look = setTimeout(async () => {
       const start = Date.now()
-      const answers = await buildAgain([...sheets.values()].filter(({ scans, isTold, environment }) => scans && !isTold && isBuilding.has(environment)))
-      const isNew = answers.some(hasNews)
+      const open = [...sheets.values()].filter(({ isTold, environment }) => !isTold && isBuilding.has(environment))
+      const answers = await buildAgain(open.filter(({ scans }) => scans))
+      const isNew = open.filter(isOld).length > 0 || answers.some(hasNews)
       lookTime = Math.min(Math.max(10, Date.now() - start), 1.5 * lookTime) // one can take long because the computer is busy
       if (isNew) await sleep(200) // Vite can have noticed it as well
       if (nextLook !== look) return
       if (isNew) {
         change(signal)
-        for (const [sheet] of answers) sheet.isTold = true // the build replaces it, if it is still in use
+        for (const sheet of open) sheet.isTold = true // the build replaces it, if it is still in use
       }
       lookLater(Math.min(100 * lookTime, 10000))
     }, ms)
@@ -166,15 +179,28 @@ export default (options = {}) => {
     nextLook = undefined
   }
 
-  // hasNews tells whether a stylesheet has other CSS than in the last build because of a save.
-  // It can also come from what the build has written, and then Vite would build for ever
+  // isOld tells whether a file of a stylesheet was saved after the build had read it. Vite would build
+  // again by now. But versions 5 to 7 begin to watch a file only at the end of the first build that has it
+  function isOld(sheet) {
+    if (sheet.isChecked) return false
+    sheet.isChecked = true
+    const dates = [fileOf(sheet.id), ...sheet.files].map((file) => [file, isOutput(file) ? 0 : dateOf(file)])
+    const saved = dates.filter(([file, date]) => date > sheet.start && date !== missed.get(file)) // a date can be in the future
+    for (const [file, date] of saved) missed.set(file, date)
+    return saved.length > 0
+  }
+
+  // hasNews tells whether a stylesheet has other CSS than in the last build because of a save, or
+  // another mistake. The CSS can also come from what the build has written, and then Vite would
+  // build for ever
   function hasNews([sheet, { css, files, error }]) {
-    if (error || css === sheet.css) return false
+    if (error) return error.reason !== sheet.error?.reason
+    if (css === sheet.css) return false
     if (!files.some(isOutput)) return true
     const known = new Set(sheet.files)
     return files.some((file) => {
       const isOwn = isOutput(file)
-      return (!isOwn && !known.has(file)) || fs.statSync(file, { throwIfNoEntry: false })?.mtimeMs > (isOwn ? builtAt : sheet.start)
+      return (!isOwn && !known.has(file)) || dateOf(file) > (isOwn ? builtAt : sheet.start)
     })
   }
 
@@ -280,6 +306,14 @@ const isUsed = (module) => Boolean(isBuilt(module) ?? (module?.importers.size ||
 const isBuilt = (module) => module?.transformResult ?? module?.ssrTransformResult // in Vite 5, the latter is the server's
 
 const fileOf = (id) => path.resolve(id.replace(/\?.*$/, ''))
+
+// dateOf returns when a file was saved. A stylesheet that another plugin makes has a name such as
+// \0virtual.css, and Node refuses to look for that
+function dateOf(file) {
+  try {
+    return fs.statSync(file).mtimeMs
+  } catch {}
+}
 
 // createSignal makes a file that a build watches only to be told something. Nobody takes it
 // away when the build is stopped, so it has the same name each time

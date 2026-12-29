@@ -50,10 +50,20 @@ syncBuiltinESMExports()
 /** Builds go4wind, and has it write one of its plugins. */
 export function buildProgram(option, name) {
   const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'go4wind-'))
+  process.on('exit', () => remove(folder))
   const program = path.join(folder, 'go4wind.exe')
   childProcess.execFileSync('go', ['build', '-o', program, './cmd/go4wind'], { cwd: top, stdio: 'inherit' })
   childProcess.execFileSync(program, [option, '-o', path.join(folder, name)], { stdio: 'inherit' })
   return program
+}
+
+/** Removes a folder for temporary files. A search makes one for each round, which would fill the disk. */
+export function remove(folder) {
+  try {
+    fs.rmSync(folder, { recursive: true, force: true, maxRetries: 5 })
+  } catch {
+    // On Windows this can't remove the file of a program that still runs
+  }
 }
 
 /** Returns the file that version 1.1.0 writes. Projects keep it, so it has to work with every newer go4wind. */
