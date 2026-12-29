@@ -73,6 +73,19 @@ func TestParseFloat(t *testing.T) {
 	})
 }
 
+func TestParseInt(t *testing.T) {
+	texts(t, "integer", func(x float64, text string) {
+		digits, s, _ := strings.Cut(text, " ")
+		base, err := strconv.Atoi(digits)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := ParseInt(s, int32(base)); !same(got, x) {
+			t.Errorf("ParseInt(%q, %d) = %v, Node gives %v", s, base, got, x)
+		}
+	})
+}
+
 // texts calls f with the pairs of a number and a text in testdata/name.txt.
 func texts(t *testing.T, name string, f func(x float64, text string)) {
 	b, err := os.ReadFile("testdata/" + name + ".txt")

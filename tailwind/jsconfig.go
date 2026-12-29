@@ -123,7 +123,7 @@ func ReadConfigFile(name string, readFile func(string) ([]byte, error)) (*Obj, e
 	abs = jsmodule.RealPath(abs)
 	r := &jsRun{readFile: readFile, modules: map[string]*jsModule{}}
 	user, err := r.readConfig(name, abs, src)
-	if err != nil && r.noDefault {
+	if err != nil && r.older {
 		r := &jsRun{readFile: readFile, modules: map[string]*jsModule{}, newer: true}
 		if user, err := r.readConfig(name, abs, src); err == nil {
 			return user, nil
@@ -209,6 +209,7 @@ func parseJSONFile(name string, src []byte) (any, error) {
 type jsRun struct {
 	readFile func(string) ([]byte, error)
 	modules  map[string]*jsModule // by absolute path
+	natives  map[string]*jsModule // see kept
 	level    int                  // of the code that runs, see enter
 	base     int                  // the level at which somebody asked the generator that runs for a value
 	depth    int                  // of function calls and imports, 0 when nothing runs
@@ -233,7 +234,7 @@ type jsRun struct {
 	errors          map[string]*Obj // see errorPrototype
 	parsed          map[string]*jsread.File
 	trying          int             // the calls of tryNode that run
-	noDefault       bool            // see hasNoDefault
+	older           bool            // see hasNoDefault and jsonDefault
 	newer           bool            // the same
 	symbols         int             // how many were made with Symbol()
 	generators      map[*jsGen]bool // those that have started and not ended
@@ -405,7 +406,9 @@ func (r *jsRun) parse(abs, shown string, src []byte) *jsread.File {
 
 // load evaluates a file. shown is its name in errors.
 func (r *jsRun) load(abs, shown string, src []byte, byNode bool) *jsModule {
-	if m, ok := r.modules[abs]; ok {
+	native := r.nodeOnly || r.reader != nil && r.trying > 0
+	modules := r.kept(abs, native)
+	if m, ok := modules[abs]; ok {
 		return m
 	}
 	r.depth++
@@ -413,13 +416,12 @@ func (r *jsRun) load(abs, shown string, src []byte, byNode bool) *jsModule {
 	defer func() {
 		r.left()
 		if !done {
-			delete(r.modules, abs) // the next require() runs it again
+			delete(modules, abs) // the next require() runs it again
 		}
 	}()
 	exports := ownObj()
-	m := &jsModule{run: r, path: abs, module: ownObj("exports", exports), exports: exports, byNode: byNode}
-	m.native = r.nodeOnly || r.reader != nil && r.trying > 0
-	r.modules[abs] = m
+	m := &jsModule{run: r, path: abs, module: ownObj("exports", exports), exports: exports, byNode: byNode, native: native}
+	modules[abs] = m
 	if strings.EqualFold(filepath.Ext(abs), ".json") {
 		m.json, done = r.jsonFile(shown, src), true
 		return m
@@ -764,7 +766,7 @@ func (i *jsImported) hasNoDefault(r *jsRun) bool {
 	if !ok || !i.commonJS || !r.isES(o) || r.get(o, "default") != nil {
 		return false
 	}
-	r.noDefault = true
+	r.older = true
 	return r.newer
 }
 
@@ -862,14 +864,44 @@ func (m *jsModule) importFile(name string, at jsread.Node, asWhole bool) *jsImpo
 		return m.imported(name, at, loaded)
 	}
 	i := &jsImported{value: loaded.exported(), commonJS: loaded.file != nil && !loaded.file.Modules}
-	if o, ok := i.value.(*Obj); ok && loaded.file == nil && !m.byNode {
-		if _, ok := o.prop("default"); !ok {
-			o.put("default", o, hidden|readOnly|permanent) // jiti does that for a JSON file
-		}
-	} else if !m.byNode {
+	switch {
+	case m.byNode:
+	case loaded.file == nil:
+		m.jsonDefault(at, i.value)
+	default:
 		i.value = m.interop(at, i.value)
 	}
 	return i
+}
+
+// jsonDefault puts what a JSON file has into itself as its default, as jiti does before it
+// gives it to anybody.
+//
+// In Tailwind 4's version of jiti a default that the file has stays. In the one of Tailwind 3
+// it does not, so a theme with all that such a file has contains itself, and Tailwind stops.
+// A config that stops runs once more, and then the default stays there too, as in later
+// versions of Node if the import says with { type: "json" }.
+func (m *jsModule) jsonDefault(at jsread.Node, v any) {
+	is4 := m.run.reader != nil
+	if is4 && !truthy(v) {
+		return
+	}
+	o := m.run.addProps(v)
+	if o == nil {
+		m.fail(at, "a JSON file with neither an object nor a list in it can't be loaded here")
+	}
+	attrs := o.attrs("default")
+	switch _, ok := o.prop("default"); {
+	case !ok:
+		attrs = hidden | readOnly | permanent
+	case is4:
+		return
+	default:
+		if m.run.older = true; m.run.newer {
+			return
+		}
+	}
+	o.put("default", v, attrs)
 }
 
 // notFound stops because no file has this name.
@@ -894,7 +926,7 @@ func (r *jsRun) loadFor(m *jsModule, name string, at jsread.Node, file string, s
 		if isRequire(at) {
 			ok = r.isForNode(file, shown, src)
 		}
-		if other := r.modules[file]; !ok || isES && other != nil && !other.done {
+		if other := r.kept(file, true)[file]; !ok || isES && other != nil && !other.done {
 			m.notInNode(at, name)
 		}
 		r.trying++
