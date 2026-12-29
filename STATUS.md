@@ -27,7 +27,7 @@ The owner merges, nobody else. All of them come from `main`.
 | [#247](https://github.com/gav4you/go-tailwind/pull/247) | Keeps private sponsorships out of the logs of the workflow for sponsors | pass | An independent review, which `CLAUDE_REVIEW_SPONSOR_TRIAGE.md` on its branch describes, then the owner's merge |
 | [#168](https://github.com/gav4you/go-tailwind/pull/168) | Copies this repository into another one after each change | passed on an older `main`, in conflict now | Whether the owner still wants it, and a secret that only the owner can add |
 
-244, 245 and 246 merge into each other without a conflict, and their tests pass together. 244 and 249 both change one recording, and [the steps](research/tailwind-next.md#on-the-day-of-the-release) say what to do about it. 248 is in conflict with `go4wind canonicalize` in `tools/releases/engines.go`, in the list `otherScripts`: keep the lines of both. No other two are in conflict. After each merge, take the numbers under `waiting` in the scorecard's data over into its scores.
+244, 245 and 246 merge into each other without a conflict, and their tests pass together. 244 and 249 both change one recording, and [the steps](research/tailwind-next.md#on-the-day-of-the-release) say what to do about it. Of these, no two are in conflict. After each merge, take the numbers under `waiting` in the scorecard's data over into its scores.
 
 ## What only the owner can do
 

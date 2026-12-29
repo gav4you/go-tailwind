@@ -10,7 +10,7 @@ opened: 2026-12-23
 closed: 2026-12-24
 because: answered
 decision: build
-outcome: Nearly all of it, and better than Tailwind's own tool does it, which fails for 3 in 10 Go projects. Few projects need it, because go4wind builds version 3 without Node, so nobody has to move. Since 27 December 2026 go4wind is to have all that Tailwind has, so [`go4wind upgrade`](../docs/upgrade.md) is there now.
+outcome: Nearly all of it, and better than Tailwind's own tool does it, which fails for 3 in 10 Go projects. Few projects need it, because go4wind builds version 3 without Node, so nobody has to move. Since 27 December 2026 go4wind is to have all that Tailwind has, so `go4wind upgrade` is there now.
 reopen: It turns out that a change is not safe for real projects, or that the tool can not name the classes that look different afterwards.
 ---
 
