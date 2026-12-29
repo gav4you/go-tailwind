@@ -436,7 +436,7 @@ The module `go4windjs/` runs a config in a JavaScript engine. `go4windjs.ReadCon
 - 7,500 of the random programs that change a stylesheet, also in ways that no plugin should, such as `rule.nodes = [...]`: all as in Node, but for five that stop with the message to install `postcss`.
 - 7,800 random projects for Tailwind 3, 1,800 of them with variants that change the container: the CSS is byte-identical, with `go4windjs` and without it. One stops with that message.
 - 48 packages that configs import (colours, merging, finding files, tokens): the same results.
-- 140,000 random calls of the functions of `Buffer`, a quarter of them with odd arguments, against Node 24: 71 differ. All of them look for a text in UTF-16 in an odd number of bytes.
+- 340,000 random calls of the functions of `Buffer`, a quarter of them with odd arguments, against Node 24: the same results and the same errors.
 - The tests as a Windows program under Wine.
 
 ## Moving a config away from the engine

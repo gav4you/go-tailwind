@@ -580,12 +580,15 @@ func (e *engine) bufferFind(b []byte, c goja.FunctionCall, forward bool) int {
 			what = e.byteList(v, "value")
 		}
 	}
+	size := len(b)
 	if enc == "utf16le" {
-		b = b[:len(b)&^1]
+		if b = b[:size&^1]; goja.IsString(c.Argument(0)) {
+			size = len(b)
+		}
 	}
 	start := int(at)
 	if start < 0 { // from the end
-		if start += len(b); start < 0 {
+		if start += size; start < 0 {
 			if !forward && len(what) > 0 {
 				return -1
 			}
@@ -688,14 +691,18 @@ func (e *engine) bufferNumbers(methods map[string]func(b []byte, c goja.Function
 			if strings.Contains(k.name, "UInt") {
 				names = append(names, strings.Replace(names[0], "UInt", "Uint", 1))
 			}
-			// at is where the number is, which has size bytes.
-			at := func(b []byte, offset goja.Value, size int) []byte {
+			number := func(offset goja.Value) goja.Value {
 				if goja.IsUndefined(offset) && k.size > 0 {
 					offset = e.vm.ToValue(0)
 				}
 				if !goja.IsNumber(offset) {
 					e.throwCode("TypeError", "ERR_INVALID_ARG_TYPE", fmt.Sprintf("The \"offset\" argument must be of type number. Received %s", offset))
 				}
+				return offset
+			}
+			// at is where the number is, which has size bytes.
+			at := func(b []byte, offset goja.Value, size int) []byte {
+				offset = number(offset)
 				f, most := offset.ToFloat(), len(b)-size
 				switch {
 				case f != math.Floor(f):
@@ -779,11 +786,17 @@ func (e *engine) bufferNumbers(methods map[string]func(b []byte, c goja.Function
 							high = math.Pow(2, float64(8*size-1)) - 1
 							low = -high - 1
 						}
+						if size == 1 {
+							number(offset) // Node looks at that first here
+						}
 						if f < low || f > high {
 							e.outOfRange("value", fmt.Sprintf(">= %.0f and <= %.0f", low, high), v)
 						}
 						if !math.IsNaN(f) {
 							u = uint64(int64(f))
+							if size > 4 { // Node rounds what is above 32 bits by itself
+								u = uint64(int64(math.Floor(f/(1<<32))))<<32 | u&math.MaxUint32
+							}
 						}
 					}
 					to := at(b, offset, size)
