@@ -52,6 +52,8 @@ func TestSameLook(t *testing.T) {
 		{"peer", `.peer:checked ~ .peer-checked\:a{color:red}`, `.peer-checked\:a{&:is(:where(.peer):checked ~ *){color:red}}`, "peer-checked:a"},
 		{"another order of states", `.a:hover:focus{color:red}[type="date"]:focus:is(.dark *){color:red}`, `.a{&:focus{&:hover{color:red}}}:is(.dark *)[type="date"]:focus{color:red}`, "a"},
 		{"an element with a class", `div.a{color:red}`, `.a{&div{color:red}}`, "a"},
+		{"a group and a peer", `.peer:checked ~ .group .peer-x\:a{color:red}`, `.peer-x\:a{&:is(:where(.peer):checked ~ .group *){color:red}}`, "peer-x:a"},
+		{"two states of a peer", `.peer[data-a="b"][data-c="d"] ~ .peer-x\:a{color:red}`, `.peer-x\:a{&:is(:where(.peer)[data-a="b"] ~ *){&:is(:where(.peer)[data-c="d"] ~ *){color:red}}}`, "peer-x:a"},
 		{"right to left", `.a:is([dir="rtl"], [dir="rtl"] *){color:red}`, `.a{&:where(:dir(rtl), [dir="rtl"], [dir="rtl"] *){color:red}}`, "a"},
 		{"any element", `.a *::selection{color:red}`, `.a ::selection{color:red}`, "a"},
 		{"dark mode of something in it", `.dark\:a :is(:where(p)):is(.dark *){color:red}`, `.dark\:a{&:is(.dark *){& :is(:where(p)){color:red}}}`, "dark:a"},

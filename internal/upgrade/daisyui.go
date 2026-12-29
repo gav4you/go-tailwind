@@ -100,6 +100,12 @@ func (d *DaisyUI) Upgrade(classes []*Class, note func(c *Class, message string))
 		case name == "footer" && !has("footer-center") && !has("footer-horizontal") && d.Has(c.Name):
 			now, isRenamed = "§footer md:§footer-horizontal", true
 		}
+		if name == "filter" {
+			// It is a component of version 5, and in Tailwind blur-sm and the like need no filter
+			// beside them since version 3
+			c.Replace("")
+			continue
+		}
 		switch {
 		case !isRenamed && !isGone || !d.Has(c.Name) && name != "hover":
 		case isRenamed:

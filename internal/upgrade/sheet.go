@@ -48,6 +48,9 @@ type Rules struct {
 	// Applied are the class names of the project that an `@apply` needs, although they are
 	// in no layer for utilities.
 	Applied map[string]bool
+	// Plain are classes that stay rules in their layer, because they would lose against others
+	// as a `@utility`, which Tailwind sorts by what it does.
+	Plain map[string]bool
 	// Elements changes the classes of an `@apply` that only change together. What it has to
 	// say goes to Note.
 	Elements []Element
@@ -284,7 +287,7 @@ func (s *Sheet) Upgrade(names Names, r Rules, isRoot bool) string {
 	s.fixImports()
 	s.upgradeApply(names, r)
 	s.replaceScreens(names)
-	s.makeUtilities(r.Applied)
+	s.makeUtilities(r.Applied, r.Plain)
 	s.addLayers()
 	s.replaceDirectives(r)
 	s.sort()

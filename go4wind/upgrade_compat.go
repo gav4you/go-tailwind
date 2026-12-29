@@ -75,8 +75,12 @@ func (u *upgrader) addCompatible(c *upgradeConfig) {
 	if u.uo.likeTailwind {
 		return
 	}
-	if !u.uo.NewLook && strings.Contains(c.before, ":hover") && !hasFuture(c.user, "hoverOnlyWhenSupported") {
-		c.rules.Variants = append(c.rules.Variants, "/*\n  Tailwind 4 has styles for hover only where there is a mouse. This keeps them for touch\n  screens too, where a tap sets them off.\n*/\n@custom-variant hover (&:hover);")
+	if !u.uo.NewLook && strings.Contains(c.before, ":hover") {
+		if hasFuture(c.user, "hoverOnlyWhenSupported") {
+			c.rules.Variants = append(c.rules.Variants, "/* Some phones say that they have a mouse, but not a fine one, so Tailwind 3 asked for that too */\n@custom-variant hover {\n  @media (hover: hover) and (pointer: fine) {\n    &:hover {\n      @slot;\n    }\n  }\n}")
+		} else {
+			c.rules.Variants = append(c.rules.Variants, "/*\n  Tailwind 4 has styles for hover only where there is a mouse. This keeps them for touch\n  screens too, where a tap sets them off.\n*/\n@custom-variant hover (&:hover);")
+		}
 	}
 	any := func(is func(text string) bool) bool {
 		return slices.ContainsFunc(c.files, func(file string) bool { return is(u.texts[file].Old) })
@@ -200,7 +204,10 @@ func hasFuture(config *tailwind.Obj, name string) bool {
 	return on == true
 }
 
-var definedVariable = lazyregexp.New(`(?m)^\s*(--[\w-]+):`)
+var (
+	definedVariable = lazyregexp.New(`(?m)^\s*(--[\w-]+):`)
+	variableLine    = lazyregexp.New(`(?m)^\s*--[\w-]+:.*$`)
+)
 
 // mayRead reports whether a config that stays may read a color with code of its own.
 func (c *upgradeConfig) mayRead(name string) bool {
@@ -226,6 +233,7 @@ func (u *upgrader) keepValues(root *upgradeSheet, names *tailwind4.Upgrader, css
 			isUsed["--"+name] = true
 		}
 	}
+	inRules := variableLine.ReplaceAllString(css, "")
 	var lines, shadows, taken []string
 	for _, v := range names.OldValues() {
 		line := v.Name + ": " + v.Old + ";"
@@ -235,7 +243,8 @@ func (u *upgrader) keepValues(root *upgradeSheet, names *tailwind4.Upgrader, css
 			if own := u.variables[name]; strings.Contains(css, "var("+name) && !(len(own) == 1 && look.IsSame(own[0], v.Old)) {
 				taken = append(taken, line)
 			}
-		case !isUsed[v.Name] && (strings.HasPrefix(v.Name, "--color-") || !strings.Contains(css, v.Now)) && !c.mayRead(v.Name), strings.HasSuffix(v.Name, "--line-height"):
+		// A plugin can have written the value into its rules
+		case !isUsed[v.Name] && !strings.Contains(inRules, v.Now) && !c.mayRead(v.Name), strings.HasSuffix(v.Name, "--line-height"):
 		case strings.HasPrefix(v.Name, "--drop-shadow"):
 			shadows = append(shadows, line)
 		default:

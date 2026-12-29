@@ -122,9 +122,25 @@ func Upgrade(o Options, uo UpgradeOptions) (res UpgradeResult, err error) {
 		return res, errors.New("go4wind: only a project whose stylesheet and config are files can be upgraded")
 	}
 	err = guard(func() error {
-		u := &upgrader{o: o, uo: uo, sheets: map[string]*upgradeSheet{}, configs: map[string]*upgradeConfig{}, texts: map[string]*UpgradedFile{}}
-		if err := u.run(); err != nil {
+		u, err := upgradeWith(o, uo, nil)
+		if err != nil {
 			return err
+		}
+		// Without one class as a utility, another can lose against it
+		plain := u.losing
+		for len(plain) > 0 {
+			again, err := upgradeWith(o, uo, plain)
+			if err != nil {
+				break
+			}
+			if len(again.looks) < len(u.looks) {
+				u = again
+			}
+			known := len(plain)
+			plain = maps.Clone(plain)
+			if maps.Copy(plain, again.losing); len(plain) == known {
+				break
+			}
 		}
 		res = u.result()
 		return nil
@@ -132,10 +148,20 @@ func Upgrade(o Options, uo UpgradeOptions) (res UpgradeResult, err error) {
 	return res, err
 }
 
+// upgradeWith finds out what has to change when the classes in plain stay rules in a layer.
+func upgradeWith(o Options, uo UpgradeOptions, plain map[string]bool) (*upgrader, error) {
+	u := &upgrader{o: o, uo: uo, plain: plain, losing: map[string]bool{}, sheets: map[string]*upgradeSheet{}, configs: map[string]*upgradeConfig{}, texts: map[string]*UpgradedFile{}}
+	return u, u.run()
+}
+
 type upgrader struct {
 	o   Options
 	uo  UpgradeOptions
 	dir string // o.Dir, absolute
+
+	// plain are classes of the project that don't become a `@utility`, and losing are those that
+	// look different because they did.
+	plain, losing map[string]bool
 
 	named   string                   // the stylesheet that the options name
 	sheets  map[string]*upgradeSheet // by their files
@@ -145,6 +171,9 @@ type upgrader struct {
 
 	variables map[string][]string // the custom properties that the stylesheets set, with their values
 
+	// The classes that the stylesheets have rules for, and those in their `@apply` rules
+	ownNames, applied map[string]bool
+
 	texts                       map[string]*UpgradedFile
 	changedSheets, changedFiles []string
 	others                      otherFiles
@@ -152,7 +181,6 @@ type upgrader struct {
 	notes                       []UpgradeNote
 	looks                       []LookChange
 	compared                    int
-	zz                          func([]*upgradeSheet)
 }
 
 // upgradeSheet is a stylesheet of the project.
@@ -172,32 +200,50 @@ type upgradeImport struct {
 	sheet *upgradeSheet
 }
 
-func (u *upgrader) run() (err error) {
-	if u.dir, err = filepath.Abs(u.o.Dir); err != nil {
-		return err
-	}
-	u.dir = jsmodule.RealPath(u.dir)
-	if err := u.findSheets(); err != nil {
-		return err
-	}
-	if !u.uo.likeTailwind {
-		if err := u.findOthers(); err != nil {
-			return err
-		}
-	}
-	roots, err := u.findRoots()
+func (u *upgrader) run() error {
+	roots, err := u.change()
 	if err != nil {
 		return err
 	}
 	for _, root := range roots {
+		u.prove(root)
+	}
+	return u.upgradeOthers()
+}
+
+// change changes the stylesheets, the configs and the class names, and returns the stylesheets
+// that load Tailwind.
+func (u *upgrader) change() (roots []*upgradeSheet, err error) {
+	if u.dir, err = filepath.Abs(u.o.Dir); err != nil {
+		return nil, err
+	}
+	u.dir = jsmodule.RealPath(u.dir)
+	if err := u.findSheets(); err != nil {
+		return nil, err
+	}
+	if !u.uo.likeTailwind {
+		if err := u.findOthers(); err != nil {
+			return nil, err
+		}
+	}
+	roots, err = u.findRoots()
+	if err != nil {
+		return nil, err
+	}
+	for _, root := range roots {
 		if root.config, err = u.configOf(root); err != nil {
-			return err
+			return nil, err
 		}
 		u.addSheets(root, root)
 	}
+	u.ownNames, u.applied = map[string]bool{}, map[string]bool{}
+	for _, s := range u.order {
+		s.Classes(u.ownNames)
+		s.Applied(u.applied)
+	}
 	for _, root := range roots {
 		if err := u.prepare(root); err != nil {
-			return err
+			return nil, err
 		}
 	}
 	u.findAlone(roots)
@@ -209,16 +255,10 @@ func (u *upgrader) run() (err error) {
 	u.removeConfigs()
 	for _, root := range roots {
 		if err := u.upgradeTemplates(root); err != nil {
-			return err
+			return nil, err
 		}
 	}
-	if u.zz != nil {
-		u.zz(roots)
-	}
-	for _, root := range roots {
-		u.prove(root)
-	}
-	return u.upgradeOthers()
+	return roots, nil
 }
 
 func (u *upgrader) note(file string, line, column int, format string, args ...any) {
@@ -331,7 +371,12 @@ func isOutput(css string) bool {
 // same page, the one that imports them all.
 func (u *upgrader) findRoots() ([]*upgradeSheet, error) {
 	var tops [][]*upgradeSheet // sheets with all that import them, the nearest first
+	isDone := ""
 	for _, s := range u.order {
+		if sign, _ := filekind.FindSign(s.Text); sign.Kind.Version() == 4 && !u.uo.likeTailwind {
+			isDone = cmp.Or(isDone, display(s.File)+" has "+sign.Text)
+			continue
+		}
 		if u.o.Input != "" && len(s.parents) > 0 && !s.LoadsTailwind() {
 			continue
 		}
@@ -349,6 +394,9 @@ func (u *upgrader) findRoots() ([]*upgradeSheet, error) {
 				break
 			}
 		}
+	}
+	if len(tops) == 0 && isDone != "" {
+		return nil, errors.New("go4wind: the project is for Tailwind 4 already, because " + isDone)
 	}
 	if len(tops) == 0 {
 		return nil, errors.New("go4wind: no stylesheet of the project loads Tailwind 3, with a rule such as @tailwind base")
@@ -450,7 +498,7 @@ func (u *upgrader) upgradeSheet(s *upgradeSheet) {
 	if !u.uo.likeTailwind {
 		r.Applied = u.ownApplied(s.root.config)
 	}
-	r.HasTheme = s.root.themeSheet() != s
+	r.HasTheme, r.Plain = s.root.themeSheet() != s, u.plain
 	if !s.Loads("base") {
 		r.Compatible = nil
 	}

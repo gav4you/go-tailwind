@@ -143,9 +143,11 @@ func (u *upgrader) prove(root *upgradeSheet) {
 		before.CSS = daisyUIColors(before.CSS)
 	}
 	p.old, p.now = look.New(before.CSS), look.New(after)
-	p.ownNames = map[string]bool{}
-	for _, s := range u.order {
-		s.Classes(p.ownNames)
+	p.needsUtility = maps.Clone(u.applied)
+	for name := range olds {
+		if plain := p.plain(name); plain != name {
+			p.needsUtility[plain] = true
+		}
 	}
 	if c.daisyUI != nil {
 		p.plainClasses = newOldClasses(c.alone)
@@ -179,7 +181,7 @@ type proof struct {
 	variants map[string]bool // that were compared
 	all      []*LookChange
 
-	ownNames     map[string]bool // the classes that the stylesheets of the project have rules for
+	needsUtility map[string]bool // those with variants or in an `@apply`
 	plainClasses *oldClasses     // without plugins, for a project with daisyUI
 	anew         []string        // selectors of rules of the project with a class of daisyUI in an @apply
 	anewClasses  []string        // those in these selectors
@@ -220,7 +222,7 @@ func (p *proof) findAnew() {
 // isAwake reports whether a class did nothing in Tailwind 3 and does something now, such as
 // `w-18` without that size in the theme.
 func (p *proof) isAwake(file string, pair upgrade.Pair) bool {
-	if !p.now.Has(pair.New) || p.c.old.has(pair.Old) || p.old.Has(pair.Old) || p.ownNames[pair.Old] {
+	if !p.now.Has(pair.New) || p.c.old.has(pair.Old) || p.old.Has(pair.Old) || p.u.ownNames[pair.Old] {
 		return false
 	}
 	change := &LookChange{Old: pair.Old, New: pair.New, WasNothing: true}
@@ -336,6 +338,11 @@ func (p *proof) compare(file string, pairs []upgrade.Pair) {
 				}
 			}
 			p.add(file, change, pos)
+			for _, class := range []string{change.Old, change.New} {
+				if p.u.ownNames[class] && !p.needsUtility[class] {
+					p.u.losing[class] = true
+				}
+			}
 		}
 	}
 }

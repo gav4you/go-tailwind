@@ -578,7 +578,10 @@ func (u *Upgrader) orderVariants(name string) string {
 			default:
 				regular = append(regular, v)
 				hasCombinator = hasCombinator || slices.ContainsFunc(rules, func(n *node) bool {
-					return n.kind == ruleNode && strings.ContainsAny(n.selector, " >+~")
+					// Tailwind's tool forgets the button of a file field, which can have the mouse
+					// over it without all of the field
+					isPart := !u.options.LikeTailwind && strings.Contains(n.selector, "::file-selector-button")
+					return n.kind == ruleNode && (isPart || strings.ContainsAny(n.selector, " >+~"))
 				})
 			}
 		}

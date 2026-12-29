@@ -484,14 +484,14 @@ func percent(value string) string {
 var (
 	commas    = lazyregexp.New(` *, *`)
 	whereOnly = lazyregexp.New(`:where\(`)
-	ancestor  = lazyregexp.New(`^(.+?)\s+&([^\s>+~]*)$`)
-	sibling   = lazyregexp.New(`^(.+?)\s*~\s*&([^\s>+~]*)$`)
 	between   = " > * after another one"
 	// Part of a compound, in :is() for no reason
 	oneCompound     = lazyregexp.New(`:is\(([.\[:](?:[^\s,()>+~\\]|\\.)+)\)`)
 	tightCombinator = lazyregexp.New(`\s*([>+~])\s*`)
 	// Tailwind 4 has the direction that a browser finds out as well as the attribute for it
 	direction = lazyregexp.New(`:dir\((rtl|ltr)\), (\[dir="(?:rtl|ltr)"\])`)
+	// Of these, version 3 had only the attribute, which <details> and <dialog> get
+	isOpen = lazyregexp.New(`:is\(\[open\], :popover-open, :open\)|:where\(\[open\], :popover-open, :open\)`)
 	// A name for any element says nothing next to something else
 	anyElement = lazyregexp.New(`([\s>+~(])\*([:.\[#])`)
 	// Something about the whole page, such as dark mode
@@ -506,6 +506,9 @@ var (
 func relation(selector string) string {
 	selector = commas.ReplaceAllString(strings.Join(strings.Fields(selector), " "), ", ")
 	selector = direction.ReplaceAllString(selector, "$2")
+	selector = isOpen.ReplaceAllString(selector, "[open]")
+	// The arrow of <summary> has a name of its own in Safari
+	selector = strings.ReplaceAll(selector, "::-webkit-details-marker", "::marker")
 	selector = anyElement.ReplaceAllString(selector, "$1$2")
 	for {
 		m := whereOnly.FindStringIndex(selector)
@@ -543,12 +546,14 @@ func relation(selector string) string {
 		selector = selector[:at+1] + selector[at+5:end-1] + selector[end:]
 	}
 	selector = tightCombinator.ReplaceAllString(selector, "$1")
-	if m := ancestor.FindStringSubmatch(selector); m != nil && !strings.Contains(m[1], "&") {
-		selector = "&" + m[2] + ":is(" + m[1] + " *)"
+	if before, after, ok := strings.Cut(selector, "&"); ok && before != "" && !strings.Contains(after, "&") && !hasCombinator(after) {
+		if outer, isNext := strings.CutSuffix(before, "~"); isNext {
+			selector = "&" + after + ":is(" + outer + "~*)"
+		} else if outer, isIn := strings.CutSuffix(before, " "); isIn {
+			selector = "&" + after + ":is(" + outer + " *)"
+		}
 	}
-	if m := sibling.FindStringSubmatch(selector); m != nil && !strings.Contains(m[1], "&") {
-		selector = "&" + m[2] + ":is(" + m[1] + "~*)"
-	}
+	selector = joinNear(selector)
 	if strings.HasPrefix(selector, "&") && strings.ContainsAny(inPage.ReplaceAllString(selector, ""), " >+~") {
 		// It doesn't matter whether the element or something in it is asked for that
 		var pages strings.Builder
@@ -562,6 +567,52 @@ func relation(selector string) string {
 		return sortParts(children) + between
 	}
 	return sortParts(selector)
+}
+
+// hasCombinator reports whether a selector is about several elements, outside of parentheses.
+func hasCombinator(selector string) bool {
+	depth := 0
+	for i := 0; i < len(selector); i++ {
+		switch selector[i] {
+		case '\\':
+			i++
+		case '(', '[':
+			depth++
+		case ')', ']':
+			depth--
+		case ' ', '>', '+', '~':
+			if depth == 0 {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+var near = lazyregexp.New(`:is\((\.(?:[^\s~()\[:\\]|\\.)+)([^\s~()]*)(~\*| \*)\)`)
+
+// joinNear writes `:is(.peer:hover~*):is(.peer:focus~*)` as `:is(.peer:hover:focus~*)`: next to
+// an element, or around it, there is only one with that name.
+func joinNear(selector string) string {
+	var kinds []string
+	states := map[string]string{}
+	for _, m := range near.FindAllStringSubmatch(selector, -1) {
+		kind := m[1] + "\x00" + m[3]
+		if _, ok := states[kind]; !ok {
+			kinds = append(kinds, kind)
+		}
+		states[kind] += m[2]
+	}
+	return near.ReplaceAllStringFunc(selector, func(text string) string {
+		m := near.FindStringSubmatch(text)
+		i := slices.Index(kinds, m[1]+"\x00"+m[3])
+		if i < 0 || kinds[i] == "" {
+			return ""
+		}
+		all := states[kinds[i]]
+		kinds[i] = ""
+		return ":is(" + m[1] + all + m[3] + ")"
+	})
 }
 
 // sortParts writes the parts of each compound in one order, because :hover:focus is the same as

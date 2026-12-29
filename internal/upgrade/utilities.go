@@ -17,7 +17,7 @@ var markers = []string{"dark", "light", "group", "peer"}
 // Tailwind 4 that is a `@utility`, with a rule for each class.
 //
 // applied are classes in other places that an `@apply` needs, which only finds utilities.
-func (s *Sheet) makeUtilities(applied map[string]bool) {
+func (s *Sheet) makeUtilities(applied, plain map[string]bool) {
 	if s.IsConditional {
 		return // a `@utility` can only be at the top level
 	}
@@ -42,7 +42,7 @@ func (s *Sheet) makeUtilities(applied map[string]bool) {
 	for _, n := range slices.Clone(s.root.Nodes) {
 		switch {
 		case n.Type == tailwind.AtRuleNode && n.Name == "layer" && n.HasBody && (n.Params == "utilities" || n.Params == "components"):
-			s.takeUtilities(n, func(string) bool { return true })
+			s.takeUtilities(n, func(class string) bool { return !plain[class] })
 		case n.Type == tailwind.AtRuleNode && n.HasBody && n.Name != "keyframes" && n.Name != "font-face" || n.Type == tailwind.RuleNode:
 			if len(applied) == 0 {
 				continue
@@ -215,6 +215,6 @@ func hasRuleBefore(n *tailwind.Node) bool {
 // Utilities returns the rules for classes as `@utility` rules.
 func Utilities(css string) string {
 	s := Parse("", "@layer utilities {\n"+css+"\n}")
-	s.makeUtilities(nil)
+	s.makeUtilities(nil, nil)
 	return strings.TrimSpace(s.root.String())
 }

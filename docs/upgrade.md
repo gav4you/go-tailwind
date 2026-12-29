@@ -1,0 +1,93 @@
+# From Tailwind 3 to Tailwind 4
+
+[All pages](../README.md#documentation)
+
+`go4wind upgrade` moves a project from Tailwind 3 to Tailwind 4, and keeps your pages as they look. It comes with version 1.2, and needs neither Node nor any package:
+
+    $ go4wind upgrade
+    --- a/input.css
+    +++ b/input.css
+    …
+    go4wind: 14 files to change; -write changes them
+
+It only shows what it would change. `-write` changes the files.
+
+You don't have to upgrade: `go4wind` [builds both versions](config.md#tailwind-3-or-4), and will go on doing so. Tailwind 4 needs newer browsers: Safari 16.4, Chrome 111 and Firefox 128.
+
+## What it changes
+
+| | |
+|---|---|
+| **The config** | goes into the stylesheet: your theme, dark mode and screens as `@theme` and `@custom-variant`, `content` as `@source` where Tailwind 4 doesn't find the files by itself, `safelist` as `@source inline()`, and plugins as `@plugin`. Then `tailwind.config.js` is removed. A config that has to run code stays, and the stylesheet loads it with `@config`. |
+| **The stylesheet** | `@tailwind` rules become `@import "tailwindcss"`, and your own classes in `@layer utilities` and `@layer components` become `@utility`, so that `hover:` and `@apply` work with them. Your other rules get a layer, because without one they would win against every class. |
+| **Class names** | in templates, Go code and scripts: `shadow-sm` is `shadow-xs` now, `rounded` is `rounded-sm` if you have a `--radius` of your own, and `!flex` stays as it is, because it still works. |
+| **Classes that are gone** | `bg-black bg-opacity-50` becomes `bg-black/50`, also when only one of the two has a variant such as `hover:`. |
+| **daisyUI 4** | becomes daisyUI 5, which is the only one for Tailwind 4: your themes, the options of the plugin, and class names such as `btm-nav`, which is `dock` now. Its components have a new design there, so look at your pages. |
+| **Plugins** | that Tailwind 4 can't run, or only in part: what your pages use of them goes into the stylesheet. |
+| **Everything around it** | the PostCSS config, the versions in `package.json`, and the commands in a `Makefile`, `Dockerfile`, `Taskfile.yml`, `.air.toml`, scripts and `package.json`. |
+
+Tailwind's own tool also gives new names to classes that work as they are, such as `flex-shrink-0`, `bg-gradient-to-r` and `h-[18rem]`. That is most of what it changes. If you want this too, add `-respell`, or do it later with [`go4wind canonicalize`](canonicalize.md).
+
+## Your pages look as before
+
+Tailwind 4 draws some things in another way. The upgrade keeps what you had, in a few lines of the stylesheet with a comment that says what they are for. You can delete them whenever you like the new way better:
+
+- the shades of the palette, such as `gray-400`, of those that you use, and other values of the theme that changed,
+- the gray of a border without a color, and the blue of a ring,
+- the gray of the text in an empty field, and the pointer on buttons,
+- `hover:` on touch screens.
+
+With `-new-look` it leaves these lines out, and you get what Tailwind 4 has.
+
+**It checks itself.** For each element in your templates, the command works out how its classes look in both versions, in each state such as `hover:` and `md:`. What is different, it lists with the place:
+
+    What looks different (2):
+      views/home.templ:12:20: display was none from hidden and is flex from flex now
+      views/home.templ:40:9: z-60 did nothing in Tailwind 3, and sets z-index: 60 now
+
+    Compared 214 lists of classes in both versions: the others look as before.
+
+The first kind is about two classes of an element that contradict each other. Tailwind 4 sorts its rules in another way, so the other one can win: take out the one that you don't want. The second is a class that did nothing until now, often by mistake.
+
+This compares stylesheets, and no browser. Classes that your scripts put together, or that are known only at run time, are not in it. So look at your pages before you commit.
+
+## When it is done
+
+1. Read what it says under "To look at". This is what it could not do by itself.
+2. Build the stylesheet as before. If Node builds it, run `npm install` first. If you use templ, run `templ generate`.
+3. Look at your pages, and at `git diff`.
+
+**No work gets lost.** `-write` changes nothing when git could not bring back each of the files as it is now. Then it names these files. If a file can't be written, all of them stay as they were. So `git checkout .` takes you back.
+
+| Option | Meaning |
+|---|---|
+| `-write` | Change the files. |
+| `-force` | With `-write`: change files too that git could not bring back. |
+| `-css`, `-i`, `-input` | The stylesheet that loads Tailwind. Default: all in the project that do. |
+| `-c`, `-config` | The config. Default: the one that the stylesheet or a command names, or the nearest one above the stylesheet. |
+| `-content` | The files with class names, in place of the config's `content`. |
+| `-new-look` | Take what Tailwind 4 draws in another way on purpose. |
+| `-respell` | Also change class names that work as they are, as Tailwind's own tool does. |
+| `-format` | `diff` (default), `list` for only the names of the files, or `json`. |
+| `-cwd` | The folder to work in, if it is not the current one. |
+
+The command ends with status 0 when there is nothing to change or the files were written, 1 when it shows changes, and 2 for an error.
+
+If your config runs code that `go4wind` [can't read](config.md#configs-that-run-code), `go4windjs upgrade` does the same with an engine for JavaScript:
+
+    go run github.com/gav4you/go4wind/go4windjs/cmd/go4windjs@latest upgrade
+
+## In Go
+
+```go
+res, err := go4wind.Upgrade(go4wind.Options{Dir: "."}, go4wind.UpgradeOptions{})
+if err != nil {
+	return err
+}
+for _, look := range res.Looks {
+	fmt.Println(look) // what looks different, and where
+}
+err = res.Write(false) // false: only if git can bring the files back
+```
+
+## Compared with Tailwind's own tool

@@ -10,6 +10,7 @@
 //	go run ./compare report -known FILE -o FOLDER DIR...
 //	go run ./compare speed DIR tailwind go4wind
 //	go run ./compare size DIR tailwind
+//	go run ./compare upgrade DIR
 //	go run ./compare stray DIR
 //	go run ./compare conflicts DIR
 //	go run ./compare unseen DIR
@@ -50,7 +51,7 @@ func main() {
 
 func run(args []string) error {
 	if len(args) == 0 {
-		return errors.New("say what to do: fetch, local, browser, build, diff, report, speed, size, stray, conflicts, unseen, options, swap, emails, stale, first, programs, sorted, sort, lists or merged")
+		return errors.New("say what to do: fetch, local, browser, build, diff, report, upgrade, speed, size, stray, conflicts, unseen, options, swap, emails, stale, first, programs, sorted, sort, lists or merged")
 	}
 	command, args := args[0], args[1:]
 	flags := flag.NewFlagSet("compare "+command, flag.ContinueOnError)
@@ -109,6 +110,15 @@ func run(args []string) error {
 			return errors.New("name the list of known differences, the folder for the results, and the folders with the projects")
 		}
 		return report(flags.Args(), strings.Fields(*tools), *known, *folder, *least)
+	case "upgrade":
+		program := flags.String("program", "go4windjs", "the `command` that has the command upgrade")
+		parallel := flags.Int("j", 3, "how many projects at once")
+		only := flags.String("only", "", "upgrade only the jobs whose name matches this regular `expression`")
+		theirs := flags.String("theirs", "", "the `file` that TestUpgradeTheirs has written about Tailwind's own tool")
+		if err := flags.Parse(args); err != nil {
+			return err
+		}
+		return upgradeAll(flags.Arg(0), *program, *parallel, *only, *theirs)
 	case "speed":
 		only := flags.String("only", "", "time only the jobs whose name matches this regular `expression`")
 		if err := flags.Parse(args); err != nil {
