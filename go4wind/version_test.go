@@ -234,6 +234,18 @@ func TestWatchVersionOfInput(t *testing.T) {
 	want("app.css", "", "p-1 p-2", 4, `@import "tailwindcss"`)
 }
 
+// TestWatchVersionOfImport: when an import leads to a new file, that file is what changed. A
+// package.json isn't, which can tell the version only from then on and isn't there.
+func TestWatchVersionOfImport(t *testing.T) {
+	p := newProject(t, map[string]string{
+		"app.css": "@import './gone';\n@import './theme';\n", "theme.css": "@theme { --spacing: 1px; }\n",
+	})
+	events := p.watch(NewBuilder(Options{Dir: p.dir, Input: p.path("app.css")}))
+	p.check(next(t, events), "", "./gone", "")
+	p.write("theme", ".b { top: 0 }\n") // comes before theme.css
+	p.check(next(t, events), "theme", "./gone", "")
+}
+
 // TestVersionOfImport: an import that leads to another file can change the version.
 func TestVersionOfImport(t *testing.T) {
 	p := newProject(t, map[string]string{

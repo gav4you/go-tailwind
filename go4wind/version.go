@@ -34,9 +34,9 @@ func (b *Builder) loadVersion() error {
 		}
 	}
 	if len(changed) == 0 && last != nil {
-		// An import that was missing is there now
-		for path := range b.versionOf {
-			if last[path] == nil {
+		// An import that was missing is there now, or a file was saved just after the look
+		for path, s := range b.versionOf {
+			if was := last[path]; s.read && (was == nil || was.sum != s.sum) {
 				note(path)
 			}
 		}
