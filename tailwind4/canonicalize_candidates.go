@@ -49,6 +49,8 @@ type Canonicalizer struct {
 	siblings      map[string][]string // see withSameValue
 	roots         []string            // the utilities with a value
 	spacing       *dimension          // nil when the theme has none that is known
+
+	isTaken func(name string) bool // the project has a variable with the name, for something else
 }
 
 // Canonicalizer returns what writes class names in their shortest form. What it finds out
@@ -356,6 +358,9 @@ func withFallback(value, fallback string) string {
 // does not have it.
 func (z *Canonicalizer) themeVariable(path, fallback string) string {
 	if variable := z.variableFor(path); variable != "" {
+		if z.isTaken != nil && z.isTaken(variable) {
+			return "--theme(" + withFallback(variable, fallback) + ")"
+		}
 		return "var(" + withFallback(z.ds.theme.prefixKey(variable), fallback) + ")"
 	}
 	keys := keyPath(path)

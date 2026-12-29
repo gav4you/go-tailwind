@@ -77,14 +77,16 @@ func NewUpgrader(css string, options Options, u UpgradeOptions) (*Upgrader, erro
 			}})
 		}
 	}
-	return &Upgrader{
+	up := &Upgrader{
 		z:       c.Canonicalizer(CanonicalizeOptions{}),
 		ds:      ds,
 		options: u,
 		own:     own.ds.theme,
 		old:     oldValues(),
 		names:   map[string]string{},
-	}, nil
+	}
+	up.z.isTaken = up.isTaken
+	return up, nil
 }
 
 // Class returns the name that a class name has in Tailwind 4, which can be the same.
@@ -464,11 +466,15 @@ func isSameText(a, b string) bool {
 	return strings.Join(strings.Fields(a), " ") == strings.Join(strings.Fields(b), " ")
 }
 
-// OldValue is a variable of the theme that is something else in Tailwind 4.
-type OldValue struct{ Name, Old, Now string }
+// OldValue is a variable of the theme that is something else in Tailwind 4, or that is Taken:
+// the project has a variable with the name already.
+type OldValue struct {
+	Name, Old, Now string
+	Taken          bool
+}
 
-// OldValues lists the variables that the project has not set and that Tailwind 4 has another
-// value for: colors, some shadows and a font.
+// OldValues lists the variables that are not in the config of the project, and that Tailwind 4
+// has another value for: colors, some shadows and a font. It also lists those that are taken.
 func (u *Upgrader) OldValues() (values []OldValue) {
 	renamed := map[string]string{} // from the new names of sizes
 	for _, size := range newSizes {
@@ -480,7 +486,14 @@ func (u *Upgrader) OldValues() (values []OldValue) {
 		old, isOld := u.old[cmp.Or(renamed[name], name)]
 		own, isOwn := u.own.resolveKey(themeInline, name)
 		now, isNow := u.ds.theme.resolveKey(themeInline, name)
-		if !isOld || !isOwn || !isNow || now != own || isSameText(old, own) {
+		if !isOwn || !isNow || now != own {
+			continue
+		}
+		if u.isTaken(name) {
+			values = append(values, OldValue{name, cmp.Or(old, own), own, true})
+			continue
+		}
+		if !isOld || isSameText(old, own) {
 			continue
 		}
 		if n, unit, isLength := splitNumber(old); isLength && unit == "px" { // 640px is 40rem
@@ -488,9 +501,15 @@ func (u *Upgrader) OldValues() (values []OldValue) {
 				continue
 			}
 		}
-		values = append(values, OldValue{name, old, own})
+		values = append(values, OldValue{name, old, own, false})
 	}
 	return values
+}
+
+// isTaken reports whether the project has a variable with the name of one of the theme, which
+// would count in its place.
+func (u *Upgrader) isTaken(name string) bool {
+	return !u.options.LikeTailwind && u.options.SetsVariable != nil && u.options.SetsVariable(u.ds.theme.prefixKey(name))
 }
 
 func prefixOf(ds *designSystem) string {

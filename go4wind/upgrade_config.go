@@ -101,6 +101,9 @@ func (u *upgrader) configOf(root *upgradeSheet) (*upgradeConfig, error) {
 		if c.user, err = read(file, jsmodule.FromDisk); err != nil {
 			return nil, err
 		}
+		if !u.uo.likeTailwind {
+			c.user = withPresets(c.user)
+		}
 		c.source = upgrade.ReadSource(file, c.src)
 		u.texts[file] = &UpgradedFile{File: file, Old: c.src, New: c.src}
 	}
@@ -129,6 +132,10 @@ func (u *upgrader) prepare(root *upgradeSheet) error {
 		return nil // another stylesheet has the same config
 	}
 	r := &c.rules
+	if !u.uo.likeTailwind {
+		r.Important = c.cfg.Important == true
+		r.NoPreflight = c.cfg.CorePlugins != nil && !slices.Contains(c.cfg.CorePlugins, "preflight")
+	}
 	prefix := c.cfg.Prefix
 	if prefix != "" {
 		r.Prefix = tailwind4.NewPrefix(prefix)
@@ -154,6 +161,9 @@ func (u *upgrader) prepare(root *upgradeSheet) error {
 			for _, m := range noLineHeight.FindAllStringSubmatch(moved.Theme, -1) {
 				r.Theme = append(r.Theme, m[0])
 			}
+		}
+		if !c.isMoved && !u.uo.NewLook && strings.Contains(c.src, "tailwindcss/colors") {
+			u.note(c.file, 0, 0, "loads tailwindcss/colors, which has other colors in Tailwind 4, written as oklch(…)")
 		}
 		if c.isMoved {
 			r.Config = moved
@@ -398,12 +408,12 @@ func (u *upgrader) containerFor4(c *upgradeConfig, container *tailwind.Obj) *tai
 
 func (u *upgrader) nameOptions(c *upgradeConfig) tailwind4.UpgradeOptions {
 	if u.variables == nil {
-		u.variables = map[string]bool{}
+		u.variables = map[string][]string{}
 		for _, s := range u.order {
 			s.Variables(u.variables)
 		}
 	}
-	return tailwind4.UpgradeOptions{Prefix: c.cfg.Prefix, Respell: u.uo.Respell, NewLook: u.uo.NewLook, LikeTailwind: u.uo.likeTailwind, SetsVariable: func(name string) bool { return u.variables[name] }}
+	return tailwind4.UpgradeOptions{Prefix: c.cfg.Prefix, Respell: u.uo.Respell, NewLook: u.uo.NewLook, LikeTailwind: u.uo.likeTailwind, SetsVariable: func(name string) bool { return len(u.variables[name]) > 0 }}
 }
 
 // options are those for a stylesheet of the upgraded project in the folder base. It reads
@@ -451,6 +461,10 @@ func (u *upgrader) canMove(c *upgradeConfig, moved *tailwind4.UpgradedConfig) bo
 		}
 	}
 	others = append(others, moved.Left...)
+	if len(listOf(c.user, "presets")) > 0 {
+		u.note(c.file, 0, 0, "stays, and the stylesheet loads it, because it has presets that a stylesheet can't have")
+		return false
+	}
 	if len(others) == 0 {
 		return true
 	}

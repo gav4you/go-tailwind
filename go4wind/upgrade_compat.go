@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/gav4you/go4wind/internal/lazyregexp"
+	"github.com/gav4you/go4wind/internal/look"
 	"github.com/gav4you/go4wind/internal/upgrade"
 	"github.com/gav4you/go4wind/tailwind"
 	"github.com/gav4you/go4wind/tailwind4"
@@ -200,6 +201,13 @@ func hasFuture(config *tailwind.Obj, name string) bool {
 
 var definedVariable = lazyregexp.New(`(?m)^\s*(--[\w-]+):`)
 
+// mayRead reports whether a config that stays may read a color with code of its own.
+func (c *upgradeConfig) mayRead(name string) bool {
+	color, ok := strings.CutPrefix(name, "--color-")
+	family, _, _ := strings.Cut(color, "-")
+	return ok && c.file != "" && !c.isMoved && len(family) > 2 && strings.Contains(c.src, "colors."+family)
+}
+
 // keepValues gives the variables of the theme that a project uses, by the CSS of its new
 // stylesheet, the values that they had in Tailwind 3. It reports whether there are any.
 func (u *upgrader) keepValues(root *upgradeSheet, names *tailwind4.Upgrader, css string) bool {
@@ -217,18 +225,23 @@ func (u *upgrader) keepValues(root *upgradeSheet, names *tailwind4.Upgrader, css
 			isUsed["--"+name] = true
 		}
 	}
-	var lines, shadows []string
+	var lines, shadows, taken []string
 	for _, v := range names.OldValues() {
-		if !isUsed[v.Name] && !strings.Contains(css, v.Now) || strings.HasSuffix(v.Name, "--line-height") {
-			continue
-		}
-		if line := v.Name + ": " + v.Old + ";"; strings.HasPrefix(v.Name, "--drop-shadow") {
+		line := v.Name + ": " + v.Old + ";"
+		switch {
+		case v.Taken:
+			name := lead + strings.TrimPrefix(v.Name, "--")
+			if own := u.variables[name]; strings.Contains(css, "var("+name) && !(len(own) == 1 && look.IsSame(own[0], v.Old)) {
+				taken = append(taken, line)
+			}
+		case !isUsed[v.Name] && !strings.Contains(css, v.Now) && !c.mayRead(v.Name), strings.HasSuffix(v.Name, "--line-height"):
+		case strings.HasPrefix(v.Name, "--drop-shadow"):
 			shadows = append(shadows, line)
-		} else {
+		default:
 			lines = append(lines, line)
 		}
 	}
-	if len(lines)+len(shadows) == 0 {
+	if len(lines)+len(shadows)+len(taken) == 0 {
 		return false
 	}
 	s := root.themeSheet()
@@ -244,6 +257,9 @@ func (u *upgrader) keepValues(root *upgradeSheet, names *tailwind4.Upgrader, css
 			shadows = append([]string{why}, shadows...)
 		}
 		s.AddTheme(" inline", shadows)
+	}
+	if len(taken) > 0 {
+		s.AddTheme(" inline", append([]string{"/* The project has variables with these names, which are for something else */"}, taken...))
 	}
 	u.texts[s.File].New = s.String()
 	return true

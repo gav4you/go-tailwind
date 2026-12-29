@@ -502,6 +502,11 @@ func at(look map[string]Value, prop string) Value {
 	return value
 }
 
+// IsSame reports whether two values of a custom property are the same.
+func IsSame(a, b string) bool {
+	return isSame(strings.Join(strings.Fields(a), " "), strings.Join(strings.Fields(b), " "))
+}
+
 // isSame reports whether two values are the same to the eye: the shares of red, green and
 // blue in a color can be one apart, from the way they were worked out.
 func isSame(a, b string) bool {

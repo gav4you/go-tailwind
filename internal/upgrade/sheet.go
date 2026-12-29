@@ -240,11 +240,28 @@ func (s *Sheet) Classes(names map[string]bool) {
 	})
 }
 
-// Variables adds the custom properties that the sheet gives a value.
-func (s *Sheet) Variables(names map[string]bool) {
+// Variables adds the values that the sheet gives to custom properties.
+func (s *Sheet) Variables(values map[string][]string) {
 	s.root.WalkDecls(func(n *tailwind.Node) {
-		if strings.HasPrefix(n.Prop, "--") {
-			names[n.Prop] = true
+		if strings.HasPrefix(n.Prop, "--") && !slices.Contains(values[n.Prop], n.Value) {
+			values[n.Prop] = append(values[n.Prop], n.Value)
+		}
+	})
+}
+
+// Applying calls visit for the selector of each rule with an `@apply`, and the classes in that.
+func (s *Sheet) Applying(visit func(selector string, classes []string)) {
+	s.root.WalkAtRules(func(n *tailwind.Node) {
+		if n.Name != "apply" {
+			return
+		}
+		for p := n.Parent; p != nil; p = p.Parent {
+			if p.Type == tailwind.RuleNode {
+				for _, selector := range p.Selectors() {
+					visit(selector, strings.Fields(n.Params))
+				}
+				break
+			}
 		}
 	})
 }

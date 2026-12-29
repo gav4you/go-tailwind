@@ -251,11 +251,18 @@ func plain(prop, value string) string {
 	return text
 }
 
-var allOfIt = lazyregexp.New(`^(.+?)\s+(?:100%|calc\(1 \* 100%\))$`)
+var (
+	partOfIt = lazyregexp.New(`calc\(([\d.]+) \* 100%\)`)
+	allOfIt  = lazyregexp.New(`^(.+?)\s+100%$`)
+)
 
 // unmixed leaves out where a color is mixed with none of another one.
 func unmixed(value string) string {
 	const start = "color-mix("
+	value = partOfIt.ReplaceAllStringFunc(value, func(text string) string {
+		n, _ := number(partOfIt.FindStringSubmatch(text)[1])
+		return strconv.FormatFloat(math.Round(n*1e6)/1e4, 'g', -1, 64) + "%"
+	})
 	for from := 0; ; {
 		at := strings.Index(value[from:], start)
 		if at < 0 {
@@ -398,6 +405,9 @@ func gradient(value string) string {
 			}
 		}
 		parts[i] = strings.Join(words, " ")
+	}
+	if len(parts) == 3 && parts[1] == "#0000" && parts[2] == "#0000" || len(parts) == 2 && parts[0] == "#0000" && parts[1] == "#0000" {
+		return "" // nothing to see
 	}
 	return value[:open+10] + strings.Join(parts, ",") + ")"
 }

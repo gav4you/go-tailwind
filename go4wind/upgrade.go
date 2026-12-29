@@ -143,7 +143,7 @@ type upgrader struct {
 	configs map[string]*upgradeConfig // by their files
 	auto    map[string]bool           // the files that Tailwind 4 scans without being told
 
-	variables map[string]bool // custom properties that the stylesheets set
+	variables map[string][]string // the custom properties that the stylesheets set, with their values
 
 	texts                       map[string]*UpgradedFile
 	changedSheets, changedFiles []string
@@ -160,6 +160,7 @@ type upgradeSheet struct {
 	imports []upgradeImport
 	parents []*upgradeSheet
 	isRoot  bool
+	isAlone bool          // it is built without the root, which it only refers to
 	root    *upgradeSheet // the one with the config for it
 	config  *upgradeConfig
 	theme   *upgradeSheet // see themeSheet
@@ -198,6 +199,7 @@ func (u *upgrader) run() (err error) {
 			return err
 		}
 	}
+	u.findAlone(roots)
 	for _, s := range u.order {
 		if s.root != nil {
 			u.upgradeSheet(s)
@@ -392,6 +394,24 @@ func (u *upgrader) addSheets(root, s *upgradeSheet) {
 	}
 }
 
+// findAlone finds stylesheets that a bundler builds on their own, such as one for a component,
+// and that need the theme or class names of Tailwind. In Tailwind 4 they have to name the
+// stylesheet that has these.
+func (u *upgrader) findAlone(roots []*upgradeSheet) {
+	if u.uo.likeTailwind || len(u.others.postCSS) == 0 {
+		return
+	}
+	for _, s := range u.order {
+		switch {
+		case s.root != nil || !s.NeedsReference():
+		case len(roots) > 1:
+			u.note(s.File, 0, 0, "needs a line such as @reference %q, with the stylesheet that its class names are from", upgrade.Relative(filepath.Dir(s.File), roots[0].File))
+		default:
+			s.root, s.isAlone = roots[0], true
+		}
+	}
+}
+
 // themeSheet returns the stylesheet of a root that loads the theme of Tailwind.
 func (root *upgradeSheet) themeSheet() *upgradeSheet {
 	if root.theme == nil {
@@ -432,6 +452,9 @@ func (u *upgrader) upgradeSheet(s *upgradeSheet) {
 	}
 	f := u.texts[s.File]
 	f.New = s.Upgrade(s.root.config.names, r, s.isRoot)
+	if s.isAlone {
+		f.New = "@reference " + r.Quote + upgrade.Relative(filepath.Dir(s.File), s.root.File) + r.Quote + ";\n\n" + f.New
+	}
 	u.changedSheets = append(u.changedSheets, s.File)
 }
 

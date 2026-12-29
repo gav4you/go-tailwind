@@ -75,7 +75,11 @@ func (s *Sheet) sort() {
 // add puts CSS into a bucket.
 func (s *Sheet) add(b bucket, css string) {
 	if css != "" {
-		s.buckets[b] = append(s.buckets[b], tailwind.ParseCSS(css).Nodes...)
+		nodes := tailwind.ParseCSS(css).Nodes
+		if nodes[0].Type == tailwind.CommentNode {
+			nodes[0].Before = "\n" // it is not about the line before
+		}
+		s.buckets[b] = append(s.buckets[b], nodes...)
 	}
 }
 

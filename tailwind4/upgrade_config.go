@@ -274,9 +274,10 @@ func (u *Upgrader) themeCSS(theme *tailwind.Obj, resets map[string]bool, rules [
 		if !strings.HasPrefix(name, "default-") {
 			reset(section, keys[0])
 		}
-		if !u.options.LikeTailwind && keys[0] == "dropShadow" && len(segment(text, ',')) > 1 {
-			// drop-shadow() has a single shadow in it. Tailwind 4 writes one for each only when
-			// it knows the value, and not for a variable
+		// drop-shadow() has a single shadow in it. Tailwind 4 writes one for each only when it
+		// knows the value, and not for a variable. And a variable of the project with the same
+		// name would count in place of this one
+		if !u.options.LikeTailwind && (keys[0] == "dropShadow" && len(segment(text, ',')) > 1 || u.isTaken("--"+name)) {
 			inline = append(inline, "  "+escape("--"+name)+": "+text+";\n")
 			return
 		}
@@ -382,7 +383,13 @@ func (u *Upgrader) Screen(name string) string {
 
 // Variable returns the variable of the theme for a path such as `borderColor.DEFAULT`, or ""
 // when the theme has none.
-func (u *Upgrader) Variable(path string) string { return u.z.variableFor(path) }
+func (u *Upgrader) Variable(path string) string {
+	name := u.z.variableFor(path)
+	if name != "" && u.isTaken(name) {
+		return "" // it is one of the project
+	}
+	return name
+}
 
 // IsUtilityName reports whether a class can be the name of a `@utility`.
 func IsUtilityName(class string) bool {

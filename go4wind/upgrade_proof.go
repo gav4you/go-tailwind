@@ -9,6 +9,7 @@ import (
 
 	"github.com/gav4you/go4wind/internal/look"
 	"github.com/gav4you/go4wind/internal/upgrade"
+	"github.com/gav4you/go4wind/tailwind"
 	"github.com/gav4you/go4wind/tailwind4"
 )
 
@@ -136,6 +137,7 @@ func (u *upgrader) prove(root *upgradeSheet) {
 	}
 	if c.daisyUI != nil {
 		p.plainClasses = newOldClasses(c.alone)
+		p.findAnew()
 	}
 	for _, f := range c.elements {
 		for _, element := range f.elements {
@@ -165,13 +167,44 @@ type proof struct {
 
 	ownNames     map[string]bool // the classes that the stylesheets of the project have rules for
 	plainClasses *oldClasses     // without plugins, for a project with daisyUI
+	anew         []string        // selectors of rules of the project with a class of daisyUI in an @apply
+	anewClasses  []string        // those in these selectors
 }
 
 // isDrawnAnew reports whether a class is one of daisyUI, whose version 5 has a new look and
 // other names for the colors of its themes.
 func (p *proof) isDrawnAnew(pair upgrade.Pair) bool {
 	name := p.plain(pair.Old)
-	return p.plainClasses != nil && len(p.c.old.of(name)) != len(p.plainClasses.of(name))
+	return p.isRedrawn(name) || slices.Contains(p.anewClasses, name)
+}
+
+// isRedrawn reports whether a class is one of daisyUI that is more than a color.
+func (p *proof) isRedrawn(name string) bool {
+	rules := p.c.old.of(name)
+	return p.plainClasses != nil && len(rules) != len(p.plainClasses.of(name)) && slices.ContainsFunc(rules, func(rule *tailwind.Node) bool {
+		return slices.ContainsFunc(rule.Nodes, func(d *tailwind.Node) bool {
+			return d.Type == tailwind.DeclNode && !strings.HasPrefix(d.Prop, "--tw-") && !strings.Contains(d.Prop, "color") && d.Prop != "fill" && d.Prop != "stroke"
+		})
+	})
+}
+
+// findAnew finds the rules that use classes of daisyUI.
+func (p *proof) findAnew() {
+	for _, s := range p.u.order {
+		s.Applying(func(selector string, classes []string) {
+			for _, class := range classes {
+				if name := p.plain(class); p.isRedrawn(name) && !slices.Contains(p.anew, selector) {
+					if len(p.anew) == 0 {
+						p.u.note(s.File, 0, 0, "has %s of daisyUI in an @apply. Version 5 draws it in its own way, so look at what has it, such as %s", name, selector)
+					}
+					p.anew = append(p.anew, selector)
+					for _, class := range upgrade.ClassesIn(selector) {
+						p.anewClasses = append(p.anewClasses, class.Name)
+					}
+				}
+			}
+		})
+	}
 }
 
 // isAwake reports whether a class did nothing in Tailwind 3 and does something now, such as
@@ -320,7 +353,7 @@ func (p *proof) ownRules(root *upgradeSheet, classes []string) {
 	theirs := look.New(alone.CSS)
 	for _, where := range p.old.Rules() {
 		old := p.old.Rule(where)
-		if len(theirs.Rule(where)) > 0 {
+		if len(theirs.Rule(where)) > 0 || slices.ContainsFunc(p.anew, func(selector string) bool { return strings.Contains(where, selector) }) {
 			continue
 		}
 		now := p.now.Rule(where)
