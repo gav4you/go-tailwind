@@ -389,3 +389,6 @@ func IsUtilityName(class string) bool {
 	kind, ok := cssUtilityKind(class)
 	return ok && kind == staticUtility
 }
+
+// IsVariantName reports whether a variant can have the name in a `@custom-variant`.
+func IsVariantName(name string) bool { return validVariantName.MatchString(name) }

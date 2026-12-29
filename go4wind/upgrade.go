@@ -42,27 +42,48 @@ type UpgradeOptions struct {
 type UpgradeResult struct {
 	// Files are the ones to change: first the stylesheets, then the configs, then the files
 	// with class names.
-	Files []UpgradedFile
+	Files []UpgradedFile `json:"files"`
 	// Notes say what is left to do by hand, or worth a look.
-	Notes []UpgradeNote
+	Notes []UpgradeNote `json:"notes"`
 	// Looks are the classes that look different after the upgrade, of Compared elements with
 	// other classes each.
-	Looks    []LookChange
-	Compared int
+	Looks    []LookChange `json:"looks"`
+	Compared int          `json:"compared"`
 }
 
 // UpgradedFile is a file with its text before and after the upgrade.
 type UpgradedFile struct {
-	File     string
-	Old, New string
-	Removed  bool // it is not needed any more
+	File    string `json:"file"`
+	Old     string `json:"-"`
+	New     string `json:"new"`
+	Removed bool   `json:"removed,omitempty"` // it is not needed any more
+
+	name string // the path in the project
+}
+
+// String returns the path of the file from the current folder, and whether it goes.
+func (f UpgradedFile) String() string {
+	if f.Removed {
+		return display(f.File) + " (removed)"
+	}
+	return display(f.File)
+}
+
+// Diff returns the change as `git diff` shows it.
+func (f UpgradedFile) Diff() string {
+	name := display(f.File)
+	if filepath.IsAbs(name) && f.name != "" {
+		name = f.name
+	}
+	return edit.Diff(filepath.ToSlash(name), f.Old, f.New, f.Removed)
 }
 
 // UpgradeNote says what somebody has to look at.
 type UpgradeNote struct {
-	File         string // "" when it is not about a file
-	Line, Column int    // 0 when it is about all of the file
-	Message      string
+	File    string `json:"file,omitempty"` // "" when it is not about a file
+	Line    int    `json:"line,omitempty"` // 0 when it is about all of the file
+	Column  int    `json:"column,omitempty"`
+	Message string `json:"message"`
 }
 
 // String returns "file:line:column: message", which editors turn into a link.
@@ -126,6 +147,8 @@ type upgrader struct {
 
 	texts                       map[string]*UpgradedFile
 	changedSheets, changedFiles []string
+	others                      otherFiles
+	changedOthers               []string
 	notes                       []UpgradeNote
 	looks                       []LookChange
 	compared                    int
@@ -154,6 +177,11 @@ func (u *upgrader) run() (err error) {
 	u.dir = jsmodule.RealPath(u.dir)
 	if err := u.findSheets(); err != nil {
 		return err
+	}
+	if !u.uo.likeTailwind {
+		if err := u.findOthers(); err != nil {
+			return err
+		}
 	}
 	roots, err := u.findRoots()
 	if err != nil {
@@ -184,7 +212,7 @@ func (u *upgrader) run() (err error) {
 	for _, root := range roots {
 		u.prove(root)
 	}
-	return nil
+	return u.upgradeOthers()
 }
 
 func (u *upgrader) note(file string, line, column int, format string, args ...any) {
@@ -198,9 +226,10 @@ func (u *upgrader) note(file string, line, column int, format string, args ...an
 }
 
 func (u *upgrader) result() (res UpgradeResult) {
-	files := slices.Concat(u.changedSheets, slices.Sorted(maps.Keys(u.configs)), u.changedFiles)
+	files := slices.Concat(u.changedSheets, slices.Sorted(maps.Keys(u.configs)), u.changedFiles, u.changedOthers)
 	for _, file := range files {
 		if f := u.texts[file]; f != nil && (f.Removed || f.New != f.Old) {
+			f.name, _ = filepath.Rel(u.dir, file)
 			res.Files = append(res.Files, *f)
 		}
 	}

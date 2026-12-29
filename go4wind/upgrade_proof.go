@@ -18,20 +18,23 @@ import (
 // LookChange is something that looks different after the upgrade.
 type LookChange struct {
 	// Old are the classes that set the property in Tailwind 3, and New those in Tailwind 4.
-	Old, New string
+	Old string `json:"old,omitempty"`
+	New string `json:"new,omitempty"`
 	// Selector is that of a rule of the project, when the change is not about a class.
-	Selector string
+	Selector string `json:"selector,omitempty"`
 	// Variants are those of the state that this is about, such as "md:hover:", or "".
-	Variants string
-	Property string
+	Variants string `json:"variants,omitempty"`
+	Property string `json:"property"`
 	// WasNothing says that the class did nothing in Tailwind 3, which didn't know it.
-	WasNothing bool
+	WasNothing bool `json:"wasNothing,omitempty"`
 	// Before and After are the values of the property. "" is for none.
-	Before, After string
+	Before string `json:"before"`
+	After  string `json:"after"`
 
-	File         string // the first place
-	Line, Column int
-	Places       int // how many there are
+	File   string `json:"file"` // the first place
+	Line   int    `json:"line"`
+	Column int    `json:"column"`
+	Places int    `json:"places"` // how many there are
 }
 
 // String returns "file:line:column: message".
@@ -46,7 +49,11 @@ func (l LookChange) String() string {
 		return value + " from " + class
 	}
 	if l.WasNothing {
-		return l.place() + l.New + " did nothing in Tailwind 3, and sets " + l.Property + ": " + l.After + " now" + l.places()
+		text := l.New + " did nothing in Tailwind 3, and"
+		if l.Old != l.New {
+			text = l.Old + " did nothing in Tailwind 3, and " + l.New
+		}
+		return l.place() + text + " sets " + l.Property + ": " + l.After + " now" + l.places()
 	}
 	text := l.Property
 	if l.Selector != "" {
@@ -119,6 +126,9 @@ func (u *upgrader) prove(root *upgradeSheet) {
 		u.note(root.File, 0, 0, "the look before and after can't be compared: %v", err)
 		return
 	}
+	if c.daisyUI != nil {
+		before.CSS = daisyUIColors(before.CSS)
+	}
 	p.old, p.now = look.New(before.CSS), look.New(after)
 	p.ownNames = map[string]bool{}
 	for _, s := range u.order {
@@ -132,7 +142,7 @@ func (u *upgrader) prove(root *upgradeSheet) {
 			p.element(f.file, slices.DeleteFunc(element, func(pair upgrade.Pair) bool { return p.isDrawnAnew(pair) || p.isAwake(f.file, pair) }))
 		}
 	}
-	p.ownRules(root)
+	p.ownRules(root, o.Candidates)
 	for _, change := range p.all {
 		u.looks = append(u.looks, *change)
 	}
@@ -154,7 +164,7 @@ type proof struct {
 	all      []*LookChange
 
 	ownNames     map[string]bool // the classes that the stylesheets of the project have rules for
-	plainClasses *oldClasses // without plugins, for a project with daisyUI
+	plainClasses *oldClasses     // without plugins, for a project with daisyUI
 }
 
 // isDrawnAnew reports whether a class is one of daisyUI, whose version 5 has a new look and
@@ -167,10 +177,10 @@ func (p *proof) isDrawnAnew(pair upgrade.Pair) bool {
 // isAwake reports whether a class did nothing in Tailwind 3 and does something now, such as
 // `w-18` without that size in the theme.
 func (p *proof) isAwake(file string, pair upgrade.Pair) bool {
-	if pair.Old != pair.New || !p.now.Has(pair.New) || p.c.old.has(pair.Old) || p.old.Has(pair.Old) || p.ownNames[pair.Old] {
+	if !p.now.Has(pair.New) || p.c.old.has(pair.Old) || p.old.Has(pair.Old) || p.ownNames[pair.Old] {
 		return false
 	}
-	change := &LookChange{New: pair.New, WasNothing: true}
+	change := &LookChange{Old: pair.Old, New: pair.New, WasNothing: true}
 	for _, d := range look.Compare(nil, p.now.Of(look.Class{Name: pair.New, Plain: p.plain4(pair.New)})) {
 		if change.Property == "" {
 			change.Property, change.After = d.Property, d.New.Text
@@ -298,11 +308,11 @@ func (p *proof) add(file string, change *LookChange, pos int) {
 }
 
 // ownRules compares the rules of the project that are for no class or for several, which are
-// those that Tailwind doesn't make by itself.
-func (p *proof) ownRules(root *upgradeSheet) {
+// those that Tailwind and plugins don't make by themselves for the classes.
+func (p *proof) ownRules(root *upgradeSheet, classes []string) {
 	o := p.u.o
 	o.Version, o.Input, o.InputCSS, o.ConfigPath, o.NoAutoprefixer = 3, "", "@tailwind base; @tailwind components; @tailwind utilities;", p.c.file, true
-	o.Candidates = []string{}
+	o.Candidates = classes
 	alone, err := Build(o)
 	if err != nil {
 		return

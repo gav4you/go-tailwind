@@ -189,6 +189,9 @@ func cut(src string, start, end int) string {
 		start = len(before) - 1
 	}
 	line := strings.TrimRight(src[:start], " \t")
+	if comment := strings.TrimLeft(rest, " \t"); strings.HasPrefix(comment, "//") && strings.HasSuffix(line, "\n") {
+		rest = comment[max(strings.IndexByte(comment, '\n'), 0):] // it was about the item
+	}
 	if after := strings.TrimLeft(rest, " \t\r"); strings.HasSuffix(line, "\n") && strings.HasPrefix(after, "\n") {
 		return line + after[1:]
 	}

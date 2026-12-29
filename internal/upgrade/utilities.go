@@ -210,3 +210,10 @@ func keepClass(layer *tailwind.Node, class string) {
 func hasRuleBefore(n *tailwind.Node) bool {
 	return slices.ContainsFunc(n.Nodes, func(c *tailwind.Node) bool { return c.Type != tailwind.CommentNode })
 }
+
+// Utilities returns the rules for classes as `@utility` rules.
+func Utilities(css string) string {
+	s := Parse("", "@layer utilities {\n"+css+"\n}")
+	s.makeUtilities(nil)
+	return strings.TrimSpace(s.root.String())
+}

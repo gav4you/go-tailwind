@@ -105,7 +105,7 @@ func LoadGoPlugin(r ModuleRequest) (module Module, ok bool) {
 		return Module{Base: r.Base, PluginWithOptions: plugin}, true
 	}
 	if module, ok = daisyUIFile(r, ""); ok {
-		module.Warnings = []string{fmt.Sprintf("go4wind uses its own port of daisyUI %s in place of %s.", daisyUIVersion, r.ID)}
+		module.Warnings = []string{fmt.Sprintf("go4wind uses its own port of daisyUI %s in place of %s.", DaisyUIVersion, r.ID)}
 	}
 	return module, ok
 }

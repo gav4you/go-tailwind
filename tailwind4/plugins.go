@@ -20,8 +20,8 @@ var ports = func() map[string]*tailwind.Port {
 		withoutOptions("@tailwindcss/container-queries"),
 		tailwind.FindPort("@tailwindcss/forms"),
 		typography(),
-		{Name: "daisyui", Version: daisyUIVersion, Plugin: daisyUI},
-		{Name: "daisyui/theme", Version: daisyUIVersion, Plugin: daisyUITheme},
+		{Name: "daisyui", Version: DaisyUIVersion, Plugin: daisyUI},
+		{Name: "daisyui/theme", Version: DaisyUIVersion, Plugin: daisyUITheme},
 		withoutOptions("tailwindcss-animate"),
 	} {
 		ports[port.Name] = port

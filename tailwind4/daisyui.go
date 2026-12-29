@@ -15,7 +15,8 @@ import (
 	"github.com/gav4you/go4wind/tailwind"
 )
 
-const daisyUIVersion = "5.8.3"
+// DaisyUIVersion is the version of daisyUI that go4wind has a port of.
+const DaisyUIVersion = "5.8.3"
 
 //go:embed daisyui/*.json
 var daisyUIFiles embed.FS
@@ -271,7 +272,7 @@ func daisyUIFile(r ModuleRequest, path string) (module Module, ok bool) {
 	}
 	module = Module{Base: r.Base, PluginWithOptions: port.Plugin}
 	if path == "" {
-		module.Warnings = []string{fmt.Sprintf("There is no %s. go4wind uses its own port of daisyUI %s instead.", r.ID, daisyUIVersion)}
+		module.Warnings = []string{fmt.Sprintf("There is no %s. go4wind uses its own port of daisyUI %s instead.", r.ID, DaisyUIVersion)}
 		return module, true
 	}
 	text, err := r.readFile()(path)
@@ -280,7 +281,7 @@ func daisyUIFile(r ModuleRequest, path string) (module Module, ok bool) {
 	}
 	other := r.ID
 	if version := daisyUIFileVer.FindSubmatch(text); version != nil {
-		if string(version[1]) == daisyUIVersion {
+		if string(version[1]) == DaisyUIVersion {
 			return module, true
 		}
 		other = fmt.Sprintf("%s (daisyUI %s)", r.ID, version[1])

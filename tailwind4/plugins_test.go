@@ -173,7 +173,7 @@ func TestDaisyUIFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, content := range map[string]string{
-		"daisyui.mjs":           fmt.Sprintf(plugin, daisyUIVersion) + broken,
+		"daisyui.mjs":           fmt.Sprintf(plugin, DaisyUIVersion) + broken,
 		"old/daisyui.js":        fmt.Sprintf(plugin, "5.0.43") + fmt.Sprintf(works, "the old one"),
 		"old/daisyui-theme.mjs": theme + fmt.Sprintf(works, "the theme "),
 		"broken/daisyui.js":     fmt.Sprintf(plugin, "5.0.43") + broken,

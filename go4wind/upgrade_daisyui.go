@@ -183,3 +183,18 @@ func themesIn(css string) map[string][][2]string {
 	})
 	return themes
 }
+
+var daisyUIColor = lazyregexp.New(`var\((--fallback-(\w+)), ?oklch\(var\((--\w+)\) ?/ ?(var\([^()]*\)|[\d.]+%?)\)\)`)
+
+// daisyUIColors returns CSS with the colours of version 4 as version 5 has them, to compare the
+// two.
+func daisyUIColors(css string) string {
+	return daisyUIColor.ReplaceAllStringFunc(css, func(text string) string {
+		m := daisyUIColor.FindStringSubmatch(text)
+		name := daisyUIVariables[m[3]]
+		if name == "" {
+			return text
+		}
+		return "color-mix(in oklab, var(" + name + ") calc(" + m[4] + " * 100%), transparent)"
+	})
+}

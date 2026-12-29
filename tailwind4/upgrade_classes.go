@@ -95,9 +95,50 @@ func (u *Upgrader) Class(name string) string {
 		if !u.z.try(func() { upgraded = u.upgrade(name) }) {
 			upgraded = name
 		}
+		if more := u.lostSize(upgraded); more != "" {
+			upgraded += " " + more
+		}
 		u.names[name] = upgraded
 	}
 	return upgraded
+}
+
+// Has reports whether there is such a class name in Tailwind 4.
+func (u *Upgrader) Has(name string) bool {
+	defer u.z.start()()
+	return u.z.utility(name).valid
+}
+
+// lostSize returns what a class such as `text-base` needs beside it in a project that has a
+// color with the name `base` too. Tailwind 3 set the size and the color then, and Tailwind 4 sets
+// only the color.
+func (u *Upgrader) lostSize(name string) string {
+	theme := u.ds.theme
+	if u.options.LikeTailwind || !strings.Contains(name, "text-") {
+		return ""
+	}
+	for _, c := range u.ds.parse(name) {
+		if c.kind != functionalCandidate || c.root != "text" || c.value == nil || c.value.arbitrary || c.modifier != nil {
+			continue
+		}
+		size := "--text-" + c.value.value
+		if _, ok := theme.resolveKey(0, size); !ok {
+			continue
+		}
+		if _, ok := theme.resolve(c.value.value, "--text-color", "--color"); !ok {
+			continue
+		}
+		text := "text-(length:" + theme.prefixKey(size) + ")"
+		if _, ok := theme.resolveKey(0, size+"--line-height"); ok {
+			text += "/(" + theme.prefixKey(size) + "--line-height)"
+		}
+		for _, found := range u.ds.parse(prefixOf(u.ds) + text) {
+			sized := found.clone()
+			sized.variants, sized.important = c.variants, c.important
+			return u.ds.printCandidate(sized)
+		}
+	}
+	return ""
 }
 
 // Sort is [Compiler.SortClasses].

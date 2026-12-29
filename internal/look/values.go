@@ -229,7 +229,7 @@ func plain(prop, value string) string {
 	if ok {
 		return text
 	}
-	text = colorOf.ReplaceAllStringFunc(optimized(prop, value), func(color string) string { return optimized("color", color) })
+	text = colorOf.ReplaceAllStringFunc(optimized(prop, unmixed(value)), func(color string) string { return optimized("color", color) })
 	for _, other := range []string{"scale", "letter-spacing"} { // it works out sums for some properties only
 		if strings.HasPrefix(text, "calc(") && !strings.Contains(text, "var(") {
 			if sum := optimized(other, text); !strings.Contains(sum, "(") && !strings.Contains(sum, ",") {
@@ -241,7 +241,7 @@ func plain(prop, value string) string {
 	text = hugeNumber.ReplaceAllString(text, "9999px")
 	text = strings.ReplaceAll(text, "currentColor", "currentcolor")
 	if m := mixedColor.FindStringSubmatch(text); m != nil {
-		text = faded(m[1], m[2]+"%")
+		text = faded(plain("color", m[1]), m[2]+"%")
 	} else if m := withAlpha.FindStringSubmatch(text); m != nil && strings.Contains(m[2], "var(") {
 		text = faded(m[1]+m[2]+")", m[3])
 	}
@@ -249,6 +249,29 @@ func plain(prop, value string) string {
 	plainTexts[key] = text
 	plainMutex.Unlock()
 	return text
+}
+
+var allOfIt = lazyregexp.New(`^(.+?)\s+(?:100%|calc\(1 \* 100%\))$`)
+
+// unmixed leaves out where a color is mixed with none of another one.
+func unmixed(value string) string {
+	const start = "color-mix("
+	for from := 0; ; {
+		at := strings.Index(value[from:], start)
+		if at < 0 {
+			return value
+		}
+		at += from
+		end := upgrade.EndOfParentheses(value, at+len(start)-1)
+		parts := upgrade.SplitList(value[at+len(start):max(at+len(start), end-1)], ',')
+		from = at + len(start)
+		if len(parts) != 3 || !slices.Contains([]string{"transparent", "#0000"}, strings.TrimSpace(parts[2])) {
+			continue
+		}
+		if m := allOfIt.FindStringSubmatch(strings.TrimSpace(parts[1])); m != nil {
+			value, from = value[:at]+m[1]+value[end:], at
+		}
+	}
 }
 
 // optimized is what Lightning CSS makes of a value.
@@ -326,7 +349,8 @@ func visibleShadows(value string) string {
 
 // filters writes the numbers of filters without percent signs.
 func filters(value string) string {
-	value = strings.TrimSpace(strings.ReplaceAll(strings.Join(strings.Fields(value), " "), "blur(0)", ""))
+	value = strings.NewReplacer("blur(0)", "", "drop-shadow(0 0 #0000)", "").Replace(strings.Join(strings.Fields(value), " "))
+	value = strings.TrimSpace(value)
 	return filterPercent.ReplaceAllStringFunc(value, func(text string) string { return "(" + percent(text[1:len(text)-1]) + ")" })
 }
 
@@ -450,14 +474,13 @@ var (
 	whereOnly = lazyregexp.New(`:where\(`)
 	ancestor  = lazyregexp.New(`^(.+?)\s+&([^\s>+~]*)$`)
 	sibling   = lazyregexp.New(`^(.+?)\s*~\s*&([^\s>+~]*)$`)
-	between   = "each & > * after another one"
+	between   = " > * after another one"
 	// Part of a compound, in :is() for no reason
 	oneCompound     = lazyregexp.New(`:is\(([.\[:](?:[^\s,()>+~\\]|\\.)+)\)`)
-	pseudoClasses   = lazyregexp.New(`&(?::[a-z-]+){2,}`)
 	tightCombinator = lazyregexp.New(`\s*([>+~])\s*`)
 
-	oldBetween = "&>:not([hidden])~:not([hidden])"
-	newBetween = "&>:not(:last-child)"
+	oldBetween = ">:not([hidden])~:not([hidden])"
+	newBetween = ">:not(:last-child)"
 )
 
 // relation writes in one way for which elements a selector is, when & is the one with the
@@ -500,21 +523,72 @@ func relation(selector string) string {
 		selector = selector[:at+1] + selector[at+5:end-1] + selector[end:]
 	}
 	selector = tightCombinator.ReplaceAllString(selector, "$1")
-	if selector == oldBetween {
-		return between
-	}
-	selector = pseudoClasses.ReplaceAllStringFunc(selector, func(text string) string {
-		names := strings.Split(text[2:], ":")
-		slices.Sort(names)
-		return "&:" + strings.Join(names, ":")
-	})
 	if m := ancestor.FindStringSubmatch(selector); m != nil && !strings.Contains(m[1], "&") {
-		return "&" + m[2] + ":is(" + m[1] + " *)"
+		selector = "&" + m[2] + ":is(" + m[1] + " *)"
 	}
 	if m := sibling.FindStringSubmatch(selector); m != nil && !strings.Contains(m[1], "&") {
-		return "&" + m[2] + ":is(" + m[1] + "~*)"
+		selector = "&" + m[2] + ":is(" + m[1] + "~*)"
 	}
-	return selector
+	if children, ok := strings.CutSuffix(selector, oldBetween); ok {
+		return sortParts(children) + between
+	}
+	return sortParts(selector)
+}
+
+// sortParts writes the parts of each compound in one order, because :hover:focus is the same as
+// :focus:hover: the name of an element, &, and the others by the alphabet. What comes after a
+// pseudo-element is about that.
+func sortParts(selector string) string {
+	var b strings.Builder
+	var name string
+	var parts []string
+	flush := func() {
+		slices.Sort(parts)
+		b.WriteString(name + strings.Join(parts, ""))
+		name, parts = "", nil
+	}
+	for i := 0; i < len(selector); {
+		end := i + 1
+		switch c := selector[i]; {
+		case strings.HasPrefix(selector[i:], "::"):
+			flush()
+			end = upgrade.EndOfName(selector, i+2)
+			b.WriteString(selector[i:end])
+		case c == ':':
+			end = upgrade.EndOfName(selector, i+1)
+			part := selector[i:end]
+			if end < len(selector) && selector[end] == '(' {
+				after := upgrade.EndOfParentheses(selector, end)
+				part += "(" + sortParts(selector[end+1:max(end+1, after-1)]) + ")"
+				end = after
+			}
+			if part == ":before" || part == ":after" {
+				flush()
+				b.WriteString(part)
+			} else {
+				parts = append(parts, part)
+			}
+		case c == '[':
+			for end < len(selector) && selector[end-1] != ']' {
+				end++
+			}
+			parts = append(parts, selector[i:end])
+		case c == '&':
+			parts = append(parts, "&")
+		case c == '.' || c == '#':
+			end = max(upgrade.EndOfName(selector, i+1), end)
+			parts = append(parts, selector[i:end])
+		case isWord(c) || c == '\\' || c == '*' || c >= 0x80:
+			end = max(upgrade.EndOfName(selector, i), end)
+			name += selector[i:end]
+		default:
+			flush()
+			b.WriteByte(c)
+		}
+		i = max(end, i+1)
+	}
+	flush()
+	return b.String()
 }
 
 var (

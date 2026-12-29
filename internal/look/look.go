@@ -20,7 +20,8 @@ import (
 type Sheet struct {
 	rules  map[string][]*rule // by class
 	others map[string][]*rule // by selector, those for no class or for several
-	values map[string]string  // of the custom properties that Tailwind sets for the whole page
+	values map[string]string  // of the custom properties that are set for the whole page
+	from   map[string]int     // the layers that these are from
 	own    map[string]bool    // custom properties with more than one value, or for some elements only
 	layers []string           // the first one loses
 	count  int
@@ -42,7 +43,7 @@ type declaration struct {
 
 // New reads a stylesheet.
 func New(css string) *Sheet {
-	s := &Sheet{rules: map[string][]*rule{}, others: map[string][]*rule{}, values: map[string]string{}, own: map[string]bool{}}
+	s := &Sheet{rules: map[string][]*rule{}, others: map[string][]*rule{}, values: map[string]string{}, from: map[string]int{}, own: map[string]bool{}}
 	root := tailwind.ParseCSS(css)
 	s.findLayers(root)
 	s.read(root, scope{layer: -1})
@@ -177,22 +178,24 @@ func subject(classes []upgrade.ClassAt) (subject upgrade.ClassAt, ok bool) {
 
 // addValues reads the custom properties that a rule for all elements sets.
 func (s *Sheet) addValues(in scope, selector string, decls []declaration) {
-	isForAll := slices.Contains([]string{"*", ":root", ":host", "::before", "::after", ":before", ":after", "::backdrop"}, selector)
+	isForAll := slices.Contains([]string{"*", ":root", ":host", "html", "::before", "::after", ":before", ":after", "::backdrop"}, selector)
+	layer := in.layer
+	if layer < 0 {
+		layer = len(s.layers)
+	}
 	for _, d := range decls {
-		if !strings.HasPrefix(d.prop, "--") {
-			continue
-		}
-		old, isThere := s.values[d.prop]
-		if strings.HasPrefix(d.prop, "--tw-") && !isForAll {
-			continue // the class that it is for sets its own
-		}
-		if !isForAll || len(in.conditions) > 0 || isThere && old != d.value {
+		switch {
+		case !strings.HasPrefix(d.prop, "--") || strings.HasPrefix(d.prop, "--tw-") && !isForAll:
+			// a class with --tw-… sets its own
+		case !isForAll || len(in.conditions) > 0:
 			s.own[d.prop] = true
-		} else if strings.HasPrefix(d.prop, "--tw-") || in.layer >= 0 && s.layers[in.layer] == "theme" {
-			s.values[d.prop] = d.value
+		case layer >= s.from[d.prop]:
+			s.values[d.prop], s.from[d.prop] = d.value, layer
 		}
 	}
 }
+
+var nameAfter = lazyregexp.New(`&[a-zA-Z][\w-]*`)
 
 // nest returns the selectors of a nested rule as they are without nesting.
 func nest(outer []string, selector string) (all []string) {
@@ -206,6 +209,8 @@ func nest(outer []string, selector string) (all []string) {
 	for _, parent := range outer {
 		for _, text := range inner {
 			if strings.Contains(text, "&") {
+				// &div is an element with a name as well
+				text = nameAfter.ReplaceAllStringFunc(text, func(part string) string { return part[1:] + "&" })
 				all = append(all, strings.ReplaceAll(text, "&", parent))
 			} else {
 				all = append(all, parent+" "+text)
@@ -301,59 +306,59 @@ func (s *Sheet) Of(classes ...Class) map[string]Value {
 // cascade finds out which declarations win, and gives them to add. Their names start with
 // where, unless that is the element itself.
 func (s *Sheet) cascade(sets []set, where string, add func(prop string, value Value)) {
-		slices.SortStableFunc(sets, func(a, b set) int {
-			if a.isImportant != b.isImportant {
-				return boolInt(a.isImportant) - boolInt(b.isImportant)
-			}
-			layers := a.layer - b.layer
-			if a.isImportant {
-				layers = -layers
-			}
-			return cmp.Or(layers, slices.Compare(a.spec[:], b.spec[:]), a.at-b.at)
-		})
-		local := map[string]string{}
-		for _, d := range sets {
-			if strings.HasPrefix(d.prop, "--") {
-				local[d.prop] = d.value
-			}
+	slices.SortStableFunc(sets, func(a, b set) int {
+		if a.isImportant != b.isImportant {
+			return boolInt(a.isImportant) - boolInt(b.isImportant)
 		}
-		props, by := map[string]string{}, map[string]string{}
-		for _, d := range sets {
-			if strings.HasPrefix(d.prop, "--") {
-				continue
-			}
-			if value, ok := s.resolve(d.value, local, 0); ok {
-				props[d.prop], by[d.prop] = value, d.by
-			}
+		layers := a.layer - b.layer
+		if a.isImportant {
+			layers = -layers
 		}
-		settled := settle(props)
-		setBy := func(prop string) string {
-			switch {
-			case by[prop] != "":
-				return by[prop]
-			case strings.HasPrefix(prop, "translate") || strings.HasPrefix(prop, "scale") || strings.HasPrefix(prop, "rotate") || strings.HasPrefix(prop, "skew"):
-				name, _, _ := strings.Cut(prop, "-")
-				return cmp.Or(by[name], by["transform"])
-			}
-			return ""
+		return cmp.Or(layers, slices.Compare(a.spec[:], b.spec[:]), a.at-b.at)
+	})
+	local := map[string]string{}
+	for _, d := range sets {
+		if strings.HasPrefix(d.prop, "--") {
+			local[d.prop] = d.value
 		}
-		lead := ""
+	}
+	props, by := map[string]string{}, map[string]string{}
+	for _, d := range sets {
+		if strings.HasPrefix(d.prop, "--") {
+			continue
+		}
+		if value, ok := s.resolve(d.value, local, 0); ok {
+			props[d.prop], by[d.prop] = value, d.by
+		}
+	}
+	settled := settle(props)
+	setBy := func(prop string) string {
 		switch {
-		case strings.HasSuffix(where, newBetween):
-			// The space is on the other side of each element there
-			settled, by = swapSides(settled), swapSides(by)
-			lead = strings.TrimSuffix(where, newBetween) + between + " | "
-		case strings.HasSuffix(where, "| &"):
-			lead = strings.TrimSuffix(where, "&")
-		case where != "&" && where != "":
-			lead = where + " | "
+		case by[prop] != "":
+			return by[prop]
+		case strings.HasPrefix(prop, "translate") || strings.HasPrefix(prop, "scale") || strings.HasPrefix(prop, "rotate") || strings.HasPrefix(prop, "skew"):
+			name, _, _ := strings.Cut(prop, "-")
+			return cmp.Or(by[name], by["transform"])
 		}
-		for prop, value := range settled {
-			if prop == "outline-style" && value == "none" && strings.Contains(where, "(forced-colors: active)") {
-				continue // the rest of what `outline-hidden` does is there without the condition
-			}
-			add(lead+prop, Value{value, setBy(prop)})
+		return ""
+	}
+	lead := ""
+	switch {
+	case strings.HasSuffix(where, newBetween):
+		// The space is on the other side of each element there
+		settled, by = swapSides(settled), swapSides(by)
+		lead = strings.TrimSuffix(where, newBetween) + between + " | "
+	case strings.HasSuffix(where, "| &"):
+		lead = strings.TrimSuffix(where, "&")
+	case where != "&" && where != "":
+		lead = where + " | "
+	}
+	for prop, value := range settled {
+		if prop == "outline-style" && value == "none" && strings.Contains(where, "(forced-colors: active)") {
+			continue // the rest of what `outline-hidden` does is there without the condition
 		}
+		add(lead+prop, Value{value, setBy(prop)})
+	}
 }
 
 var fromWidthOn = lazyregexp.New(`^@media \(width >= ([\d.]+)px\) \| (.*)$`)

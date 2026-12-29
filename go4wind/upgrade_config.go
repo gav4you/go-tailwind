@@ -42,6 +42,7 @@ type upgradeConfig struct {
 	names4   *tailwind4.Upgrader // names, but for the new stylesheet
 	old      *oldClasses
 	contents []content3
+	hasLost  bool // a plugin that Tailwind 4 can't run
 	elements []fileElements
 }
 
@@ -57,6 +58,9 @@ func (u *upgrader) configOf(root *upgradeSheet) (*upgradeConfig, error) {
 	file := root.ConfigFile()
 	if file == "" && u.o.ConfigPath != "" {
 		file = u.o.ConfigPath
+	}
+	if file == "" {
+		file = u.calledConfig(root.File)
 	}
 	if file == "" {
 		for dir := filepath.Dir(root.File); within(u.dir, dir); dir = filepath.Dir(dir) {
@@ -165,6 +169,7 @@ func (u *upgrader) prepare(root *upgradeSheet) error {
 		return err
 	}
 	u.addCompatible(c)
+	u.replaceLost(c)
 	return nil
 }
 
@@ -241,7 +246,8 @@ func (u *upgrader) newNames(c *upgradeConfig) (err error) {
 		if isNamed && c.source.Plugins[i].Name == "daisyui" {
 			continue
 		}
-		u.note(c.file, 0, 0, "%s doesn't work with Tailwind 4, so it is left out: %v", name, err)
+		c.hasLost = true
+		u.note(c.file, 0, 0, "%s doesn't work with Tailwind 4, so it is left out, and the stylesheet has what the project uses of it: %v", name, err)
 	}
 	c.names, err = compile(func(i int) bool { return broken[i] != nil })
 	return err
