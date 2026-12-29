@@ -54,6 +54,18 @@ module.exports = { content: ['*.html'], plugins: [require('@tailwindcss/forms')]
   }
 }
 
+/*
+  Fields had the background that browsers give them in Tailwind 3. In Tailwind 4 one sees what is
+  behind them.
+*/
+@layer base {
+  input:where(:not([type="button"], [type="reset"], [type="submit"])),
+  select,
+  textarea {
+    background-color: revert;
+  }
+}
+
 @layer base {
   h1 {
     @apply text-2xl;

@@ -163,6 +163,8 @@ func settle(props map[string]string) map[string]string {
 			value = transitions(value)
 		case "background-image":
 			value = gradient(value)
+		case "background":
+			value = cmp.Or(gradient(value), value)
 		case "justify-self", "align-self", "justify-items":
 			value = strings.TrimPrefix(value, "flex-") // the same in a grid
 		case "line-height":
@@ -384,8 +386,22 @@ func transitions(value string) string {
 
 // gradient leaves out what a gradient does by itself.
 func gradient(value string) string {
+	if layers := upgrade.SplitList(value, ','); len(layers) > 1 {
+		for i, layer := range layers {
+			if seen := gradient(strings.TrimSpace(layer)); seen != "" {
+				layers[i] = seen
+			}
+		}
+		return strings.Join(layers, ",")
+	}
 	open := strings.Index(value, "-gradient(")
-	if open < 0 || upgrade.EndOfParentheses(value, open+9) != len(value) {
+	if open < 0 {
+		return value
+	}
+	if end := upgrade.EndOfParentheses(value, open+9); end < len(value) {
+		if seen := gradient(value[:end]); seen != "" {
+			return seen + value[end:]
+		}
 		return value
 	}
 	parts := upgrade.SplitList(value[open+10:len(value)-1], ',')

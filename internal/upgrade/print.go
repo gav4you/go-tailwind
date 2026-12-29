@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/gav4you/go4wind/tailwind"
+	"github.com/gav4you/go4wind/tailwind4"
 )
 
 // bucket is a part of a new stylesheet. They stand in this order.
@@ -102,6 +103,7 @@ func (s *Sheet) addConfig(r Rules) {
 		}
 		s.add(variantBucket, r.Config.Variants)
 		s.add(themeBucket, r.Config.Utilities)
+		s.AddGradients(r.Config.Gradients)
 		s.add(themeBucket, r.Config.Theme)
 	}
 	for _, source := range r.Inlined {
@@ -114,6 +116,18 @@ func (s *Sheet) addConfig(r Rules) {
 		s.add(utilityBucket, css)
 	}
 	s.AddTheme("", r.Theme)
+}
+
+// AddGradients adds gradients of the project that have the colors of classes.
+func (s *Sheet) AddGradients(gradients []tailwind4.UpgradedGradient) {
+	if len(gradients) == 0 {
+		return
+	}
+	var css []string
+	for _, g := range gradients {
+		css = append(css, g.CSS())
+	}
+	s.add(themeBucket, "/* In Tailwind 4 the colors of a gradient come with its place, which has a variable */\n"+strings.Join(css, "\n"))
 }
 
 // AddTheme adds a `@theme` with more lines. options are words such as " inline".

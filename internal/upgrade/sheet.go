@@ -22,6 +22,9 @@ type Names interface {
 	Variable(path string) string
 	// Screen returns the condition of a media query for a screen, or "".
 	Screen(name string) string
+	// Gradient takes the position out of the gradients in a value that have the colors of
+	// classes. It returns "" when there are none.
+	Gradient(value string) (position, image string)
 }
 
 // Rules are what a stylesheet gets besides its own rules.
@@ -292,6 +295,7 @@ func (s *Sheet) Upgrade(names Names, r Rules, isRoot bool) string {
 	s.fixImports()
 	s.upgradeApply(names, r)
 	s.replaceScreens(names)
+	s.placeGradients(names)
 	s.makeUtilities(r.Applied, r.Plain)
 	s.addLayers()
 	if r.IsLate != nil {
@@ -402,6 +406,19 @@ func (s *Sheet) replaceScreens(names Names) {
 			if query := names.Screen(screen); query != "" {
 				n.Params = strings.Replace(n.Params, m[0], query, 1)
 			}
+		}
+	})
+}
+
+// placeGradients gives gradients with the colors of classes a variable for their position.
+func (s *Sheet) placeGradients(names Names) {
+	s.root.WalkDecls(func(n *tailwind.Node) {
+		if strings.HasPrefix(n.Prop, "--") || !strings.Contains(n.Value, "var(--tw-gradient-stops)") {
+			return
+		}
+		if position, image := names.Gradient(n.Value); position != "" && !slices.ContainsFunc(n.Parent.Nodes, func(n *tailwind.Node) bool { return n.Prop == "--tw-gradient-stops" }) {
+			n.Value = image
+			n.Parent.InsertBefore(n, &tailwind.Node{Type: tailwind.DeclNode, Prop: "--tw-gradient-position", Value: position})
 		}
 	})
 }

@@ -44,4 +44,16 @@ module.exports = { content: ['*.html'], plugins: [require('./own.js')] }
     color: --theme(--color-gray-400, #9ca3af);
   }
 }
+
+/*
+  Fields had the background that browsers give them in Tailwind 3. In Tailwind 4 one sees what is
+  behind them.
+*/
+@layer base {
+  input:where(:not([type="button"], [type="reset"], [type="submit"])),
+  select,
+  textarea {
+    background-color: revert;
+  }
+}
 -- tailwind.config.js is gone --

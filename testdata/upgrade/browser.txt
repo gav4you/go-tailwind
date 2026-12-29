@@ -1,0 +1,94 @@
+What browsers do with elements by themselves, and Tailwind 4 takes away.
+
+-- input.css --
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+-- tailwind.config.js --
+module.exports = { content: ['*.html'] }
+-- index.html --
+<input type="file" class="file:bg-red-500 file:border-0"><input type="search">
+<table><tr><td class="p-2">text</td><td class="font-bold">text</td></tr></table>
+<div id="help" popover class="border">text</div><button popovertarget="help" class="p-1">?</button>
+
+======== afterwards
+-- input.css --
+@import "tailwindcss";
+
+@theme {
+  /* What Tailwind 4 has other values for. Without a line, its new one counts */
+  --font-sans: ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+  --color-red-500: #ef4444;
+  --color-gray-200: #e5e7eb;
+}
+
+/*
+  In Tailwind 3 a border without a color was gray, and in Tailwind 4 it has the color of the
+  text. This keeps the gray ones. It can go once every border has a color.
+*/
+@layer base {
+  *,
+  ::after,
+  ::before,
+  ::backdrop,
+  ::file-selector-button {
+    border-color: var(--color-gray-200, currentcolor);
+  }
+}
+
+/* Buttons had the pointer of a link in Tailwind 3. */
+@layer base {
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
+}
+
+/*
+  Fields had the background that browsers give them in Tailwind 3. In Tailwind 4 one sees what is
+  behind them.
+*/
+@layer base {
+  input:where(:not([type="button"], [type="reset"], [type="submit"])),
+  select,
+  textarea {
+    background-color: revert;
+  }
+}
+
+/* The button of a field for files was the one of the browser in Tailwind 3. */
+@layer base {
+  ::file-selector-button {
+    margin: revert;
+    padding: revert;
+    border: revert;
+    border-radius: revert;
+    background-color: revert;
+    color: revert;
+  }
+}
+
+/* Fields for a search had the ring of the focus inside in Tailwind 3, and looked as others in Safari. */
+@layer base {
+  [type="search"] {
+    -webkit-appearance: textfield;
+    outline-offset: -2px;
+  }
+}
+
+/* The cells of a table had the padding that browsers give them in Tailwind 3. */
+@layer base {
+  td,
+  th {
+    padding: 1px;
+  }
+}
+
+/* In Tailwind 4 a popover has no margin, so it is not in the middle any more. */
+@layer base {
+  [popover] {
+    margin: auto;
+    padding: 0.25em;
+  }
+}
+-- tailwind.config.js is gone --

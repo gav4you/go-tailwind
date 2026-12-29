@@ -97,6 +97,7 @@ func (u *Upgrader) Class(name string) string {
 		if !u.z.try(func() { upgraded = u.upgrade(name) }) {
 			upgraded = name
 		}
+		upgraded = u.ownGradient(upgraded)
 		if more := u.lostSize(upgraded); more != "" {
 			upgraded += " " + more
 		}

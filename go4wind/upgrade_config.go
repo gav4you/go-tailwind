@@ -32,21 +32,23 @@ type upgradeConfig struct {
 	others *tailwind.Config // the same without daisyUI, or nil
 	source upgrade.ConfigSource
 
-	before   string   // what Tailwind 3 makes of the stylesheet, or "" when that failed
-	files    []string // of the project, with class names
-	names    *tailwind4.Upgrader
-	rules    upgrade.Rules
-	isMoved  bool             // nothing of it is left
-	plugins  []upgrade.Plugin // for the stylesheet
-	daisyUI  *upgrade.DaisyUI // nil without it
-	opacity  *upgrade.Opacity
-	names4   *tailwind4.Upgrader // names, but for the new stylesheet
-	theme    string              // that of a config that stays, as a stylesheet has it
-	left     []string            // the settings in it that a stylesheet can't have
-	old      *oldClasses
-	contents []content3
-	broken   map[int]bool // plugins that Tailwind 4 can't run
-	elements []fileElements
+	before  string   // what Tailwind 3 makes of the stylesheet, or "" when that failed
+	files   []string // of the project, with class names
+	names   *tailwind4.Upgrader
+	rules   upgrade.Rules
+	isMoved bool             // nothing of it is left
+	plugins []upgrade.Plugin // for the stylesheet
+	daisyUI *upgrade.DaisyUI // nil without it
+	opacity *upgrade.Opacity
+	names4  *tailwind4.Upgrader // names, but for the new stylesheet
+	theme   string              // that of a config that stays, as a stylesheet has it
+	left    []string            // the settings in it that a stylesheet can't have
+	// gradients are those of a config that stays
+	gradients []tailwind4.UpgradedGradient
+	old       *oldClasses
+	contents  []content3
+	broken    map[int]bool // plugins that Tailwind 4 can't run
+	elements  []fileElements
 }
 
 // content3 is a pattern for files with class names.
@@ -172,7 +174,7 @@ func (u *upgrader) prepare(root *upgradeSheet) error {
 		}
 		c.isMoved = u.canMove(c, moved)
 		if !c.isMoved && !u.uo.likeTailwind {
-			c.theme, c.left = moved.Theme, moved.Left
+			c.theme, c.left, c.gradients = moved.Theme, moved.Left, moved.Gradients
 			// Tailwind 4 has its own line heights for sizes of the config that have none
 			for _, m := range noLineHeight.FindAllStringSubmatch(moved.Theme, -1) {
 				r.Theme = append(r.Theme, m[0])

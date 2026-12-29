@@ -18,6 +18,8 @@ type UpgradedConfig struct {
 	Variants  string // `@custom-variant`
 	Theme     string // `@theme`
 	Utilities string // `@utility`, for a container that is not the default one
+	// Gradients have an `@utility` each. They are not in the theme.
+	Gradients []UpgradedGradient
 	// Left are the settings that the stylesheet can't have, such as `theme.typography`.
 	Left []string
 }
@@ -117,6 +119,7 @@ func (u *Upgrader) Config(config *tailwind.Obj) (result *UpgradedConfig, err err
 			result.Utilities = toCSS([]*node{atRule("@utility", "container", nodes...)})
 		}
 	}
+	result.Gradients = u.gradients(theme)
 	for name, value := range entries(drop("aria")) {
 		if text, isTrue := strings.CutPrefix(jsString(value), name+"="); !isTrue || strings.Trim(text, `"'`) != "true" {
 			addVariant("aria-" + name + " (&[aria-" + jsString(value) + "])")

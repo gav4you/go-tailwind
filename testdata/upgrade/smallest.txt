@@ -70,6 +70,18 @@ The rules that load Tailwind, and the names that every project has to change.
     margin: auto;
   }
 }
+
+/*
+  Fields had the background that browsers give them in Tailwind 3. In Tailwind 4 one sees what is
+  behind them.
+*/
+@layer base {
+  input:where(:not([type="button"], [type="reset"], [type="submit"])),
+  select,
+  textarea {
+    background-color: revert;
+  }
+}
 -- index.html --
 <p class="flex mt-4 outline-hidden shadow-xs rounded-xs blur-xs ring-3 outline-solid flex-shrink-0">text</p>
 <input class="placeholder-gray-500 focus:ring-3" placeholder="Name">

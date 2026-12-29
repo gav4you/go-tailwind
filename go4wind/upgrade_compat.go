@@ -107,9 +107,100 @@ func (u *upgrader) addCompatible(c *upgradeConfig) {
 	if hasBase && any(hasDialog.MatchString) {
 		add(dialogRule, "")
 	}
+	for _, b := range browserLooks {
+		if hasBase && (!u.uo.NewLook || b.isLost) && any(b.is) {
+			add("\n"+b.css, "")
+		}
+	}
+	c.rules.Theme = append(c.rules.Theme, u.columns(c)...)
 	if m := ringColor.FindStringSubmatch(c.before); m != nil && any(ringWidth.MatchString) && c.names.Variable("ringColor.DEFAULT") == "" {
 		c.rules.Theme = append(c.rules.Theme, "/* A ring without a color was blue in Tailwind 3 */", "--default-ring-color: "+strings.TrimSpace(m[1])+";")
 	}
+}
+
+// browserLooks are what elements look like in the browser itself, which Tailwind 3 left alone. The
+// base styles of Tailwind 4 take it away.
+var browserLooks = []struct {
+	is     func(page string) bool
+	css    string
+	isLost bool // what it was made for doesn't work without it
+}{
+	{lazyregexp.New(`(?i)<(?:input|select|textarea)\b|\b(?:h|html)\.(?:Input|Select|Textarea)\(`).MatchString, `
+/*
+  Fields had the background that browsers give them in Tailwind 3. In Tailwind 4 one sees what is
+  behind them.
+*/
+@layer base {
+  input:where(:not([type="button"], [type="reset"], [type="submit"])),
+  select,
+  textarea {
+    background-color: revert;
+  }
+}`, false},
+	{lazyregexp.New(`(?i)type=\\?["']?file\b|\.Type\("file"\)`).MatchString, `
+/* The button of a field for files was the one of the browser in Tailwind 3. */
+@layer base {
+  ::file-selector-button {
+    margin: revert;
+    padding: revert;
+    border: revert;
+    border-radius: revert;
+    background-color: revert;
+    color: revert;
+  }
+}`, false},
+	{lazyregexp.New(`(?i)type=\\?["']?search\b|\.Type\("search"\)`).MatchString, `
+/* Fields for a search had the ring of the focus inside in Tailwind 3, and looked as others in Safari. */
+@layer base {
+  [type="search"] {
+    -webkit-appearance: textfield;
+    outline-offset: -2px;
+  }
+}`, false},
+	{hasBareCell, `
+/* The cells of a table had the padding that browsers give them in Tailwind 3. */
+@layer base {
+  td,
+  th {
+    padding: 1px;
+  }
+}`, false},
+	{lazyregexp.New(`(?i)<\w[^<>]*\spopover\b`).MatchString, `
+/* In Tailwind 4 a popover has no margin, so it is not in the middle any more. */
+@layer base {
+  [popover] {
+    margin: auto;
+    padding: 0.25em;
+  }
+}`, true},
+}
+
+var (
+	cellTag = lazyregexp.New(`(?i)<t[dh](?:\s[^<>]*)?>|\b(?:h|html)\.T[dh]\(`)
+	padding = lazyregexp.New(`[\s"'\x60:!-]p[xy]?-[\w\[.]`)
+)
+
+// hasBareCell reports whether a table in a page has a cell that has no class for its padding.
+func hasBareCell(page string) bool {
+	return slices.ContainsFunc(cellTag.FindAllStringSubmatch(page, -1), func(tag []string) bool { return !padding.MatchString(tag[0]) })
+}
+
+// columns returns the widths of `columns-3xl` and others that the project uses, where `max-w-3xl`
+// has another width: both have the same variable in Tailwind 4.
+func (u *upgrader) columns(c *upgradeConfig) (lines []string) {
+	for class := range ruledClasses(c.before) {
+		_, key, ok := strings.Cut(class, "columns-")
+		if !ok {
+			continue
+		}
+		width, _ := orDefault(objectOf(c.cfg.Theme, "columns"), key, "").(string)
+		now := c.names.Theme("--container-" + key)
+		if line := "--columns-" + key + ": " + width + ";"; width != "" && now != "" && now != width && c.names.Theme("--columns-"+key) == "" && !slices.Contains(lines, line) {
+			lines = append(lines, line)
+		}
+	}
+	slices.Sort(lines)
+	return lines
 }
 
 // defaultOf returns the DEFAULT of a section of the theme.
@@ -229,7 +320,7 @@ var themeLine = lazyregexp.New(`(?m)^\s*(--[\w-]+): (.+);$`)
 // which passes over a color that is a function. It reports whether there is any.
 func (u *upgrader) addMissing(root *upgradeSheet, names *tailwind4.Upgrader) bool {
 	c := root.config
-	if c.theme == "" || u.uo.likeTailwind {
+	if c.theme == "" && len(c.gradients) == 0 || u.uo.likeTailwind {
 		return false
 	}
 	loadsColors := !u.uo.NewLook && strings.Contains(c.src, "tailwindcss/colors")
@@ -246,10 +337,20 @@ func (u *upgrader) addMissing(root *upgradeSheet, names *tailwind4.Upgrader) boo
 		}
 	}
 	s := root.themeSheet()
-	if len(lines) == 0 || s == nil {
+	if len(lines)+len(c.gradients) == 0 || s == nil {
 		return false
 	}
-	s.AddTheme("", append([]string{"/* What the config had in Tailwind 3, and does not have in Tailwind 4 */"}, lines...))
+	if len(lines) > 0 {
+		s.AddTheme("", append([]string{"/* What the config had in Tailwind 3, and does not have in Tailwind 4 */"}, lines...))
+	}
+	if len(c.gradients) > 0 {
+		s.AddGradients(c.gradients)
+		lines = nil
+		for _, g := range c.gradients { // in place of the one in the config
+			lines = append(lines, "--background-image-"+g.Name+": "+g.Image+";")
+		}
+		s.AddTheme(" inline", lines)
+	}
 	u.texts[s.File].New = s.String()
 	return true
 }

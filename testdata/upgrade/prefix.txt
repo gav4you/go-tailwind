@@ -67,6 +67,18 @@ module.exports = {
   }
 }
 
+/*
+  Fields had the background that browsers give them in Tailwind 3. In Tailwind 4 one sees what is
+  behind them.
+*/
+@layer base {
+  input:where(:not([type="button"], [type="reset"], [type="submit"])),
+  select,
+  textarea {
+    background-color: revert;
+  }
+}
+
 @layer base {
   a {
     color: var(--tw-color-blue-500);

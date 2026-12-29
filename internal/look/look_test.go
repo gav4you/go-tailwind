@@ -44,6 +44,7 @@ func TestSameLook(t *testing.T) {
 			"a gradient", `.g{background-image:linear-gradient(to right, var(--tw-gradient-stops))}.from{--tw-gradient-from:#f00 0%;--tw-gradient-stops:var(--tw-gradient-from), #00f 100%}`,
 			`.g{--tw-gradient-position:to right in srgb;background-image:linear-gradient(var(--tw-gradient-stops))}.from{--tw-gradient-from:#f00;--tw-gradient-stops:var(--tw-gradient-position), var(--tw-gradient-from) 0%, #00f 100%}`, "g from",
 		},
+		{"gradients in a list", `.a{background:url(a.png), linear-gradient(45deg, red, blue) no-repeat}`, `.a{background:url(a.png), linear-gradient(45deg in srgb, #f00 0%, #00f 100%) no-repeat}`, "a"},
 		{"a gradient that can't be seen", `.a{color:red}`, `.a{color:red;background-image:linear-gradient(to right, transparent, transparent)}`, "a"},
 		{"space between, on the other side", `.s > :not([hidden]) ~ :not([hidden]){--tw-space-y-reverse:0;margin-top:calc(1rem * calc(1 - var(--tw-space-y-reverse)));margin-bottom:calc(1rem * var(--tw-space-y-reverse))}`, `.s{:where(& > :not(:last-child)){--tw-space-y-reverse:0;margin-block-start:calc(1rem * var(--tw-space-y-reverse));margin-block-end:calc(1rem * calc(1 - var(--tw-space-y-reverse)))}}`, "s"},
 		{"the same in a rule for elements", `.m h1 > :not([hidden]) ~ :not([hidden]){margin-top:1rem;margin-bottom:0}`, `.m{& h1{:where(& > :not(:last-child)){margin-block-start:0;margin-block-end:1rem}}}`, "m"},

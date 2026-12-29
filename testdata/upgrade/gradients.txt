@@ -1,0 +1,112 @@
+Gradients with the colors of classes where the config has to stay, in rules of the project, and
+two pictures in one class. And max-w-3xl with a width of its own, beside columns-3xl and @3xl.
+
+-- input.css --
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+@layer components {
+  .hero { @apply from-red-500 to-blue-500; background: radial-gradient(circle at top, var(--tw-gradient-stops)) no-repeat; }
+  .own { --tw-gradient-stops: red, blue; background-image: conic-gradient(var(--tw-gradient-stops)); }
+}
+-- tailwind.config.js --
+const plugin = require('tailwindcss/plugin')
+module.exports = {
+  content: ['*.html'],
+  theme: {
+    extend: {
+      backgroundImage: {
+        conic: 'conic-gradient(from 180deg at 50% 50%, var(--tw-gradient-stops))',
+        radial: 'radial-gradient(circle, red, blue)',
+        blob: 'radial-gradient(circle at 10% 20%, var(--tw-gradient-stops))',
+        two: 'linear-gradient(45deg, var(--tw-gradient-stops)), url(/a.png)',
+      },
+      maxWidth: { '3xl': '777px' },
+    },
+  },
+  plugins: [require('@tailwindcss/container-queries'), plugin(({ addUtilities, theme }) => addUtilities({ '.wide': { width: theme('maxWidth.3xl') } }))],
+}
+-- index.html --
+<div class="hero wide columns-3xl md:columns-3xl max-w-3xl">text</div>
+<div class="bg-conic from-red-500 to-blue-500">text</div>
+<div class="bg-two from-red-500 to-blue-500 hover:bg-conic focus:bg-radial active:bg-blob">text</div>
+<div class="md:bg-[url(/a.png),linear-gradient(45deg,_var(--tw-gradient-stops))] from-red-500">text</div>
+<div class="!bg-[conic-gradient(var(--tw-gradient-stops))] from-red-500">text</div>
+<div class="own"></div>
+<div class="@container"><p class="@3xl:flex">text</p></div>
+
+
+======== afterwards
+-- input.css --
+@import "tailwindcss";
+
+@config "./tailwind.config.js";
+
+/*
+  Tailwind 4 has styles for hover only where there is a mouse. This keeps them for touch
+  screens too, where a tap sets them off.
+*/
+@custom-variant hover (&:hover);
+
+@theme {
+  --columns-3xl: 48rem;
+}
+
+/* In Tailwind 4 the colors of a gradient come with its place, which has a variable */
+@utility bg-blob {
+  --tw-gradient-position: circle at 10% 20%;
+  background-image: radial-gradient(var(--tw-gradient-stops));
+}
+
+@utility bg-two {
+  --tw-gradient-position: 45deg;
+  background-image: linear-gradient(var(--tw-gradient-stops)), url(/a.png);
+}
+
+@theme inline {
+  --background-image-blob: radial-gradient(var(--tw-gradient-stops));
+  --background-image-two: linear-gradient(var(--tw-gradient-stops)), url(/a.png);
+}
+
+@theme {
+  /* What Tailwind 4 has other values for. Without a line, its new one counts */
+  --font-sans: ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+  --color-red-500: #ef4444;
+  --color-blue-500: #3b82f6;
+  --color-gray-200: #e5e7eb;
+}
+
+/*
+  In Tailwind 3 a border without a color was gray, and in Tailwind 4 it has the color of the
+  text. This keeps the gray ones. It can go once every border has a color.
+*/
+@layer base {
+  *,
+  ::after,
+  ::before,
+  ::backdrop,
+  ::file-selector-button {
+    border-color: var(--color-gray-200, currentcolor);
+  }
+}
+
+@utility hero {
+  @apply from-red-500 to-blue-500;
+  --tw-gradient-position: circle at top;
+  background: radial-gradient(var(--tw-gradient-stops)) no-repeat;
+}
+
+@utility own {
+  --tw-gradient-stops: red, blue;
+  background-image: conic-gradient(var(--tw-gradient-stops));
+}
+-- index.html --
+<div class="hero wide columns-3xl md:columns-3xl max-w-3xl">text</div>
+<div class="bg-conic-[from_180deg_at_50%_50%] from-red-500 to-blue-500">text</div>
+<div class="bg-two from-red-500 to-blue-500 hover:bg-conic-[from_180deg_at_50%_50%] focus:bg-[radial-gradient(circle,red,blue)] active:bg-blob">text</div>
+<div class="md:[--tw-gradient-position:45deg] md:bg-[url(/a.png),linear-gradient(var(--tw-gradient-stops))] from-red-500">text</div>
+<div class="bg-conic-[at_center]! from-red-500">text</div>
+<div class="own"></div>
+<div class="@container"><p class="@3xl:flex">text</p></div>
+
+note: tailwind.config.js: stays, and the stylesheet loads it, because a plugin is written in it or has options that a stylesheet can't have

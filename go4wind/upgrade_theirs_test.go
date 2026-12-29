@@ -17,6 +17,9 @@ func TestUpgradeTheirs(t *testing.T) {
 	if bench == "" {
 		t.Skip("GO4WIND_UPGRADE_BENCH names no folder with projects")
 	}
+	// `go list` in a project asks for its modules, and those are of people nobody here knows
+	t.Setenv("GOPROXY", "off")
+	t.Setenv("GOTOOLCHAIN", "local")
 	var jobs []struct{ Name, Dir, Input, Config string }
 	b, err := os.ReadFile(filepath.Join(bench, "jobs.json"))
 	if err != nil {

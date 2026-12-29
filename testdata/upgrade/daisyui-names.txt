@@ -66,6 +66,26 @@ module.exports = {
     cursor: pointer;
   }
 }
+
+/*
+  Fields had the background that browsers give them in Tailwind 3. In Tailwind 4 one sees what is
+  behind them.
+*/
+@layer base {
+  input:where(:not([type="button"], [type="reset"], [type="submit"])),
+  select,
+  textarea {
+    background-color: revert;
+  }
+}
+
+/* The cells of a table had the padding that browsers give them in Tailwind 3. */
+@layer base {
+  td,
+  th {
+    padding: 1px;
+  }
+}
 -- tailwind.config.js is gone --
 -- index.html --
 <nav class="dock dock-sm"><button class="active">Home</button><button class="disabled">Away</button></nav>

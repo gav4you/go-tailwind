@@ -170,5 +170,10 @@ var otherScripts = map[string]string{
 	// tailwind4/NOTES.md
 	"reference/tailwind4/canonicalize.mjs":         "needs corrections of Tailwind that are in no release yet",
 	"reference/tailwind4/harvest-canonicalize.mjs": "needs corrections of Tailwind that are in no release yet",
-	"reference/make-merge-fixtures.cjs":            "is about tailwind-merge",
+	// See "From Tailwind 3 to Tailwind 4" in NOTES.md
+	"reference/tailwind4/upgrade-tool.mjs":     "builds Tailwind's upgrade tool for the next three",
+	"reference/tailwind4/upgrade.mjs":          "needs corrections of Tailwind that are in no release yet",
+	"reference/tailwind4/upgrade-projects.mjs": "needs corrections of Tailwind that are in no release yet",
+	"reference/tailwind4/upgrade-real.mjs":     "is about real projects, which are not in the repository",
+	"reference/make-merge-fixtures.cjs":        "is about tailwind-merge",
 }
