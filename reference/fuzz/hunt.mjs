@@ -26,7 +26,8 @@ const root = path.join(here, '../..')
 // which migrates the configs.) Those with builders have scripts in place of
 // the test, which build the recorded cases in Node with go4wind's plugins and the real ones.
 // With a seed, the Go test makes the cases itself, from the seed in that variable, and has a
-// browser judge them, or compares two ways to write the same page. The others are Go fuzz
+// browser judge them, or compares two ways to write the same page. Those with walks have a
+// program that goes through a front end in a browser for a minute. The others are Go fuzz
 // tests, which mostly look for crashes. minimize is how much Go does to make each new input
 // shorter: by default it spends up to a minute.
 const HUNTS = {
@@ -56,6 +57,7 @@ const HUNTS = {
   browser: { title: 'go4wind check: what a browser says', pkg: 'go4wind', test: 'TestInBrowser', seed: 'BROWSER_SEED' },
   components: { title: 'go4wind check: pages cut into components', pkg: 'go4wind', test: 'TestCheckComponents', seed: 'COMPONENTS_SEED' },
   live: { title: 'Live reload: pages of an app that changes', pkg: 'go4windhttp', test: 'TestLiveInBrowser', seed: 'LIVE_SEED' },
+  vite: { title: "Vite's dev server: pages of a front end that changes", walks: 'reference/tailwind4/dev-server.mjs' },
   build: { title: 'Crashes: Tailwind 3', pkg: 'tailwind', test: 'FuzzBuild' },
   config: { title: 'Crashes: tailwind.config.js', pkg: 'tailwind', test: 'FuzzReadConfig' },
   minify: { title: 'Crashes: minifier', pkg: 'internal/lightningcss', test: 'FuzzRun' },
@@ -157,6 +159,23 @@ function judge(result, seed) {
   result.differences.push({ different: count('wrong, ') || 1, repeat: `${driver}${variable}=${seed} go test -run ${test} ./${pkg}`, output: lines.slice(0, 5000) })
 }
 
+let walked = 0
+/** One round of walks, with each version of Vite in turn that is there. */
+function walk(result, seed) {
+  const { walks } = HUNTS[result.name]
+  const packages = 'reference/vite/node_modules'
+  const older = fs.existsSync(path.join(root, packages)) ? fs.readdirSync(path.join(root, packages)).filter((name) => /^vite\d+$/.test(name)) : []
+  const VITE = ['', ...older.map((name) => `${packages}/${name}`)][walked++ % (older.length + 1)]
+  const { ok, output } = run('node', [walks, 1, seed], { env: { VITE }, memory: 0 })
+  const [, compared, wrong] = output.match(/(\d+) compared, (\d+) wrong/) ?? []
+  if (!compared) throw new Error(`VITE=${VITE} node ${walks} 1 ${seed}\n${output}`)
+  result.compared += +compared
+  if (ok) return
+  fs.writeFileSync(path.join(folder, `${result.name}-${seed}.txt`), output)
+  const repeat = `${VITE && `npm ci --prefix reference/vite && VITE=${VITE} `}node ${walks} 1 ${seed}`
+  result.differences.push({ different: +wrong, repeat, output: output.slice(0, 5000) })
+}
+
 /** Has Go look for input that crashes a program, for some milliseconds. */
 function fuzz(result, time) {
   const { pkg, test, minimize = '1000x' } = HUNTS[result.name]
@@ -173,7 +192,7 @@ function fuzz(result, time) {
   result.differences.push({ different: 1, repeat: `go test -run ${test}/${path.basename(input)} ./${pkg}`, output: `${pkg}/${input}:\n${text}\n${found}` })
 }
 
-const comparisons = results.filter(({ name }) => HUNTS[name].script || HUNTS[name].seed)
+const comparisons = results.filter(({ name }) => HUNTS[name].script || HUNTS[name].seed || HUNTS[name].walks)
 const fuzzers = results.filter((result) => !comparisons.includes(result))
 fuzzers.forEach((result, i) => fuzz(result, (end - Date.now()) / (fuzzers.length - i + comparisons.length)))
 
@@ -181,7 +200,8 @@ for (let round = 0, longest = 0, failed = 0; failed < ENOUGH && Date.now() + lon
   const open = comparisons.filter(({ differences }) => differences.length < ENOUGH)
   if (!open.length) break
   const start = Date.now()
-  const result = open[round % open.length], once = HUNTS[result.name].seed ? judge : compare
+  const result = open[round % open.length], { seed: own, walks } = HUNTS[result.name]
+  const once = own ? judge : walks ? walk : compare
   try {
     once(result, +seed + round)
   } catch (error) {

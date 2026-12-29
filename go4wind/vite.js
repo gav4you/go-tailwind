@@ -41,7 +41,6 @@ export default (options = {}) => {
   const said = new Map() // the warnings of the last answer, by stylesheet
   const sheets = new Map() // the last answer for each stylesheet in each environment
   const servers = new Set() // Nuxt has two with the same plugin
-  const untold = new Map() // the modules with new CSS that open pages don't know of, with their environments
   let timer
   // For `vite build --watch`
   const isBuilding = new Map() // for each environment with an open watcher, whether it builds right now
@@ -91,11 +90,12 @@ export default (options = {}) => {
           this.addWatchFile(path.posix.join(relativeTo(config.root, dir), glob))
         }
         for (const warning of answer.warnings) if (!said.get(id)?.includes(warning)) this.warn(warning)
-        if (answer.error) throw mistake(answer.error, id, config)
-        said.set(id, answer.warnings)
-        const scans = answer.globs.length > 0 || css.includes('@source') // a source that is not there yet has no glob
+        // Other files can matter if some have classes, or if one is missing. A source that is not there yet has no glob
+        const scans = answer.globs.length > 0 || css.includes('@source') || Boolean(answer.error)
         sheets.set(`${name ?? ssr} ${id}`, { ...answer, id, environment: name, scans, build, start })
         if (scans && watched) this.addWatchFile((signal ??= createSignal(config.root)))
+        if (answer.error) throw mistake(answer.error, id, config)
+        said.set(id, answer.warnings)
         if (!answer.unchanged) return { code: answer.css, map: answer.map ?? null }
       },
     },
@@ -110,11 +110,7 @@ export default (options = {}) => {
       servers.add(server)
       server.watcher.on('add', () => {
         clearTimeout(timer) // often many come at once
-        timer = setTimeout(async () => {
-          await lookAgain(isUsed)
-          for (const [module, environment] of untold) environment.reloadModule(module)
-          untold.clear()
-        }, 50)
+        timer = setTimeout(lookAgain, 50, isUsed)
       })
       server.middlewares.use(({ url }, _, next) => {
         const isWanted = (module) => isBuilt(module) && url.includes(encodeURI(path.basename(module.file))) // Vite builds the others
@@ -191,18 +187,26 @@ export default (options = {}) => {
     return outputs.some((folder) => file.startsWith(folder))
   }
 
-  // lookAgain builds the wanted stylesheets again, and has Vite forget those with other CSS
+  // lookAgain builds the wanted stylesheets again, and has the open pages load those with other CSS
   async function lookAgain(isWanted) {
     const wanted = [...sheets.values()].filter((sheet) => sheet.scans && [...modulesOf(sheet).keys()].some(isWanted))
-    for (const [sheet, { css, files }] of await buildAgain(wanted)) {
-      const isOther = css !== sheet.css
-      Object.assign(sheet, { css, files })
+    for (const [sheet, { css, files, error }] of await buildAgain(wanted)) {
+      const isOther = css !== sheet.css || error?.reason !== sheet.error?.reason
+      watchOthers(files, new Set(sheet.files))
+      Object.assign(sheet, { css, files, error })
       if (!isOther) continue
       for (const [module, environment] of modulesOf(sheet)) {
         environment.moduleGraph.invalidateModule(module)
-        untold.set(module, environment)
+        for (const known of knownTo(module)) environment.reloadModule(known)
       }
     }
+  }
+
+  // watchOthers has Vite watch the new files that are not in its folder. It does so itself only
+  // when it builds a stylesheet
+  function watchOthers(files, before) {
+    const others = files.filter((file) => !before.has(file) && !file.startsWith(`${config.root}/`))
+    for (const { watcher } of others.length ? servers : []) if (!watcher.closed) watcher.add(others)
   }
 
   // buildAgain builds stylesheets again, and returns each one with the new answer
@@ -232,18 +236,47 @@ export default (options = {}) => {
 
   // addStylesheets adds the stylesheets with classes of a changed file. Vite knows none for
   // a new file. And up to version 6 it forgets them when the page could load the file, but
-  // has not yet, as with import(). For HTML it loads the page again.
+  // has not yet, as with import(). Those with a mistake come along with every update, because
+  // that takes the message off the page.
   function addStylesheets({ file, modules, server }) {
-    if (file.endsWith('.html')) return
-    const { moduleGraph } = this?.environment ?? server
-    const found = [...sheets.values()].filter(({ files }) => files.includes(file))
-    if (found.length) return [...new Set([...modules, ...found.map(({ id }) => moduleGraph.getModuleById(id)).filter(isUsed)])]
+    const environment = this?.environment ?? server
+    const found = [...sheets.values()]
+      .filter(({ files, error }) => files.includes(file) || (error && modules.length))
+      .map(({ id }) => environment.moduleGraph.getModuleById(id))
+      .filter(isUsed)
+      .flatMap(knownTo)
+    // For HTML, Vite loads the pages at that address again, but not if a stylesheet is named with it
+    if (file.endsWith('.html')) for (const module of found) environment.reloadModule(module)
+    else if (found.length) {
+      const all = [...found, ...modules]
+      // Up to version 6 it can miss that a page has to load again, if it doesn't start at the module where that is clear
+      const end = all.map((module) => endOf(module)).find(Boolean)
+      return [...new Set([end ?? all[0], ...all])]
+    }
   }
 }
 
+// endOf returns the module at which it is clear that a page has to load again for the given one: nothing on
+// the way there takes the updates, and nothing imports it
+function endOf(module, seen = new Set()) {
+  if (module.isSelfAccepting !== false || module.acceptedHmrExports || seen.has(module)) return
+  seen.add(module)
+  const importers = [...module.importers].filter(({ url }) => isStylesheet(module.url) || !isStylesheet(url)) // those only look for classes in it
+  if (!importers.length) return module
+  for (const importer of importers) {
+    const end = importer.acceptedHmrDeps.has(module) ? undefined : endOf(importer, seen)
+    if (end) return end
+  }
+}
+
+// knownTo returns what Vite has to update for pages to load a stylesheet again. It tells them
+// nothing of a module that never was without a mistake. But they can't have what imports it either
+const knownTo = (module) => (module.isSelfAccepting === undefined ? [...module.importers] : [module])
+
 // isUsed tells whether a page can have a stylesheet. Vite still knows the ones that are gone,
-// and can have no result any more for one that the page will not ask for again
-const isUsed = (module) => Boolean(isBuilt(module) ?? module?.importers.size)
+// and can have no result any more for one that the page will not ask for again. Nothing
+// imports one that the page links to, but its type is css
+const isUsed = (module) => Boolean(isBuilt(module) ?? (module?.importers.size || module?.type === 'css'))
 const isBuilt = (module) => module?.transformResult ?? module?.ssrTransformResult // in Vite 5, the latter is the server's
 
 const fileOf = (id) => path.resolve(id.replace(/\?.*$/, ''))

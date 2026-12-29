@@ -1,0 +1,10 @@
+{
+  "name": "go4wind-reference-vite",
+  "private": true,
+  "description": "Older versions of Vite, which many front ends still have",
+  "dependencies": {
+    "vite5": "npm:vite@5.4.21",
+    "vite6": "npm:vite@6.4.6",
+    "vite7": "npm:vite@7.3.8"
+  }
+}
