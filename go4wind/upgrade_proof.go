@@ -59,7 +59,7 @@ func (l LookChange) String() string {
 			text = l.Old + " did nothing in Tailwind 3, and " + l.New
 		}
 		if l.Property == "" {
-			return l.place() + text + " changes other elements now" + l.places()
+			return l.place() + text + " has a rule now" + l.places()
 		}
 		return l.place() + text + " sets " + l.Property + ": " + l.After + " now" + l.places()
 	}

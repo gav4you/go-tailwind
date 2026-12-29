@@ -14,6 +14,14 @@ To see where one stylesheet differs, or to build it again after a change:
     go run ./compare diff -ref tailwind.min -got go4wind.min -only templui_templui -n 10 /tmp/bench/4
     go run ./compare build -tool go4wind.min -program "go4wind -no-libraries -minify" -only templui_templui /tmp/bench/4
 
+## The upgrade from Tailwind 3 to 4
+
+[`upgrade.sh`](upgrade.sh) moves those of the projects that have Tailwind 3 to Tailwind 4 with `go4windjs upgrade`, without changing them, and counts how many come through and how many look as before:
+
+    research/bench/upgrade.sh /tmp/bench
+
+It needs what `run.sh` has downloaded. To compare with Tailwind's own tool, run that first with [`upgrade-real.mjs`](../../reference/tailwind4/upgrade-real.mjs), whose first lines say how, and then `TestUpgradeTheirs` in `go4wind`, which works out how the projects look after it.
+
 ## What to know
 
 - **It runs strangers' programs.** Configs and plugins are programs, and Tailwind and `go4windjs` run them. So `run.sh` runs the builds without network and as a user without rights. `go run ./compare build` alone doesn't.

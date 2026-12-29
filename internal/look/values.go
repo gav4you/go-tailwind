@@ -241,6 +241,12 @@ func plain(prop, value string) string {
 		}
 	}
 	text = clearColor.ReplaceAllString(text, "#0000")
+	text = fullAlpha.ReplaceAllString(text, "$1)")
+	text = mixedVariable.ReplaceAllStringFunc(text, func(text string) string {
+		m := mixedVariable.FindStringSubmatch(text)
+		n, _ := strconv.ParseFloat(m[2], 64)
+		return m[1] + " / " + strings.TrimPrefix(strconv.FormatFloat(n/100, 'g', 4, 64), "0") + ")"
+	})
 	text = hugeNumber.ReplaceAllString(text, "9999px")
 	text = strings.ReplaceAll(text, "currentColor", "currentcolor")
 	if m := mixedColor.FindStringSubmatch(text); m != nil {
@@ -255,8 +261,11 @@ func plain(prop, value string) string {
 }
 
 var (
-	partOfIt = lazyregexp.New(`calc\(([\d.]+) \* 100%\)`)
-	allOfIt  = lazyregexp.New(`^(.+?)\s+100%$`)
+	// `rgb(var(--ink) / 0.3)` in the way of Tailwind 4
+	mixedVariable = lazyregexp.New(`color-mix\(in oklab, ?(rgb\(var\([^()]*\))\) ([\d.]+)%, ?#0000\)`)
+	fullAlpha     = lazyregexp.New(`(\bvar\([^()]*\))\s*/\s*1\)`)
+	partOfIt      = lazyregexp.New(`calc\(([\d.]+) \* 100%\)`)
+	allOfIt       = lazyregexp.New(`^(.+?)\s+100%$`)
 )
 
 // unmixed leaves out where a color is mixed with none of another one.
@@ -418,7 +427,9 @@ func gradient(value string) string {
 		}
 		for j, word := range words {
 			if j == 0 && i > 0 {
-				words[j] = plain("color", word)
+				if words[j] = plain("color", word); strings.HasSuffix(words[j], " at 0") {
+					words[j] = "#0000"
+				}
 			}
 		}
 		parts[i] = strings.Join(words, " ")

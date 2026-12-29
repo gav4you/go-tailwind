@@ -44,13 +44,50 @@ type declaration struct {
 // New reads a stylesheet.
 func New(css string) *Sheet {
 	s := &Sheet{rules: map[string][]*rule{}, others: map[string][]*rule{}, values: map[string]string{}, from: map[string]int{}, own: map[string]bool{}}
-	root := tailwind.ParseCSS(css)
+	root := parse(css)
 	s.findLayers(root)
 	s.read(root, scope{layer: -1})
 	for name := range s.own {
 		delete(s.values, name)
 	}
 	return s
+}
+
+var brokenLine = lazyregexp.New(`^<css input>:(\d+):`)
+
+// parse reads CSS without the lines that are none, as a browser does. Tailwind 4 writes some, for
+// a class such as `[aria-label^="a:b"]`.
+func parse(css string) *tailwind.Node {
+	for {
+		root, err := tryParse(css)
+		if err == nil {
+			return root
+		}
+		m := brokenLine.FindStringSubmatch(err.Error())
+		if m == nil {
+			panic(err)
+		}
+		n, _ := strconv.Atoi(m[1])
+		lines := strings.Split(css, "\n")
+		if n < 1 || n > len(lines) || lines[n-1] == "" {
+			panic(err)
+		}
+		lines[n-1] = ""
+		css = strings.Join(lines, "\n")
+	}
+}
+
+func tryParse(css string) (root *tailwind.Node, err error) {
+	defer func() {
+		switch e := recover().(type) {
+		case nil:
+		case *tailwind.BuildError:
+			err = e
+		default:
+			panic(e)
+		}
+	}()
+	return tailwind.ParseCSS(css), nil
 }
 
 // Has reports whether the stylesheet has a rule for a class.

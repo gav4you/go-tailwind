@@ -24,6 +24,7 @@ Without an input CSS it is 3 if there is a [config](#config-for-tailwind-3), or 
 
 - To choose the version yourself, use `-tailwind 3` or `-tailwind 4` (`Version` in Go).
 - [Watch mode](command.md#watch-mode), the [Go package](go.md#go-package), the [web server packages](go.md#serve-it-from-a-go-web-app) and [Node front ends](front-ends.md#a-go-back-end-with-a-node-front-end) work with both versions, and choose in the same way. When you move a project to Tailwind 4 while `go4wind -watch` runs, it changes over when you save the stylesheet.
+- [`go4wind upgrade`](upgrade.md) moves a project from Tailwind 3 to 4, and keeps the pages as they look.
 - Tailwind 4 uses a `tailwind.config.js` only if the stylesheet names it, with `@config "./tailwind.config.js";`. `go4wind` warns about one that is still there from Tailwind 3 and not used.
 
 ## Tailwind 4

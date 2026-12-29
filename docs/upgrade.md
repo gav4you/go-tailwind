@@ -22,6 +22,8 @@ You don't have to upgrade: `go4wind` [builds both versions](config.md#tailwind-3
 | **The stylesheet** | `@tailwind` rules become `@import "tailwindcss"`, and your own classes in `@layer utilities` and `@layer components` become `@utility`, so that `hover:` and `@apply` work with them. Your other rules get a layer, because without one they would win against every class. |
 | **Class names** | in templates, Go code and scripts: `shadow-sm` is `shadow-xs` now, `rounded` is `rounded-sm` if you have a `--radius` of your own, and `!flex` stays as it is, because it still works. |
 | **Classes that are gone** | `bg-black bg-opacity-50` becomes `bg-black/50`, also when only one of the two has a variant such as `hover:`. |
+| **Gradients of your own** | with the colors of `from-red-500` and `to-blue-500`, such as `radial-gradient(var(--tw-gradient-stops))` in the config, a class or a rule. In Tailwind 4 they need their place in a variable, or they draw nothing. |
+| **Styles in other files** | `<style>` in Vue, Svelte and Astro files with `@apply` gets an `@reference` to your stylesheet, which Tailwind 4 needs there. |
 | **daisyUI 4** | becomes daisyUI 5, which is the only one for Tailwind 4: your themes, the options of the plugin, and class names such as `btm-nav`, which is `dock` now. Its components have a new design there, so look at your pages. |
 | **Plugins** | that Tailwind 4 can't run, or only in part: what your pages use of them goes into the stylesheet. |
 | **Everything around it** | the PostCSS config, the versions in `package.json`, and the commands in a `Makefile`, `Dockerfile`, `Taskfile.yml`, `.air.toml`, scripts and `package.json`. |
@@ -35,6 +37,7 @@ Tailwind 4 draws some things in another way. The upgrade keeps what you had, in 
 - the shades of the palette, such as `gray-400`, of those that you use, and other values of the theme that changed,
 - the gray of a border without a color, and the blue of a ring,
 - the gray of the text in an empty field, and the pointer on buttons,
+- what browsers draw by themselves: the background of fields, the button of a field for files, and the padding in the cells of a table,
 - `hover:` on touch screens.
 
 With `-new-look` it leaves these lines out, and you get what Tailwind 4 has.

@@ -58,7 +58,7 @@ Done since the first list:
 What the answers spoke against, by how many Go projects would gain from it. The first two are to be built now, because Tailwind has them. The others that go4wind could give people are on [the list of gaps](scorecard/gaps.md), and what stands here is what to think of first:
 
 - **A language server of our own, and a command that sorts classes** (now on the scorecard): Tailwind's server works in templ files without npm packages, and rustywind sorts nearly all class lists there without Node (Q7). So ours have to do more than that.
-- **An upgrade tool** (now being built): Tailwind's fails for 3 in 10 Go projects, and ours can do better. Few need it: of the templ projects that changed in 2026, 311 are on version 4 and 63 still have a build with version 3, and `go4wind` builds version 3 too (Q9).
+- **An upgrade tool** ([built since](../docs/upgrade.md)): Tailwind's fails for 3 in 10 Go projects. Few need one: of the templ projects that changed in 2026, 311 are on version 4 and 63 still have a build with version 3, and `go4wind` builds version 3 too (Q9).
 - **A command that corrects what `go4wind check` finds:** the typical project has two such places, and where there are many, the page is right and the theme lacks something (Q107).
 - **Reports of classes that do no harm,** such as `gap-3` without `flex` or `w-full` on a link (Q112, Q113).
 - **Class names that the compiler checks:** three packages offer them, and no other public package uses them (Q6).

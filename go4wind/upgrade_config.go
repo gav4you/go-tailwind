@@ -6,6 +6,7 @@ import (
 	"maps"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -339,7 +340,9 @@ func (u *upgrader) configFor4(c *upgradeConfig, config *tailwind.Obj, isLeftOut 
 					sections.Set(name, withoutFunctions(v, objectOf(c.alone.Theme, name)))
 				}
 			default:
-				if old, ok := c.alone.Theme.Get(name); ok && sections == theme && !u.uo.likeTailwind {
+				if sections == extend && isText(objectOf(c.alone.Theme, name)) {
+					sections.Delete(name)
+				} else if old, ok := c.alone.Theme.Get(name); ok && sections == theme && !u.uo.likeTailwind {
 					if o, ok := old.(*tailwind.Obj); ok {
 						old = withoutFunctions(o, o)
 					}
@@ -362,6 +365,24 @@ func (u *upgrader) configFor4(c *upgradeConfig, config *tailwind.Obj, isLeftOut 
 		}
 	}
 	return o
+}
+
+// isText reports whether a section of the theme got a text from a function, as in
+// `borderColor: ({ theme }) => theme('colors.border')`. Tailwind 3 took that for a list of
+// letters, and Tailwind 4 stops.
+func isText(section *tailwind.Obj) bool {
+	isLetter := false
+	for i := 0; ; i++ {
+		value, ok := section.Get(strconv.Itoa(i))
+		if !ok {
+			return isLetter && i > 1
+		}
+		text, _ := value.(string)
+		if utf8.RuneCountInString(text) != 1 {
+			return false
+		}
+		isLetter = isLetter || text < "0" || text > "9"
+	}
 }
 
 func isSame(a, b *tailwind.Obj, name string) bool {
