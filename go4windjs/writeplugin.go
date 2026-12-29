@@ -832,6 +832,10 @@ func (g *migration) darkVariant(o *goja.Object) any {
 
 // formats are what a variant makes of a class that uses it.
 func (g *migration) formats(c *apiCall, class string) (formats list) {
+	defer func(cfg *tailwind.Config) { g.cfg = cfg }(g.cfg)
+	cfg := *g.cfg
+	cfg.CorePlugins = nil // the config can leave out the one with the class
+	g.cfg = &cfg
 	root := tailwind.ParseCSS(g.build(g.with(g.replay(c)), []string{class}))
 	selector := "." + escapeClass(class)
 	inOneWay := func(s string) string { // a variant can write \_ for a _ in a name, for example
