@@ -76,7 +76,7 @@ func TestParseFloat(t *testing.T) {
 func TestParseInt(t *testing.T) {
 	texts(t, "integer", func(x float64, text string) {
 		digits, s, _ := strings.Cut(text, " ")
-		base, err := strconv.Atoi(digits)
+		base, err := strconv.ParseInt(digits, 10, 64)
 		if err != nil {
 			t.Fatal(err)
 		}
