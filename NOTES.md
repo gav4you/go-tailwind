@@ -404,7 +404,8 @@ The module `go4windjs/` runs a config in a JavaScript engine. `go4windjs.ReadCon
 - Values and functions become the core's (`values.go`, `config.go`). A function runs in the engine whenever the build calls it. The plugin API is `(*tailwind.PluginAPI).JS`, the same code that plugins in a plain config use.
 - What the packages of a project lack is looked for in the core: when a config can't be loaded because a package isn't there, the plain reader reads it, which has some of them itself (`TestPackageOfGo4wind`).
 - `postcss.go` gives plugins the core's CSS nodes with PostCSS's methods. What these can't do, such as run a plugin of PostCSS or have a node in two places, stops the build with a message that says to install the package `postcss`. Where the project has that package, a variant function gets nodes of the package instead, which are read back afterwards (`installed.go`): plugins put nodes that they made with it into the same tree. That takes longer: 310 ms in place of 130 for 3,000 classes with variants that change the container. So the add-on doesn't bring the package's code for projects without it.
-- `node.go` and `events.go` have the parts of Node that configs use while they load. What is missing has a stand-in that is an error only when it is used, because packages import more than a config needs.
+- `node.go` and `events.go` have the parts of Node that configs use while they load. What is missing has a stand-in that is an error only when it is used, because packages import more than a config needs. Most of Node's global names are made when something asks for them, so an engine takes 0.12 ms, and there can be several with Tailwind 4.
+- `buffer.go` is Node's `Buffer`, with its checks of the arguments, because code that works with bytes gives a wrong color or a wrong name rather than an error when a method does something else. `goja_nodejs/buffer` (MIT) lacks `slice()`, `toJSON()`, `indexOf()`, `fill()`, `compare()` and `copy()`.
 - For Tailwind 4, `go4windjs.LoadModule` runs what a stylesheet names with `@plugin` and `@config`, through `go4wind.Options.LoadModule`. It is the same engine with other rules for imports (`modules4.go`), and the modules of Tailwind 4 (`tailwind4.go`). [`tailwind4/NOTES.md`](tailwind4/NOTES.md#files-that-import-others) has these rules.
 
 **What differs from Node**
@@ -435,6 +436,7 @@ The module `go4windjs/` runs a config in a JavaScript engine. `go4windjs.ReadCon
 - 7,500 of the random programs that change a stylesheet, also in ways that no plugin should, such as `rule.nodes = [...]`: all as in Node, but for five that stop with the message to install `postcss`.
 - 7,800 random projects for Tailwind 3, 1,800 of them with variants that change the container: the CSS is byte-identical, with `go4windjs` and without it. One stops with that message.
 - 48 packages that configs import (colours, merging, finding files, tokens): the same results.
+- 140,000 random calls of the functions of `Buffer`, a quarter of them with odd arguments, against Node 24: 71 differ. All of them look for a text in UTF-16 in an odd number of bytes.
 - The tests as a Windows program under Wine.
 
 ## Moving a config away from the engine

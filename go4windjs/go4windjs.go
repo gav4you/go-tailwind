@@ -191,6 +191,8 @@ type engine struct {
 	postcssKnown bool
 	containers   []*tailwind.Node // that plugins have as nodes of the package
 	marked       []*tailwind.Node // the nodes behind those, by number
+
+	buffers *goja.Object // the class Buffer, or nil if nothing has asked for it
 }
 
 func newEngine(readFile func(string) ([]byte, error)) *engine {
