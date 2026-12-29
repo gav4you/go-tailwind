@@ -470,6 +470,9 @@ func (g *migration) buildCSS(css string, plugins []tailwind.Plugin, classes []st
 		}
 	})
 	cfg.Safelist, cfg.SafelistPatterns = nil, nil
+	if cfg.CorePlugins != nil { // variants are tried with classes of these, see allNames
+		cfg.CorePlugins = append(slices.Clone(cfg.CorePlugins), "padding", "space", "textColor", "textDecoration")
+	}
 	return tailwind.BuildWith(&cfg, css, classes, tailwind.Options{PostCSS: true})
 }
 
@@ -569,7 +572,10 @@ func (g *migration) allNames(calls []*apiCall) []string {
 	}
 	sep := g.cfg.Separator
 	for _, v := range variants {
-		for _, class := range []string{"[--a:b]", g.cfg.Prefix + "underline", g.cfg.Prefix + "p-4", g.cfg.Prefix + "space-x-1", "hover" + sep + "[--a:b]", "group-hover" + sep + "[--a:b]", "before" + sep + "[--a:b]"} {
+		for _, class := range []string{
+			"[--a:b]", g.cfg.Prefix + "underline", g.cfg.Prefix + "p-4", g.cfg.Prefix + "text-current", g.cfg.Prefix + "space-x-1",
+			"hover" + sep + "[--a:b]", "group-hover" + sep + "[--a:b]", "before" + sep + "[--a:b]", "md" + sep + "[--a:b]",
+		} {
 			names = append(names, v+sep+class)
 		}
 		names = append(names, "hover"+sep+v+sep+"[--a:b]", "md"+sep+v+sep+"[--a:b]")
