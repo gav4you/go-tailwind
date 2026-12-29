@@ -60,17 +60,17 @@ They are ports, so start from Tailwind's repository at the tag of the version th
 
 [Issue 243](https://github.com/gav4you/go-tailwind/issues/243) has what the nights of 26 and 27 December found, each with the command that shows it again. The night of 28 December found nothing. The most useful first:
 
-1. **`go4wind check` crashes on the class `[a:0]/0`** with Tailwind 3. A build does not.
-2. **A stylesheet for Tailwind 4 that stops the build** with "Custom media query … is not defined", where Tailwind builds it. It takes a `@custom-media` inside a rule, so it is rare.
-3. **`go4windjs migrate`** writes another variant than the config had for some made-up plugins. The command compares the CSS before and after and says so. #246 corrects three of the seven that the first night found.
-4. **A config at which the reader of configs hung or crashed** (`FuzzReadConfig`). Nobody has looked at it yet.
-5. **Only other bytes, with the same look:** source maps, a comment in an attribute selector, SVG images, a data URL with a letter that doesn't belong there, and rules for very old browsers.
+1. **A stylesheet for Tailwind 4 that stops the build** with "Custom media query … is not defined", where Tailwind builds it. It takes a `@custom-media` inside a rule, so it is rare.
+2. **`go4windjs migrate`** writes another variant than the config had for some made-up plugins. The command compares the CSS before and after and says so. #246 corrects three of the seven that the first night found.
+3. **A config at which the reader of configs hung or crashed** (`FuzzReadConfig`). Nobody has looked at it yet.
+4. **Only other bytes, with the same look:** source maps, a comment in an attribute selector, SVG images, a data URL with a letter that doesn't belong there, and rules for very old browsers.
 
 Besides, the script that makes random folders, `reference/tailwind4/trees.mjs`, stops at line 180 with the seed 16407. That ends the part "scanner" of the nightly run, without a difference in go4wind.
 
 ### 3. Known and not corrected
 
 - **`go4wind check` can pass on one computer and fail in a fresh copy.** It takes the classes of a stylesheet that git ignores, such as a finished one in `out/`, as proof that a class has CSS. Try it with a class that only such a file has.
+- **`go4wind check` stops at a class whose CSS can't be read,** with an error such as "Missing closing }". A few names that nobody means give such CSS, such as `[a(b:c]` with version 4 and `[@media_)x]:flex` with version 3, and `nodesOf` in `go4wind/layout.go` reads it again. Try it with `<button class="outline-none [a(b:c]">`. The check should leave such a class out and go on.
 - **A range in a pattern for the content,** such as `{1..3}`, [stops with an error](docs/limits.md) that says what to write.
 - `list.split()` of PostCSS before about 8.4.19 treats escapes outside of quotes in another way.
 

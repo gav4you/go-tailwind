@@ -596,7 +596,7 @@ func TestOwnNames(t *testing.T) {
 // there.
 func FuzzJudge(f *testing.F) {
 	for _, name := range strings.Fields(`flx hover: : - -- ! !! / /50 [ ] [] -[] a-[ x:[y bg- bg-red-500/ bg-red-500/[ w-1/0 p-1e9 @ é ü-4 "flex" flex:hover
-		hovr:flx! p-4.1 bg-[--x] bg-(x) grid-cols-[1fr,auto] bg-opacity-50 data-x:flx tw:flx tw_flx x:tw:p-4.3`) {
+		hovr:flx! p-4.1 bg-[--x] bg-(x) grid-cols-[1fr,auto] bg-opacity-50 [color:red]/50 [--x:1]/[ data-x:flx tw:flx tw_flx x:tw:p-4.3`) {
 		f.Add(name)
 	}
 	f.Add("")
@@ -620,6 +620,38 @@ func FuzzJudge(f *testing.F) {
 			}
 		}
 	})
+}
+
+// TestPropertySlash has properties in brackets with something after them, which Tailwind 4
+// takes for an opacity and Tailwind 3 for no class at all. go4wind check stopped at each.
+func TestPropertySlash(t *testing.T) {
+	const reason = "has no CSS, because Tailwind 3 takes no / after a property in brackets"
+	judge := func(c *Checker, class, reason, want string) {
+		t.Helper()
+		if c.Exists(class) {
+			t.Errorf("%s exists", class)
+			return
+		}
+		f := c.Judge(class)
+		if got := strings.Join(f.Suggestions, " "); !f.Likely || f.Reason != reason || got != want {
+			t.Errorf("%s: likely %v, reason %q, suggestions %q; want %q, %q", class, f.Likely, f.Reason, got, reason, want)
+		}
+	}
+	c := newChecker(t, nil)
+	for _, class := range strings.Fields("[color:red] [a:0] [--x:1] [mask-type:luminance] hover:[color:red] ![color:red] md:hover:![a:0] [&>p]:[color:red]") {
+		for _, after := range strings.Fields("/ /0 /50 /foo /[x] /[50%]") {
+			judge(c, class+after, reason, class)
+		}
+	}
+	judge(c, "[color:red]/50/50", "", "")
+	judge(c, "[a:}]/50", "", "")
+	judge(newChecker(t, func(cfg *tailwind.Config) { cfg.Prefix, cfg.Separator = "tw-", "_" }), "hover_[color:red]/50", reason, "hover_[color:red]")
+
+	c = newChecker4(t, defaults4)
+	if !c.Exists("[color:red]/50") {
+		t.Error("[color:red]/50 is a class of Tailwind 4")
+	}
+	judge(c, "[color:red]/foo", "", "[color:red]")
 }
 
 func TestPrefix(t *testing.T) {
