@@ -6,6 +6,7 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/gav4you/go4wind/tailwind"
 )
@@ -29,6 +30,10 @@ type ModuleRequest struct {
 	// ReadFile is what the files of the module are read with, by their absolute
 	// path. nil means os.ReadFile.
 	ReadFile func(string) ([]byte, error)
+
+	// Shared is the same for all modules of one stylesheet. Whoever loads them can keep
+	// something in it that they have in common, such as a JavaScript engine. It can be nil.
+	Shared *sync.Map
 }
 
 // Module is a plugin or a config.
@@ -103,10 +108,11 @@ func (s *stylesheet) loadModules(load func(ModuleRequest) (Module, error)) {
 	}
 	s.features |= usesPlugins
 
+	shared := new(sync.Map)
 	for _, rules := range [][]moduleRule{configs, plugins} {
 		for i := range rules {
 			s.budget.spend(pluginSize)
-			rules[i].load(load)
+			rules[i].load(load, shared)
 			for _, warning := range rules[i].module.Warnings {
 				if !slices.Contains(s.warnings, warning) {
 					s.warnings = append(s.warnings, warning)
@@ -121,12 +127,12 @@ func (s *stylesheet) loadModules(load func(ModuleRequest) (Module, error)) {
 	s.applyConfigs(files)
 }
 
-func (r *moduleRule) load(load func(ModuleRequest) (Module, error)) {
+func (r *moduleRule) load(load func(ModuleRequest) (Module, error), shared *sync.Map) {
 	defer locate(r.src)
 	if load == nil {
 		throw("No `LoadModule` option to load `@%s \"%s\"` with", r.kind, r.id)
 	}
-	module, err := load(ModuleRequest{Kind: r.kind, ID: r.id, Base: r.base})
+	module, err := load(ModuleRequest{Kind: r.kind, ID: r.id, Base: r.base, Shared: shared})
 	if err != nil {
 		panic(thrown{err: err})
 	}

@@ -63,10 +63,11 @@ func (n Node) ReadConfig(name string, readFile func(string) ([]byte, error)) (co
 
 func (n Node) runConfig(abs string, readFile func(string) ([]byte, error)) (config *tailwind.Obj, err error) {
 	defer Catch(abs, &err)
-	link, value, err := n.load(abs, "", readFile)
+	link, err := n.link(false)
 	if err != nil {
 		return nil, err
 	}
+	value := link.load(abs, "", readFile)
 	if !isObject(value) {
 		return nil, fmt.Errorf("%s: the file exports no config (module.exports = {...} or export default {...})", jsmodule.RelPath(abs))
 	}
@@ -94,11 +95,29 @@ func (n Node) runModule(path string, r tailwind4.ModuleRequest) (module tailwind
 		kind = "config"
 	}
 	defer Catch(path, &err)
-	link, value, err := n.load(path, kind, r.ReadFile)
+	link, err := n.linkFor(r)
 	if err != nil {
 		return module, err
 	}
-	return link.Module(value, r.Kind, filepath.Dir(path)), nil
+	return link.Module(link.load(path, kind, r.ReadFile), r.Kind, filepath.Dir(path)), nil
+}
+
+type sharedLink struct{}
+
+// linkFor returns the link for the modules of a stylesheet. They share one Node, because they
+// can give each other their functions, and because it takes time to start one.
+func (n Node) linkFor(r tailwind4.ModuleRequest) (*Link, error) {
+	if r.Shared == nil {
+		return n.link(true)
+	}
+	if link, ok := r.Shared.Load(sharedLink{}); ok {
+		return link.(*Link), nil
+	}
+	link, err := n.link(true)
+	if err == nil {
+		r.Shared.Store(sharedLink{}, link)
+	}
+	return link, err
 }
 
 // Module converts what a file for Tailwind 4 exports. base is its folder.
@@ -139,18 +158,22 @@ func isScript(name string) bool {
 	return false
 }
 
-// load runs a file in a new Node, which stays as long as the functions of the file are used.
-func (n Node) load(path, kind string, readFile func(string) ([]byte, error)) (link *Link, value any, err error) {
-	defer Catch(path, &err)
+// link starts a new Node. It stays as long as something of the link is used.
+func (n Node) link(v4 bool) (*Link, error) {
 	p, err := n.start()
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
-	link = NewLink(kind != "", p.exchange)
+	link := NewLink(v4, p.exchange)
 	runtime.AddCleanup(link, func(p *process) { p.stop() }, p)
-	loaded := link.send(Message{Load: path, Kind: kind})
+	return link, nil
+}
+
+// load runs a file and returns what it exports.
+func (l *Link) load(path, kind string, readFile func(string) ([]byte, error)) any {
+	loaded := l.send(Message{Load: path, Kind: kind})
 	if loaded.Error != nil {
-		return nil, nil, loaded.Error.err()
+		panic(loaded.Error.err())
 	}
 	if readFile != nil { // who wants to know what the config depends on
 		for _, file := range loaded.Files {
@@ -159,7 +182,7 @@ func (n Node) load(path, kind string, readFile func(string) ([]byte, error)) (li
 			}
 		}
 	}
-	return link, loaded.Value, nil
+	return loaded.Value
 }
 
 // process is a Node that runs run.cjs.

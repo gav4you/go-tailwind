@@ -76,6 +76,7 @@ process.on('warning', (warning) => {
 })
 
 let link
+let loader
 const exchange = (message) => (send(message), receive())
 // ask is exchange for a question of the loader
 function ask(message) {
@@ -90,7 +91,7 @@ const isConfig = (value) => ['blocklist', 'content', 'darkMode', 'important', 'p
 async function load({ load: file, kind }) {
   dropGlobals()
   const require = module_.createRequire(file)
-  link = new Link(exchange, require)
+  link ??= new Link(exchange, require)
   const exports = await importFile(file, require, kind)
   let value = exports.default ?? exports
   // In a file that a compiler made CommonJS of, all exports are the default for Node
@@ -104,7 +105,7 @@ async function importFile(file, require, kind) {
   try {
     return kind ? await import(pathToFileURL(file).href) : require(file)
   } catch {
-    const loader = new Loader(ask, Boolean(kind))
+    loader ??= new Loader(ask, Boolean(kind))
     try {
       return await loader.main(file)
     } finally {

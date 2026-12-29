@@ -108,7 +108,7 @@ func (t test4) cases(name string, load LoadModule) []Case {
 		}, LoadModule: func(r tailwind4.ModuleRequest) (tailwind4.Module, error) {
 			for _, m := range t.Modules {
 				if m.Kind == r.Kind && m.ID == r.ID && m.From == r.Base {
-					return m.load(load)
+					return m.load(load, r)
 				}
 			}
 			return tailwind4.LoadModule(r)
@@ -149,7 +149,7 @@ func (m module) isOddConfig() bool {
 }
 
 // load loads the module from a file, which has a name that sameError knows.
-func (m module) load(load LoadModule) (loaded tailwind4.Module, err error) {
+func (m module) load(load LoadModule, r tailwind4.ModuleRequest) (loaded tailwind4.Module, err error) {
 	folder, err := os.MkdirTemp("", "recorded")
 	if err != nil {
 		return loaded, err
@@ -159,7 +159,7 @@ func (m module) load(load LoadModule) (loaded tailwind4.Module, err error) {
 	if err := os.WriteFile(file, []byte(m.Source), 0o644); err != nil {
 		return loaded, err
 	}
-	loaded, err = load(tailwind4.ModuleRequest{Kind: m.Kind, ID: file, Base: folder})
+	loaded, err = load(tailwind4.ModuleRequest{Kind: m.Kind, ID: file, Base: folder, Shared: r.Shared})
 	loaded.Base = m.Base
 	return loaded, err
 }
