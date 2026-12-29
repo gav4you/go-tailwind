@@ -13,6 +13,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { apps } from './app-files.mjs'
+import { installed, update } from './installed.mjs'
 import { settingsFor, startRegistry } from './registry.mjs'
 import { pin, swap } from './swap.mjs'
 
@@ -56,31 +57,6 @@ function stylesheets(dir) {
   return found.map((css) => css.replace(/\/\*# sourceMappingURL=\S+ \*\/\s*$/, '')).sort()
 }
 
-/** Returns the packages in a node_modules folder, by the folder that each is in. */
-function installed(dir) {
-  const found = new Map()
-  if (pnp) {
-    const text = fs.readFileSync(path.join(dir, '.pnp.cjs'), 'utf8')
-    for (const [, name, version] of text.matchAll(/"packageLocation": ".*?node_modules\/(\S+?)\/",?\s*"packageDependencies": \[\s*\["[^"]+", "npm:([^"]+)"/g)) found.set(`${name}@${version}`, `${name}@${version}`)
-  }
-  const look = (modules) => {
-    for (const entry of fs.existsSync(modules) ? fs.readdirSync(modules, { withFileTypes: true }) : []) {
-      const inside = path.join(modules, entry.name)
-      if (entry.name === '.pnpm') fs.readdirSync(inside).forEach((name) => look(path.join(inside, name, 'node_modules')))
-      if (!entry.isDirectory() || entry.name.startsWith('.')) continue
-      if (entry.name.startsWith('@')) {
-        look(inside)
-      } else if (fs.existsSync(path.join(inside, 'package.json'))) {
-        const { name, version } = JSON.parse(fs.readFileSync(path.join(inside, 'package.json'), 'utf8'))
-        found.set(inside, `${name}@${version}`)
-        look(path.join(inside, 'node_modules'))
-      }
-    }
-  }
-  look(path.join(dir, 'node_modules'))
-  return found
-}
-
 /** Returns the bytes of all files in a folder. */
 function sizeOf(dir) {
   let size = 0
@@ -98,11 +74,14 @@ async function build(name, kind) {
   const text = JSON.stringify(kind === 'go4wind' ? swap(about, { 3: '3.4.19', 4: '4.3.5' }, manager.replace('-pnp', '')) : about, null, 2)
   const file = path.join(dir, 'package.json')
   fs.mkdirSync(dir, { recursive: true })
-  if (!fs.existsSync(path.join(dir, 'installed')) || fs.readFileSync(path.join(dir, 'installed'), 'utf8') !== text) {
+  const mark = path.join(dir, 'installed')
+  if (!fs.existsSync(mark) || fs.readFileSync(mark, 'utf8') !== text) {
     fs.writeFileSync(file, text)
     const { code, output } = await run(INSTALL, dir, { NODE_ENV: 'development' })
     if (code) return { error: `install: ${output.slice(-1500)}` }
-    fs.writeFileSync(path.join(dir, 'installed'), text)
+    fs.writeFileSync(mark, text)
+  } else if (kind === 'go4wind' && ['npm', 'yarn'].includes(manager)) {
+    update(dir, packages)
   }
   for (const [name, text] of Object.entries(app.files)) {
     fs.mkdirSync(path.dirname(path.join(dir, name)), { recursive: true })

@@ -15,6 +15,7 @@ import (
 	"github.com/gav4you/go4wind/internal/filekind"
 	"github.com/gav4you/go4wind/internal/jsmodule"
 	"github.com/gav4you/go4wind/internal/lazyregexp"
+	"github.com/gav4you/go4wind/internal/nodejs"
 	"github.com/gav4you/go4wind/tailwind"
 	"github.com/gav4you/go4wind/tailwind4"
 )
@@ -247,6 +248,11 @@ type stdioRequest struct {
 	Error string `json:"error,omitempty"`
 	// Sheet is the answer when that is a stylesheet, for a Call.
 	Sheet *loadedSheet `json:"sheet,omitempty"`
+	// Base is the folder of a plugin or config that is Found, and Module what it exports.
+	Base   string `json:"base,omitempty"`
+	Module any    `json:"module,omitempty"`
+	// Message is the next one of a link, see stdio_links.go.
+	Message *nodejs.Message `json:"message,omitempty"`
 }
 
 // canBeForTailwind3 reports whether the version is still to be found out.
@@ -277,9 +283,14 @@ type stdioQuestion struct {
 }
 
 type fileQuestion struct {
-	Kind string `json:"kind"` // "css" or "js", and "stylesheet" or "module" for a Call
+	// Kind is "css" or "js" for a file. A Call also asks for a "stylesheet", for a
+	// "plugin", a "config" and then the "module" of it, and for a "call" of a function.
+	Kind string `json:"kind"`
 	Name string `json:"name"`
 	Base string `json:"base"` // the folder of the stylesheet
+	// Link has the number of the link for a call, and Message what it is about.
+	Link    int             `json:"link,omitempty"`
+	Message *nodejs.Message `json:"message,omitempty"`
 }
 
 type stdioAnswer struct {

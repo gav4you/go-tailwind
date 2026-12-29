@@ -3,7 +3,6 @@ package go4wind
 import (
 	"bytes"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"path/filepath"
 	"slices"
@@ -23,7 +22,14 @@ var nodeCalls = map[string]func(s *stdio, req stdioRequest) (any, error){
 	"optimize": (*stdio).callOptimize,
 
 	"flattenColors": (*stdio).callFlattenColors,
+
+	// See stdio_links.go
+	"link":          (*stdio).callLink,
 	"resolveConfig": (*stdio).callResolveConfig,
+	"context":       (*stdio).callContext,
+	"contextOrder":  contextCall(callContextOrder),
+	"contextRules":  contextCall(callContextRules),
+	"contextList":   contextCall(callContextList),
 
 	// These make something that stays until release, and return its number
 	"compile": (*stdio).callCompile,
@@ -189,28 +195,4 @@ func (s *stdio) callFlattenColors(req stdioRequest) (any, error) {
 	}
 	flatten, _ := tailwind4.JSModule("tailwindcss/lib/util/flattenColorPalette")
 	return flatten.(tailwind.JSFunc)(colors), nil
-}
-
-// callResolveConfig returns a config for Tailwind 3 with all of its defaults, as
-// tailwindcss/resolveConfig does. The config is JSON in a text here too.
-func (s *stdio) callResolveConfig(req stdioRequest) (any, error) {
-	var args struct {
-		Config string `json:"config"`
-	}
-	if err := req.arguments(&args); err != nil {
-		return nil, err
-	}
-	config, err := tailwind.ParseJSON([]byte(args.Config))
-	if err != nil {
-		return nil, err
-	}
-	user, ok := config.(*tailwind.Obj)
-	if !ok {
-		return nil, errors.New("go4wind: a config is an object")
-	}
-	resolved, err := tailwind.ResolveConfig(user)
-	if err != nil {
-		return nil, err
-	}
-	return resolved.Object(), nil
 }

@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -25,6 +24,7 @@ type nodeCompiler struct {
 	*tailwind4.Compiler
 	// canonicalizers have found out much with the first class name, which they keep.
 	canonicalizers map[tailwind4.CanonicalizeOptions]*tailwind4.Canonicalizer
+	link           *nodeLink // to the plugins that the program has, or nil
 }
 
 // nodeScanner finds class names for a program.
@@ -79,6 +79,11 @@ func compilerCall[T any](f func(c *nodeCompiler, args T) (any, error)) func(*std
 		}
 		c.Lock()
 		defer c.Unlock()
+		if c.link != nil {
+			c.link.Lock()
+			defer c.link.Unlock()
+			c.link.request = req.ID
+		}
 		return f(c, args)
 	}
 }
@@ -112,17 +117,20 @@ type nodeCompile struct {
 	From  string          `json:"from"`
 	// Polyfills has the bits of `Polyfills`, and all without it.
 	Polyfills *int `json:"polyfills"`
-	// LoadsStylesheets and LoadsModules say that the program has functions which find the
-	// files that the stylesheet names. Otherwise they are looked for on the disk.
+	// LoadsStylesheets and LoadsModules say that the program has functions which load what
+	// the stylesheet names. Otherwise go4wind looks for the files.
 	LoadsStylesheets bool `json:"loadsStylesheets"`
 	LoadsModules     bool `json:"loadsModules"`
 	// FindsFiles says that it has functions which only find them, for names of its own.
 	FindsFiles bool `json:"findsFiles"`
 	RebaseURLs bool `json:"rebaseUrls"`
+	// Link has a number for the link to the functions of plugins that LoadsModules gives.
+	Link int `json:"link"`
 }
 
 type nodeCompiled struct {
 	ID       int          `json:"id"`
+	Link     int          `json:"link"` // the number of the nodeLink here
 	Features int          `json:"features"`
 	Sources  []nodeSource `json:"sources"`
 	Root     any          `json:"root"` // a nodeSource, "none" or nil
@@ -149,11 +157,12 @@ func (s *stdio) callCompile(req stdioRequest) (any, error) {
 		return nil, err
 	}
 	files := []string{}
+	var link *nodeLink
 	find := func(kind, id, base string) (string, error) {
 		if !args.FindsFiles {
 			return id, nil
 		}
-		path, err := s.ask(stdioQuestion{req.ID, fileQuestion{kind, id, base}})
+		path, err := s.ask(stdioQuestion{req.ID, fileQuestion{Kind: kind, Name: id, Base: base}})
 		return cmp.Or(path, id), err
 	}
 	o := tailwind4.Options{Base: args.Base, From: args.From, RebaseURLs: args.RebaseURLs, LoadsBuiltIn: args.LoadsStylesheets}
@@ -173,7 +182,7 @@ func (s *stdio) callCompile(req stdioRequest) (any, error) {
 			}
 			return sheet, err
 		}
-		found, err := s.askFor(stdioQuestion{req.ID, fileQuestion{"stylesheet", id, base}})
+		found, err := s.askFor(stdioQuestion{req.ID, fileQuestion{Kind: "stylesheet", Name: id, Base: base}})
 		if err != nil || found.Sheet == nil {
 			return tailwind4.Stylesheet{}, errOr(err, "The program returned no stylesheet for `%s`", id)
 		}
@@ -182,13 +191,7 @@ func (s *stdio) callCompile(req stdioRequest) (any, error) {
 	o.LoadModule = func(r tailwind4.ModuleRequest) (tailwind4.Module, error) {
 		// Those that go4wind has in Go need no file
 		isOurs := r.Kind == tailwind4.PluginModule && slices.Contains(tailwind4.PluginNames(), r.ID)
-		if args.LoadsModules && !isOurs {
-			found, err := s.askFor(stdioQuestion{req.ID, fileQuestion{"module", r.ID, r.Base}})
-			if err != nil || found.Found == "" {
-				return tailwind4.Module{}, errOr(err, "go4wind runs `%s` by itself, so it needs the path of its file, and the program returned none", r.ID)
-			}
-			r.ID, r.Base = found.Found, filepath.Dir(found.Found)
-		} else if !isOurs {
+		if !isOurs && !args.LoadsModules {
 			var err error
 			if r.ID, err = find("js", r.ID, r.Base); err != nil {
 				return tailwind4.Module{}, err
@@ -200,6 +203,14 @@ func (s *stdio) callCompile(req stdioRequest) (any, error) {
 				files = append(files, name)
 			}
 			return text, err
+		}
+		if !isOurs && args.LoadsModules {
+			return s.loadGiven(r, req.ID, func() *nodeLink {
+				if link == nil {
+					link = s.newLink(args.Link, req.ID, true)
+				}
+				return link
+			})
 		}
 		if s.o.LoadModule != nil {
 			return s.o.LoadModule(r)
@@ -226,7 +237,10 @@ func (s *stdio) callCompile(req stdioRequest) (any, error) {
 			answer.Root = map[string]string{"base": root.Base, "pattern": root.Pattern}
 		}
 	}
-	answer.ID = s.keep(&nodeCompiler{Compiler: c})
+	answer.ID = s.keep(&nodeCompiler{Compiler: c, link: link})
+	if link != nil {
+		answer.Link = s.keep(link)
+	}
 	return answer, nil
 }
 

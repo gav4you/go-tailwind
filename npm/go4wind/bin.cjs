@@ -7,7 +7,8 @@ const { accessSync, constants } = require('fs')
 const { go4wind, notFound } = require('./program.cjs')
 
 const args = process.argv.slice(2)
-const env = { ...process.env, GO4WIND_NPM: require('./package.json').version }
+// A config or plugin that is a program runs in Node, in this one's version
+const env = { GO4WIND_NODE: process.execPath, ...process.env, GO4WIND_NPM: require('./package.json').version }
 
 // From Node 22.15 on, the program can take the place of Node, except on Windows
 if (process.execve && process.platform !== 'win32' && canRun(go4wind)) process.execve(go4wind, [go4wind, ...args], env)

@@ -3,6 +3,9 @@
 'use strict'
 
 const { MessageChannel, Worker, receiveMessageOnPort } = require('worker_threads')
+const { createRequire } = require('module')
+const path = require('path')
+const { Link } = require('./link.cjs')
 const { fail } = require('./service.cjs')
 
 let port, signal
@@ -26,6 +29,7 @@ function start() {
 
 function receive({ id, answer, question }) {
   const { resolve, reject, find } = waiting.get(id)
+  if (question?.kind === 'call') return answerCall(id, question)
   if (question) {
     find(question).then(
       (found) => port.postMessage({ id, found }),
@@ -39,6 +43,21 @@ function receive({ id, answer, question }) {
   else resolve(answer.result)
 }
 
+// next waits for the next message about a call.
+const early = [] // messages that came while something else was waited for
+function next(id) {
+  const at = early.findIndex((message) => message.id === id)
+  if (at >= 0) return early.splice(at, 1)[0]
+  for (;;) {
+    const seen = Atomics.load(signal, 0)
+    const { message } = receiveMessageOnPort(port) ?? {}
+    if (!message) Atomics.wait(signal, 0, seen)
+    else if (message.id === id) return message
+    else if (waiting.has(message.id)) setImmediate(receive, message) // for a call that waits with await
+    else early.push(message)
+  }
+}
+
 // call returns a promise. The program can ask back for a file, which find looks for.
 exports.call = (call, args, find) =>
   new Promise((resolve, reject) => {
@@ -50,21 +69,69 @@ exports.call = (call, args, find) =>
   })
 
 // callSync returns the result.
-exports.callSync = (call, args) => {
+const callSync = (call, args) => {
   if (!port) start()
   const id = ++last
   port.postMessage({ id, request: { call, args } })
   for (;;) {
-    const seen = Atomics.load(signal, 0)
-    const { message } = receiveMessageOnPort(port) ?? {}
-    if (!message) {
-      Atomics.wait(signal, 0, seen)
-    } else if (message.id !== id) {
-      setImmediate(receive, message) // for a call that waits with await
-    } else if (message.answer.error) {
-      throw fail(message.answer.error)
-    } else {
-      return message.answer.result
-    }
+    const { answer, question } = next(id)
+    if (question) answerCall(id, question)
+    else if (answer.error) throw fail(answer.error)
+    else return answer.result
   }
 }
+exports.callSync = callSync
+
+// ---- Functions of this program that go4wind calls
+
+const links = new Map() // by number, as long as something of them is used
+
+function answerCall(id, question) {
+  const link = links.get(question.link)?.deref()
+  const message = link ? link.answer(id, question.message) : { error: { reason: 'this function is gone' } }
+  port.postMessage({ id, found: { message } })
+}
+
+// A plugin or a config that this program has, as go4wind sees it. go is its number there.
+class GivenLink extends Link {
+  number = links.size + 1
+  go
+  #call // the one that go4wind waits for now
+
+  constructor() {
+    super((message) => this.#exchange(message), createRequire(path.join(process.cwd(), 'any.js')))
+    while (links.has(this.number)) this.number++
+    links.set(this.number, new WeakRef(this))
+  }
+
+  answer(id, message) {
+    const around = this.#call
+    this.#call = id
+    try {
+      return this.run(message)
+    } finally {
+      this.#call = around
+    }
+  }
+
+  #exchange(message) {
+    if (this.#call === undefined) {
+      if (this.go === undefined) throw new Error('go4wind: this function works only while a plugin runs')
+      return callSync('link', { id: this.go, message })
+    }
+    const id = this.#call
+    port.postMessage({ id, found: { message } })
+    const { question } = next(id)
+    if (!question) throw new Error('go4wind has stopped this call')
+    return question.message
+  }
+}
+exports.GivenLink = GivenLink
+
+// Nothing tells when a program is done with something but the memory of Node
+const gone = new FinalizationRegistry(({ ids, link }) => {
+  links.delete(link)
+  for (const id of ids) exports.call('release', { id }).catch(() => {})
+})
+// release makes go4wind forget what has these numbers when a program no longer has the object.
+exports.release = (object, ids, link) => gone.register(object, { ids, link })

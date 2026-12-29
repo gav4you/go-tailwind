@@ -211,7 +211,7 @@ func (s *stdio) buildText(req stdioRequest, a *stdioAnswer) error {
 	}
 	if b.isForVite() {
 		b.sheet.findFile = func(kind, name, base string) (string, error) {
-			return s.ask(stdioQuestion{req.ID, fileQuestion{kind, name, base}})
+			return s.ask(stdioQuestion{req.ID, fileQuestion{Kind: kind, Name: name, Base: base}})
 		}
 	}
 	_, err := s.buildSheet(b, a)

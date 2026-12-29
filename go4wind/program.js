@@ -30,7 +30,9 @@ async function ask(command, request, find) {
 
 // start runs a program and returns the function that asks it for a stylesheet.
 function start([file, ...args], onEnd) {
-  const child = spawn(file, [...args, '-stdio'], { stdio: ['pipe', 'pipe', 'inherit'], windowsHide: true })
+  // A config or plugin that is a program runs in Node, in this one's version
+  const env = process.versions.deno ? process.env : { GO4WIND_NODE: process.execPath, ...process.env }
+  const child = spawn(file, [...args, '-stdio'], { stdio: ['pipe', 'pipe', 'inherit'], windowsHide: true, env })
   const waiting = new Map()
   let lastId = 0
 

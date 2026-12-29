@@ -3,7 +3,7 @@
 'use strict'
 
 const { ask, fail, go4wind } = require('./service.cjs')
-const { call, callSync } = require('./sync.cjs')
+const { GivenLink, call, callSync, release } = require('./sync.cjs')
 
 exports.build = async (options = {}) => {
   const { result, error } = await ask(go4wind, { call: 'build', args: options })
@@ -16,27 +16,31 @@ exports.rebaseUrls = (value, from, to) => callSync('rebaseURLs', { value, from, 
 
 exports.optimize = (css, { minify = false, browsers = [] } = {}) => callSync('optimize', { css, minify, browsers })
 
-// Nothing tells when a program is done with one of these but the memory of Node
-const gone = new FinalizationRegistry((id) => call('release', { id }).catch(() => {}))
-
 exports.compile = async (css, options = {}) => {
   const { loadStylesheet, loadModule, resolve, base = '', from, polyfills, rebaseUrls } = options
+  // go4wind reads the file of a plugin or a config itself, or else asks for what it exports
+  const link = loadModule && new GivenLink()
+  let given
   const find = async ({ kind, name, base }) => {
     if (kind === 'stylesheet') return { sheet: await loadStylesheet(name, base) }
-    if (kind === 'module') return (await loadModule(name, base)).path
-    return resolve({ kind, name, base })
+    if (kind === 'module') return { module: link.encode(given.module) }
+    if (kind === 'css' || kind === 'js') return resolve({ kind, name, base })
+    given = await loadModule(name, base, kind)
+    return { found: given.path, base: given.base ?? '' }
   }
   const loads = { loadsStylesheets: Boolean(loadStylesheet), loadsModules: Boolean(loadModule), findsFiles: Boolean(resolve) }
   const isTree = typeof css !== 'string'
-  const args = { ...(isTree ? { nodes: css } : { css }), base, from, polyfills, rebaseUrls, ...loads }
-  const { id, ...made } = await call('compile', args, find)
+  const args = { ...(isTree ? { nodes: css } : { css }), base, from, polyfills, rebaseUrls, link: link?.number, ...loads }
+  const { id, link: number, ...made } = await call('compile', args, find)
+  if (link) link.go = number
   const compiler = {
     ...made,
     build: (classes) => (isTree && !made.features ? css : callSync(isTree ? 'nodes' : 'css', { id, classes: [...classes] })),
     buildSourceMap: () => decoded(callSync('sourceMap', { id })),
   }
   Object.defineProperty(compiler, 'id', { value: id })
-  gone.register(compiler, id)
+  Object.defineProperty(compiler, 'link', { value: link }) // which stays as long as this
+  release(compiler, [id, number], link?.number)
   return compiler
 }
 
@@ -113,7 +117,7 @@ exports.Scanner = class Scanner {
   #id
   constructor({ sources = [] } = {}) {
     this.#id = callSync('scanner', { sources: sources.map(({ base, pattern, negated = false }) => ({ base, pattern, negated })) })
-    gone.register(this, this.#id)
+    release(this, [this.#id])
   }
   scan() {
     return callSync('scan', { id: this.#id })

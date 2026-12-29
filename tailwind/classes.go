@@ -55,6 +55,68 @@ func (c *Context) ClassList() []string {
 	return out
 }
 
+// ClassOrder returns for each class the place of its first rule among those of all of
+// them in the stylesheet, or -1 for one without CSS. Tailwind's own marks group and peer
+// come first. It is getClassOrder.
+func (c *Context) ClassOrder(classes []string) (order []int, err error) {
+	defer catchBuildError(&err)
+	marks := []string{c.prefixIdentifier("group", true), c.prefixIdentifier("peer", true)}
+	places := map[string]int{}
+	for i, r := range c.rulesOf(classes) {
+		if _, ok := places[r.class]; !ok {
+			places[r.class] = i + len(marks)
+		}
+	}
+	order = make([]int, len(classes))
+	for i, class := range classes {
+		place, ok := places[class]
+		if !ok {
+			place = slices.Index(marks, class)
+		}
+		order[i] = place
+	}
+	return order, nil
+}
+
+// ClassRules returns the rules of classes as CSS, in the order of the stylesheet.
+func (c *Context) ClassRules(classes []string) (css []string, err error) {
+	defer catchBuildError(&err)
+	for _, r := range c.rulesOf(classes) {
+		css = append(css, r.node.String())
+	}
+	return css, nil
+}
+
+type ruleOfClass struct {
+	sortedRule
+	class string
+}
+
+// rulesOf returns the rules of classes in the order of the stylesheet.
+func (c *Context) rulesOf(classes []string) []ruleOfClass {
+	known := map[string]bool{}
+	names := slices.DeleteFunc(sortCandidates(classes), func(class string) bool {
+		was := known[class]
+		known[class] = true
+		return was || !c.mayMatch(class)
+	})
+	c.generateRules(names)
+	var rules []*sortedRule
+	owners := map[*sortedRule]string{}
+	for _, class := range names {
+		for _, r := range c.candidateRuleCache[class] {
+			own := *r // because sortRules can change it
+			rules = append(rules, &own)
+			owners[&own] = class
+		}
+	}
+	var sorted []ruleOfClass
+	for _, r := range c.offs.sortRules(rules) {
+		sorted = append(sorted, ruleOfClass{*r, owners[r]})
+	}
+	return sorted
+}
+
 // ClassValue returns the theme's value for a class, such as "1rem" for p-4 and
 // -m-4, or "" when the class has none that is a string.
 func (c *Context) ClassValue(class string) string {

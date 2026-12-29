@@ -23,6 +23,7 @@ import (
 
 	"github.com/gav4you/go4wind/go4wind"
 	"github.com/gav4you/go4wind/internal/jsmodule"
+	"github.com/gav4you/go4wind/internal/nodejs"
 	"github.com/gav4you/go4wind/internal/outfile"
 	"github.com/gav4you/go4wind/tailwind"
 	"github.com/gav4you/go4wind/tailwind4"
@@ -32,6 +33,9 @@ import (
 // argument sets, and more are the commands that only this program has.
 func Main(name string, o go4wind.Options, more ...Command) {
 	command, others = name, more
+	if node := nodejs.FromEnvironment(); node != nil && o.ReadConfig == nil && o.LoadModule == nil {
+		o.ReadConfig, o.LoadModule = node.ReadConfig, node.LoadModule
+	}
 	run, args := runBuild, os.Args[1:]
 	if len(args) > 0 {
 		for _, c := range more {

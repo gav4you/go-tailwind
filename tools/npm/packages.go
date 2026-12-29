@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/gav4you/go4wind/go4wind"
+	"github.com/gav4you/go4wind/internal/nodejs"
 )
 
 // maker makes the packages from the repository in the folder root.
@@ -144,7 +145,9 @@ func (m *maker) main() (*pack, error) {
 			{"./preflight.css", css("preflight")},
 			{"./utilities.css", css("utilities")},
 			{"./bin.cjs", "./bin.cjs"},
-			{"./sync", "./sync.cjs"}, // for the packages that stand in for Tailwind's
+			// For the packages that stand in for Tailwind's
+			{"./sync", "./sync.cjs"},
+			{"./tailwind3", "./tailwind3.cjs"},
 			{"./package.json", "./package.json"},
 		}},
 		field{"engines", object{{"node", ">=18"}}},
@@ -167,6 +170,7 @@ func (m *maker) main() (*pack, error) {
 		return nil, err
 	}
 	p.add("service.cjs", service)
+	p.add("link.cjs", nodejs.Script)
 	for name, text := range plugins {
 		p.add(name, text)
 	}
