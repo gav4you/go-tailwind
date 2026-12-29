@@ -1,0 +1,72 @@
+Two stylesheets with configs of their own, that both import a third.
+
+-- a.css --
+@import "./shared.css";
+@config "./a.config.js";
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+-- b.css --
+@import "./shared.css";
+@config "./b.config.js";
+@tailwind components;
+@tailwind utilities;
+-- shared.css --
+@layer components {
+  .shared { @apply text-brand shadow-sm; }
+}
+-- a.config.js --
+module.exports = { content: ['a.html'], theme: { extend: { colors: { brand: '#111' } } } }
+-- b.config.js --
+module.exports = { content: ['b.html'], theme: { extend: { colors: { brand: '#222' } } } }
+-- a.html --
+<p class="shared text-brand">text</p>
+-- b.html --
+<p class="shared outline-none">text</p>
+
+======== afterwards
+-- shared.css --
+@utility shared {
+  @apply text-brand shadow-xs;
+}
+-- a.css --
+@import "./shared.css";
+@import "tailwindcss";
+
+@theme {
+  --color-brand: #111;
+}
+
+@theme {
+  /* What Tailwind 4 has other values for. Without a line, its new one counts */
+  --font-sans: ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+  --color-gray-200: #e5e7eb;
+}
+
+/*
+  In Tailwind 3 a border without a color was gray, and in Tailwind 4 it has the color of the
+  text. This keeps the gray ones. It can go once every border has a color.
+*/
+@layer base {
+  *,
+  ::after,
+  ::before,
+  ::backdrop,
+  ::file-selector-button {
+    border-color: var(--color-gray-200, currentcolor);
+  }
+}
+-- b.css --
+@layer theme, base, components, utilities;
+@import "./shared.css";
+@import "tailwindcss/theme" layer(theme);
+@import "tailwindcss/utilities" layer(utilities);
+
+@theme {
+  --color-brand: #222;
+}
+-- a.config.js is gone --
+-- b.config.js is gone --
+-- b.html --
+<p class="shared outline-hidden">text</p>
+note: shared.css: is upgraded with the config for a.css, but b.css imports it too

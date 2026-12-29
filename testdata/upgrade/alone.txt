@@ -1,0 +1,50 @@
+A stylesheet that nothing imports, and that takes class names from the project.
+
+-- input.css --
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+-- widget.css --
+.widget { @apply shadow-sm hover:text-gray-400; }
+.other { color: theme('colors.red.500'); width: theme(spacing.4); }
+-- postcss.config.js --
+module.exports = { plugins: { tailwindcss: {} } }
+-- index.html --
+<p class="widget other flex">text</p>
+
+======== afterwards
+-- input.css --
+@import "tailwindcss";
+
+@theme {
+  /* What Tailwind 4 has other values for. Without a line, its new one counts */
+  --font-sans: ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+  --color-gray-200: #e5e7eb;
+}
+
+/*
+  In Tailwind 3 a border without a color was gray, and in Tailwind 4 it has the color of the
+  text. This keeps the gray ones. It can go once every border has a color.
+*/
+@layer base {
+  *,
+  ::after,
+  ::before,
+  ::backdrop,
+  ::file-selector-button {
+    border-color: var(--color-gray-200, currentcolor);
+  }
+}
+-- widget.css --
+@reference './input.css';
+
+.widget {
+  @apply shadow-xs hover:text-gray-400;
+}
+
+.other {
+  color: var(--color-red-500);
+  width: --spacing(4);
+}
+-- postcss.config.js --
+module.exports = { plugins: { '@tailwindcss/postcss': {} } }

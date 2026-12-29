@@ -1,0 +1,84 @@
+A class of the project that would lose against others as a utility stays a plain rule.
+
+-- input.css --
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+@layer components {
+  .btn { @apply p-4 font-bold; }
+  .btn.is-small { padding: 1px; }
+  .btn-red { @apply bg-red-500 text-white; }
+  .btn-red.btn-red { color: black; }
+}
+@layer utilities {
+  .no-pad { padding: 0; }
+  .soft { margin: 1px; opacity: 0.5; }
+}
+.after { color: green; }
+-- index.html --
+<a class="btn btn-red is-small">text</a>
+<a class="btn btn-red after md:btn">text</a>
+<a class="btn no-pad soft p-2 m-2">text</a>
+
+======== afterwards
+-- input.css --
+@import "tailwindcss";
+
+@theme {
+  /* What Tailwind 4 has other values for. Without a line, its new one counts */
+  --font-sans: ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+  --color-red-500: #ef4444;
+  --color-gray-200: #e5e7eb;
+}
+
+/*
+  In Tailwind 3 a border without a color was gray, and in Tailwind 4 it has the color of the
+  text. This keeps the gray ones. It can go once every border has a color.
+*/
+@layer base {
+  *,
+  ::after,
+  ::before,
+  ::backdrop,
+  ::file-selector-button {
+    border-color: var(--color-gray-200, currentcolor);
+  }
+}
+
+@utility btn {
+  @apply p-4 font-bold;
+  &.is-small {
+    padding: 1px;
+  }
+}
+
+@utility is-small {
+  &.btn {
+    padding: 1px;
+  }
+}
+
+@layer components {
+  .btn-red {
+    @apply bg-red-500 text-white;
+  }
+  .btn-red.btn-red {
+    color: black;
+  }
+}
+
+@layer utilities {
+  .no-pad {
+    padding: 0;
+  }
+  .soft {
+    margin: 1px;
+    opacity: 0.5;
+  }
+}
+
+@layer utilities {
+  .after {
+    color: green;
+  }
+}

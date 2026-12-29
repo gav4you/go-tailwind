@@ -1,0 +1,61 @@
+A config that stays for its plugin, with functions that Tailwind 4 would call with other values.
+
+-- input.css --
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+-- tailwind.config.js --
+const plugin = require('tailwindcss/plugin')
+module.exports = {
+  content: ['*.html'],
+  theme: {
+    fontSize: ({ theme }) => ({ small: theme('spacing.3'), large: theme('spacing.6') }),
+    screens: { tablet: '700px' },
+    container: { center: true, padding: { DEFAULT: '1rem', tablet: '2rem' } },
+    extend: {
+      colors: {
+        brand: { DEFAULT: ({ opacityValue }) => `rgba(1, 2, 3, ${opacityValue ?? 1})`, light: '#abc' },
+      },
+      spacing: ({ theme }) => ({ big: '99px' }),
+    },
+  },
+  plugins: [
+    plugin(({ addUtilities, theme }) => addUtilities({ '.own': { margin: theme('spacing.big'), padding: theme('container.padding.DEFAULT') } })),
+  ],
+}
+-- index.html --
+<div class="container text-small tablet:text-large p-big bg-brand bg-brand/50 text-brand-light"><p class="own">text</p></div>
+
+======== afterwards
+-- input.css --
+@import "tailwindcss";
+
+@config "./tailwind.config.js";
+
+@theme {
+  /* What the config has, and Tailwind 4 doesn't read there */
+  --text-small: 0.75rem;
+  --text-large: 1.5rem;
+  --color-brand: rgba(1, 2, 3, 1);
+}
+
+@theme {
+  /* What Tailwind 4 has other values for. Without a line, its new one counts */
+  --font-sans: ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+  --color-gray-200: #e5e7eb;
+}
+
+/*
+  In Tailwind 3 a border without a color was gray, and in Tailwind 4 it has the color of the
+  text. This keeps the gray ones. It can go once every border has a color.
+*/
+@layer base {
+  *,
+  ::after,
+  ::before,
+  ::backdrop,
+  ::file-selector-button {
+    border-color: var(--color-gray-200, currentcolor);
+  }
+}
+note: tailwind.config.js: stays, and the stylesheet loads it, because a plugin is written in it or has options that a stylesheet can't have

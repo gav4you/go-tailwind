@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/gav4you/go4wind/internal/lazyregexp"
 	"github.com/gav4you/go4wind/internal/look"
 	"github.com/gav4you/go4wind/internal/upgrade"
 	"github.com/gav4you/go4wind/tailwind4"
@@ -55,6 +56,9 @@ func (l LookChange) String() string {
 		text := l.New + " did nothing in Tailwind 3, and"
 		if l.Old != l.New {
 			text = l.Old + " did nothing in Tailwind 3, and " + l.New
+		}
+		if l.Property == "" {
+			return l.place() + text + " changes other elements now" + l.places()
 		}
 		return l.place() + text + " sets " + l.Property + ": " + l.After + " now" + l.places()
 	}
@@ -312,11 +316,12 @@ func (p *proof) compare(file string, pairs []upgrade.Pair) {
 	for i, pair := range pairs {
 		p.compareVariants(file, of[i].text, pair)
 	}
+	known := map[LookChange]bool{}
 	for _, s := range states {
 		var olds, news []look.Class
 		var places []upgrade.Pair
 		for i, pair := range pairs {
-			if of[i].target != s.target || !isPart(of[i].parts, s.parts) {
+			if of[i].target != s.target || !p.isIn(of[i].parts, s.parts) {
 				continue
 			}
 			places = append(places, pair)
@@ -330,6 +335,12 @@ func (p *proof) compare(file string, pairs []upgrade.Pair) {
 				Old: d.Old.By, New: d.New.By, Variants: s.text,
 				Property: d.Property, Before: d.Old.Text, After: d.New.Text,
 			}
+			same := *change
+			same.Variants = ""
+			if known[same] {
+				continue // in a wider window it is no news
+			}
+			known[same] = true
 			pos := pairs[0].Pos
 			for _, pair := range places {
 				if pair.Old == change.Old || slices.Contains(strings.Fields(pair.New), change.New) {
@@ -380,6 +391,8 @@ func (p *proof) add(file string, change *LookChange, pos int) {
 	p.seen[key] = change
 }
 
+var borderColor = lazyregexp.New(`^border-.*color$`)
+
 // ownRules compares the rules of the project that are for no class or for several, which are
 // those that Tailwind and plugins don't make by themselves for the classes.
 func (p *proof) ownRules(root *upgradeSheet, classes []string) {
@@ -390,14 +403,20 @@ func (p *proof) ownRules(root *upgradeSheet, classes []string) {
 	if err != nil {
 		return
 	}
+	if p.c.daisyUI != nil {
+		alone.CSS = daisyUIColors(alone.CSS)
+	}
 	theirs := look.New(alone.CSS)
 	for _, where := range p.old.Rules() {
 		old := p.old.Rule(where)
-		if len(theirs.Rule(where)) > 0 || slices.ContainsFunc(p.anew, func(selector string) bool { return strings.Contains(where, selector) }) {
+		if slices.ContainsFunc(p.anew, func(selector string) bool { return strings.Contains(where, selector) }) {
 			continue
 		}
-		now := p.now.Rule(where)
+		now, base := p.now.Rule(where), theirs.Rule(where)
 		for _, d := range look.Compare(old, now) {
+			if len(base) > 0 && d.Old.Text == base[d.Property].Text && (where != "*" || !borderColor.MatchString(d.Property)) {
+				continue // the base styles of Tailwind, which have other values in version 4
+			}
 			if d.Old.Text == "" {
 				continue // the base styles have the same selector
 			}
@@ -406,8 +425,19 @@ func (p *proof) ownRules(root *upgradeSheet, classes []string) {
 	}
 }
 
-func isPart(some, all []string) bool {
-	return !slices.ContainsFunc(some, func(name string) bool { return !slices.Contains(all, name) })
+// isIn reports whether an element has the classes with some variants when it has those with
+// others: always, or because `lg:` is for a wider window than `md:`.
+func (p *proof) isIn(some, others []string) bool {
+	return !slices.ContainsFunc(some, func(name string) bool {
+		return !slices.Contains(others, name) && !slices.ContainsFunc(others, func(other string) bool {
+			return p.isScreen(name) && p.isScreen(other) && p.c.old.compare(name, other) < 0
+		})
+	})
+}
+
+func (p *proof) isScreen(variant string) bool {
+	_, ok := objectOf(p.c.cfg.Theme, "screens").Get(variant)
+	return ok
 }
 
 // isTarget reports whether a variant is for something else than the element with the class.

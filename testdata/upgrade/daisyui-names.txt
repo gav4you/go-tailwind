@@ -1,0 +1,86 @@
+Class names of daisyUI 4 that have another name in daisyUI 5, or none.
+
+-- input.css --
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+-- tailwind.config.js --
+module.exports = {
+  content: ['*.html'],
+  daisyui: { themes: ['cupcake', 'dracula', 'nosuch'], darkTheme: 'dracula', themeRoot: '*' },
+  plugins: [require('daisyui')],
+}
+-- index.html --
+<nav class="btm-nav btm-nav-sm"><button class="active">Home</button><button class="disabled">Away</button></nav>
+<div class="form-control rounded-btn md:rounded-t-badge"><span class="label-text">Name</span><input class="input input-bordered"></div>
+<div class="avatar online"><div class="w-8 rounded-full"></div></div>
+<div class="avatar placeholder"></div>
+<p class="online">not of daisyUI</p>
+<table class="table table-compact"><tr class="hover"><td>text</td></tr></table>
+<footer class="footer p-4">text</footer>
+<footer class="footer footer-center">text</footer>
+<div class="btn-group"><button class="btn no-animation">1</button></div>
+<div class="mask mask-parallelogram filter blur-sm">text</div>
+<div class="tabs tabs-boxed"><a class="tab tab-active">1</a></div>
+<div class="drawer lg:drawer-open">text</div>
+
+======== afterwards
+-- input.css --
+@import "tailwindcss";
+
+@plugin "daisyui" {
+  themes: cupcake --default, dracula --prefersdark;
+  root: "*";
+}
+
+/*
+  Tailwind 4 has styles for hover only where there is a mouse. This keeps them for touch
+  screens too, where a tap sets them off.
+*/
+@custom-variant hover (&:hover);
+
+@theme {
+  /* What Tailwind 4 has other values for. Without a line, its new one counts */
+  --font-sans: ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+  --color-gray-200: #e5e7eb;
+}
+
+/*
+  In Tailwind 3 a border without a color was gray, and in Tailwind 4 it has the color of the
+  text. This keeps the gray ones. It can go once every border has a color.
+*/
+@layer base {
+  *,
+  ::after,
+  ::before,
+  ::backdrop,
+  ::file-selector-button {
+    border-color: var(--color-gray-200, currentcolor);
+  }
+}
+
+/* Buttons had the pointer of a link in Tailwind 3. */
+@layer base {
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
+}
+-- tailwind.config.js is gone --
+-- index.html --
+<nav class="dock dock-sm"><button class="active">Home</button><button class="disabled">Away</button></nav>
+<div class="flex flex-col rounded-field md:rounded-t-selector"><span class="text-sm text-base-content">Name</span><input class="input"></div>
+<div class="avatar avatar-online"><div class="w-8 rounded-full"></div></div>
+<div class="avatar avatar-placeholder"></div>
+<p class="online">not of daisyUI</p>
+<table class="table table-compact"><tr class="hover:bg-base-300"><td>text</td></tr></table>
+<footer class="footer md:footer-horizontal p-4">text</footer>
+<footer class="footer footer-center">text</footer>
+<div class="btn-group"><button class="btn">1</button></div>
+<div class="mask mask-parallelogram blur-xs">text</div>
+<div class="tabs tabs-box"><a class="tab tab-active">1</a></div>
+<div class="drawer lg:drawer-open">text</div>
+note: tailwind.config.js: names the theme nosuch, which daisyUI 5 does not have
+note: index.html:1:48: in a menu of daisyUI 5 this is menu-active, and in a dock dock-active
+note: index.html:1:84: in a menu of daisyUI 5 this is menu-disabled
+note: index.html:10:18: daisyUI 5 has no mask-parallelogram

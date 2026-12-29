@@ -3,6 +3,8 @@ Line heights that a size for the text comes with, and that lose against leading-
 -- input.css --
 @tailwind utilities;
 -- index.html --
+<p class="text-sm sm:text-[1rem] md:text-lg lg:text-[20px] text-gray-500 hover:text-[red]">text</p>
+<p class="text-5xl sm:text-[3rem] text-[length:1px]">text</p>
 <h1 class="text-lg leading-tight md:text-2xl">text</h1>
 <h1 class="text-base outline-2 shadow-[rgba(0,0,0,0.5)_0_2px_4px]">text</h1>
 
@@ -11,6 +13,19 @@ Line heights that a size for the text comes with, and that lose against leading-
 @layer theme, base, components, utilities;
 @import "tailwindcss/theme" layer(theme);
 @import "tailwindcss/utilities" layer(utilities);
+
+/*
+  Tailwind 4 has styles for hover only where there is a mouse. This keeps them for touch
+  screens too, where a tap sets them off.
+*/
+@custom-variant hover (&:hover);
+
+@theme {
+  /* What Tailwind 4 has other values for. Without a line, its new one counts */
+  --color-gray-500: #6b7280;
+}
 -- index.html --
+<p class="text-sm sm:text-[1rem]/5 md:text-lg lg:text-[20px]/7 text-gray-500 hover:text-[red]">text</p>
+<p class="text-5xl sm:text-[3rem] text-[length:1px]">text</p>
 <h1 class="text-lg leading-tight md:text-2xl/8">text</h1>
 <h1 class="text-base [outline-width:2px] shadow-[shadow:rgba(0,0,0,0.5)_0_2px_4px]">text</h1>

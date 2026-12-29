@@ -40,6 +40,7 @@ type upgradeConfig struct {
 	daisyUI  *upgrade.DaisyUI // nil without it
 	opacity  *upgrade.Opacity
 	names4   *tailwind4.Upgrader // names, but for the new stylesheet
+	theme    string              // that of a config that stays, as a stylesheet has it
 	old      *oldClasses
 	contents []content3
 	broken   map[int]bool // plugins that Tailwind 4 can't run
@@ -134,6 +135,9 @@ func (u *upgrader) prepare(root *upgradeSheet) error {
 	r := &c.rules
 	if !u.uo.likeTailwind {
 		r.Important = c.cfg.Important == true
+		if selector, ok := c.cfg.Important.(string); ok && !u.uo.likeTailwind {
+			r.ImportantIn = selector
+		}
 		r.NoPreflight = c.cfg.CorePlugins != nil && !slices.Contains(c.cfg.CorePlugins, "preflight")
 	}
 	prefix := c.cfg.Prefix
@@ -157,6 +161,7 @@ func (u *upgrader) prepare(root *upgradeSheet) error {
 		}
 		c.isMoved = u.canMove(c, moved)
 		if !c.isMoved && !u.uo.likeTailwind {
+			c.theme = moved.Theme
 			// Tailwind 4 has its own line heights for sizes of the config that have none
 			for _, m := range noLineHeight.FindAllStringSubmatch(moved.Theme, -1) {
 				r.Theme = append(r.Theme, m[0])

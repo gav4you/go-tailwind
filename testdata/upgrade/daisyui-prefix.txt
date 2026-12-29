@@ -1,0 +1,95 @@
+daisyUI with every theme, prefixes, and a theme of its own for the dark.
+
+-- input.css --
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+-- tailwind.config.js --
+module.exports = {
+  prefix: 'tw-',
+  content: ['*.html'],
+  daisyui: {
+    prefix: 'd-',
+    darkTheme: 'night',
+    utils: false,
+    themes: [{ night: { 'color-scheme': 'dark', primary: '#8ab4f8', 'base-100': '#101114', '--animation-btn': '0', '--own': '1px' } }, 'light'],
+  },
+  plugins: [require('daisyui')],
+}
+-- index.html --
+<button class="tw-d-btn tw-d-btn-primary hover:tw-rounded-btn tw-p-2">OK</button>
+<label class="tw-d-form-control tw-d-card-bordered">text</label>
+
+======== afterwards
+-- input.css --
+@import "tailwindcss" prefix(tw);
+
+@plugin "daisyui" {
+  themes: light;
+  prefix: "d-";
+}
+
+@plugin "daisyui/theme" {
+  name: "night";
+  default: true;
+  prefersdark: true;
+  color-scheme: dark;
+  --color-base-200: oklch(16.5418% 0.005924 271.042196);
+  --color-base-300: oklch(15.2968% 0.005478 271.042196);
+  --color-info: oklch(72.06% 0.191 231.6);
+  --color-success: oklch(64.8% 0.150 160);
+  --color-warning: oklch(84.71% 0.199 83.87);
+  --color-error: oklch(71.76% 0.221 22.18);
+  --color-base-content: oklch(83.5574% 0.001274 271.042196);
+  --color-primary-content: oklch(15.3218% 0.021661 259.793142);
+  --color-info-content: oklch(0% 0 0);
+  --color-success-content: oklch(0% 0 0);
+  --color-warning-content: oklch(0% 0 0);
+  --color-error-content: oklch(0% 0 0);
+  --radius-box: 1rem;
+  --radius-field: 0.5rem;
+  --radius-selector: 1.9rem;
+  --border: 1px;
+  --color-primary: oklch(76.6091% 0.108306 259.793142);
+  --color-base-100: oklch(17.7869% 0.00637 271.042196);
+  --own: 1px;
+}
+
+/*
+  Tailwind 4 has styles for hover only where there is a mouse. This keeps them for touch
+  screens too, where a tap sets them off.
+*/
+@custom-variant hover (&:hover);
+
+@theme {
+  /* What Tailwind 4 has other values for. Without a line, its new one counts */
+  --font-sans: ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+  --color-gray-200: #e5e7eb;
+}
+
+/*
+  In Tailwind 3 a border without a color was gray, and in Tailwind 4 it has the color of the
+  text. This keeps the gray ones. It can go once every border has a color.
+*/
+@layer base {
+  *,
+  ::after,
+  ::before,
+  ::backdrop,
+  ::file-selector-button {
+    border-color: var(--tw-color-gray-200, currentcolor);
+  }
+}
+
+/* Buttons had the pointer of a link in Tailwind 3. */
+@layer base {
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
+}
+-- tailwind.config.js is gone --
+-- index.html --
+<button class="tw:d-btn tw:d-btn-primary tw:hover:rounded-field tw:p-2">OK</button>
+<label class="tw:flex tw:flex-col tw:d-card-border">text</label>
+note: tailwind.config.js: turns off a part of daisyUI with utils: false. In daisyUI 5 the option exclude names each part to leave out

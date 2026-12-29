@@ -124,7 +124,7 @@ func (u *upgrader) elements(c *upgradeConfig) []upgrade.Element {
 	}
 	elements := []upgrade.Element{
 		c.opacity,
-		&upgrade.Leading{Separator: c.cfg.Separator, Sets: c.old.sets, Order: c.old.compare},
+		&upgrade.Leading{Separator: c.cfg.Separator, Sets: c.old.sets, Order: c.old.compare, Theme: c.names.Theme},
 		&upgrade.Outline{Separator: c.cfg.Separator, Sets: c.old.sets},
 	}
 	if c.daisyUI != nil {

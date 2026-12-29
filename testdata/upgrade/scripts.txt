@@ -1,0 +1,81 @@
+The files of a project with npm, and commands that run Tailwind's program.
+
+-- package.json --
+{
+  "scripts": {
+    "css": "tailwindcss -i web/input.css -o web/out.css --minify",
+    "watch": "npx tailwindcss -i web/input.css -c web/tailwind.config.js -o web/out.css --watch --postcss"
+  },
+  "devDependencies": {
+    "autoprefixer": "^10.4.0",
+    "postcss": "^8.4.0",
+    "postcss-import": "^16.0.0",
+    "tailwindcss": "^3.4.0"
+  }
+}
+-- pnpm-lock.yaml --
+lockfileVersion: '9.0'
+-- postcss.config.js --
+module.exports = { plugins: { 'postcss-import': {}, tailwindcss: {}, autoprefixer: {} } }
+-- Makefile --
+css:
+	./bin/tailwindcss -i ./web/input.css -o ./web/out.css
+	npx tailwindcss@3 --input=web/input.css --content 'web/*.html'
+	npx tailwindcss -i "$(INPUT)" -o out.css
+-- Dockerfile --
+ENV TAILWIND_VERSION=3.4.17
+RUN curl -sLO https://github.com/tailwindlabs/tailwindcss/releases/download/v3.4.17/tailwindcss-linux-x64
+-- web/tailwind.config.js --
+module.exports = { content: ['web/*.html'] }
+-- web/input.css --
+@tailwind base;
+@tailwind utilities;
+-- web/index.html --
+<p class="flex">text</p>
+
+======== afterwards
+-- web/input.css --
+@import "tailwindcss";
+
+@theme {
+  /* What Tailwind 4 has other values for. Without a line, its new one counts */
+  --font-sans: ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+  --color-gray-200: #e5e7eb;
+}
+
+/*
+  In Tailwind 3 a border without a color was gray, and in Tailwind 4 it has the color of the
+  text. This keeps the gray ones. It can go once every border has a color.
+*/
+@layer base {
+  *,
+  ::after,
+  ::before,
+  ::backdrop,
+  ::file-selector-button {
+    border-color: var(--color-gray-200, currentcolor);
+  }
+}
+-- web/tailwind.config.js is gone --
+-- postcss.config.js --
+module.exports = { plugins: { '@tailwindcss/postcss': {}} }-- Dockerfile --
+ENV TAILWIND_VERSION=4.3.5
+RUN curl -sLO https://github.com/tailwindlabs/tailwindcss/releases/download/v4.3.5/tailwindcss-linux-x64-- Makefile --
+css:
+	./bin/tailwindcss -i ./web/input.css -o ./web/out.css
+	npx @tailwindcss/cli@4.3.5 --input=web/input.css --content 'web/*.html'
+	npx @tailwindcss/cli -i "$(INPUT)" -o out.css-- package.json --
+{
+  "scripts": {
+    "css": "tailwindcss -i web/input.css -o web/out.css --minify",
+    "watch": "npx @tailwindcss/cli -i web/input.css -o web/out.css --watch --postcss"
+  },
+  "devDependencies": {
+    "@tailwindcss/cli": "^4.3.5",
+    "@tailwindcss/postcss": "^4.3.5",
+    "postcss": "^8.4.0",
+    "tailwindcss": "^4.3.5"
+  }
+}note: Makefile:3:52: Tailwind 4 has no option --content. Write it into the stylesheet: @source "web/*.html";
+note: package.json:4:97: Tailwind 4 has no option --postcss: its program runs no plugins for PostCSS
+note: Run pnpm install afterwards, which gets the packages for Tailwind 4

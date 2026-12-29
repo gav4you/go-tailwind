@@ -1,0 +1,81 @@
+A prefix, which the variables of the theme have too, and rules with the selectors of Tailwind's
+own base styles.
+
+-- input.css --
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+@layer base {
+  a { color: theme('colors.blue.500'); }
+  body { @apply tw-text-gray-500 tw-shadow-sm; margin: 1px; }
+}
+-- tailwind.config.js --
+module.exports = {
+  prefix: 'tw-',
+  content: ['*.html'],
+  theme: { extend: { colors: { gray: { 200: '#eee', 400: '#aaa' } } } },
+}
+-- index.html --
+<p class="tw-border tw-ring hover:tw-flex -tw-m-2 !tw-p-1 tw-w-[theme(spacing.4)]"><input placeholder="text"></p>
+
+======== afterwards
+-- input.css --
+@import 'tailwindcss' prefix(tw);
+
+/*
+  Tailwind 4 has styles for hover only where there is a mouse. This keeps them for touch
+  screens too, where a tap sets them off.
+*/
+@custom-variant hover (&:hover);
+
+@theme {
+  --color-gray-200: #eee;
+  --color-gray-400: #aaa;
+}
+
+@theme {
+  /* A ring without a color was blue in Tailwind 3 */
+  --default-ring-color: rgb(59 130 246 / 0.5);
+}
+
+@theme {
+  /* What Tailwind 4 has other values for. Without a line, its new one counts */
+  --font-sans: ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+  --color-blue-500: #3b82f6;
+  --color-gray-500: #6b7280;
+}
+
+/*
+  In Tailwind 3 a border without a color was gray, and in Tailwind 4 it has the color of the
+  text. This keeps the gray ones. It can go once every border has a color.
+*/
+@layer base {
+  *,
+  ::after,
+  ::before,
+  ::backdrop,
+  ::file-selector-button {
+    border-color: var(--tw-color-gray-200, currentcolor);
+  }
+}
+
+/* The text in an empty field was gray in Tailwind 3. In Tailwind 4 it is a fainter color of the text. */
+@layer base {
+  input::placeholder,
+  textarea::placeholder {
+    color: var(--tw-color-gray-400, #9ca3af);
+  }
+}
+
+@layer base {
+  a {
+    color: var(--tw-color-blue-500);
+  }
+  body {
+    @apply tw:text-gray-500 tw:shadow-xs;
+    margin: 1px;
+  }
+}
+-- tailwind.config.js is gone --
+-- index.html --
+<p class="tw:border tw:ring-3 tw:hover:flex tw:-m-2 tw:p-1! tw:w-[theme(spacing.4)]"><input placeholder="text"></p>

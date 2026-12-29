@@ -518,6 +518,9 @@ func (u *upgrader) upgradeTemplates(root *upgradeSheet) error {
 	options := u.options(filepath.Dir(root.File))
 	options.From = root.File
 	names, err := tailwind4.NewUpgrader(u.texts[root.File].New, options, u.nameOptions(c))
+	if err == nil && u.addMissing(root, names) {
+		names, err = tailwind4.NewUpgrader(u.texts[root.File].New, options, u.nameOptions(c))
+	}
 	if err != nil {
 		u.note(root.File, 0, 0, "Tailwind 4 can't build the new stylesheet: %v", err)
 		names = c.names

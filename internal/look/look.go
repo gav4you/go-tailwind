@@ -149,7 +149,11 @@ func (s *Sheet) add(in scope, decls []declaration) {
 	if layer < 0 {
 		layer = len(s.layers)
 	}
+	var selectors []string
 	for _, selector := range in.selectors {
+		selectors = append(selectors, spread(selector)...)
+	}
+	for _, selector := range selectors {
 		r := &rule{at: s.count, layer: layer, spec: specificity(selector), decls: decls}
 		where := func(selector string) string {
 			return strings.Join(append(slices.Clone(in.conditions), relation(selector)), " | ")
@@ -167,6 +171,23 @@ func (s *Sheet) add(in scope, decls []declaration) {
 		r.where = where(selector[:class.Start] + "&" + selector[class.End:])
 		s.rules[class.Name] = append(s.rules[class.Name], r)
 	}
+}
+
+// spread writes `:is([type="date"], select):focus`, which comes from a rule in another one, as
+// two selectors.
+func spread(selector string) []string {
+	if !strings.HasPrefix(selector, ":is(") {
+		return []string{selector}
+	}
+	end := upgrade.EndOfParentheses(selector, 3)
+	if end <= 4 || end == len(selector) {
+		return []string{selector}
+	}
+	all := upgrade.SplitList(selector[4:end-1], ',')
+	for i, one := range all {
+		all[i] = strings.TrimSpace(one) + selector[end:]
+	}
+	return all
 }
 
 // subject returns the class that a rule is for. In one for `group-hover:flex` or `dark:flex`

@@ -16,6 +16,8 @@ type Leading struct {
 	Sets func(class, property string) string
 	// Order says which of two lists of variants has its rules later in Tailwind 3.
 	Order func(a, b string) int
+	// Theme returns the value of a variable in the theme of Tailwind 4, or "".
+	Theme func(variable string) string
 }
 
 // Upgrade is for [Element].
@@ -28,6 +30,7 @@ func (l *Leading) Upgrade(classes []*Class, _ func(c *Class, message string)) {
 		}
 	}
 	if len(heights) == 0 {
+		l.keepHeights(classes)
 		return
 	}
 	for _, c := range classes {
@@ -46,6 +49,39 @@ func (l *Leading) Upgrade(classes []*Class, _ func(c *Class, message string)) {
 			}
 		}
 	}
+}
+
+// keepHeights is for `text-sm md:text-[1rem]`. The second class has no line height, so in Tailwind
+// 3 that of the first one stays. In Tailwind 4 that is a multiple of the size, and grows with it.
+func (l *Leading) keepHeights(classes []*Class) {
+	for _, c := range classes {
+		variants, name := CutVariants(c.Name, l.Separator)
+		if c.Changed || variants == "" || !strings.Contains(name, "text-[") || strings.Contains(name, "/") ||
+			l.Sets(c.Name, "font-size") == "" || l.Sets(c.Name, "line-height") != "" {
+			continue
+		}
+		height, last := "", ""
+		for _, other := range classes {
+			from, size := CutVariants(other.Name, l.Separator)
+			i, value := strings.Index(size, "text-"), l.Sets(other.Name, "line-height")
+			if other == c || i < 0 || value == "" || !strings.Contains(l.Theme("--"+size[i:]+"--line-height"), "calc(") ||
+				!isSubset(variantsOf(other.Name, l.Separator), variantsOf(c.Name, l.Separator)) && !l.isNarrower(from, variants) {
+				continue
+			}
+			if height == "" || l.Order(strings.TrimSuffix(last, l.Separator), strings.TrimSuffix(from, l.Separator)) < 0 {
+				height, last = value, from
+			}
+		}
+		if height != "" {
+			c.Replace(c.Name + "/" + leadingName(height))
+		}
+	}
+}
+
+// isNarrower reports whether a is a screen that b is wider than, as in `md:` and `lg:`.
+func (l *Leading) isNarrower(a, b string) bool {
+	a, b = strings.TrimSuffix(a, l.Separator), strings.TrimSuffix(b, l.Separator)
+	return l.Theme("--breakpoint-"+a) != "" && l.Theme("--breakpoint-"+b) != "" && l.Order(a, b) < 0
 }
 
 // leadingName returns the modifier for a line height: 8 for 2rem.

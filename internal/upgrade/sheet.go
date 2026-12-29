@@ -60,6 +60,8 @@ type Rules struct {
 	// HasTheme says that another stylesheet for the same page loads the theme.
 	HasTheme  bool
 	Important bool
+	// ImportantIn is the selector that every utility stands behind, such as `#app`.
+	ImportantIn string
 	// Quote is `'` or `"`.
 	Quote string
 }
@@ -539,7 +541,17 @@ func (s *Sheet) replaceDirectives(r Rules) {
 			lines = append(lines, quoted("tailwindcss/theme")+" layer(theme)"+prefix)
 		}
 	}
+	within := ""
+	if utilities != nil {
+		within = r.ImportantIn
+	}
 	switch {
+	case within != "":
+		theme()
+		if base != nil && !r.NoPreflight {
+			lines = append(lines, quoted("tailwindcss/preflight")+" layer(base)")
+		}
+		s.add(utilityBucket, "/* The setting important of Tailwind 3 */\n@layer utilities {\n  "+within+" {\n    @tailwind utilities;\n  }\n}")
 	case base != nil && utilities != nil && !r.NoPreflight:
 		lines = []string{quoted("tailwindcss") + prefix + important}
 	case utilities != nil:
@@ -564,7 +576,7 @@ func (s *Sheet) replaceDirectives(r Rules) {
 	// Another order than Tailwind's
 	if i, j := slices.Index(order, "utilities"), slices.Index(order, "base"); i >= 0 && j > i {
 		s.root.Prepend(statement("layer", "theme, components, utilities, base"))
-	} else if len(lines) == 2 {
+	} else if len(lines) > 1 || within != "" {
 		s.root.Prepend(statement("layer", "theme, base, components, utilities"))
 	}
 }

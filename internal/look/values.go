@@ -1,6 +1,7 @@
 package look
 
 import (
+	"cmp"
 	"math"
 	"slices"
 	"strconv"
@@ -526,6 +527,10 @@ func relation(selector string) string {
 		if end := upgrade.EndOfParentheses(selector, 3); end > 4 && len(upgrade.SplitList(selector[4:end-1], ',')) == 1 {
 			return relation(selector[4:end-1] + selector[end:])
 		}
+	}
+	const within = ":is(& *)" // `[type="date"]:is(.dark *)` is `.dark [type="date"]`
+	if before, after, ok := strings.Cut(selector, within); ok && !hasCombinator(before) && !hasCombinator(after) {
+		return "& " + sortParts(cmp.Or(before+after, "*"))
 	}
 	for {
 		m := oneCompound.FindStringSubmatchIndex(selector)

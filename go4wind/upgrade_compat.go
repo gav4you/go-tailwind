@@ -65,10 +65,16 @@ func (u *upgrader) addCompatible(c *upgradeConfig) {
 	add := func(css, color string) {
 		c.rules.Compatible = append(c.rules.Compatible, strings.Replace(css, "COLOR", color, 1))
 	}
+	color := func(name, otherwise string) string {
+		if !u.uo.likeTailwind { // whose tool forgets the prefix, so that all borders lose their gray
+			name = c.names.WithPrefix(name)
+		}
+		return "var(" + name + ", " + otherwise + ")"
+	}
 	hasBase := !c.rules.NoPreflight
 	if border := defaultOf(c.cfg.Theme, "borderColor"); hasBase && !strings.EqualFold(border, "currentColor") {
 		if c.names.Variable("borderColor.DEFAULT") == "" {
-			border = "var(--color-gray-200, currentcolor)"
+			border = color("--color-gray-200", "currentcolor")
 		}
 		add(borderVariables, cmp.Or(border, "currentcolor"))
 	}
@@ -86,11 +92,11 @@ func (u *upgrader) addCompatible(c *upgradeConfig) {
 		return slices.ContainsFunc(c.files, func(file string) bool { return is(u.texts[file].Old) })
 	}
 	if hasBase && !u.uo.NewLook && any(hasPlaceholder.MatchString) {
-		color := "var(--color-gray-400, #9ca3af)"
-		if c.names.Variable("colors.gray.400") == "" {
-			color = "#9ca3af" // as in Tailwind 3 when the project has no such color
+		gray := "#9ca3af" // as in Tailwind 3 when the project has no such color
+		if c.names.Variable("colors.gray.400") != "" {
+			gray = color("--color-gray-400", gray)
 		}
-		add(placeholderRule, color)
+		add(placeholderRule, gray)
 	}
 	if hasBase && !u.uo.NewLook && any(hasButton.MatchString) {
 		add(buttonRule, "")
@@ -180,9 +186,6 @@ func (u *upgrader) inlined(c *upgradeConfig, quote string) (sources []string) {
 			u.note(c.file, 0, 0, "has the setting %s, which Tailwind 4 doesn't have", name)
 		}
 	}
-	if text, ok := c.cfg.Important.(string); ok {
-		u.note(c.file, 0, 0, "has important: %q. For Tailwind 4, write %s { @tailwind utilities; } in a @layer utilities in place of the @import for the utilities", text, text)
-	}
 	return sources
 }
 
@@ -214,6 +217,30 @@ func (c *upgradeConfig) mayRead(name string) bool {
 	color, ok := strings.CutPrefix(name, "--color-")
 	family, _, _ := strings.Cut(color, "-")
 	return ok && c.file != "" && !c.isMoved && len(family) > 2 && strings.Contains(c.src, "colors."+family)
+}
+
+var themeLine = lazyregexp.New(`(?m)^\s*(--[\w-]+): (.+);$`)
+
+// addMissing gives the stylesheet what a config that stays has in Tailwind 3 and not in Tailwind 4,
+// which passes over a color that is a function. It reports whether there is any.
+func (u *upgrader) addMissing(root *upgradeSheet, names *tailwind4.Upgrader) bool {
+	c := root.config
+	if c.theme == "" || u.uo.likeTailwind {
+		return false
+	}
+	var lines []string
+	for _, m := range themeLine.FindAllStringSubmatch(c.theme, -1) {
+		if m[2] != "initial" && names.Theme(m[1]) == "" {
+			lines = append(lines, m[1]+": "+m[2]+";")
+		}
+	}
+	s := root.themeSheet()
+	if len(lines) == 0 || s == nil {
+		return false
+	}
+	s.AddTheme("", append([]string{"/* What the config has, and Tailwind 4 doesn't read there */"}, lines...))
+	u.texts[s.File].New = s.String()
+	return true
 }
 
 // keepValues gives the variables of the theme that a project uses, by the CSS of its new

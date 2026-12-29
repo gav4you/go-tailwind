@@ -95,7 +95,11 @@ func (d *DaisyUI) Upgrade(classes []*Class, note func(c *Class, message string))
 		case name == "hover" && c.Tag == "tr":
 			now, isRenamed = "hover:bg-base-300", true
 		case (name == "active" || name == "disabled") && d.Has(c.Name):
-			note(c, "in a menu of daisyUI 5 this is "+d.Own+"menu-"+name+", and in a dock "+d.Own+"dock-active")
+			dock := ""
+			if name == "active" {
+				dock = ", and in a dock " + d.Own + "dock-active"
+			}
+			note(c, "in a menu of daisyUI 5 this is "+d.Own+"menu-"+name+dock)
 			continue
 		case name == "footer" && !has("footer-center") && !has("footer-horizontal") && d.Has(c.Name):
 			now, isRenamed = "§footer md:§footer-horizontal", true

@@ -1,0 +1,66 @@
+Shadows of the project's own, with a color that a class can change.
+
+-- input.css --
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+-- tailwind.config.js --
+module.exports = {
+  content: ['*.html'],
+  theme: {
+    extend: {
+      boxShadow: { DEFAULT: '0 0 0 1px var(--line)', soft: '0 1px 2px rgba(0, 0, 0, 0.1), inset 0 0 1px red', sm: '0 0 1px #123' },
+      dropShadow: { soft: ['0 1px 1px red', '0 2px 2px blue'] },
+      blur: { DEFAULT: '3px', sm: '1px' },
+      borderRadius: { DEFAULT: '5px' },
+    },
+  },
+}
+-- index.html --
+<div class="shadow shadow-sm shadow-soft shadow-red-500 blur rounded drop-shadow-soft drop-shadow">text</div>
+<div class="shadow-soft shadow-blue-500/50 blur-sm rounded-sm">text</div>
+
+======== afterwards
+-- input.css --
+@import "tailwindcss";
+
+@theme {
+  --shadow: 0 0 0 1px var(--line);
+  --shadow-soft: 0 1px 2px rgba(0, 0, 0, 0.1), inset 0 0 1px red;
+  --shadow-sm: 0 0 1px #123;
+
+  --blur: 3px;
+  --blur-sm: 1px;
+
+  --radius: 5px;
+}
+
+@theme inline {
+  --drop-shadow-soft: 0 1px 1px red, 0 2px 2px blue;
+}
+
+@theme {
+  /* What Tailwind 4 has other values for. Without a line, its new one counts */
+  --font-sans: ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+  --color-red-500: #ef4444;
+  --color-blue-500: #3b82f6;
+  --color-gray-200: #e5e7eb;
+}
+
+/*
+  In Tailwind 3 a border without a color was gray, and in Tailwind 4 it has the color of the
+  text. This keeps the gray ones. It can go once every border has a color.
+*/
+@layer base {
+  *,
+  ::after,
+  ::before,
+  ::backdrop,
+  ::file-selector-button {
+    border-color: var(--color-gray-200, currentcolor);
+  }
+}
+-- tailwind.config.js is gone --
+-- index.html --
+<div class="shadow shadow-sm shadow-soft shadow-red-500 blur rounded drop-shadow-soft drop-shadow">text</div>
+<div class="shadow-soft shadow-blue-500/50 blur-sm rounded-xs">text</div>

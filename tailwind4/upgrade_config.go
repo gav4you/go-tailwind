@@ -391,6 +391,16 @@ func (u *Upgrader) Variable(path string) string {
 	return name
 }
 
+// Theme returns the value of a variable in the theme, or "".
+func (u *Upgrader) Theme(variable string) string {
+	value, _ := u.ds.theme.resolveKeyValue(variable)
+	return value
+}
+
+// WithPrefix returns the name that a variable of the theme has in the CSS: `--tw-color-red-500`
+// for `--color-red-500` in a project with the prefix `tw`.
+func (u *Upgrader) WithPrefix(variable string) string { return u.ds.theme.prefixKey(variable) }
+
 // IsUtilityName reports whether a class can be the name of a `@utility`.
 func IsUtilityName(class string) bool {
 	kind, ok := cssUtilityKind(class)
