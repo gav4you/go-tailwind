@@ -1,0 +1,45 @@
+# Tries the plugin for Bun and esbuild on other systems. It is not for main.
+name: try
+
+on:
+  push:
+    branches: [claude/project-thread-jp2q83]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: try-bun
+  cancel-in-progress: true
+
+jobs:
+  bun:
+    name: Bun, ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+          cache: false
+      - run: npm ci --ignore-scripts
+        working-directory: reference/bun
+      - run: npm ci --ignore-scripts
+        working-directory: reference/tailwind4
+      - shell: bash
+        run: echo "BUN=$(cygpath -m "$PWD" 2>/dev/null || pwd)/$(ls reference/bun/node_modules/@oven/bun-*/bin/bun* | head -1)" >> "$GITHUB_ENV"
+      - shell: bash
+        run: node internal/zzmac/touch.mjs "$BUN"
+      - shell: bash
+        run: '"$BUN" make-bun-fixtures.mjs'
+        working-directory: reference/tailwind4
+      - run: node make-bun-fixtures.mjs
+        working-directory: reference/tailwind4
+        if: ${{ !cancelled() }}
