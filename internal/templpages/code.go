@@ -1,6 +1,7 @@
 package templpages
 
 import (
+	"crypto/sha256"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -19,41 +20,48 @@ import (
 // folder is a package.
 type folder struct {
 	name   string
-	views  map[string]*view // a method as ".Name"
+	views  map[string]*view // a method as "Type.Name"
 	values map[string]declared
 	known  map[string]value     // those of them that something has asked for
 	funcs  map[string]*function // a method as "Type.Name" and ".Name"
 	kinds  map[string]typeKind
+	types  map[string]declared
+	fields map[string]declared // of the structs, as "Type.Name"
 	files  []*file
 	isRead bool // the files without components too
+	sets   ways // what the code of the package changes in its variables
 }
 
 // file is one of Go or of templ.
 type file struct {
+	id      int // 1 for the first one that was read
 	name    string
 	src     string // without comments
 	folder  *folder
 	imports map[string]string // the paths of packages by their names here
 	views   []*view
 	funcs   []*function
-	vars    []ast.Expr // the values of variables
+	vars    []ast.Expr   // the values of variables
+	written map[int]bool // where the elements start that are in a page
 }
 
 // view is a component.
 type view struct {
-	file   *file
-	name   string
-	recv   string // the name of what a method is on
-	params []param
-	body   []node
-	start  int // in the file
-	end    int
-	isPart bool // of another one
-	isDone bool
+	file    *file
+	name    string
+	recv    param // of a method
+	params  []param
+	body    []node
+	start   int // in the file
+	end     int
+	isPart  bool // of another one
+	isDone  bool
+	isAlone bool // there is a page of it alone
 }
 
 type param struct {
 	name   string
+	typ    ast.Expr
 	isRest bool // it stands for any number of them
 }
 
@@ -63,15 +71,19 @@ type declared struct {
 }
 
 type function struct {
-	name    string
-	file    *file
-	recv    string
-	params  []param
-	results []string // their names, if they have some
-	body    []ast.Stmt
-	start   int // of its body in the file
-	end     int
-	isView  bool // it returns a component
+	name     string
+	file     *file
+	recv     param
+	params   []param
+	results  []string // their names, if they have some
+	body     []ast.Stmt
+	start    int // of its body in the file
+	end      int
+	isView   bool                        // it returns a component
+	isShared bool                        // it is a method on a pointer
+	ran      map[[sha256.Size]byte]value // what it gave back, by what it got
+	set      ways                        // what it changes, see setIn
+	gives    [2][]spot                   // what its results can be
 }
 
 type typeKind int
@@ -86,7 +98,7 @@ const (
 func (p *Project) folder(name string) *folder {
 	f := p.folders[name]
 	if f == nil {
-		f = &folder{name: name, views: map[string]*view{}, values: map[string]declared{}, known: map[string]value{}, funcs: map[string]*function{}, kinds: map[string]typeKind{}}
+		f = &folder{name: name, views: map[string]*view{}, values: map[string]declared{}, known: map[string]value{}, funcs: map[string]*function{}, kinds: map[string]typeKind{}, types: map[string]declared{}, fields: map[string]declared{}}
 		p.folders[name] = f
 	}
 	return f
@@ -94,7 +106,8 @@ func (p *Project) folder(name string) *folder {
 
 // add reads a file of templ, or one of Go.
 func (p *Project) add(name, src string) {
-	f := &file{name: name, src: src, folder: p.folder(filepath.Dir(name)), imports: map[string]string{}}
+	p.files++
+	f := &file{id: p.files, name: name, src: src, folder: p.folder(filepath.Dir(name)), imports: map[string]string{}}
 	if strings.HasSuffix(name, ".templ") {
 		src = p.addViews(f)
 	}
@@ -147,13 +160,14 @@ func (p *Project) addViews(f *file) string {
 		}
 		v.start, v.end = start, r.pos
 		f.views = append(f.views, v)
+		p.views = append(p.views, v)
 		key := v.name
-		if v.recv != "" {
-			key = "." + key
+		if v.recv.name != "" {
+			p.methods[v.name] = append(p.methods[v.name], v)
+			key = nameOf(plain(v.recv.typ)) + "." + key
 		}
 		if f.folder.views[key] == nil {
 			f.folder.views[key] = v
-			p.views = append(p.views, v)
 		}
 	}
 	return string(rest)
@@ -175,25 +189,32 @@ func (v *view) sign(text string) bool {
 	return true
 }
 
-// recvOf returns the name of what a method is on, "_" if that has none, or "".
-func recvOf(fn *ast.FuncDecl) string {
-	switch {
-	case fn.Recv == nil || len(fn.Recv.List) == 0:
-		return ""
-	case len(fn.Recv.List[0].Names) == 0:
-		return "_"
+// recvOf returns what a method is on. The name is "_" if it has none, and "" for a function.
+func recvOf(fn *ast.FuncDecl) param {
+	if fn.Recv == nil || len(fn.Recv.List) == 0 {
+		return param{}
 	}
-	return fn.Recv.List[0].Names[0].Name
+	one := fn.Recv.List[0]
+	if len(one.Names) == 0 {
+		return param{name: "_", typ: one.Type}
+	}
+	return param{name: one.Names[0].Name, typ: one.Type}
+}
+
+// typeName returns the name of a type, as Card for *ui.Card.
+func typeName(t ast.Expr) string {
+	name := nameOf(plain(t))
+	return name[strings.LastIndexByte(name, '.')+1:]
 }
 
 func paramsOf(fn *ast.FuncDecl) (all []param) {
 	for _, one := range fn.Type.Params.List {
 		_, isRest := one.Type.(*ast.Ellipsis)
 		if len(one.Names) == 0 {
-			all = append(all, param{"_", isRest})
+			all = append(all, param{"_", one.Type, isRest})
 		}
 		for _, n := range one.Names {
-			all = append(all, param{n.Name, isRest})
+			all = append(all, param{n.Name, one.Type, isRest})
 		}
 	}
 	return all
@@ -221,7 +242,7 @@ func (f *file) addFunction(d *ast.FuncDecl) {
 	}
 	t := d.Recv.List[0].Type
 	if p, ok := t.(*ast.StarExpr); ok {
-		t = p.X
+		t, fn.isShared = p.X, true
 	}
 	if name, ok := t.(*ast.Ident); ok {
 		f.folder.funcs[name.Name+"."+d.Name.Name] = fn
@@ -257,8 +278,16 @@ func (f *file) addValues(d *ast.GenDecl) {
 				kind = listType
 			case *ast.StructType:
 				kind = structType
+				for _, one := range s.Type.(*ast.StructType).Fields.List {
+					for _, name := range one.Names {
+						f.folder.fields[s.Name.Name+"."+name.Name] = declared{one.Type, f}
+					}
+					if one.Names == nil {
+						f.folder.fields[s.Name.Name+"."+typeName(one.Type)] = declared{one.Type, f}
+					}
+				}
 			}
-			f.folder.kinds[s.Name.Name] = kind
+			f.folder.kinds[s.Name.Name], f.folder.types[s.Name.Name] = kind, declared{s.Type, f}
 		case *ast.ValueSpec:
 			if len(s.Values) > 0 {
 				last = s.Values[0]

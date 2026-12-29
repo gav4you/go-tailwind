@@ -43,6 +43,8 @@ type Project struct {
 	stmts    map[string][]ast.Stmt
 	choices  map[ast.Stmt]choice
 	about    map[string]bool // the folders whose code has templ.Component in it
+	methods  map[string][]*view
+	files    int
 }
 
 // New reads the components in the files of a project. read returns the text of a file.
@@ -51,6 +53,7 @@ func New(files []string, read func(name string) ([]byte, error)) *Project {
 		read:    read,
 		folders: map[string]*folder{}, names: map[string]string{}, searched: map[string]bool{},
 		byPath: map[string]*folder{}, parsed: map[string]ast.Expr{}, stmts: map[string][]ast.Stmt{}, choices: map[ast.Stmt]choice{}, about: map[string]bool{},
+		methods: map[string][]*view{},
 	}
 	for _, name := range files {
 		if !strings.HasSuffix(name, ".templ") {
@@ -154,8 +157,10 @@ func (p *Page) Files() (names []string) {
 	return names
 }
 
-// maxText is how much of all pages there is at most.
-const maxText = 16 << 20
+const (
+	maxText = 16 << 20 // of all pages
+	maxPage = 1 << 20  // of one, which is that long because of its many conditions
+)
 
 // Pages calls visit with each page. What a page has in common with one before it can be
 // missing in it.
@@ -163,7 +168,7 @@ func (p *Project) Pages(visit func(*Page)) {
 	left := maxText
 	seen := map[uint64]bool{}
 	write := func(c *call) {
-		w := &writer{Page: &Page{}, evaluator: evaluator{Project: p, left: maxSteps}, known: map[*file]int{}, seen: seen, most: left, in: -1}
+		w := &writer{Page: &Page{}, evaluator: evaluator{Project: p, left: maxSteps}, known: map[*file]int{}, seen: seen, most: min(left, maxPage), in: -1}
 		var children func()
 		if c.children != nil {
 			children = func() { w.value(c.children) }
@@ -180,26 +185,41 @@ func (p *Project) Pages(visit func(*Page)) {
 	for _, c := range p.inGo() {
 		write(c)
 	}
-	for _, v := range p.views {
-		if !v.isPart && !v.isDone {
+	alone := func(v *view) {
+		if left > 0 && !v.isAlone {
+			v.isAlone = true
 			write(p.alone(v))
 		}
 	}
 	for _, v := range p.views {
-		if !v.isDone && left > 0 {
-			write(p.alone(v))
+		if !v.isPart && !v.isDone {
+			alone(v)
+		}
+	}
+	for _, v := range p.views {
+		if !v.isDone {
+			alone(v)
+		}
+	}
+	for _, v := range p.views { // what isn't in the pages so far, because of what the component gets there
+		if v.lacks(v.body) {
+			alone(v)
 		}
 	}
 }
 
+// lacks reports whether there is an element among these that is in no page.
+func (v *view) lacks(all []node) bool {
+	return slices.ContainsFunc(all, func(n node) bool {
+		return n.kind == anElement && !v.file.written[n.start] || n.name != "svg" && v.lacks(n.nodes) ||
+			slices.ContainsFunc(n.branches, func(b branch) bool { return v.lacks(b.nodes) })
+	})
+}
+
 // alone returns the call of a component of which it isn't known what it gets.
 func (p *Project) alone(v *view) *call {
-	args := make([]value, len(v.params))
-	s := bound(v.file, v.recv, nil, v.params, args, &scope{})
-	for _, one := range v.params {
-		s.vars[one.name] = nil
-	}
-	return &call{view: v, scope: s}
+	e := &evaluator{Project: p, left: maxSteps}
+	return &call{view: v, scope: e.unbound(v.file, v.recv, v.params)}
 }
 
 // findCalls notes which components are a part of this one.

@@ -20,16 +20,58 @@ type value any
 // nothing in it.
 type zero struct{}
 
-type list []value
+// list has andMore in it if there may be others in it too. What comes behind that may not be
+// there.
+type list struct {
+	all     []value
+	marks   []*value // as those of an object. All lists that can share their memory have the same
+	isFull  bool     // there is no room behind it, so append makes a new one of it
+	isArray bool
+}
+
+type andMore struct{}
+
+// spread is a list that a function gets as names...
+type spread struct{ list }
+
+func newList(all ...value) list {
+	mark := new(value)
+	*mark = len(all) // see reach
+	return list{all: all, marks: []*value{mark}}
+}
+
+// isSure reports whether it is known how many there are in a list.
+func (l list) isSure() bool { return l.known() == len(l.all) }
+
+// known returns up to where it is known at which place each one is.
+func (l list) known() int {
+	if n := slices.IndexFunc(l.all, func(v value) bool { return !isThere(v) }); n >= 0 {
+		return n
+	}
+	return len(l.all)
+}
+
+// isThere reports whether what is in a list is there for sure.
+func isThere(v value) bool { t, ok := v.(text); return v != andMore{} && !(ok && t.mayLack()) }
+
+// is reports whether two are the same list, and not only lists with the same in them.
+func (l list) is(o list) bool {
+	return len(l.all) == len(o.all) && len(l.marks) > 0 && slices.Equal(l.marks, o.marks) && (len(l.all) == 0 || &l.all[0] == &o.all[0])
+}
 
 // object is a struct or a map.
 type object struct {
-	fields  map[string]value
-	keys    []text // in order
-	isWhole bool   // the others are empty
-	isMap   bool
-	kind    string // the name of the type
-	folder  *folder
+	fields   map[string]value
+	keys     []text // in order
+	isWhole  bool   // the others are empty
+	isMap    bool
+	isShared bool            // it is behind a pointer
+	mayBeNil bool            // or there is nothing
+	marks    []*value        // of all those that it can be, for what can have several names
+	hasMarks bool            // a struct in it has some
+	lacks    map[string]bool // the keys of a map that may not be there
+	kind     string          // the name of the type
+	folder   *folder
 }
 
 func (o *object) set(key text, v value) {
@@ -38,6 +80,7 @@ func (o *object) set(key text, v value) {
 		o.keys = append(o.keys, key)
 	}
 	o.fields[name] = v
+	delete(o.lacks, name)
 }
 
 // field returns a field, or what is in a map.
@@ -66,18 +109,22 @@ func (o *object) isInAll(word string) bool {
 	return true
 }
 
-func hasWord(text, word string) bool { return slices.Contains(strings.Fields(text), word) }
+func hasWord(text, word string) bool {
+	for one := range strings.FieldsSeq(text) {
+		if one == word {
+			return true
+		}
+	}
+	return false
+}
 
 func newObject() *object { return &object{fields: map[string]value{}, isWhole: true} }
 
-// copied returns a value that changes for itself.
-func copied(v value) value {
-	if o, ok := v.(*object); ok {
-		c := *o
-		c.fields, c.keys = maps.Clone(o.fields), slices.Clone(o.keys)
-		return &c
-	}
-	return v
+// clone returns an object that can be changed. All others stay as they are.
+func (o *object) clone() *object {
+	c := *o
+	c.fields, c.keys, c.lacks = maps.Clone(o.fields), slices.Clip(o.keys), maps.Clone(o.lacks)
+	return &c
 }
 
 // call is a component with what it gets.
@@ -85,6 +132,17 @@ type call struct {
 	view     *view
 	scope    *scope
 	children value // that Go code gives it, or nil
+}
+
+// either is a component that is one of these. nil stands for one that isn't known.
+type either []value
+
+func isView(v value) bool {
+	switch v.(type) {
+	case *call, either:
+		return true
+	}
+	return false
 }
 
 // text is a string in pieces, which can be from different places.
@@ -135,7 +193,15 @@ func (t text) isSame(o text) bool {
 	})
 }
 
+// mayLack reports whether a text in a list is there under a condition.
+func (t text) mayLack() bool {
+	return len(t) == 1 && slices.ContainsFunc(t[0].oneOf, func(one text) bool { return len(one) == 0 })
+}
+
 func (t text) String() string {
+	if len(t) == 1 {
+		return t[0].s
+	}
 	var all strings.Builder
 	for _, p := range t {
 		all.WriteString(p.s)
@@ -174,12 +240,13 @@ type scope struct {
 	up       *scope
 	children func() // writes what { children... } stands for
 	of       *frame
-	depth    int    // of the calls
-	base     int    // where the expression starts in the file
-	isMaybe  bool   // it is for code that runs under a condition
-	choice   choice // for code that runs because of a condition that holds, or nil
-	isWhole  bool   // the conditions further out don't matter here
-	keeps    string // the variable that is about to change, which has what it has in any case
+	depth    int             // of the calls
+	base     int             // where the expression starts in the file
+	isMaybe  bool            // it is for code that runs under a condition
+	choice   choice          // for code that runs because of a condition that holds, or nil
+	isWhole  bool            // the conditions further out don't matter here
+	keeps    string          // the variable that is about to change, which has what it has in any case
+	loose    map[string]bool // the variables that something can change at any time
 }
 
 // frame is a call of a function.
@@ -218,11 +285,22 @@ func (s *scope) marked(v value, name string) value {
 }
 
 func (s *scope) inner() *scope {
-	return &scope{file: s.file, vars: map[string]value{}, up: s, children: s.children, of: s.of, depth: s.depth, base: s.base}
+	return &scope{file: s.file, up: s, children: s.children, of: s.of, depth: s.depth, base: s.base}
+}
+
+// let makes a variable.
+func (s *scope) let(name string, v value) {
+	if s.vars == nil {
+		s.vars = map[string]value{}
+	}
+	s.vars[name] = v
 }
 
 // at returns the scope for an expression at a place in the file.
 func (s *scope) at(base int) *scope {
+	if s.vars == nil {
+		s.vars = map[string]value{} // the same one for both
+	}
 	in := *s
 	in.base = base
 	return &in
@@ -239,27 +317,34 @@ func (s *scope) get(name string) (value, bool) {
 
 func (s *scope) has(name string) bool { _, ok := s.get(name); return ok }
 
+// now returns what a variable has, or nil.
+func (s *scope) now(name string) value { v, _ := s.get(name); return v }
+
 // set changes a variable. In code under a condition, only what follows there has the new
 // value, until join is called.
 func (s *scope) set(name string, v value) {
+	if s.isLoose(name) {
+		v = nil
+	}
 	for one := s; one != nil; one = one.up {
 		if _, ok := one.vars[name]; ok || one.isMaybe && one.up.has(name) {
-			one.vars[name] = v
+			one.let(name, v)
 			return
 		}
 	}
-	s.vars[name] = v
+	s.let(name, v)
 }
 
 // join sets the variables that these branches change to what they are after one of them.
 // isAll is false if none of them may run.
-func (s *scope) join(branches []*scope, isAll bool) {
+func (e *evaluator) join(s *scope, branches []*scope, isAll bool) {
 	names := map[string]bool{}
 	for _, b := range branches {
 		for name := range b.vars {
 			names[name] = names[name] || s.has(name)
 		}
 	}
+	var marks []*value
 	for _, name := range slices.Sorted(maps.Keys(names)) {
 		if !names[name] {
 			continue
@@ -276,8 +361,31 @@ func (s *scope) join(branches []*scope, isAll bool) {
 				all = append(all, was)
 			}
 		}
-		s.set(name, oneOf(all...))
+		v := oneOf(all...)
+		s.set(name, v)
+		marks = append(marks, lostIn(v, all)...)
 	}
+	e.gone(marks, s)
+}
+
+// oneOf returns what is known of a value that is one of these, which has a name from now on.
+func (e *evaluator) oneOf(s *scope, all ...value) value {
+	v := oneOf(all...)
+	e.gone(lostIn(v, all), s)
+	return v
+}
+
+// lostIn returns the marks of what one of the values is, or has in it, if that can't be seen
+// from what is known of them together.
+func lostIn(v value, all []value) (marks []*value) {
+	for _, one := range all {
+		marks = reached(one, true, marks)
+	}
+	if marks == nil {
+		return nil
+	}
+	has := reached(v, true, nil)
+	return slices.DeleteFunc(marks, func(m *value) bool { return slices.Contains(has, m) })
 }
 
 // oneOf returns what is known of a value that is one of these.
@@ -289,9 +397,11 @@ func oneOf(all ...value) value {
 	switch {
 	case !slices.ContainsFunc(all, func(v value) bool { return !isEqual(v, first) }):
 		return first
+	case slices.ContainsFunc(all, isView):
+		return oneView(all)
 	case !slices.ContainsFunc(all, func(v value) bool { _, isList := v.(list); return !isList && v != (zero{}) }):
 		return oneList(all)
-	case !slices.ContainsFunc(all, func(v value) bool { _, isObject := v.(*object); return !isObject }):
+	case !slices.ContainsFunc(all, func(v value) bool { _, isObject := v.(*object); return !isObject && v != (zero{}) }):
 		return oneObject(all)
 	}
 	var texts []text
@@ -302,10 +412,23 @@ func oneOf(all ...value) value {
 		} else if v != nil && v != (zero{}) {
 			return nil
 		}
-		texts = append(texts, asText(v))
+		all := []text{asText(v)}
+		if all[0].mayLack() {
+			all = all[0][0].oneOf
+		} else if len(all[0]) == 0 {
+			all[0] = text{{}} // there is a text, with nothing in it
+		}
+		for _, t := range all {
+			if !slices.ContainsFunc(texts, t.isSame) {
+				texts = append(texts, t)
+			}
+		}
 	}
-	if !isText {
+	switch {
+	case !isText || len(texts) > maxBranches:
 		return nil
+	case len(texts) == 1:
+		return texts[0]
 	}
 	var start text // that all of them have
 	for len(texts[0]) > 0 && !slices.ContainsFunc(texts, func(t text) bool { return len(t) == 0 || !t[:1].isSame(texts[0][:1]) }) {
@@ -320,46 +443,166 @@ func oneOf(all ...value) value {
 // isEqual reports whether two values are the same as far as that is known.
 func isEqual(a, b value) bool {
 	switch a := a.(type) {
-	case nil, zero, bool, int:
+	case nil, zero, bool, int, andMore:
 		return a == b
 	case text:
 		b, ok := b.(text)
 		return ok && a.isSame(b)
 	case *object, *call:
 		return a == b
+	case list:
+		b, ok := b.(list)
+		return ok && a.is(b)
 	}
 	return false
 }
 
 // oneList returns what is known of a list that is one of these.
 func oneList(all []value) value {
-	var out list
-	for i := 0; ; i++ {
-		var values []value
-		for _, v := range all {
-			if l, _ := v.(list); i < len(l) {
-				values = append(values, l[i])
+	out := list{isFull: true}
+	var rest []value
+	isWhole := true
+	start := 0 // up to here it is known at which place each one is
+	lists := make([]list, len(all))
+	for i, v := range all {
+		if l, ok := v.(list); ok {
+			lists[i], out.isFull = l, out.isFull && l.isFull
+			start = max(start, len(l.all))
+		}
+		for _, m := range lists[i].marks {
+			if !slices.Contains(out.marks, m) {
+				out.marks = append(out.marks, m)
 			}
 		}
-		if len(values) == 0 {
-			return out
+	}
+	for _, l := range lists {
+		if n := slices.Index(l.all, value(andMore{})); n >= 0 {
+			start, isWhole = min(start, n), false
+		}
+	}
+	for i := range start {
+		var values []value
+		for _, l := range lists {
+			if i < len(l.all) {
+				values = append(values, l.all[i])
+			}
 		}
 		v := oneOf(values...)
 		if t, ok := v.(text); ok && len(values) < len(all) {
 			v = maybe(t)
+		} else if len(values) < len(all) {
+			isWhole, rest = false, append(rest, v)
+			continue
 		}
-		out = append(out, v)
+		out.all = append(out.all, v)
 	}
+	for _, l := range lists {
+		for _, v := range l.all[min(start, len(l.all)):] {
+			if v != (andMore{}) && !slices.ContainsFunc(rest, func(o value) bool { return isEqual(o, v) }) {
+				rest = append(rest, v)
+			}
+		}
+	}
+	if !isWhole {
+		out.all = append(out.all, andMore{})
+		for _, v := range rest {
+			if t, ok := v.(text); ok {
+				v = maybe(t)
+			}
+			out.all = append(out.all, v)
+		}
+	}
+	out.reach(len(out.all))
+	return out
+}
+
+// oneView returns which components a value can be.
+func oneView(all []value) value {
+	var out either
+	hasOther := false
+	add := func(v value) {
+		c, ok := v.(*call)
+		if !ok {
+			hasOther = hasOther || v != zero{} // which nothing can write
+			return
+		}
+		name := key(c, 0)
+		for i, o := range out {
+			if o := o.(*call); key(o, 0) == name {
+				out[i] = oneCall([]*call{o, c})
+				return
+			}
+		}
+		if len(out) < maxBranches {
+			out = append(out, c)
+		} else {
+			hasOther = true
+		}
+	}
+	for _, v := range all {
+		if v, ok := v.(either); ok {
+			for _, one := range v {
+				add(one)
+			}
+			continue
+		}
+		add(v)
+	}
+	switch {
+	case hasOther:
+		return append(out, nil)
+	case len(out) == 1:
+		return out[0]
+	}
+	return out
+}
+
+// oneCall returns what is known of a component that gets one of several things.
+func oneCall(all []*call) *call {
+	if len(all) == 1 {
+		return all[0]
+	}
+	c, s := *all[0], *all[0].scope
+	s.vars = nil
+	of := func(get func(*call) value) value {
+		var values []value
+		for _, one := range all {
+			if v := get(one); !slices.ContainsFunc(values, func(o value) bool { return isEqual(o, v) }) {
+				values = append(values, v)
+			}
+		}
+		return oneOf(values...)
+	}
+	for name := range all[0].scope.vars {
+		s.let(name, of(func(one *call) value { return one.scope.vars[name] }))
+	}
+	c.scope, c.children = &s, of(func(one *call) value { return one.children })
+	return &c
 }
 
 func oneObject(all []value) value {
-	out := copied(all[0]).(*object)
-	for _, v := range all[1:] {
+	i := slices.IndexFunc(all, func(v value) bool { return v != (zero{}) })
+	out := all[i].(*object).clone()
+	all = slices.Clone(all)
+	for i, v := range all {
+		if v == (zero{}) {
+			none := newObject()
+			none.kind, none.isMap, none.mayBeNil = out.kind, out.isMap, true
+			all[i] = none
+		}
+	}
+	for _, v := range all {
 		o := v.(*object)
 		if o.kind != out.kind || o.isMap != out.isMap {
 			return nil
 		}
-		out.isWhole = out.isWhole && o.isWhole
+		out.isWhole, out.isShared, out.mayBeNil = out.isWhole && o.isWhole, out.isShared || o.isShared, out.mayBeNil || o.mayBeNil
+		out.hasMarks = out.hasMarks || o.hasMarks
+		for _, m := range o.marks {
+			if !slices.Contains(out.marks, m) {
+				out.marks = append(slices.Clip(out.marks), m)
+			}
+		}
 		for _, key := range o.keys {
 			if _, ok := out.fields[key.String()]; !ok {
 				out.set(key, out.field(key.String()))
@@ -370,7 +613,14 @@ func oneObject(all []value) value {
 		name := key.String()
 		var values []value
 		for _, v := range all {
-			values = append(values, v.(*object).field(name))
+			o := v.(*object)
+			if _, has := o.fields[name]; out.isMap && (!has || o.lacks[name]) {
+				if out.lacks == nil {
+					out.lacks = map[string]bool{}
+				}
+				out.lacks[name] = true
+			}
+			values = append(values, o.field(name))
 		}
 		out.fields[name] = oneOf(values...)
 	}
@@ -448,8 +698,13 @@ func (t text) has(is func(piece) bool) bool {
 // evaluator works out values, with a limit for how long it takes.
 type evaluator struct {
 	*Project
-	left int
-	made *made // for Go code that makes pages, or nil
+	left    int
+	made    *made    // for Go code that makes pages, or nil
+	touched []*value // the marks of what has changed
+	jumps   int      // how often it wasn't known whether a loop goes on
+	rounds  int      // how often a function has called itself too often
+	mayNot  bool     // whether what change is called for may not happen at all
+	lost    []*value // the marks of what has a name of which nothing is known
 }
 
 const (
@@ -470,7 +725,7 @@ func (e *evaluator) code(c code, s *scope) value {
 		x, _ = parser.ParseExpr(c.text)
 		e.parsed[c.text] = x
 	}
-	return e.eval(x, s.at(c.at))
+	return e.read(x, s.at(c.at))
 }
 
 // args works out several, as in class={ "p-4", class }.
@@ -492,13 +747,16 @@ func (e *evaluator) args(c code, s *scope) []value {
 
 func (e *evaluator) values(x *ast.CallExpr, s *scope) (all []value) {
 	for i, a := range x.Args {
-		v := e.eval(a, s)
+		v := e.read(a, s)
 		if i == len(x.Args)-1 && x.Ellipsis.IsValid() {
 			switch v := v.(type) {
 			case list:
-				all = append(all, v...)
+				all = append(all, spread{v})
 				continue
 			case zero:
+				continue
+			case nil:
+				all = append(all, andMore{})
 				continue
 			}
 		}
@@ -518,13 +776,31 @@ func (e *evaluator) global(f *folder, name string) value {
 	if !isKnown {
 		f.known[name] = nil // no value of Go needs itself
 		own := &evaluator{Project: e.Project, left: maxSteps}
-		v = own.eval(d.Expr, &scope{file: d.file, vars: map[string]value{}})
+		v = own.eval(d.Expr, &scope{file: d.file})
+		for way := range e.Project.setBy(f)["/"+name] {
+			if e.isChanged(v, way) {
+				return nil
+			}
+		}
 		f.known[name] = v
 	}
 	return v
 }
 
+// eval returns the value of an expression that something has from now on.
 func (e *evaluator) eval(x ast.Expr, s *scope) value {
+	v := e.read(x, s)
+	if v == nil {
+		e.leak(x, s)
+	}
+	return v
+}
+
+// read returns the value of an expression that is only looked at.
+func (e *evaluator) read(x ast.Expr, s *scope) value { return own(e.look(x, s)) }
+
+// look returns it with the marks that it has in its place.
+func (e *evaluator) look(x ast.Expr, s *scope) value {
 	if e.isDone(s) {
 		return nil
 	}
@@ -532,14 +808,20 @@ func (e *evaluator) eval(x ast.Expr, s *scope) value {
 	case *ast.BasicLit:
 		return literal(x, s)
 	case *ast.ParenExpr:
-		return e.eval(x.X, s)
+		return e.look(x.X, s)
 	case *ast.StarExpr:
-		return e.eval(x.X, s)
-	case *ast.UnaryExpr:
-		v := e.eval(x.X, s)
-		if x.Op == token.AND {
-			return v
+		v := e.look(x.X, s)
+		if o, ok := v.(*object); ok && o.isShared {
+			c := *o
+			c.isShared, c.mayBeNil = false, false
+			return own(&c)
 		}
+		return v
+	case *ast.UnaryExpr:
+		if x.Op == token.AND {
+			return e.pointer(x.X, s)
+		}
+		v := e.read(x.X, s)
 		if is, ok := isTrue(v); ok && x.Op == token.NOT {
 			return !is
 		}
@@ -561,20 +843,28 @@ func (e *evaluator) eval(x ast.Expr, s *scope) value {
 				return s.marked(e.global(f, x.Sel.Name), nameOf(x))
 			}
 		}
-		switch on := e.eval(x.X, s).(type) {
+		switch on := e.look(x.X, s).(type) {
 		case zero:
 			return on
 		case *object:
-			return s.marked(on.field(x.Sel.Name), nameOf(x))
+			if on.folder != nil && on.kind != "" && on.fields[x.Sel.Name] == nil {
+				if _, fn := e.method(on, x, s); fn != nil { // set := p.set
+					e.lose(x.X, s)
+					return nil
+				}
+			}
+			return s.marked(e.field(on, x.Sel.Name), nameOf(x))
 		}
+	case *ast.TypeAssertExpr:
+		return e.look(x.X, s)
 	case *ast.IndexExpr:
-		key := e.eval(x.Index, s)
-		switch on := e.eval(x.X, s).(type) {
+		key := e.read(x.Index, s)
+		switch on := e.look(x.X, s).(type) {
 		case zero:
 			return on
 		case list:
-			if i, ok := key.(int); ok && i >= 0 && i < len(on) {
-				return on[i]
+			if i, ok := key.(int); ok && i >= 0 && i < on.known() {
+				return on.all[i]
 			}
 		case *object:
 			if name, ok := textOf(key); ok && s.isFixed(x) {
@@ -583,19 +873,28 @@ func (e *evaluator) eval(x ast.Expr, s *scope) value {
 				return chosen(on.field(name), on.isInAll)
 			}
 			if on.isMap && on.isWhole && len(on.keys) <= maxBranches {
-				return oneOf(append(on.values(), zero{})...)
+				return e.oneOf(s, append(on.values(), zero{})...)
 			}
+		}
+	case *ast.SliceExpr:
+		switch on := e.look(x.X, s).(type) {
+		case zero:
+			return on
+		case list:
+			from := value(0)
+			if x.Low != nil {
+				from = e.read(x.Low, s)
+			}
+			return on.part(from, e.read(x.High, s), x.High == nil)
 		}
 	case *ast.CompositeLit:
 		return e.composite(x, s)
 	case *ast.BinaryExpr:
-		return binary(x.Op, e.eval(x.X, s), e.eval(x.Y, s))
+		return binary(x.Op, e.read(x.X, s), e.read(x.Y, s))
 	case *ast.CallExpr:
 		return e.call(x, s)
 	case *ast.FuncLit:
-		if e.made != nil {
-			e.literal(x, s)
-		}
+		e.literal(x, s)
 	}
 	return nil
 }
@@ -615,60 +914,265 @@ func literal(x *ast.BasicLit, s *scope) value {
 	return nil
 }
 
-// composite returns the value of Props{Class: "w-64"}, []string{"w-64"} or map[string]bool{"w-64": isOpen}.
-func (e *evaluator) composite(x *ast.CompositeLit, s *scope) value {
-	o := newObject()
-	o.folder = s.file.folder
-	kind := structType
-	switch t := x.Type.(type) {
+// typed returns an object of a type with nothing in it, and which kind of type that is. That
+// is 0 if it isn't known.
+func (e *evaluator) typed(t ast.Expr, f *file) (o *object, kind typeKind) {
+	o = newObject()
+	switch t := t.(type) {
 	case *ast.ArrayType:
-		kind = listType
+		return o, listType
 	case *ast.MapType:
-		kind = mapType
+		return o, mapType
+	case *ast.StructType:
+		return o, structType
+	case *ast.IndexExpr:
+		return e.typed(t.X, f)
 	case *ast.Ident:
-		o.kind = t.Name
+		o.kind, o.folder = t.Name, f.folder
 	case *ast.SelectorExpr:
 		o.kind = t.Sel.Name
-		o.folder = nil
-		if name, ok := t.X.(*ast.Ident); ok && name.Name == "templ" {
-			if kind = listType; o.kind == "Attributes" {
-				kind = mapType
+		name := nameOf(t.X)
+		if name == "templ" {
+			if o.kind == "Attributes" {
+				return o, mapType
 			}
-		} else if ok {
-			o.folder = e.imported(s.file, name.Name)
+			return o, listType
 		}
-	case nil: // in a list, where the type is that of all
-		if len(x.Elts) > 0 && !isPair(x.Elts[0]) {
-			if e.made != nil {
-				for _, one := range x.Elts {
-					e.eval(one, s)
-				}
-			}
+		o.folder = e.imported(f, name)
+	}
+	if o.folder != nil {
+		o.folder.readAll(e.Project)
+		kind = o.folder.kinds[o.kind]
+	}
+	return o, kind
+}
+
+// unknown returns what is known of something from its type alone, which are its methods and
+// the types of its fields.
+func (e *evaluator) unknown(t ast.Expr, f *file) value {
+	star, isShared := t.(*ast.StarExpr)
+	if isShared {
+		t = star.X
+	}
+	o, kind := e.typed(t, f)
+	if kind != structType || o.folder == nil {
+		return nil
+	}
+	if o.isWhole = false; isShared {
+		o.isShared, o.mayBeNil, o.marks = true, true, []*value{new(value), abroad}
+	}
+	return o
+}
+
+// structOf returns the struct that a type is, or nil if that isn't known.
+func (e *evaluator) structOf(f *folder, kind string, depth int) (*ast.StructType, *file) {
+	if f == nil || depth > maxNested {
+		return nil, nil
+	}
+	f.readAll(e.Project)
+	t := f.types[kind]
+	if t.Expr == nil {
+		return nil, nil
+	}
+	if s, ok := t.Expr.(*ast.StructType); ok {
+		return s, t.file
+	}
+	o, _ := e.typed(t.Expr, t.file) // type Props = button.Props
+	return e.structOf(o.folder, o.kind, depth+1)
+}
+
+// through returns the struct in a struct that has a field which it doesn't have itself, as
+// Base in
+//
+//	type Button struct {
+//		Base
+//		Text string
+//	}
+//
+// has the fields of Base. It returns "" if there is none. ok is false if it isn't known
+// whether there is one.
+func (e *evaluator) through(f *folder, kind, field string, depth int) (in string, has, ok bool) {
+	t, from := e.structOf(f, kind, 0)
+	if t == nil || depth > maxNested {
+		return "", false, false
+	}
+	ok = true
+	for _, one := range t.Fields.List {
+		if slices.ContainsFunc(one.Names, func(n *ast.Ident) bool { return n.Name == field }) {
+			return "", true, true
+		}
+		if one.Names != nil {
+			continue
+		}
+		o, _ := e.typed(plain(one.Type), from)
+		if o.kind == field {
+			return "", true, true
+		}
+		if _, has, isKnown := e.through(o.folder, o.kind, field, depth+1); has && in == "" {
+			in = o.kind
+		} else {
+			ok = ok && isKnown
+		}
+	}
+	return in, in != "", ok || in != ""
+}
+
+// field returns a field, which can also be one of a struct in it.
+func (e *evaluator) field(o *object, name string) value {
+	if v := o.fields[name]; v != nil {
+		return v
+	}
+	if _, ok := o.fields[name]; ok || !o.isWhole {
+		if o.isMap || o.folder == nil {
 			return nil
 		}
-	}
-	if o.kind != "" && o.folder != nil {
 		o.folder.readAll(e.Project)
-		if k := o.folder.kinds[o.kind]; k == mapType || k == listType {
-			kind = k
+		if t := o.folder.fields[o.kind+"."+name]; t.Expr != nil {
+			return e.unknown(t.Expr, t.file)
+		}
+		if in, _, _ := e.through(o.folder, o.kind, name, 0); in != "" {
+			if in, ok := e.field(o, in).(*object); ok {
+				return e.field(in, name)
+			}
+		}
+		return nil
+	}
+	if t, _ := e.structOf(o.folder, o.kind, 0); t == nil {
+		return zero{}
+	}
+	in, _, ok := e.through(o.folder, o.kind, name, 0)
+	switch {
+	case !ok:
+		return nil
+	case in == "":
+		return zero{}
+	}
+	switch v := e.field(o, in).(type) {
+	case zero:
+		return v
+	case *object:
+		return e.field(v, name)
+	}
+	return nil
+}
+
+// declared returns what a variable of a type has at first.
+func (e *evaluator) declared(t ast.Expr, s *scope) value {
+	if o, kind := e.typed(t, s.file); kind == structType {
+		return o
+	}
+	if t := e.arrayOf(t, s.file); t != nil {
+		return e.filled(nil, t, s)
+	}
+	return zero{}
+}
+
+// arrayOf returns the array that a type is, or nil.
+func (e *evaluator) arrayOf(t ast.Expr, f *file) *ast.ArrayType {
+	if name, ok := t.(*ast.Ident); ok {
+		t = f.folder.types[name.Name].Expr // of another package, there is hardly any
+	}
+	if t, ok := t.(*ast.ArrayType); ok && t.Len != nil {
+		return t
+	}
+	return nil
+}
+
+// filled returns an array, which has as many in it as its type says.
+func (e *evaluator) filled(all []value, t *ast.ArrayType, s *scope) value {
+	if _, ok := t.Len.(*ast.Ellipsis); !ok {
+		n, ok := e.read(t.Len, s).(int)
+		if !ok || n > maxBranches {
+			return nil
+		}
+		for len(all) < n {
+			all = append(all, e.declared(t.Elt, s))
 		}
 	}
-	o.isMap = kind == mapType
-	all := list{}
+	l := newList(all...)
+	l.isArray = true
+	return l
+}
+
+// behind returns a pointer to a value.
+func behind(v value) value {
+	o, ok := v.(*object)
+	if !ok || o.isMap {
+		return nil
+	}
+	c := *o
+	c.isShared, c.marks = true, []*value{new(value)}
+	return &c
+}
+
+// unread goes through a struct or a list of which nothing is known.
+func (e *evaluator) unread(x *ast.CompositeLit, s *scope) value {
+	for _, one := range x.Elts {
+		if pair, ok := one.(*ast.KeyValueExpr); ok {
+			one = pair.Value
+		}
+		e.gone(reached(e.eval(one, s), true, nil), s)
+	}
+	return nil
+}
+
+// composite returns the value of Props{Class: "w-64"}, []string{"w-64"} or map[string]bool{"w-64": isOpen}.
+func (e *evaluator) composite(x *ast.CompositeLit, s *scope) value {
+	if x.Type == nil && len(x.Elts) > 0 && !isPair(x.Elts[0]) { // in a list whose type isn't here
+		return e.unread(x, s)
+	}
+	o, kind := e.typed(x.Type, s.file)
+	var inner ast.Expr // the type of what is in it
+	switch t := x.Type.(type) {
+	case *ast.ArrayType:
+		inner = t.Elt
+	case *ast.MapType:
+		inner = t.Value
+	}
+	in := func(x ast.Expr) value {
+		lit, ok := x.(*ast.CompositeLit)
+		if !ok || lit.Type != nil || inner == nil {
+			return e.eval(x, s)
+		}
+		c := *lit
+		if star, ok := inner.(*ast.StarExpr); ok {
+			c.Type = star.X
+			return behind(e.composite(&c, s))
+		}
+		c.Type = inner
+		return e.composite(&c, s)
+	}
+	if o.isMap = kind == mapType; o.isMap {
+		o.marks = []*value{new(value)}
+	}
+	var all []value
+	at := 0
 	for _, one := range x.Elts {
 		p, isPair := one.(*ast.KeyValueExpr)
+		if kind == listType {
+			if isPair { // {Small: "text-sm", Big: "text-lg"}
+				n, ok := e.read(p.Key, s).(int)
+				if !ok || n > maxBranches {
+					return e.unread(x, s)
+				}
+				one, at = p.Value, n
+			}
+			for len(all) <= at {
+				all = append(all, e.declared(inner, s))
+			}
+			all[at] = in(one)
+			at++
+			continue
+		}
 		switch {
-		case kind == listType && isPair:
-			all = append(all, e.eval(p.Value, s))
-		case kind == listType:
-			all = append(all, e.eval(one, s))
 		case !isPair:
-			return nil // the fields have no names here
+			return e.unread(x, s) // the fields have no names here
 		case o.isMap:
-			if key := asText(e.eval(p.Key, s)); key.isSure() {
-				o.set(key, e.eval(p.Value, s))
+			if key := asText(e.read(p.Key, s)); key.isSure() {
+				o.set(key, in(p.Value))
 			} else {
 				o.isWhole = false
+				e.gone(reached(in(p.Value), true, nil), s)
 			}
 		default:
 			if name, ok := p.Key.(*ast.Ident); ok {
@@ -676,8 +1180,13 @@ func (e *evaluator) composite(x *ast.CompositeLit, s *scope) value {
 			}
 		}
 	}
+	if t := e.arrayOf(x.Type, s.file); t != nil {
+		return e.filled(all, t, s)
+	}
 	if kind == listType {
-		return all
+		l := newList(all...)
+		l.isFull = true
+		return l
 	}
 	return o
 }
@@ -703,31 +1212,41 @@ func isEmpty(v value) (is, ok bool) {
 	case int:
 		return v == 0, true
 	case list:
-		return len(v) == 0, true
+		n := slices.Index(v.all, value(andMore{}))
+		if n < 0 {
+			n = len(v.all)
+		}
+		return len(v.all) == 0, len(v.all) == 0 || slices.ContainsFunc(v.all[:n], isThere)
 	case text:
 		return v.isEmpty()
-	case *object, *call:
+	case *object:
+		return false, !v.mayBeNil
+	case *call:
 		return false, true
 	}
 	return false, false
 }
 
+// isSame reports whether two values are the same. ok is false if that isn't known.
 func isSame(a, b value) (is, ok bool) {
+	if a == (zero{}) {
+		a, b = b, a
+	}
+	l, isList := a.(list)
 	switch {
-	case a == nil || b == nil:
+	case a == nil || b == nil || isList && len(l.all) == 0: // one with nothing in it isn't nil
 		return false, false
 	case b == (zero{}):
 		return isEmpty(a)
-	case a == (zero{}):
-		return isEmpty(b)
 	}
 	if a, ok := textOf(a); ok {
 		b, ok := textOf(b)
-		return a == b, ok
+		return ok && a == b, ok
 	}
 	x, ok1 := a.(bool)
 	y, ok2 := b.(bool)
-	return x == y, ok1 && ok2
+	ok = ok1 && ok2
+	return ok && x == y, ok
 }
 
 func binary(op token.Token, a, b value) value {

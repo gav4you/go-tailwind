@@ -405,8 +405,8 @@ templ Page() {
 }
 
 func again(s string) string { return again(s + "y") }`, `
-<p class="{{.}}"></p><ul class="p-1"><ul class="p-1"></ul></ul>
-<a class="{{.}}"><b class="b"><a class="a"><b class="b"></b></a></b></a>`},
+<p class="{{.}}"></p><ul class="p-1"><ul class="p-1">{{template "Tree" .}}</ul></ul>
+<a class="{{.}}"><b class="b"><a class="a"><b class="b">{{template "A" .}}</b></a></b></a>`},
 		{"a rest", `
 templ Tag(names ...string) {
 	<b class={ "x", strings.Join(names, " ") }></b>

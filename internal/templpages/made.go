@@ -1,6 +1,7 @@
 package templpages
 
 import (
+	"bytes"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -30,12 +31,14 @@ type given struct{ children value }
 // hasView reports whether there is a component in a value.
 func hasView(v value) bool {
 	switch v := v.(type) {
-	case *call:
+	case *call, either:
 		return true
 	case given:
 		return hasView(v.children)
 	case list:
-		return slices.ContainsFunc(v, hasView)
+		return slices.ContainsFunc(v.all, hasView)
+	case spread:
+		return hasView(v.list)
 	case *object:
 		for _, one := range v.fields {
 			if hasView(one) {
@@ -47,29 +50,37 @@ func hasView(v value) bool {
 }
 
 // inGo returns the calls of components that the Go code makes with others in them.
-func (p *Project) inGo() (all []*call) {
-	names := map[string]bool{}
+func (p *Project) inGo() []*call {
+	names := map[string]bool{} // of components, and of functions that return one
 	for _, v := range p.views {
 		names[v.name] = true
 	}
-	var files []string // that can have some of them
+	type source struct{ name, text string }
+	var all []source
 	for _, m := range slices.Clone(p.modules) {
 		for _, name := range goFiles(m.folder) {
 			src, err := p.read(name)
 			if err != nil || len(src) > maxFile {
 				continue
 			}
-			text := string(src)
-			folder := filepath.Dir(name)
-			if strings.Contains(text, "templ.Component") {
+			all = append(all, source{name, string(src)})
+			if folder := filepath.Dir(name); !p.about[folder] && bytes.Contains(src, []byte("templ.Component")) {
 				p.about[folder] = true
-			}
-			if calls(text, names) && p.usesViews(folder, text) {
-				files = append(files, name)
+				for _, fn := range p.folder(folder).functions(p) {
+					if fn.isView {
+						names[fn.name] = true
+					}
+				}
 			}
 		}
 	}
-	made := &made{names: names}
+	var files []string // that can have a call of one
+	for _, f := range all {
+		if calls(f.text, names) && p.usesViews(filepath.Dir(f.name), f.text) {
+			files = append(files, f.name)
+		}
+	}
+	made := &made{}
 	for _, name := range files {
 		folder := p.folder(filepath.Dir(name))
 		folder.readAll(p)
@@ -86,7 +97,7 @@ func (p *Project) inGo() (all []*call) {
 			for _, x := range f.vars {
 				if calls(f.src[x.Pos()-1:x.End()-1], names) {
 					e := &evaluator{Project: p, left: maxSteps, made: made}
-					e.eval(x, &scope{file: f, vars: map[string]value{}})
+					e.eval(x, &scope{file: f})
 				}
 			}
 		}
@@ -94,9 +105,19 @@ func (p *Project) inGo() (all []*call) {
 	return made.pages()
 }
 
-// usesViews reports whether a file is in a package with components, or imports one.
-func (p *Project) usesViews(folder, src string) bool {
-	if f := p.folders[folder]; f != nil && len(f.views) > 0 {
+// functions returns the functions of a package.
+func (f *folder) functions(p *Project) (all []*function) {
+	f.readAll(p)
+	for _, file := range f.files {
+		all = append(all, file.funcs...)
+	}
+	return all
+}
+
+// usesViews reports whether a file is in a package about components, or imports one.
+func (p *Project) usesViews(dir, src string) bool {
+	has := func(f *folder) bool { return f != nil && (len(f.views) > 0 || p.about[f.name]) }
+	if p.about[dir] || has(p.folders[dir]) {
 		return true
 	}
 	parsed, _ := parser.ParseFile(token.NewFileSet(), "", src, parser.ImportsOnly)
@@ -105,7 +126,7 @@ func (p *Project) usesViews(folder, src string) bool {
 	}
 	for _, one := range parsed.Imports {
 		at, _ := strconv.Unquote(one.Path.Value)
-		if f := p.at(at); f != nil && len(f.views) > 0 {
+		if has(p.at(at)) {
 			return true
 		}
 	}
@@ -153,12 +174,23 @@ func goFiles(folder string) (names []string) {
 }
 
 // made has the calls that were found.
-type made struct {
-	names map[string]bool
-	all   []*call
-}
+type made struct{ all []*call }
 
 func (m *made) add(c *call) { m.all = append(m.all, c) }
+
+// addWith adds a component with what comes into its brackets.
+func (m *made) addWith(v, children value) {
+	switch v := v.(type) {
+	case *call:
+		c := *v
+		c.children = children
+		m.add(&c)
+	case either:
+		for _, one := range v {
+			m.addWith(one, children)
+		}
+	}
+}
 
 // key names a component with those in it.
 func key(v value, depth int) string {
@@ -172,9 +204,11 @@ func key(v value, depth int) string {
 			out += key(v.scope.vars[p.name], depth+1)
 		}
 		return out + key(v.children, depth+1) + ")"
+	case either:
+		return "[" + key(list{all: v}, depth) + "]"
 	case list:
 		out := ""
-		for _, one := range v {
+		for _, one := range v.all {
 			out += key(one, depth+1)
 		}
 		return out
@@ -200,8 +234,10 @@ func inner(v value, depth int, visit func(*call)) {
 			inner(one, depth+1, visit)
 		}
 		inner(v.children, depth+1, visit)
+	case either:
+		inner(list{all: v}, depth, visit)
 	case list:
-		for _, one := range v {
+		for _, one := range v.all {
 			inner(one, depth+1, visit)
 		}
 	case *object:
@@ -211,6 +247,7 @@ func inner(v value, depth int, visit func(*call)) {
 	}
 }
 
+// pages returns the calls that are in no other one. Several of the same components are one.
 func (m *made) pages() (all []*call) {
 	inside := map[string]bool{}
 	for _, c := range m.all {
@@ -221,41 +258,61 @@ func (m *made) pages() (all []*call) {
 			}
 		})
 	}
+	same := map[string][]*call{}
+	var names []string
 	for _, c := range m.all {
-		if k := key(c, 0); !inside[k] {
-			inside[k] = true
-			all = append(all, c)
+		k := key(c, 0)
+		if inside[k] {
+			continue
 		}
+		if same[k] == nil {
+			names = append(names, k)
+		}
+		same[k] = append(same[k], c)
+	}
+	for _, name := range names {
+		all = append(all, oneCall(same[name]))
 	}
 	return all
 }
 
 // explore goes through a function.
 func (e *evaluator) explore(fn *function) {
-	s := bound(fn.file, fn.recv, nil, fn.params, make([]value, len(fn.params)), &scope{})
-	for _, one := range fn.params {
-		s.vars[one.name] = nil
-	}
+	s := e.unbound(fn.file, fn.recv, fn.params)
 	s.of = &frame{fn: fn}
 	e.steps(fn.body, s)
 }
 
-// literal goes through a function without a name.
+// literal goes through a function without a name. It isn't known when it runs, or whether.
 func (e *evaluator) literal(x *ast.FuncLit, s *scope) {
-	in := s.inner()
-	in.isMaybe = true
+	e.forgetChanged(x.Body, true, s)
+	if e.made == nil {
+		return
+	}
+	out := s.inner()
+	out.isMaybe = true
+	in := out.inner()
 	in.depth++
 	for _, one := range x.Type.Params.List {
 		for _, n := range one.Names {
-			in.vars[n.Name] = nil
+			in.let(n.Name, e.unknown(one.Type, s.file))
 		}
 	}
 	in.of = &frame{fn: &function{file: s.file}, up: s.of}
-	e.steps(x.Body.List, in.inner())
+	e.steps(x.Body.List, in)
+	e.join(s, []*scope{out}, false)
 }
 
 // other works out a call in Go code that makes pages, of something that is no component.
 func (e *evaluator) other(x *ast.CallExpr, s *scope) value {
+	fun := x.Fun
+	switch f := fun.(type) {
+	case *ast.IndexExpr:
+		fun = f.X
+	case *ast.IndexListExpr:
+		fun = f.X
+	}
+	name := nameOf(fun)
 	args := e.values(x, s)
 	var recv value
 	var fn *function
@@ -267,46 +324,119 @@ func (e *evaluator) other(x *ast.CallExpr, s *scope) value {
 			}
 		}
 	}
-	fun := x.Fun
-	switch f := fun.(type) {
-	case *ast.IndexExpr:
-		fun = f.X
-	case *ast.IndexListExpr:
-		fun = f.X
-	}
 	switch f := fun.(type) {
 	case *ast.FuncLit:
 		e.literal(f, s)
+		e.lent(x, args, s)
+		return nil
 	case *ast.Ident:
-		if !s.has(f.Name) {
-			in(s.file.folder, f.Name)
+		if s.has(name) {
+			break
+		}
+		if in(s.file.folder, name); fn == nil && s.file.folder.function(e.Project, name) == nil {
+			if name == "delete" || name == "copy" || name == "clear" {
+				e.spoil(x.Args[0], s)
+			}
+			if !isPure("", name) && !e.isType(f, s) {
+				e.lent(x, args, s)
+			}
+			return e.known("", name, args, s)
 		}
 	case *ast.SelectorExpr:
 		if id, ok := f.X.(*ast.Ident); ok && !s.has(id.Name) && s.file.imports[id.Name] != "" || ok && id.Name == "templ" {
-			if id.Name == "templ" && f.Sel.Name == "WithChildren" && len(args) == 2 {
-				return given{args[1]}
-			}
-			if to := e.imported(s.file, id.Name); to != nil {
+			to := e.imported(s.file, id.Name)
+			switch {
+			case to != nil:
 				in(to, f.Sel.Name)
-			} else if !hasOne {
+			case name == "templ.WithChildren" && len(args) == 2:
+				return given{args[1]}
+			case name == "templ.Join":
+				return newList(args...)
+			case id.Name == "templ" || id.Name == "fmt" || id.Name == "strings" || id.Name == "cmp" || name == "maps.Copy":
 				return e.known(id.Name, f.Sel.Name, args, s)
 			}
 			break
 		}
-		recv = e.eval(f.X, s)
-		if c, ok := recv.(*call); ok && f.Sel.Name == "Render" && len(args) > 0 {
-			if with, ok := args[0].(given); ok {
-				one := *c
-				if one.children = with.children; hasView(with.children) {
-					e.made.add(&one)
+		recv = e.look(f.X, s)
+		if isView(recv) {
+			if f.Sel.Name == "Render" && len(args) > 0 {
+				if with, ok := args[0].(given); ok && hasView(with.children) {
+					e.made.addWith(recv, with.children)
 				}
 			}
 			return nil
 		}
-		in(s.file.folder, "."+f.Sel.Name)
+		on, m := e.method(recv, f, s)
+		if m != nil && e.about[m.file.folder.name] && (hasOne || m.isView) {
+			fn = m
+			if on != f.X {
+				recv = e.look(on, s)
+			}
+		} else if e.canChange(recv, f.Sel.Name) {
+			defer e.used(f.X, recv, s)
+		}
 	}
 	if fn == nil {
+		if e.isType(fun, s) && len(args) == 1 {
+			return args[0]
+		}
+		e.lent(x, args, s)
 		return nil
 	}
-	return e.run(fn, recv, args, s)
+	v := e.run(fn, recv, args, s)
+	e.lentUnknown(x, args, s)
+	return v
+}
+
+// fresh returns what make or new does.
+func (e *evaluator) fresh(name string, args []ast.Expr, s *scope) value {
+	o, kind := e.typed(args[0], s.file)
+	switch {
+	case name == "new":
+		return behind(e.declared(args[0], s))
+	case kind == mapType:
+		o.isMap, o.marks = true, []*value{new(value)}
+		return o
+	case kind == listType && len(args) > 1:
+		if n, ok := e.read(args[1], s).(int); ok && n == 0 {
+			l := newList()
+			l.isFull = len(args) == 2 // there is room for more
+			return l
+		}
+	}
+	return nil
+}
+
+// stepInGo runs a statement that is rare in what components use.
+func (e *evaluator) stepInGo(one ast.Stmt, s *scope) (value, flow) {
+	switch one := one.(type) {
+	case *ast.LabeledStmt:
+		return e.step(one.Stmt, nil, s)
+	case *ast.SendStmt:
+		e.gone(reached(e.eval(one.Value, s), true, nil), s)
+	case *ast.TypeSwitchStmt:
+		s = s.inner()
+		e.step(one.Init, nil, s)
+		if set, ok := one.Assign.(*ast.AssignStmt); ok {
+			e.leak(set.Rhs[0], s)
+			s.let(nameOf(set.Lhs[0]), nil)
+		}
+		var parts [][]ast.Stmt
+		isAll := false
+		for _, c := range one.Body.List {
+			c := c.(*ast.CaseClause)
+			parts, isAll = append(parts, c.Body), isAll || c.List == nil
+		}
+		return e.cases(one, parts, isAll, s)
+	case *ast.SelectStmt:
+		var parts [][]ast.Stmt
+		for _, c := range one.Body.List {
+			c := c.(*ast.CommClause)
+			parts = append(parts, append([]ast.Stmt{c.Comm}, c.Body...))
+		}
+		return e.cases(one, parts, true, s)
+	default:
+		return nil, isUnknown
+	}
+	return nil, goesOn
 }

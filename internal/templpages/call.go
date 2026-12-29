@@ -1,6 +1,7 @@
 package templpages
 
 import (
+	"crypto/sha256"
 	"go/ast"
 	"go/token"
 	"maps"
@@ -30,9 +31,70 @@ func (e *evaluator) view(f ast.Expr, s *scope) *view {
 				return to.views[f.Sel.Name]
 			}
 		}
-		return s.file.folder.views["."+f.Sel.Name]
+		if all := e.methods[f.Sel.Name]; all != nil {
+			v, _ := e.viewOn(e.look(f.X, s), f, s)
+			return v
+		}
 	}
 	return nil
+}
+
+// viewOn returns the component that is a method of a value, and what in the value it is on.
+func (e *evaluator) viewOn(recv value, f *ast.SelectorExpr, s *scope) (v *view, on ast.Expr) {
+	name := f.Sel.Name
+	if o, ok := recv.(*object); ok && o.folder != nil && o.kind != "" {
+		way, _ := e.inside(o.folder, o.kind, 0, func(f *folder, kind string) bool { v = f.views[kind+"."+name]; return v != nil })
+		return v, along(f.X, way)
+	}
+	if all := e.methods[name]; len(all) == 1 { // of a type that isn't known, but no other has one
+		return all[0], f.X
+	}
+	return nil, nil
+}
+
+// method returns the method of a value, and what in the value it is on.
+func (e *evaluator) method(recv value, f *ast.SelectorExpr, s *scope) (on ast.Expr, fn *function) {
+	name := f.Sel.Name
+	if o, ok := recv.(*object); ok && o.folder != nil && o.kind != "" {
+		way, _ := e.inside(o.folder, o.kind, 0, func(f *folder, kind string) bool {
+			fn = f.function(e.Project, kind+"."+name)
+			return fn != nil
+		})
+		return along(f.X, way), fn
+	}
+	return f.X, s.file.folder.function(e.Project, "."+name)
+}
+
+// inside looks for something in a type, and then in the structs in it. way has the names of
+// those that lead there.
+func (e *evaluator) inside(f *folder, kind string, depth int, has func(f *folder, kind string) bool) (way []string, ok bool) {
+	if has(f, kind) {
+		return nil, true
+	}
+	t, from := e.structOf(f, kind, 0)
+	if t == nil || depth > maxNested {
+		return nil, false
+	}
+	for _, one := range t.Fields.List {
+		if one.Names != nil {
+			continue
+		}
+		o, _ := e.typed(plain(one.Type), from)
+		if o.folder == nil {
+			continue
+		}
+		if way, ok := e.inside(o.folder, o.kind, depth+1, has); ok {
+			return append([]string{o.kind}, way...), true
+		}
+	}
+	return nil, false
+}
+
+func along(x ast.Expr, way []string) ast.Expr {
+	for _, name := range way {
+		x = &ast.SelectorExpr{X: x, Sel: ast.NewIdent(name)}
+	}
+	return x
 }
 
 // function returns a function by the name of it, or a method by ".Name" or "Type.Name".
@@ -44,15 +106,19 @@ func (f *folder) function(p *Project, name string) *function {
 func (e *evaluator) call(x *ast.CallExpr, s *scope) value {
 	if v := e.view(x.Fun, s); v != nil {
 		var recv value
-		if f, ok := x.Fun.(*ast.SelectorExpr); ok && v.recv != "" {
-			recv = e.eval(f.X, s)
+		if f, ok := x.Fun.(*ast.SelectorExpr); ok && v.recv.name != "" {
+			_, on := e.viewOn(e.look(f.X, s), f, s)
+			recv = e.read(on, s)
 		}
 		args := e.values(x, s)
-		c := &call{view: v, scope: bound(v.file, v.recv, recv, v.params, args, s)}
+		c := &call{view: v, scope: e.bound(v.file, v.recv, recv, v.params, args, s)}
 		if e.made != nil && slices.ContainsFunc(args, hasView) {
 			e.made.add(c)
 		}
 		return c
+	}
+	if name := nameOf(x.Fun); (name == "make" || name == "new") && len(x.Args) > 0 && !s.has(name) {
+		return e.fresh(name, x.Args, s)
 	}
 	if e.made != nil {
 		return e.other(x, s)
@@ -81,20 +147,29 @@ func (e *evaluator) call(x *ast.CallExpr, s *scope) value {
 			}
 			break
 		}
-		recv = e.eval(f.X, s)
-		if o, ok := recv.(*object); ok && o.folder != nil && o.kind != "" {
-			fn = o.folder.function(e.Project, o.kind+"."+name)
-		}
-		if t, ok := recv.(text); ok && fn == nil && name == "String" {
+		recv = e.look(f.X, s)
+		if t, ok := recv.(text); ok && name == "String" {
 			return t // of a strings.Builder
 		}
-		if fn == nil {
-			fn = s.file.folder.function(e.Project, "."+name)
+		on := f.X
+		if on, fn = e.method(recv, f, s); on != f.X {
+			recv = e.look(on, s)
 		}
-	default: // []byte(name)
-		if len(x.Args) == 1 {
-			return e.eval(x.Args[0], s)
+		o, ok := recv.(*object)
+		switch {
+		case fn != nil && fn.isShared && !(ok && o.isShared):
+			recv = e.pointer(on, s)
+		case fn == nil && e.canChange(recv, name):
+			defer e.used(f.X, recv, s)
 		}
+	default:
+		if e.isType(fun, s) && len(x.Args) == 1 { // []byte(name)
+			return e.read(x.Args[0], s)
+		}
+		if f, ok := fun.(*ast.FuncLit); ok {
+			e.literal(f, s)
+		}
+		e.lent(x, e.values(x, s), s)
 		return nil
 	}
 	args := e.values(x, s)
@@ -104,6 +179,12 @@ func (e *evaluator) call(x *ast.CallExpr, s *scope) value {
 		v = e.run(fn, recv, args, s)
 	case recv == nil:
 		v = e.known(on, name, args, s)
+	}
+	switch {
+	case fn != nil:
+		e.lentUnknown(x, args, s)
+	case !isPure(on, name) && !e.isType(fun, s):
+		e.lent(x, args, s)
 	}
 	if t, ok := v.(text); ok && s.isFixed(x) {
 		v = t.with(func(p *piece) { p.isChosen = false })
@@ -126,24 +207,47 @@ func (s *scope) isFixed(x ast.Expr) bool {
 	return is
 }
 
+// unbound returns the scope of a function or a component of which it isn't known what it
+// gets.
+func (e *evaluator) unbound(f *file, recv param, params []param) *scope {
+	var args []value
+	for _, p := range params {
+		if p.isRest {
+			args = append(args, andMore{})
+		} else {
+			args = append(args, nil)
+		}
+	}
+	return e.bound(f, recv, nil, params, args, &scope{})
+}
+
 // bound returns the scope of a function or a component with its parameters set.
-func bound(f *file, recv string, on value, params []param, args []value, from *scope) *scope {
-	s := &scope{file: f, vars: map[string]value{}, depth: from.depth + 1}
-	if recv != "" {
-		s.vars[recv] = copied(on)
+func (e *evaluator) bound(f *file, recv param, on value, params []param, args []value, from *scope) *scope {
+	s := &scope{file: f, depth: from.depth + 1}
+	if recv.name != "" {
+		if on == nil {
+			on = e.unknown(recv.typ, f)
+		}
+		s.let(recv.name, own(on))
 	}
 	for i, p := range params {
 		switch {
 		case p.isRest:
-			rest := list{}
+			var all []value
 			for _, v := range args[min(i, len(args)):] {
-				rest = append(rest, copied(v))
+				if v, ok := v.(spread); ok {
+					s.let(p.name, v.list)
+					return s
+				}
+				all = append(all, own(v))
 			}
-			s.vars[p.name] = rest
-		case i < len(args):
-			s.vars[p.name] = copied(args[i])
+			rest := newList(all...)
+			rest.isFull = true
+			s.let(p.name, rest)
+		case i < len(args) && args[i] != nil:
+			s.let(p.name, own(args[i]))
 		default:
-			s.vars[p.name] = nil
+			s.let(p.name, e.unknown(p.typ, f))
 		}
 	}
 	return s
@@ -153,6 +257,14 @@ var mergerRe = lazyregexp.New(`(?i)merge|^(?:cn|cx|tw)$`)
 
 // known returns what a function gives back that isn't one of the project.
 func (e *evaluator) known(on, name string, args []value, s *scope) value {
+	if n := len(args) - 1; n >= 0 {
+		if v, ok := args[n].(spread); ok {
+			args = slices.Clone(args[:n])
+			for _, one := range v.all {
+				args = append(args, own(one))
+			}
+		}
+	}
 	switch on {
 	case "":
 		if len(args) == 0 {
@@ -162,7 +274,9 @@ func (e *evaluator) known(on, name string, args []value, s *scope) value {
 		case "len":
 			switch v := args[0].(type) {
 			case list:
-				return len(v)
+				if v.isSure() {
+					return len(v.all)
+				}
 			case zero:
 				return 0
 			case text:
@@ -174,14 +288,17 @@ func (e *evaluator) known(on, name string, args []value, s *scope) value {
 		case "append":
 			switch v := args[0].(type) {
 			case list:
-				return append(slices.Clone(v), args[1:]...)
+				if len(args) == 1 {
+					return v
+				}
+				return e.longer(v, args[1:], s)
 			case zero:
-				return append(list{}, args[1:]...)
+				return newList(args[1:]...)
+			case nil:
+				return newList(slices.Concat([]value{andMore{}}, args[1:])...)
 			}
 			return nil
-		case "make", "new":
-			return zero{}
-		case "string", "int":
+		case "string", "int", "any":
 			return args[0]
 		}
 		if len(args) == 1 && s.file.folder.kinds[name] != 0 { // Size("lg")
@@ -200,7 +317,7 @@ func (e *evaluator) known(on, name string, args []value, s *scope) value {
 			}
 			return maybe(asText(args[0]))
 		case "Classes":
-			return list(args)
+			return newList(args...)
 		}
 		if len(args) == 1 && name != "Raw" { // Class, SafeURL
 			return args[0]
@@ -213,7 +330,7 @@ func (e *evaluator) known(on, name string, args []value, s *scope) value {
 		switch name {
 		case "Join":
 			if all, ok := args[0].(list); ok && len(args) == 2 {
-				return joined(all, asText(args[1]))
+				return joined(all.all, asText(args[1]))
 			}
 		case "TrimSpace":
 			if t, ok := args[0].(text); ok {
@@ -222,12 +339,20 @@ func (e *evaluator) known(on, name string, args []value, s *scope) value {
 		}
 		return nil
 	case "cmp":
+		var can []value // of which one is the first that isn't empty
 		for _, v := range args {
-			if is, ok := isEmpty(v); !ok || !is {
-				return v // or nothing is known
+			is, ok := isEmpty(v)
+			switch {
+			case v == andMore{}:
+				return nil
+			case !ok || !is:
+				can = append(can, v)
+			}
+			if ok && !is {
+				return e.oneOf(s, can...)
 			}
 		}
-		return zero{}
+		return e.oneOf(s, append(can, zero{})...)
 	case "fmt":
 		if name == "Sprintf" && len(args) > 0 {
 			return formatted(args)
@@ -273,13 +398,37 @@ func formatted(args []value) value {
 	return all
 }
 
+// joined returns what strings.Join does. What isn't there for sure has the text that comes
+// between two of them with it: at its end up to the first one that is, and in front after it.
 func joined(all []value, between text) value {
-	out := text{}
+	first := slices.IndexFunc(all, isThere)
+	var out text
+	if first < 0 && !slices.Contains(all, value(andMore{})) && strings.TrimSpace(between.String()) != "" {
+		out = more
+	}
 	for i, v := range all {
-		if i > 0 {
-			out = append(out, between...)
+		add := func(t text) text { return slices.Concat(t, between) }
+		if first >= 0 && i > first {
+			add = func(t text) text { return slices.Concat(between, t) }
 		}
-		out = append(out, asText(v)...)
+		t := asText(v)
+		switch {
+		case v == andMore{}:
+			t = more
+		case !isThere(v):
+			one := t[0]
+			one.oneOf = nil
+			for _, t := range t[0].oneOf {
+				if len(t) > 0 {
+					t = add(t)
+				}
+				one.oneOf = append(one.oneOf, t)
+			}
+			t = text{one}
+		case i > first:
+			t = add(t)
+		}
+		out = append(out, t...)
 	}
 	return out
 }
@@ -303,17 +452,141 @@ func isMore(p piece) bool { return p.isMore }
 // never is for words that are only there because of a condition.
 func never(string) bool { return false }
 
-// run returns what a function of the project gives back.
+// run returns what a function of the project gives back. Many get the same again and again,
+// such as the one for the address of a stylesheet that is on each page.
 func (e *evaluator) run(fn *function, recv value, args []value, from *scope) value {
-	s := bound(fn.file, fn.recv, recv, fn.params, args, from)
+	b, ok := asKey(nil, recv)
+	for _, v := range args {
+		if ok {
+			b, ok = asKey(b, v)
+		}
+	}
+	key := sha256.Sum256(b)
+	if v, isKnown := fn.ran[key]; ok && isKnown {
+		return v
+	}
+	rounds := e.rounds
+	v, isAll := e.goThrough(fn, recv, args, from)
+	if !ok || !isAll || e.left < 0 || e.rounds > rounds {
+		return v
+	}
+	switch v.(type) {
+	case nil, zero, bool, int, text: // each of the others is a new one each time
+		if fn.ran == nil {
+			fn.ran = map[[sha256.Size]byte]value{}
+		}
+		fn.ran[key] = v
+	}
+	return v
+}
+
+// asKey adds what tells a value from all others. ok is false for one with a component in it.
+func asKey(b []byte, v value) (_ []byte, ok bool) {
+	flags := func(all ...bool) {
+		is := byte('A')
+		for i, one := range all {
+			if one {
+				is += 1 << i
+			}
+		}
+		b = append(b, is)
+	}
+	number := func(n int) { b = append(strconv.AppendInt(b, int64(n), 10), ':') }
+	switch v := v.(type) {
+	case nil:
+		return append(b, 'n'), true
+	case zero:
+		return append(b, 'z'), true
+	case andMore:
+		return append(b, 'm'), true
+	case bool:
+		return strconv.AppendBool(b, v), true
+	case int:
+		number(v)
+		return b, true
+	case text:
+		for _, p := range v {
+			flags(p.file != nil, p.isPlain, p.isMore, p.isMerged, p.isChosen)
+			if p.file != nil {
+				number(p.file.id)
+			}
+			number(p.at)
+			number(len(p.s))
+			b = append(b, p.s...)
+			for _, one := range p.oneOf {
+				b, _ = asKey(append(b, '('), one)
+			}
+		}
+		return append(b, ')'), true
+	case spread:
+		return asKey(append(b, '.'), v.list)
+	case list:
+		b = append(b, '[')
+		for _, one := range v.all {
+			if b, ok = asKey(b, one); !ok {
+				return b, false
+			}
+		}
+		return append(b, ']'), true
+	case *object:
+		b = append(append(b, '{'), v.kind...)
+		if v.folder != nil {
+			b = append(append(b, ' '), v.folder.name...)
+		}
+		flags(v.isWhole, v.isMap, v.isShared, v.mayBeNil)
+		for _, key := range v.keys {
+			b, _ = asKey(b, key)
+			name := key.String()
+			flags(v.lacks[name])
+			if b, ok = asKey(b, v.fields[name]); !ok {
+				return b, false
+			}
+		}
+		return append(b, '}'), true
+	}
+	return b, false
+}
+
+// goThrough runs a function. isAll is false if there is more to know than what it gives
+// back, because it changes something.
+func (e *evaluator) goThrough(fn *function, recv value, args []value, from *scope) (v value, isAll bool) {
+	s := e.bound(fn.file, fn.recv, recv, fn.params, args, from)
 	s.of = &frame{fn: fn, up: from.of}
 	for _, name := range fn.results {
-		s.vars[name] = zero{}
+		s.let(name, zero{})
 	}
-	v, how := value(nil), isUnknown
-	if !e.isDone(from) && !s.of.isRound() {
+	marks := reached(recv, true, nil)
+	for _, v := range args {
+		marks = reached(v, true, marks)
+	}
+	if i := slices.Index(marks, abroad); i > 0 {
+		marks[0], marks[i] = abroad, marks[0] // so that what is known of one of them stays
+	}
+	n, lost := len(e.touched), len(e.lost)
+	how := isUnknown
+	switch {
+	case e.isDone(from):
+	case s.of.isRound():
+		e.rounds++
+	default:
 		v, how = e.steps(fn.body, s)
 	}
+	isAll = true
+	switch touched := e.touched[n:]; {
+	case how == isUnknown:
+		e.changed(marks, nil, from)
+		isAll = marks == nil
+	default:
+		for _, m := range marks {
+			if slices.Contains(touched, m) {
+				(&replacer{marks: []*value{m}, now: s.after(m, how)}).replace(from)
+				isAll = false
+			}
+		}
+	}
+	marks = unique(slices.Clone(e.lost[lost:]))
+	e.lost, e.touched = e.lost[:lost], append(e.touched[:n], unique(e.touched[n:])...)
+	e.gone(marks, from)
 	all := s.of.returned
 	switch {
 	case how == returns:
@@ -323,11 +596,32 @@ func (e *evaluator) run(fn *function, recv value, args []value, from *scope) val
 	case how != ends && how != goesOn:
 		all = nil
 	}
-	v = oneOf(all...)
-	if t, ok := v.(text); (v == nil || ok && t.has(isMore)) && mergerRe.MatchString(fn.name) {
-		return merged(args)
+	if len(fn.results) > 0 && s.isLoose(fn.results[0]) { // a defer can change it
+		all = nil
 	}
-	return v
+	if v = e.oneOf(from, all...); len(e.lost) > lost {
+		if marks := reached(v, true, nil); slices.ContainsFunc(marks, func(m *value) bool { return slices.Contains(e.lost[lost:], m) }) {
+			e.gone(marks, from)
+			v = nil
+		}
+	}
+	if t, ok := v.(text); (v == nil || ok && t.has(isMore)) && mergerRe.MatchString(fn.name) {
+		v = merged(args)
+	}
+	return v, isAll
+}
+
+// after returns what a function has made of something that it got, or nil.
+func (s *scope) after(m *value, how flow) value {
+	if how != goesOn && how != returns || len(s.of.returned) > 0 {
+		return nil // there are several ends
+	}
+	for _, v := range s.vars {
+		if marks := marksOf(v); isOne(marks) && marks[0] == m {
+			return v
+		}
+	}
+	return nil
 }
 
 // isRound reports whether a function has called itself for the second time.
@@ -372,6 +666,20 @@ func (e *evaluator) steps(all []ast.Stmt, s *scope) (value, flow) {
 	return nil, goesOn
 }
 
+// later runs the call of a go or a defer. It isn't known when that is done.
+func (e *evaluator) later(x *ast.CallExpr, s *scope) {
+	e.read(x, s)
+	if f, ok := x.Fun.(*ast.SelectorExpr); ok && isPath(f.X) && e.canChange(e.look(f.X, s), f.Sel.Name) {
+		e.lose(f.X, s)
+	}
+	for _, x := range x.Args {
+		if v := e.read(x, s); canShare(v) {
+			e.gone(reached(v, true, nil), s)
+			e.leak(x, s)
+		}
+	}
+}
+
 // canLeave reports whether one of the branches of an if or a switch ends the code around it.
 func canLeave(one ast.Stmt) bool {
 	parts, _ := branches(one)
@@ -412,22 +720,26 @@ func (e *evaluator) step(one ast.Stmt, others []ast.Stmt, s *scope) (value, flow
 		return nil, isUnknown
 	}
 	switch one := one.(type) {
-	case nil, *ast.EmptyStmt, *ast.DeferStmt, *ast.GoStmt:
+	case nil, *ast.EmptyStmt:
+	case *ast.DeferStmt:
+		e.later(one.Call, s)
+	case *ast.GoStmt:
+		e.later(one.Call, s)
 	case *ast.BlockStmt:
 		return e.steps(one.List, s.inner())
 	case *ast.ReturnStmt:
 		if len(one.Results) > 0 {
 			v := e.eval(one.Results[0], s)
-			if e.made != nil {
-				for _, x := range one.Results[1:] {
-					e.eval(x, s)
-				}
+			for _, x := range one.Results[1:] { // which only have a name from now on
+				e.gone(reached(e.eval(x, s), true, nil), s)
 			}
 			return v, returns
 		}
 		if s.of != nil && len(s.of.fn.results) > 0 {
-			v, _ := s.get(s.of.fn.results[0])
-			return v, returns
+			for _, name := range s.of.fn.results[1:] {
+				e.gone(reached(s.now(name), true, nil), s)
+			}
+			return s.now(s.of.fn.results[0]), returns
 		}
 		return nil, returns
 	case *ast.BranchStmt:
@@ -439,24 +751,21 @@ func (e *evaluator) step(one ast.Stmt, others []ast.Stmt, s *scope) (value, flow
 		}
 		return nil, leaves
 	case *ast.ExprStmt:
-		if e.made != nil {
-			e.eval(one.X, s)
+		if !e.write(one.X, s) {
+			e.read(one.X, s)
 		}
-		e.write(one.X, s)
 	case *ast.AssignStmt:
 		e.assign(one, s)
 	case *ast.IncDecStmt:
-		if name, ok := one.X.(*ast.Ident); ok {
-			s.set(name.Name, nil)
-		}
+		e.spoil(one.X, s)
 	case *ast.DeclStmt:
 		d, ok := one.Decl.(*ast.GenDecl)
 		for _, spec := range d.Specs {
 			if v, isValue := spec.(*ast.ValueSpec); ok && isValue {
 				for i, name := range v.Names {
-					s.vars[name.Name] = zero{}
+					s.let(name.Name, e.declared(v.Type, s))
 					if i < len(v.Values) {
-						s.vars[name.Name] = e.eval(v.Values[i], s)
+						s.let(name.Name, e.eval(v.Values[i], s))
 					}
 				}
 			}
@@ -464,7 +773,7 @@ func (e *evaluator) step(one ast.Stmt, others []ast.Stmt, s *scope) (value, flow
 	case *ast.IfStmt:
 		s = s.inner()
 		e.step(one.Init, nil, s)
-		is, ok := isTrue(e.eval(one.Cond, s))
+		is, ok := isTrue(e.read(one.Cond, s))
 		parts, isAll := branches(one)
 		switch {
 		case !ok:
@@ -480,34 +789,16 @@ func (e *evaluator) step(one ast.Stmt, others []ast.Stmt, s *scope) (value, flow
 	case *ast.SwitchStmt:
 		return e.choose(one, others, s.inner())
 	case *ast.RangeStmt:
-		all, isAll := itemsOf(e.eval(one.X, s))
-		if len(all) > maxRounds {
-			all, isAll = nil, false
-		}
-		if !isAll {
-			if v, how := e.perhaps([][]ast.Stmt{one.Body.List}, false, s); how != goesOn {
-				return v, how
-			}
-		}
-		for _, item := range all {
-			in := s.inner()
-			if name, ok := one.Key.(*ast.Ident); ok {
-				in.vars[name.Name] = item.key
-			}
-			if name, ok := one.Value.(*ast.Ident); ok {
-				in.vars[name.Name] = item.value
-			}
-			switch v, how := e.steps(one.Body.List, in); how {
-			case leaves:
-				return nil, goesOn
-			case returns, ends, isUnknown:
-				return v, how
-			}
-		}
+		return e.loop(one, s)
 	case *ast.ForStmt:
-		return e.perhaps([][]ast.Stmt{one.Body.List}, false, s)
+		s = s.inner()
+		e.step(one.Init, nil, s)
+		return e.repeat(one, one.Body, s)
 	default:
-		return nil, isUnknown
+		if e.made != nil {
+			return e.stepInGo(one, s)
+		}
+		return nil, isUnknown // as a switch for the type of something, which costs more time than it says
 	}
 	return nil, goesOn
 }
@@ -517,22 +808,103 @@ const maxRounds = 50
 // item is what a loop has in one round.
 type item struct{ key, value value }
 
+// loop runs the body of a loop over a list for each of what is in it, as far as that is
+// known.
+func (e *evaluator) loop(one *ast.RangeStmt, s *scope) (value, flow) {
+	on := e.read(one.X, s)
+	all, isAll := itemsOf(on)
+	_, isList := on.(list)
+	round := func(s *scope, k, v value) *scope {
+		in := s.inner()
+		for i, x := range [...]ast.Expr{one.Key, one.Value} {
+			switch name, ok := x.(*ast.Ident); {
+			case !ok:
+			case one.Tok == token.DEFINE:
+				in.let(name.Name, own([...]value{k, v}[i]))
+			default:
+				s.set(name.Name, nil)
+			}
+		}
+		return in
+	}
+	if isAll && len(all) <= maxRounds {
+		// It is only gone through like that if it is known when it ends, and if nothing in a
+		// map changes on the way
+		touched, jumps, returned, made := len(e.touched), e.jumps, 0, 0
+		if s.of != nil {
+			returned = len(s.of.returned)
+		}
+		if e.made != nil {
+			made = len(e.made.all)
+		}
+		out := s.inner()
+		out.isMaybe = true
+		v, how := value(nil), goesOn
+		const current = "range" // what the list is now, which nothing in the code can have as its name
+		if isList {
+			out.let(current, on)
+		}
+		for _, item := range all {
+			if isList {
+				if l, ok := out.vars[current].(list); ok {
+					item.value = l.all[item.key.(int)]
+				} else {
+					item.value = nil
+				}
+			}
+			if v, how = e.steps(one.Body.List, round(out, item.key, item.value)); how != goesOn && how != skips {
+				break
+			}
+		}
+		delete(out.vars, current)
+		if how == leaves || how == skips {
+			how = goesOn
+		}
+		marks := marksOf(on)
+		if e.jumps == jumps && (isList || !slices.ContainsFunc(e.touched[touched:], func(m *value) bool { return slices.Contains(marks, m) })) {
+			for name, v := range out.vars {
+				s.set(name, v)
+			}
+			return v, how
+		}
+		if e.jumps = jumps; s.of != nil {
+			s.of.returned = s.of.returned[:returned]
+		}
+		if e.made != nil {
+			e.made.all = e.made.all[:made]
+		}
+	}
+	return e.repeat(one, one.Body, round(s, nil, nil))
+}
+
+// repeat runs the body of a loop of which it isn't known how often it runs.
+func (e *evaluator) repeat(one ast.Stmt, body *ast.BlockStmt, s *scope) (value, flow) {
+	jumps := e.jumps
+	after := e.forgetChanged(one, false, s)
+	v, how := e.perhaps([][]ast.Stmt{body.List}, false, s)
+	after()
+	e.jumps = jumps // that lead behind this loop, or to its next round
+	return v, how
+}
+
 // itemsOf returns the items of a list or a map. isAll is false if there can be more.
 func itemsOf(v value) (all []item, isAll bool) {
 	switch v := v.(type) {
 	case zero:
 		return nil, true
 	case list:
-		for i, one := range v {
-			all = append(all, item{i, one})
+		for i, one := range v.all {
+			if one != (andMore{}) {
+				all = append(all, item{i, one})
+			}
 		}
-		return all, true
+		return all, v.isSure()
 	case *object:
 		if v.isMap {
 			for _, key := range v.keys {
 				all = append(all, item{key, v.fields[key.String()]})
 			}
-			return all, v.isWhole
+			return all, v.isWhole && len(v.lacks) == 0
 		}
 	}
 	return nil, false
@@ -550,6 +922,9 @@ func (e *evaluator) perhaps(parts [][]ast.Stmt, isAll bool, s *scope) (value, fl
 			open = append(open, in)
 		case how == returns && s.of != nil:
 			s.of.returned = append(s.of.returned, v)
+		case how == leaves || how == skips || how == returns: // it isn't gone after where that leads
+			e.jumps++
+			open = append(open, in)
 		case how != ends:
 			return nil, isUnknown
 		}
@@ -557,7 +932,7 @@ func (e *evaluator) perhaps(parts [][]ast.Stmt, isAll bool, s *scope) (value, fl
 	if isAll && len(open) == 0 {
 		return nil, ends
 	}
-	s.join(open, isAll)
+	e.join(s, open, isAll)
 	return nil, goesOn
 }
 
@@ -565,7 +940,7 @@ func (e *evaluator) choose(one *ast.SwitchStmt, others []ast.Stmt, s *scope) (va
 	e.step(one.Init, nil, s)
 	var on value = true
 	if one.Tag != nil {
-		on = e.eval(one.Tag, s)
+		on = e.read(one.Tag, s)
 	}
 	var is *ast.CaseClause // the one that runs
 	isSure := true
@@ -578,7 +953,7 @@ func (e *evaluator) choose(one *ast.SwitchStmt, others []ast.Stmt, s *scope) (va
 			break
 		}
 		for _, x := range c.List {
-			same, ok := isSame(on, e.eval(x, s))
+			same, ok := isSame(on, e.read(x, s))
 			if isSure = isSure && ok; ok && same {
 				is = c
 				break
@@ -588,16 +963,37 @@ func (e *evaluator) choose(one *ast.SwitchStmt, others []ast.Stmt, s *scope) (va
 	switch {
 	case !isSure:
 		parts, isAll := branches(one)
-		return e.perhaps(parts, isAll, s)
+		return e.cases(one, parts, isAll, s)
 	case is == nil:
 		return nil, chose
 	}
 	s.choice = e.choice(one, others)
+	jumps := e.jumps
 	v, how := e.steps(is.Body, s.inner())
 	if how == leaves { // a break ends the switch
 		how = chose
 	}
+	if e.jumps > jumps {
+		e.forgetChanged(one, false, s)
+	}
 	return chosenBy(v, how)
+}
+
+// cases runs the parts of a switch of which it isn't known which one runs.
+func (e *evaluator) cases(one ast.Stmt, parts [][]ast.Stmt, isAll bool, s *scope) (value, flow) {
+	jumps := e.jumps
+	for i, part := range parts {
+		if n := len(part) - 1; n >= 0 {
+			if last, ok := part[n].(*ast.BranchStmt); ok && last.Tok == token.BREAK && last.Label == nil {
+				parts[i] = part[:n]
+			}
+		}
+	}
+	v, how := e.perhaps(parts, isAll, s)
+	if e.jumps > jumps { // out of the middle of one
+		e.forgetChanged(one, false, s)
+	}
+	return v, how
 }
 
 func chosenBy(v value, how flow) (value, flow) {
@@ -694,106 +1090,101 @@ func nameOf(x ast.Expr) string {
 }
 
 // write runs a call that changes something: b.WriteString("p-4") for a strings.Builder, or
-// maps.Copy(attrs, more).
-func (e *evaluator) write(x ast.Expr, s *scope) {
+// maps.Copy(attrs, more). It reports whether x is one.
+func (e *evaluator) write(x ast.Expr, s *scope) bool {
 	c, ok := x.(*ast.CallExpr)
 	if !ok {
-		return
+		return false
 	}
 	switch name := nameOf(c.Fun); {
 	case name == "maps.Copy" && len(c.Args) == 2:
 		all, isAll := itemsOf(e.eval(c.Args[1], s))
 		if !isAll {
+			was := e.mayNot
+			e.mayNot = true
 			e.change(c.Args[0], more, true, nil, s)
+			e.mayNot = was
 		}
 		for _, one := range all {
 			e.change(c.Args[0], asText(one.key), true, one.value, s)
 		}
+		return true
 	case strings.HasSuffix(name, ".WriteString") || strings.HasSuffix(name, ".WriteByte") || strings.HasSuffix(name, ".WriteRune"):
 		on := strings.TrimSuffix(name, name[strings.LastIndexByte(name, '.'):])
 		was, ok := s.get(on)
 		if !ok || len(c.Args) != 1 {
-			return
+			return false
 		}
-		v := e.eval(c.Args[0], s)
+		v := e.read(c.Args[0], s)
 		if v == nil && !strings.HasSuffix(name, "String") {
 			v = text{{s: " "}} // a rune
 		}
 		s.set(on, append(slices.Clone(asText(was)), asText(v)...))
+		return true
 	}
+	return false
 }
 
 func (e *evaluator) assign(one *ast.AssignStmt, s *scope) {
 	values := make([]value, len(one.Lhs))
+	keeps := s.keeps
 	for i, x := range one.Rhs[:min(len(one.Rhs), len(one.Lhs))] { // of several results only the first one is known
-		in := s.inner()
-		in.keeps = nameOf(one.Lhs[i])
-		values[i] = copied(e.eval(x, in))
+		s.keeps = nameOf(one.Lhs[i])
+		values[i] = e.eval(x, s)
 	}
-	if x, ok := one.Rhs[0].(*ast.IndexExpr); ok && len(one.Lhs) == 2 && len(one.Rhs) == 1 { // size, ok := sizes[name]
-		values[1] = e.hasKey(x, s)
+	s.keeps = keeps
+	if len(one.Lhs) == 2 && len(one.Rhs) == 1 {
+		switch x := one.Rhs[0].(type) {
+		case *ast.IndexExpr: // size, ok := sizes[name]
+			values[1] = e.hasKey(x, s)
+		case *ast.TypeAssertExpr: // name, ok := v.(string)
+			values[0] = e.oneOf(s, values[0], zero{})
+		}
 	}
 	for i, to := range one.Lhs {
 		v := values[i]
 		if one.Tok == token.ADD_ASSIGN {
-			in := s.inner()
-			in.keeps = nameOf(to)
-			v = binary(token.ADD, e.eval(to, in), v)
+			s.keeps = nameOf(to)
+			v = binary(token.ADD, e.read(to, s), v)
+			s.keeps = keeps
 		} else if one.Tok != token.ASSIGN && one.Tok != token.DEFINE {
 			v = nil
 		}
 		switch to := to.(type) {
 		case *ast.Ident:
 			if one.Tok == token.DEFINE {
-				s.vars[to.Name] = v
-			} else {
-				s.set(to.Name, v)
+				s.let(to.Name, v)
+				break
+			}
+			if !s.has(to.Name) { // a variable of the package
+				e.gone(reached(v, true, nil), s)
+			}
+			e.put(to.Name, v, s)
+		case *ast.StarExpr:
+			if p, ok := e.look(to.X, s).(*object); ok && p.isShared {
+				at := *p
+				at.isShared = false
+				e.over(&at, v, s)
 			}
 		case *ast.SelectorExpr: // props.Class = "w-64"
 			e.change(to.X, text{{s: to.Sel.Name}}, false, v, s)
 		case *ast.IndexExpr:
-			e.change(to.X, asText(e.eval(to.Index, s)), true, v, s)
+			e.change(to.X, asText(e.read(to.Index, s)), true, v, s)
 		}
 	}
 }
 
 // hasKey returns whether there is something in a map.
 func (e *evaluator) hasKey(x *ast.IndexExpr, s *scope) value {
-	name, isKnown := textOf(e.eval(x.Index, s))
-	on, ok := e.eval(x.X, s).(*object)
+	name, isKnown := textOf(e.read(x.Index, s))
+	on, ok := e.read(x.X, s).(*object)
 	if !ok || !isKnown {
 		return nil
 	}
-	if _, has := on.fields[name]; has || on.isWhole {
+	if _, has := on.fields[name]; has && !on.lacks[name] || !has && on.isWhole {
 		return has
 	}
 	return nil
-}
-
-// change sets a field of an object, or what a map has for a key.
-func (e *evaluator) change(on ast.Expr, key text, isMap bool, v value, s *scope) {
-	was := e.eval(on, s)
-	o, ok := copied(was).(*object)
-	if was == (zero{}) {
-		o, ok = newObject(), true
-		o.isMap = isMap
-	}
-	var now value
-	if ok {
-		if now = o; key.isSure() {
-			o.set(key, v)
-		} else {
-			o.isWhole = false
-		}
-	}
-	switch on := on.(type) {
-	case *ast.Ident:
-		if s.has(on.Name) {
-			s.set(on.Name, now)
-		}
-	case *ast.SelectorExpr:
-		e.change(on.X, text{{s: on.Sel.Name}}, false, now, s)
-	}
 }
 
 // words returns the texts in the values of class={ ... }.
@@ -802,7 +1193,9 @@ func words(args []value) (all []text) {
 		switch v := v.(type) {
 		case zero, bool, int:
 		case list:
-			all = append(all, words(v)...)
+			all = append(all, words(v.all)...)
+		case spread:
+			all = append(all, words(v.all)...)
 		case *object:
 			if !v.isMap {
 				all = append(all, more)

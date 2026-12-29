@@ -16,6 +16,7 @@ type node struct {
 	attrs      []attr
 	nodes      []node
 	branches   []branch
+	hasCode    bool // there is a {{ }} in it, or it is one
 }
 
 type kind int
@@ -77,7 +78,21 @@ func (r *reader) component() (sign code, body []node, ok bool) {
 	}
 	body = r.nodes(false)
 	r.want("}")
+	findCode(body)
 	return sign, body, true
+}
+
+// findCode sets hasCode, and reports whether it is true for one of these.
+func findCode(all []node) (has bool) {
+	for i := range all {
+		n := &all[i]
+		n.hasCode = findCode(n.nodes) || n.kind == someCode
+		for _, b := range n.branches {
+			n.hasCode = findCode(b.nodes) || n.hasCode
+		}
+		has = has || n.hasCode
+	}
+	return has
 }
 
 func (r *reader) has(text string) bool { return strings.HasPrefix(r.src[r.pos:], text) }
@@ -306,7 +321,8 @@ func isLiteral(src string, pos int) bool {
 		return true
 	}
 	start := wordAt(pos)
-	switch src[max(start-1, 0)] {
+	before = len(strings.TrimRight(src[:start], "*")) // []*Item{
+	switch src[max(before-1, 0)] {
 	case ']':
 		return start < pos && src[start] != '.'
 	case '}': // []struct{ name string }{
