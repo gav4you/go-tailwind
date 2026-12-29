@@ -1,0 +1,16 @@
+Line heights that a size for the text comes with, and that lose against leading- in Tailwind 4.
+
+-- input.css --
+@tailwind utilities;
+-- index.html --
+<h1 class="text-lg leading-tight md:text-2xl">text</h1>
+<h1 class="text-base outline-2 shadow-[rgba(0,0,0,0.5)_0_2px_4px]">text</h1>
+
+======== afterwards
+-- input.css --
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme" layer(theme);
+@import "tailwindcss/utilities" layer(utilities);
+-- index.html --
+<h1 class="text-lg leading-tight md:text-2xl/8">text</h1>
+<h1 class="text-base [outline-width:2px] shadow-[shadow:rgba(0,0,0,0.5)_0_2px_4px]">text</h1>

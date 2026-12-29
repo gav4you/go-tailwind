@@ -1,0 +1,31 @@
+Classes such as bg-opacity-50, which Tailwind 4 does not have.
+
+-- input.css --
+@tailwind utilities;
+-- index.html --
+<p class="bg-black bg-opacity-50 text-red-500 text-opacity-75 border-blue-500 border-opacity-20">text</p>
+<p class="bg-white hover:bg-opacity-50 md:bg-red-500">text</p>
+<p class="{{ .Color }} bg-opacity-50">text</p>
+
+======== afterwards
+-- input.css --
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme" layer(theme);
+@import "tailwindcss/utilities" layer(utilities);
+
+/*
+  Tailwind 4 has styles for hover only where there is a mouse. This keeps them for touch
+  screens too, where a tap sets them off.
+*/
+@custom-variant hover (&:hover);
+
+@theme {
+  /* What Tailwind 4 has other values for. Without a line, its new one counts */
+  --color-red-500: #ef4444;
+  --color-blue-500: #3b82f6;
+}
+-- index.html --
+<p class="bg-black/50 text-red-500/75 border-blue-500/20">text</p>
+<p class="bg-white hover:bg-white/50 md:bg-red-500">text</p>
+<p class="{{ .Color }} bg-opacity-50">text</p>
+note: index.html:3:24: Tailwind 4 has no bg-opacity-50. Add /50 to the class for the color, which is not here

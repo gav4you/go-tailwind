@@ -1,0 +1,80 @@
+Stylesheets that import others, and layers on the way.
+
+-- input.css --
+@import "tailwindcss/base";
+@import "base";
+@import "tailwindcss/components";
+@import "components/button.css";
+@import "tailwindcss/utilities";
+@import "./print.css" print;
+
+.late { color: red }
+-- base.css --
+h1 { @apply text-lg; }
+-- components/button.css --
+.button { @apply rounded-sm; }
+.button:hover { color: red }
+-- print.css --
+.sheet { @apply hidden; }
+-- index.html --
+<p class="button late sheet md:button">text</p>
+
+======== afterwards
+-- base.css --
+@layer base {
+  h1 {
+    @apply text-lg;
+  }
+}
+-- components/button.css --
+@layer components {
+  .button {
+    @apply rounded-xs;
+  }
+  .button:hover {
+    color: red;
+  }
+}
+-- print.css --
+@layer utilities {
+  .sheet {
+    @apply hidden;
+  }
+}
+-- input.css --
+@import "tailwindcss";
+@import "./base.css";
+@import "./components/button.css";
+@import "./print.css" print;
+
+/*
+  Tailwind 4 has styles for hover only where there is a mouse. This keeps them for touch
+  screens too, where a tap sets them off.
+*/
+@custom-variant hover (&:hover);
+
+@theme {
+  /* What Tailwind 4 has other values for. Without a line, its new one counts */
+  --font-sans: ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+  --color-gray-200: #e5e7eb;
+}
+
+/*
+  In Tailwind 3 a border without a color was gray, and in Tailwind 4 it has the color of the
+  text. This keeps the gray ones. It can go once every border has a color.
+*/
+@layer base {
+  *,
+  ::after,
+  ::before,
+  ::backdrop,
+  ::file-selector-button {
+    border-color: var(--color-gray-200, currentcolor);
+  }
+}
+
+@layer utilities {
+  .late {
+    color: red;
+  }
+}

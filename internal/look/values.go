@@ -457,6 +457,8 @@ func settleTransform(value string, out map[string]string) {
 			if len(args) > 1 {
 				set("translate-y", args[1], "0")
 			}
+		case "translatex", "translatey":
+			set("translate-"+name[9:], args[0], "0")
 		case "translatez", "perspective":
 			set(name, args[0], "0")
 		case "scale":

@@ -105,6 +105,15 @@ func (u *Upgrader) Class(name string) string {
 	return upgraded
 }
 
+// CSS returns the stylesheet with the rules for class names.
+func (u *Upgrader) CSS(names ...string) string {
+	css, err := u.z.compiler.Build(names)
+	if err != nil {
+		return ""
+	}
+	return css
+}
+
 // Has reports whether there is such a class name in Tailwind 4.
 func (u *Upgrader) Has(name string) bool {
 	defer u.z.start()()
@@ -463,7 +472,10 @@ func oldValues() map[string]string {
 }
 
 func isSameText(a, b string) bool {
-	return strings.Join(strings.Fields(a), " ") == strings.Join(strings.Fields(b), " ")
+	plain := func(text string) string {
+		return strings.ReplaceAll(strings.Join(strings.Fields(text), " "), "'", `"`)
+	}
+	return plain(a) == plain(b)
 }
 
 // OldValue is a variable of the theme that is something else in Tailwind 4, or that is Taken:

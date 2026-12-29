@@ -42,7 +42,7 @@ type upgradeConfig struct {
 	names4   *tailwind4.Upgrader // names, but for the new stylesheet
 	old      *oldClasses
 	contents []content3
-	hasLost  bool // a plugin that Tailwind 4 can't run
+	broken   map[int]bool // plugins that Tailwind 4 can't run
 	elements []fileElements
 }
 
@@ -167,11 +167,12 @@ func (u *upgrader) prepare(root *upgradeSheet) error {
 		}
 		if c.isMoved {
 			r.Config = moved
-		} else if c.daisyUI != nil {
-			// Its version for Tailwind 3 stops Tailwind 4, and the new one is in the stylesheet
+		} else if c.daisyUI != nil || len(c.broken) > 0 {
+			// They stop Tailwind 4. The stylesheet has what comes in their place
 			f, ok := u.texts[c.file], false
-			if f.New, ok = upgrade.WithoutPlugin(c.file, f.Old, "daisyui"); !ok {
-				u.note(c.file, 0, 0, "has daisyUI for Tailwind 3, which has to go out of it by hand")
+			f.New, ok = upgrade.WithoutPlugins(c.file, f.Old, func(i int, p upgrade.Plugin) bool { return p.Name == "daisyui" || c.broken[i] })
+			if !ok {
+				u.note(c.file, 0, 0, "has plugins for Tailwind 3, which have to go out of it by hand")
 			}
 		}
 	}
@@ -247,16 +248,19 @@ func (u *upgrader) newNames(c *upgradeConfig) (err error) {
 	if len(broken) == 0 {
 		return err
 	}
+	c.broken = map[int]bool{}
 	for i, err := range broken {
 		name := "a plugin of the config"
 		if isNamed && c.source.Plugins[i].Name != "" {
-			name = "the plugin " + c.source.Plugins[i].Name
+			if name = "the plugin " + c.source.Plugins[i].Name; name == "the plugin tailwindcss/plugin" {
+				name = "a plugin of the config"
+			}
 			c.plugins = slices.DeleteFunc(c.plugins, func(p upgrade.Plugin) bool { return p.Name == c.source.Plugins[i].Name })
 		}
 		if isNamed && c.source.Plugins[i].Name == "daisyui" {
 			continue
 		}
-		c.hasLost = true
+		c.broken[i] = true
 		u.note(c.file, 0, 0, "%s doesn't work with Tailwind 4, so it is left out, and the stylesheet has what the project uses of it: %v", name, err)
 	}
 	c.names, err = compile(func(i int) bool { return broken[i] != nil })
@@ -448,8 +452,14 @@ var plainPlugins = []string{"@tailwindcss/typography", "@tailwindcss/forms", "@t
 
 // canMove is canMigrateConfig: it reports whether all of a config can be in the stylesheet.
 func (u *upgrader) canMove(c *upgradeConfig, moved *tailwind4.UpgradedConfig) bool {
-	plugins := c.source.Plugins
-	if len(listOf(c.user, "plugins")) != len(plugins) || slices.ContainsFunc(plugins, func(p upgrade.Plugin) bool { return p.IsOther }) {
+	plugins := slices.Clone(c.source.Plugins)
+	isNamed := len(listOf(c.user, "plugins")) == len(plugins)
+	for i := range slices.Backward(plugins) {
+		if c.broken[i] && isNamed {
+			plugins = slices.Delete(plugins, i, i+1)
+		}
+	}
+	if !isNamed || slices.ContainsFunc(plugins, func(p upgrade.Plugin) bool { return p.IsOther }) {
 		u.note(c.file, 0, 0, "stays, and the stylesheet loads it, because a plugin is written in it or has options that a stylesheet can't have")
 		return false
 	}
@@ -489,7 +499,7 @@ func (u *upgrader) addConfig(c *upgradeConfig, s *upgradeSheet, r *upgrade.Rules
 	}
 	r.ConfigFile = upgrade.Relative(dir, c.file)
 	for _, p := range c.plugins {
-		if !c.isMoved && !strings.HasPrefix(p.Name, "daisyui") {
+		if !c.isMoved && !strings.HasPrefix(p.Name, "daisyui") || p.Name == "" {
 			continue
 		}
 		r.Plugins = append(r.Plugins, p.Rule(dir, filepath.Dir(c.file), r.Quote))

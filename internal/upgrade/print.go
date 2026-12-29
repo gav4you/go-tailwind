@@ -110,6 +110,9 @@ func (s *Sheet) addConfig(r Rules) {
 	for _, variant := range r.Variants {
 		s.add(variantBucket, variant)
 	}
+	for _, css := range r.Utilities {
+		s.add(utilityBucket, css)
+	}
 	s.AddTheme("", r.Theme)
 }
 

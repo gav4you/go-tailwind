@@ -1,0 +1,89 @@
+daisyUI 4 with a theme of its own.
+
+-- input.css --
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+.big { @apply btn; }
+-- tailwind.config.js --
+module.exports = {
+  content: ['*.html'],
+  daisyui: { themes: ['light', { mine: { primary: '#123456', '--rounded-btn': '4px' } }], logs: false },
+  plugins: [require('daisyui')],
+}
+-- index.html --
+<button class="btn btn-primary text-primary bg-base-100/50 card-bordered">OK</button>
+
+======== afterwards
+-- input.css --
+@import "tailwindcss";
+
+@plugin "daisyui" {
+  themes: light --default;
+  logs: false;
+}
+
+@plugin "daisyui/theme" {
+  name: "mine";
+  default: false;
+  prefersdark: false;
+  --color-primary: oklch(31.9168% 0.072455 251.168449);
+  --color-base-100: oklch(100% 0 0);
+  --color-info: oklch(72.06% 0.191 231.6);
+  --color-success: oklch(64.8% 0.150 160);
+  --color-warning: oklch(84.71% 0.199 83.87);
+  --color-error: oklch(71.76% 0.221 22.18);
+  --color-primary-content: oklch(86.3834% 0.014491 251.168449);
+  --color-info-content: oklch(0% 0 0);
+  --color-success-content: oklch(0% 0 0);
+  --color-warning-content: oklch(0% 0 0);
+  --color-error-content: oklch(0% 0 0);
+  --radius-box: 1rem;
+  --radius-selector: 1.9rem;
+  --border: 1px;
+  --radius-field: 4px;
+}
+
+/*
+  Tailwind 4 has styles for hover only where there is a mouse. This keeps them for touch
+  screens too, where a tap sets them off.
+*/
+@custom-variant hover (&:hover);
+
+@theme {
+  /* What Tailwind 4 has other values for. Without a line, its new one counts */
+  --font-sans: ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+  --color-gray-200: #e5e7eb;
+}
+
+/*
+  In Tailwind 3 a border without a color was gray, and in Tailwind 4 it has the color of the
+  text. This keeps the gray ones. It can go once every border has a color.
+*/
+@layer base {
+  *,
+  ::after,
+  ::before,
+  ::backdrop,
+  ::file-selector-button {
+    border-color: var(--color-gray-200, currentcolor);
+  }
+}
+
+/* Buttons had the pointer of a link in Tailwind 3. */
+@layer base {
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
+}
+
+@layer utilities {
+  .big {
+    @apply btn;
+  }
+}
+-- tailwind.config.js is gone --
+-- index.html --
+<button class="btn btn-primary text-primary bg-base-100/50 card-border">OK</button>
+note: input.css: has btn of daisyUI in an @apply. Version 5 draws it in its own way, so look at what has it, such as .big

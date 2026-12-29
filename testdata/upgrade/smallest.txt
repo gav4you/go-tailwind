@@ -1,0 +1,78 @@
+The rules that load Tailwind, and the names that every project has to change.
+
+-- input.css --
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+-- index.html --
+<p class="flex mt-4 outline-none shadow-sm rounded-sm blur-sm ring outline flex-shrink-0">text</p>
+<input class="placeholder-gray-500 focus:ring" placeholder="Name">
+<button class="hover:bg-red-500 border">OK</button>
+<dialog open></dialog>
+
+======== afterwards
+-- input.css --
+@import "tailwindcss";
+
+/*
+  Tailwind 4 has styles for hover only where there is a mouse. This keeps them for touch
+  screens too, where a tap sets them off.
+*/
+@custom-variant hover (&:hover);
+
+@theme {
+  /* A ring without a color was blue in Tailwind 3 */
+  --default-ring-color: rgb(59 130 246 / 0.5);
+}
+
+@theme {
+  /* What Tailwind 4 has other values for. Without a line, its new one counts */
+  --font-sans: ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+  --color-red-500: #ef4444;
+  --color-gray-200: #e5e7eb;
+  --color-gray-400: #9ca3af;
+  --color-gray-500: #6b7280;
+}
+
+/*
+  In Tailwind 3 a border without a color was gray, and in Tailwind 4 it has the color of the
+  text. This keeps the gray ones. It can go once every border has a color.
+*/
+@layer base {
+  *,
+  ::after,
+  ::before,
+  ::backdrop,
+  ::file-selector-button {
+    border-color: var(--color-gray-200, currentcolor);
+  }
+}
+
+/* The text in an empty field was gray in Tailwind 3. In Tailwind 4 it is a fainter color of the text. */
+@layer base {
+  input::placeholder,
+  textarea::placeholder {
+    color: var(--color-gray-400, #9ca3af);
+  }
+}
+
+/* Buttons had the pointer of a link in Tailwind 3. */
+@layer base {
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
+}
+
+/* In Tailwind 4 a dialog has no margin, so it is not in the middle any more. */
+@layer base {
+  dialog {
+    margin: auto;
+  }
+}
+-- index.html --
+<p class="flex mt-4 outline-hidden shadow-xs rounded-xs blur-xs ring-3 outline-solid flex-shrink-0">text</p>
+<input class="placeholder-gray-500 focus:ring-3" placeholder="Name">
+<button class="hover:bg-red-500 border">OK</button>
+<dialog open></dialog>
+look: index.html:1:68: outline-style was none from outline and is solid from outline-solid now

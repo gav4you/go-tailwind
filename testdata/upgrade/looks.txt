@@ -1,0 +1,45 @@
+What looks different is named: classes that did nothing before, and conflicts.
+
+-- input.css --
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer utilities {
+  .own { display: block; }
+}
+-- index.html --
+<p class="w-18">text</p>
+<p class="w-18">text</p>
+<p class="hidden inline-flex">text</p>
+<p class="own flex">text</p>
+
+======== afterwards
+-- input.css --
+@import "tailwindcss";
+
+@theme {
+  /* What Tailwind 4 has other values for. Without a line, its new one counts */
+  --font-sans: ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+  --color-gray-200: #e5e7eb;
+}
+
+/*
+  In Tailwind 3 a border without a color was gray, and in Tailwind 4 it has the color of the
+  text. This keeps the gray ones. It can go once every border has a color.
+*/
+@layer base {
+  *,
+  ::after,
+  ::before,
+  ::backdrop,
+  ::file-selector-button {
+    border-color: var(--color-gray-200, currentcolor);
+  }
+}
+
+@utility own {
+  display: block;
+}
+look: index.html:1:11: w-18 did nothing in Tailwind 3, and sets width: 4.5rem now, in 2 places
+look: index.html:3:11: display was none from hidden and is inline-flex from inline-flex now

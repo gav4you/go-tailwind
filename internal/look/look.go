@@ -56,6 +56,19 @@ func New(css string) *Sheet {
 // Has reports whether the stylesheet has a rule for a class.
 func (s *Sheet) Has(class string) bool { return len(s.rules[class]) > 0 }
 
+// Where returns for which elements a class does something, and on which conditions, with & for
+// the element that has it. More than one of them are in a line each.
+func (s *Sheet) Where(class string) string {
+	var all []string
+	for _, r := range s.rules[class] {
+		if !slices.Contains(all, r.where) {
+			all = append(all, r.where)
+		}
+	}
+	slices.Sort(all)
+	return strings.Join(all, "\n")
+}
+
 type scope struct {
 	conditions []string
 	selectors  []string

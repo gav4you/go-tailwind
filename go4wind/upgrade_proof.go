@@ -5,11 +5,11 @@ import (
 	"maps"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/gav4you/go4wind/internal/look"
 	"github.com/gav4you/go4wind/internal/upgrade"
-	"github.com/gav4you/go4wind/tailwind"
 	"github.com/gav4you/go4wind/tailwind4"
 )
 
@@ -26,6 +26,8 @@ type LookChange struct {
 	// Variants are those of the state that this is about, such as "md:hover:", or "".
 	Variants string `json:"variants,omitempty"`
 	Property string `json:"property"`
+	// Condition says that Before and After are for which elements the variants are and when.
+	Condition bool `json:"condition,omitempty"`
 	// WasNothing says that the class did nothing in Tailwind 3, which didn't know it.
 	WasNothing bool `json:"wasNothing,omitempty"`
 	// Before and After are the values of the property. "" is for none.
@@ -56,6 +58,9 @@ func (l LookChange) String() string {
 		}
 		return l.place() + text + " sets " + l.Property + ": " + l.After + " now" + l.places()
 	}
+	if l.Condition {
+		return l.place() + l.Variants + " was for " + orNothing(l.Before) + " and is for " + orNothing(l.After) + " now" + l.places()
+	}
 	text := l.Property
 	if l.Selector != "" {
 		text = l.Selector + ": " + text
@@ -64,6 +69,13 @@ func (l LookChange) String() string {
 		text = l.Variants + " " + text
 	}
 	return l.place() + text + " was " + from(l.Before, l.Old) + " and is " + from(l.After, l.New) + " now" + l.places()
+}
+
+func orNothing(where string) string {
+	if where == "" {
+		return "nothing"
+	}
+	return strings.ReplaceAll(where, "\n", " or ")
 }
 
 func (l LookChange) place() string { return fmt.Sprintf("%s:%d:%d: ", l.File, l.Line, l.Column) }
@@ -86,7 +98,7 @@ func (u *upgrader) prove(root *upgradeSheet) {
 	if u.uo.likeTailwind || c.before == "" || len(c.elements) == 0 {
 		return
 	}
-	p := &proof{u: u, c: c, seen: map[string]*LookChange{}, checked: map[string]bool{}}
+	p := &proof{u: u, c: c, seen: map[string]*LookChange{}, places: map[string]bool{}, variants: map[string]bool{}, checked: map[string]bool{}}
 	olds, news := map[string]bool{}, map[string]bool{}
 	for _, f := range c.elements {
 		for _, element := range f.elements {
@@ -163,6 +175,8 @@ type proof struct {
 	old, now *look.Sheet
 	checked  map[string]bool
 	seen     map[string]*LookChange
+	places   map[string]bool // where those are
+	variants map[string]bool // that were compared
 	all      []*LookChange
 
 	ownNames     map[string]bool // the classes that the stylesheets of the project have rules for
@@ -178,14 +192,10 @@ func (p *proof) isDrawnAnew(pair upgrade.Pair) bool {
 	return p.isRedrawn(name) || slices.Contains(p.anewClasses, name)
 }
 
-// isRedrawn reports whether a class is one of daisyUI that is more than a color.
+// isRedrawn reports whether a class is one of daisyUI and not only a color of its themes, as
+// bg-primary is.
 func (p *proof) isRedrawn(name string) bool {
-	rules := p.c.old.of(name)
-	return p.plainClasses != nil && len(rules) != len(p.plainClasses.of(name)) && slices.ContainsFunc(rules, func(rule *tailwind.Node) bool {
-		return slices.ContainsFunc(rule.Nodes, func(d *tailwind.Node) bool {
-			return d.Type == tailwind.DeclNode && !strings.HasPrefix(d.Prop, "--tw-") && !strings.Contains(d.Prop, "color") && d.Prop != "fill" && d.Prop != "stroke"
-		})
-	})
+	return p.plainClasses != nil && len(p.c.old.of(name)) != len(p.plainClasses.of(name)) && !isThemeColor(strings.TrimPrefix(name, p.c.cfg.Prefix))
 }
 
 // findAnew finds the rules that use classes of daisyUI.
@@ -297,6 +307,9 @@ func (p *proof) compare(file string, pairs []upgrade.Pair) {
 			states = append(states, s)
 		}
 	}
+	for i, pair := range pairs {
+		p.compareVariants(file, of[i].text, pair)
+	}
 	for _, s := range states {
 		var olds, news []look.Class
 		var places []upgrade.Pair
@@ -327,13 +340,33 @@ func (p *proof) compare(file string, pairs []upgrade.Pair) {
 	}
 }
 
-// add adds a change, or a place to one that is there.
-func (p *proof) add(file string, change *LookChange, pos int) {
-	key := strings.Join([]string{change.Old, change.New, change.Property, change.Before, change.After}, "\x00")
-	if known := p.seen[key]; known != nil {
-		known.Places++
+// compareVariants finds out whether variants are for the same elements in both versions.
+func (p *proof) compareVariants(file, variants string, pair upgrade.Pair) {
+	if variants == "" || p.variants[variants] || p.old.Where(p.plain(pair.Old)) != "&" {
 		return
 	}
+	names := strings.Fields(pair.New)
+	if len(names) != 1 || p.now.Where(p.plain4(names[0])) != "&" {
+		return // another class can tell
+	}
+	p.variants[variants] = true
+	if before, after := p.old.Where(pair.Old), p.now.Where(names[0]); before != after {
+		p.add(file, &LookChange{Variants: variants, Condition: true, Before: before, After: after}, pair.Pos)
+	}
+}
+
+// add adds a change, or a place to one that is there.
+func (p *proof) add(file string, change *LookChange, pos int) {
+	key := strings.Join([]string{change.Old, change.New, change.Property, map[bool]string{true: change.Variants}[change.Condition], change.Before, change.After}, "\x00")
+	place := key + "\x00" + file + "\x00" + strconv.Itoa(pos)
+	if known := p.seen[key]; known != nil {
+		if !p.places[place] {
+			known.Places++
+			p.places[place] = true
+		}
+		return
+	}
+	p.places[place] = true
 	change.File, change.Places = display(file), 1
 	change.Line, change.Column = position(p.u.texts[file].Old, pos)
 	p.all = append(p.all, change)

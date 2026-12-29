@@ -198,3 +198,19 @@ func daisyUIColors(css string) string {
 		return "color-mix(in oklab, var(" + name + ") calc(" + m[4] + " * 100%), transparent)"
 	})
 }
+
+var colored = lazyregexp.New(`^(?:accent|bg|border(?:-[xytrblse])?|caret|decoration|divide|fill|from|outline|placeholder|ring|ring-offset|shadow|stroke|text|to|via)-(.+?)(?:/.*)?$`)
+
+// isThemeColor reports whether a class sets a color of a theme.
+func isThemeColor(name string) bool {
+	m := colored.FindStringSubmatch(name)
+	if m == nil {
+		return false
+	}
+	for _, variable := range daisyUIVariables {
+		if variable == "--color-"+m[1] {
+			return true
+		}
+	}
+	return false
+}

@@ -65,7 +65,8 @@ func (u *upgrader) addCompatible(c *upgradeConfig) {
 	add := func(css, color string) {
 		c.rules.Compatible = append(c.rules.Compatible, strings.Replace(css, "COLOR", color, 1))
 	}
-	if border := defaultOf(c.cfg.Theme, "borderColor"); !strings.EqualFold(border, "currentColor") {
+	hasBase := !c.rules.NoPreflight
+	if border := defaultOf(c.cfg.Theme, "borderColor"); hasBase && !strings.EqualFold(border, "currentColor") {
 		if c.names.Variable("borderColor.DEFAULT") == "" {
 			border = "var(--color-gray-200, currentcolor)"
 		}
@@ -80,17 +81,17 @@ func (u *upgrader) addCompatible(c *upgradeConfig) {
 	any := func(is func(text string) bool) bool {
 		return slices.ContainsFunc(c.files, func(file string) bool { return is(u.texts[file].Old) })
 	}
-	if !u.uo.NewLook && any(hasPlaceholder.MatchString) {
+	if hasBase && !u.uo.NewLook && any(hasPlaceholder.MatchString) {
 		color := "var(--color-gray-400, #9ca3af)"
 		if c.names.Variable("colors.gray.400") == "" {
 			color = "#9ca3af" // as in Tailwind 3 when the project has no such color
 		}
 		add(placeholderRule, color)
 	}
-	if !u.uo.NewLook && any(hasButton.MatchString) {
+	if hasBase && !u.uo.NewLook && any(hasButton.MatchString) {
 		add(buttonRule, "")
 	}
-	if any(hasDialog.MatchString) {
+	if hasBase && any(hasDialog.MatchString) {
 		add(dialogRule, "")
 	}
 	if m := ringColor.FindStringSubmatch(c.before); m != nil && any(ringWidth.MatchString) && c.names.Variable("ringColor.DEFAULT") == "" {
@@ -234,7 +235,7 @@ func (u *upgrader) keepValues(root *upgradeSheet, names *tailwind4.Upgrader, css
 			if own := u.variables[name]; strings.Contains(css, "var("+name) && !(len(own) == 1 && look.IsSame(own[0], v.Old)) {
 				taken = append(taken, line)
 			}
-		case !isUsed[v.Name] && !strings.Contains(css, v.Now) && !c.mayRead(v.Name), strings.HasSuffix(v.Name, "--line-height"):
+		case !isUsed[v.Name] && (strings.HasPrefix(v.Name, "--color-") || !strings.Contains(css, v.Now)) && !c.mayRead(v.Name), strings.HasSuffix(v.Name, "--line-height"):
 		case strings.HasPrefix(v.Name, "--drop-shadow"):
 			shadows = append(shadows, line)
 		default:

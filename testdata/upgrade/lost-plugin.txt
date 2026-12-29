@@ -1,0 +1,55 @@
+A plugin that only works with Tailwind 3: what the project uses of it is written out.
+
+-- input.css --
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+-- tailwind.config.js --
+const plugin = require('tailwindcss/plugin')
+module.exports = {
+  content: ['*.html'],
+  plugins: [
+    plugin(({ addVariant, addUtilities, e }) => {
+      addVariant('open', ({ modifySelectors, separator }) => {
+        modifySelectors(({ className }) => `.open .${e(`open${separator}${className}`)}`)
+      })
+      addUtilities({ '.fancy': { color: 'red', '&:hover': { color: 'blue' } } })
+    }),
+  ],
+}
+-- index.html --
+<div class="open"><p class="open:flex fancy md:fancy">text</p></div>
+
+======== afterwards
+-- input.css --
+@import "tailwindcss";
+
+@config "./tailwind.config.js";
+
+/*
+  Tailwind 4 has styles for hover only where there is a mouse. This keeps them for touch
+  screens too, where a tap sets them off.
+*/
+@custom-variant hover (&:hover);
+@custom-variant open (.open &);
+
+@theme {
+  /* What Tailwind 4 has other values for. Without a line, its new one counts */
+  --font-sans: ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+  --color-gray-200: #e5e7eb;
+}
+
+/*
+  In Tailwind 3 a border without a color was gray, and in Tailwind 4 it has the color of the
+  text. This keeps the gray ones. It can go once every border has a color.
+*/
+@layer base {
+  *,
+  ::after,
+  ::before,
+  ::backdrop,
+  ::file-selector-button {
+    border-color: var(--color-gray-200, currentcolor);
+  }
+}
+note: tailwind.config.js: stays, and the stylesheet loads it, because a plugin is written in it or has options that a stylesheet can't have

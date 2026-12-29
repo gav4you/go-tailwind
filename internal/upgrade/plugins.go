@@ -123,14 +123,20 @@ func namedExports(f *jsread.File) jsread.Node {
 	return o
 }
 
-// WithoutPlugin returns the text of a config without one of its plugins, and without the
-// setting of that name. ok is false when it can't be cut out.
-func WithoutPlugin(file, src, name string) (text string, ok bool) {
+// WithoutPlugins returns the text of a config without some of its plugins, and without the
+// settings that have their names. ok is false when none can be cut out.
+func WithoutPlugins(file, src string, isGone func(i int, p Plugin) bool) (text string, ok bool) {
 	f, layout, err := jsread.ParseLayout(file, src)
 	if err != nil {
 		return src, false
 	}
 	config := ReadSource(file, src)
+	var gone []string
+	for i, p := range config.Plugins {
+		if p.Name != "" && isGone(i, p) {
+			gone = append(gone, p.Name)
+		}
+	}
 	var cuts []jsread.Range
 	var visit func(n jsread.Node)
 	visit = func(n jsread.Node) {
@@ -140,12 +146,12 @@ func WithoutPlugin(file, src, name string) (text string, ok bool) {
 		}
 		for _, p := range o.Props {
 			r, known := layout.Exprs[p.Value]
-			if p.Name == name && known {
+			if known && slices.Contains(gone, p.Name) {
 				cuts = append(cuts, jsread.Range{Start: r.Prop, End: r.End})
 			}
 			if list, isList := p.Value.(*jsread.Array); isList && p.Name == "plugins" && len(list.Elems) == len(config.Plugins) {
 				for i, e := range list.Elems {
-					if r, known := layout.Exprs[e]; known && config.Plugins[i].Name == name {
+					if r, known := layout.Exprs[e]; known && isGone(i, config.Plugins[i]) {
 						cuts = append(cuts, r)
 						ok = true
 					}

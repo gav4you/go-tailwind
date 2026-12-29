@@ -41,6 +41,8 @@ type Rules struct {
 	Inlined []string
 	// Variants are more variants for the config.
 	Variants []string
+	// Utilities are rules for classes that a plugin had.
+	Utilities []string
 	// Theme are more lines for `@theme`.
 	Theme []string
 	// Applied are the class names of the project that an `@apply` needs, although they are
@@ -468,8 +470,11 @@ func loadedLayer(n *tailwind.Node) string {
 	if n.Type != tailwind.AtRuleNode || n.Name != "tailwind" && n.Name != "import" {
 		return ""
 	}
-	name := strings.TrimPrefix(strings.Trim(strings.TrimSpace(n.Params), `"'`), "tailwindcss/")
-	switch name {
+	name, isTailwind := strings.CutPrefix(strings.Trim(strings.TrimSpace(n.Params), `"'`), "tailwindcss/")
+	if n.Name == "import" && !isTailwind {
+		return ""
+	}
+	switch name = strings.TrimSuffix(name, ".css"); name {
 	case "base", "components", "utilities":
 		return name
 	}

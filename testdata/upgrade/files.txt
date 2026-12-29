@@ -1,0 +1,97 @@
+package.json, PostCSS, commands and other places that name the old config.
+
+-- web/input.css --
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+-- web/tw.config.js --
+module.exports = { content: ['./web/*.html'], theme: { extend: { colors: { brand: '#123456' } } } }
+-- web/index.html --
+<p class="bg-brand">text</p>
+-- web/alone.css --
+.card { @apply shadow-sm; color: theme('colors.brand') }
+-- package.json --
+{
+  "scripts": { "css": "tailwindcss -c web/tw.config.js -i web/input.css -o out.css" },
+  "devDependencies": {
+    "autoprefixer": "^10.4.19",
+    "tailwindcss": "^3.4.4"
+  }
+}
+-- postcss.config.js --
+module.exports = {
+  plugins: {
+    'tailwindcss/nesting': {},
+    tailwindcss: { config: 'web/tw.config.js' },
+    autoprefixer: {},
+  },
+}
+-- Makefile --
+css:
+	npx tailwindcss -c web/tw.config.js -i web/input.css -o out.css --minify
+-- Dockerfile --
+ARG TAILWIND_VERSION=3.4.1
+COPY web/tw.config.js ./web/
+# web/tw.config.js
+-- .github/workflows/css.yml --
+run: npx tailwindcss@3 -i web/input.css --content './web/*.html'
+-- node_modules/x/package.json --
+{ "devDependencies": { "tailwindcss": "^3.4.4" } }
+
+======== afterwards
+-- web/alone.css --
+@reference './input.css';
+
+.card {
+  @apply shadow-xs;
+  color: var(--color-brand);
+}
+-- web/input.css --
+@import "tailwindcss";
+
+@theme {
+  --color-brand: #123456;
+}
+
+@theme {
+  /* What Tailwind 4 has other values for. Without a line, its new one counts */
+  --font-sans: ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+  --color-gray-200: #e5e7eb;
+}
+
+/*
+  In Tailwind 3 a border without a color was gray, and in Tailwind 4 it has the color of the
+  text. This keeps the gray ones. It can go once every border has a color.
+*/
+@layer base {
+  *,
+  ::after,
+  ::before,
+  ::backdrop,
+  ::file-selector-button {
+    border-color: var(--color-gray-200, currentcolor);
+  }
+}
+-- web/tw.config.js is gone --
+-- postcss.config.js --
+module.exports = {
+  plugins: {
+    '@tailwindcss/postcss': {},
+  },
+}-- Dockerfile --
+ARG TAILWIND_VERSION=4.3.5
+COPY web/tw.config.js ./web/
+# web/tw.config.js-- Makefile --
+css:
+	npx @tailwindcss/cli -i web/input.css -o out.css --minify-- package.json --
+{
+  "scripts": { "css": "tailwindcss -i web/input.css -o out.css" },
+  "devDependencies": {
+    "@tailwindcss/cli": "^4.3.5",
+    "@tailwindcss/postcss": "^4.3.5",
+    "tailwindcss": "^4.3.5"
+  }
+}-- .github/workflows/css.yml --
+run: npx @tailwindcss/cli@4.3.5 -i web/input.css --content './web/*.html'note: .github/workflows/css.yml:1:51: Tailwind 4 has no option --content. Write it into the stylesheet: @source "./web/*.html";
+note: Run npm install afterwards, which gets the packages for Tailwind 4
+note: Dockerfile:2:10: names tw.config.js, which is not there any more

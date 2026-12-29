@@ -1,0 +1,68 @@
+Variables of the project with the names that the theme has in Tailwind 4.
+
+-- input.css --
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+@layer base {
+  :root {
+    --color-cream: 31deg 40% 90%;
+    --radius-lg: 40px;
+    --text-sm: 0.875rem;
+    --spacing: 3px;
+  }
+  .own { border-radius: var(--radius-lg); padding: var(--spacing); color: theme(colors.cream) }
+}
+-- tailwind.config.js --
+module.exports = { content: ['*.html'], theme: { extend: { colors: { cream: 'hsl(var(--color-cream))' } } } }
+-- index.html --
+<p class="own bg-cream text-sm rounded-lg p-4 text-cream/50">text</p>
+
+======== afterwards
+-- input.css --
+@import "tailwindcss";
+
+@theme inline {
+  --color-cream: hsl(var(--color-cream));
+}
+
+@theme {
+  /* What Tailwind 4 has other values for. Without a line, its new one counts */
+  --font-sans: ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+  --color-gray-200: #e5e7eb;
+}
+
+@theme inline {
+  /* The project has variables with these names, which are for something else */
+  --spacing: 0.25rem;
+  --radius-lg: 0.5rem;
+}
+
+/*
+  In Tailwind 3 a border without a color was gray, and in Tailwind 4 it has the color of the
+  text. This keeps the gray ones. It can go once every border has a color.
+*/
+@layer base {
+  *,
+  ::after,
+  ::before,
+  ::backdrop,
+  ::file-selector-button {
+    border-color: var(--color-gray-200, currentcolor);
+  }
+}
+
+@layer base {
+  :root {
+    --color-cream: 31deg 40% 90%;
+    --radius-lg: 40px;
+    --text-sm: 0.875rem;
+    --spacing: 3px;
+  }
+  .own {
+    border-radius: var(--radius-lg);
+    padding: var(--spacing);
+    color: --theme(--color-cream);
+  }
+}
+-- tailwind.config.js is gone --

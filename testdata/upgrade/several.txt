@@ -1,0 +1,84 @@
+Two stylesheets with a config each, one that Sass reads, and one from Tailwind.
+
+-- a/input.css --
+@config "./one.js";
+@tailwind base;
+@tailwind utilities;
+-- a/one.js --
+module.exports = { content: ['./a/*.html'], theme: { extend: { colors: { one: '#111111' } } } }
+-- a/index.html --
+<p class="bg-one shadow-sm">text</p>
+-- b/input.css --
+@tailwind base;
+@tailwind utilities;
+-- b/tailwind.config.js --
+module.exports = { content: ['./b/*.html'], theme: { extend: { colors: { two: '#222222' } } } }
+-- b/index.html --
+<p class="bg-two shadow-sm">text</p>
+-- c/input.scss --
+@tailwind base;
+-- out.css --
+/*! tailwindcss v3.4.1 */
+.flex { display: flex }
+-- broken.css --
+.a { color: red
+
+======== afterwards
+-- a/input.css --
+@import "tailwindcss";
+
+@theme {
+  --color-one: #111111;
+}
+
+@theme {
+  /* What Tailwind 4 has other values for. Without a line, its new one counts */
+  --font-sans: ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+  --color-gray-200: #e5e7eb;
+}
+
+/*
+  In Tailwind 3 a border without a color was gray, and in Tailwind 4 it has the color of the
+  text. This keeps the gray ones. It can go once every border has a color.
+*/
+@layer base {
+  *,
+  ::after,
+  ::before,
+  ::backdrop,
+  ::file-selector-button {
+    border-color: var(--color-gray-200, currentcolor);
+  }
+}
+-- b/input.css --
+@import "tailwindcss";
+
+@theme {
+  --color-two: #222222;
+}
+
+@theme {
+  /* What Tailwind 4 has other values for. Without a line, its new one counts */
+  --font-sans: ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+  --color-gray-200: #e5e7eb;
+}
+
+/*
+  In Tailwind 3 a border without a color was gray, and in Tailwind 4 it has the color of the
+  text. This keeps the gray ones. It can go once every border has a color.
+*/
+@layer base {
+  *,
+  ::after,
+  ::before,
+  ::backdrop,
+  ::file-selector-button {
+    border-color: var(--color-gray-200, currentcolor);
+  }
+}
+-- a/one.js is gone --
+-- b/tailwind.config.js is gone --
+-- a/index.html --
+<p class="bg-one shadow-xs">text</p>-- b/index.html --
+<p class="bg-two shadow-xs">text</p>note: broken.css: stays as it is, because it can't be read: go4wind: <css input>:1:1: Unclosed block
+note: c/input.scss: stays as it is. Tailwind 4 doesn't work together with Sass, so its rules have to move to a CSS file

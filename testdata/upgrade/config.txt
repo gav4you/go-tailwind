@@ -1,0 +1,154 @@
+A config with code in it goes into the stylesheet as a whole.
+
+-- css/input.css --
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer components {
+  .btn {
+    @apply rounded px-4 shadow-sm;
+  }
+  .btn:hover {
+    color: theme('colors.brand.500');
+  }
+}
+
+@media screen(md) {
+  .wide { width: theme(spacing.4) }
+}
+-- tailwind.config.js --
+const defaultTheme = require('tailwindcss/defaultTheme')
+const sizes = [1, 2].map((n) => [`${n}x`, `${n * 10}px`])
+
+module.exports = {
+  darkMode: 'class',
+  content: ['./web/**/*.html', './vendor.txt'],
+  safelist: ['safe-me', 'mt-4', { pattern: /^text-brand-/ }],
+  blocklist: ['flex'],
+  important: true,
+  theme: {
+    screens: { md: '700px', lg: { min: '900px', max: '1200px' } },
+    container: { center: true, padding: { DEFAULT: '1rem', xl: '4rem' } },
+    extend: {
+      colors: { brand: { 500: '#123456', 600: 'rgb(var(--brand) / <alpha-value>)' } },
+      fontFamily: { sans: ['Inter', ...defaultTheme.fontFamily.sans] },
+      spacing: Object.fromEntries(sizes),
+      width: ({ theme }) => ({ side: theme('spacing.1x') }),
+      fontSize: { tiny: '10px', big: ['40px', { lineHeight: '1' }] },
+      animation: { wiggle: 'wiggle 1s infinite' },
+      keyframes: { wiggle: { '0%, 100%': { transform: 'rotate(-3deg)' }, '50%': { transform: 'rotate(3deg)' } } },
+    },
+  },
+  plugins: [require('@tailwindcss/forms')({ strategy: 'class' }), require('@tailwindcss/typography')],
+}
+-- web/index.html --
+<div class="container btn md:btn dark:bg-brand-500 bg-brand-600/50 w-side w-2x text-tiny text-big animate-wiggle font-sans lg:flex">text</div>
+-- vendor.txt --
+mt-1x
+
+======== afterwards
+-- css/input.css --
+@import 'tailwindcss' important;
+
+@plugin '@tailwindcss/forms' {
+  strategy: 'class';
+}
+
+@plugin '@tailwindcss/typography';
+
+@source inline('safe-me mt-4 text-brand-500 text-brand-500/0 text-brand-500/10 text-brand-500/100');
+@source inline('text-brand-500/15 text-brand-500/20 text-brand-500/25 text-brand-500/30 text-brand-500/35');
+@source inline('text-brand-500/40 text-brand-500/45 text-brand-500/5 text-brand-500/50 text-brand-500/55');
+@source inline('text-brand-500/60 text-brand-500/65 text-brand-500/70 text-brand-500/75 text-brand-500/80');
+@source inline('text-brand-500/85 text-brand-500/90 text-brand-500/95 text-brand-600 text-brand-600/0');
+@source inline('text-brand-600/10 text-brand-600/100 text-brand-600/15 text-brand-600/20 text-brand-600/25');
+@source inline('text-brand-600/30 text-brand-600/35 text-brand-600/40 text-brand-600/45 text-brand-600/5');
+@source inline('text-brand-600/50 text-brand-600/55 text-brand-600/60 text-brand-600/65 text-brand-600/70');
+@source inline('text-brand-600/75 text-brand-600/80 text-brand-600/85 text-brand-600/90 text-brand-600/95');
+@source not inline('flex');
+
+@custom-variant dark (&:is(.dark *));
+
+@custom-variant lg {
+  @media (1200px >= width >= 900px) {
+    @slot;
+  }
+}
+
+/*
+  Tailwind 4 has styles for hover only where there is a mouse. This keeps them for touch
+  screens too, where a tap sets them off.
+*/
+@custom-variant hover (&:hover);
+
+@utility container {
+  margin-inline: auto;
+  padding-inline: 1rem;
+}
+
+@theme {
+  --breakpoint-*: initial;
+  --breakpoint-md: 700px;
+
+  --color-brand-500: #123456;
+  --color-brand-600: rgb(var(--brand));
+
+  --font-sans: Inter, ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+
+  --spacing-1x: 10px;
+  --spacing-2x: 20px;
+
+  --width-side: 10px;
+
+  --text-tiny: 10px;
+  --text-big: 40px;
+  --text-big--line-height: 1;
+
+  --animate-wiggle: wiggle 1s infinite;
+
+  @keyframes wiggle {
+    0%, 100% {
+      transform: rotate(-3deg);
+    }
+    50% {
+      transform: rotate(3deg);
+    }
+  }
+}
+
+@theme {
+  /* What Tailwind 4 has other values for. Without a line, its new one counts */
+  --color-gray-200: #e5e7eb;
+}
+
+/*
+  In Tailwind 3 a border without a color was gray, and in Tailwind 4 it has the color of the
+  text. This keeps the gray ones. It can go once every border has a color.
+*/
+@layer base {
+  *,
+  ::after,
+  ::before,
+  ::backdrop,
+  ::file-selector-button {
+    border-color: var(--color-gray-200, currentcolor);
+  }
+}
+
+@utility btn {
+  @apply rounded px-4 shadow-xs;
+  &:hover {
+    color: var(--color-brand-500);
+  }
+}
+
+@layer utilities {
+  @media (width >= theme(--breakpoint-md)) {
+    .wide {
+      width: --spacing(4);
+    }
+  }
+}
+-- tailwind.config.js is gone --
+look: web/index.html:1:13: @media (width >= 900px) | max-width was 900px from container and is 700px from container now

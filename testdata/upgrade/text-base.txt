@@ -1,0 +1,21 @@
+A color with the name of a size.
+
+-- input.css --
+@tailwind utilities;
+-- tailwind.config.js --
+module.exports = { content: ['*.html'], theme: { extend: { colors: { base: '#eff1f5' } } } }
+-- index.html --
+<p class="text-base md:text-base">text</p>
+
+======== afterwards
+-- input.css --
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme" layer(theme);
+@import "tailwindcss/utilities" layer(utilities);
+
+@theme {
+  --color-base: #eff1f5;
+}
+-- tailwind.config.js is gone --
+-- index.html --
+<p class="text-base text-(length:--text-base)/(--text-base--line-height) md:text-base md:text-(length:--text-base)/(--text-base--line-height)">text</p>

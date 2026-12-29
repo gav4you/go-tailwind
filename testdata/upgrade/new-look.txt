@@ -1,0 +1,31 @@
+Colors, shadows and the like as Tailwind 4 has them.
+options: new-look
+
+-- input.css --
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+-- index.html --
+<input class="bg-gradient-to-r from-red-500 hover:bg-red-500 border" placeholder="Name">
+<button>OK</button>
+
+======== afterwards
+-- input.css --
+@import "tailwindcss";
+
+/*
+  In Tailwind 3 a border without a color was gray, and in Tailwind 4 it has the color of the
+  text. This keeps the gray ones. It can go once every border has a color.
+*/
+@layer base {
+  *,
+  ::after,
+  ::before,
+  ::backdrop,
+  ::file-selector-button {
+    border-color: var(--color-gray-200, currentcolor);
+  }
+}
+look: index.html:1:45: hover: was for &:hover and is for @media (hover: hover) | &:hover now
+look: index.html:1:15: background-image was linear-gradient(90deg,#ef4444,#0000) from bg-gradient-to-r and is linear-gradient(to right in oklab,#fb2c36,#0000) from bg-gradient-to-r now
+look: index.html:1:45: hover: background-color was #ef4444 from hover:bg-red-500 and is #fb2c36 from hover:bg-red-500 now
