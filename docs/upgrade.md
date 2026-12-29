@@ -82,6 +82,8 @@ If your config runs code that `go4wind` [can't read](config.md#configs-that-run-
 
 ## In Go
 
+From version 1.2 on:
+
 ```go
 res, err := go4wind.Upgrade(go4wind.Options{Dir: "."}, go4wind.UpgradeOptions{})
 if err != nil {
