@@ -22,9 +22,9 @@ The owner merges, nobody else. All of them come from `main`.
 | [#244](https://github.com/gav4you/go-tailwind/pull/244) | Reads and writes CSS as PostCSS 8.5.35 does | pass | The owner's merge |
 | [#245](https://github.com/gav4you/go-tailwind/pull/245) | Never empties the stylesheet while writing it | pass | The owner's merge |
 | [#246](https://github.com/gav4you/go-tailwind/pull/246) | Reads plugins that put marks of their own on CSS nodes | pass | The owner's merge |
-| [#254](https://github.com/gav4you/go-tailwind/pull/254) | Corrects the crash of `go4wind check` at classes such as `[color:red]/50` | see there | Its checks, then the owner's merge |
 | [#248](https://github.com/gav4you/go-tailwind/pull/248) | Tailwind's corrections for version 4 that are not released yet | red on purpose | Tailwind's release after 4.3.5. Then [these steps](research/tailwind-next.md#on-the-day-of-the-release) |
 | [#249](https://github.com/gav4you/go-tailwind/pull/249) | The same for version 3 | red on purpose | Tailwind 3.4.20, then the same steps |
+| [#254](https://github.com/gav4you/go-tailwind/pull/254) | Corrects the crash of `go4wind check` at classes such as `[color:red]/50` | see there | Its checks, then the owner's merge |
 | [#247](https://github.com/gav4you/go-tailwind/pull/247) | Keeps private sponsorships out of the logs of the workflow for sponsors | pass | An independent review, which `CLAUDE_REVIEW_SPONSOR_TRIAGE.md` on its branch describes, then the owner's merge |
 | [#168](https://github.com/gav4you/go-tailwind/pull/168) | Copies this repository into another one after each change | passed on an older `main`, in conflict now | Whether the owner still wants it, and a secret that only the owner can add |
 
