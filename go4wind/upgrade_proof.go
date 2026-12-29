@@ -1,6 +1,7 @@
 package go4wind
 
 import (
+	"cmp"
 	"fmt"
 	"maps"
 	"path/filepath"
@@ -154,7 +155,7 @@ func (u *upgrader) prove(root *upgradeSheet) {
 		}
 	}
 	if c.daisyUI != nil {
-		p.plainClasses = newOldClasses(c.alone)
+		p.plainClasses = newOldClasses(cmp.Or(c.others, c.alone))
 		p.findAnew()
 	}
 	for _, f := range c.elements {
@@ -186,7 +187,7 @@ type proof struct {
 	all      []*LookChange
 
 	needsUtility map[string]bool // those with variants or in an `@apply`
-	plainClasses *oldClasses     // without plugins, for a project with daisyUI
+	plainClasses *oldClasses     // without daisyUI, for a project with it
 	anew         []string        // selectors of rules of the project with a class of daisyUI in an @apply
 	anewClasses  []string        // those in these selectors
 }
@@ -296,21 +297,36 @@ func (p *proof) compare(file string, pairs []upgrade.Pair) {
 		target string // the part of the element that it is about, such as "before"
 	}
 	var states []state
-	of := make([]state, len(pairs))
-	for i, pair := range pairs {
-		lead, _ := upgrade.CutVariants(pair.Old, p.c.cfg.Separator)
+	stateOf := func(class, separator string) state {
+		lead, _ := upgrade.CutVariants(class, separator)
 		s := state{text: lead}
 		for lead != "" {
 			var first string
-			first, lead = upgrade.CutFirstVariant(lead, p.c.cfg.Separator)
+			first, lead = upgrade.CutFirstVariant(lead, separator)
 			s.parts = append(s.parts, first)
 			if isTarget(first) {
 				s.target += first + ":"
 			}
 		}
-		of[i] = s
 		if !slices.ContainsFunc(states, func(t state) bool { return t.text == s.text }) {
 			states = append(states, s)
+		}
+		return s
+	}
+	of := make([]state, len(pairs))
+	more := map[string]state{} // of new classes that are for more than the old one
+	for i, pair := range pairs {
+		of[i] = stateOf(pair.Old, p.c.cfg.Separator)
+		if names := strings.Fields(pair.New); len(names) > 1 {
+			for _, name := range names {
+				own := name
+				if prefix := p.c.rules.Prefix; prefix != "" {
+					own = strings.TrimPrefix(name, prefix+":")
+				}
+				if lead, _ := upgrade.CutVariants(own, ":"); strings.Count(lead, ":") > len(of[i].parts) {
+					more[name] = stateOf(own, ":")
+				}
+			}
 		}
 	}
 	for i, pair := range pairs {
@@ -327,10 +343,13 @@ func (p *proof) compare(file string, pairs []upgrade.Pair) {
 			places = append(places, pair)
 			olds = append(olds, look.Class{Name: pair.Old, Plain: p.plain(pair.Old)})
 			for _, name := range strings.Fields(pair.New) {
+				if own, ok := more[name]; ok && !p.isIn(own.parts, s.parts) {
+					continue
+				}
 				news = append(news, look.Class{Name: name, Plain: p.plain4(name)})
 			}
 		}
-		for _, d := range look.Compare(p.old.Of(olds...), p.now.Of(news...)) {
+		for _, d := range look.Compare(p.old.OfAt(p.now.Wheres(news...), olds...), p.now.OfAt(p.old.Wheres(olds...), news...)) {
 			change := &LookChange{
 				Old: d.Old.By, New: d.New.By, Variants: s.text,
 				Property: d.Property, Before: d.Old.Text, After: d.New.Text,
@@ -351,7 +370,7 @@ func (p *proof) compare(file string, pairs []upgrade.Pair) {
 			p.add(file, change, pos)
 			for _, class := range []string{change.Old, change.New} {
 				if p.u.ownNames[class] && !p.needsUtility[class] {
-					p.u.losing[class] = true
+					p.u.losing.classes[class] = true
 				}
 			}
 		}
@@ -407,6 +426,7 @@ func (p *proof) ownRules(root *upgradeSheet, classes []string) {
 		alone.CSS = daisyUIColors(alone.CSS)
 	}
 	theirs := look.New(alone.CSS)
+	theirs.TakeValues(p.old)
 	for _, where := range p.old.Rules() {
 		old := p.old.Rule(where)
 		if slices.ContainsFunc(p.anew, func(selector string) bool { return strings.Contains(where, selector) }) {
@@ -420,6 +440,7 @@ func (p *proof) ownRules(root *upgradeSheet, classes []string) {
 			if d.Old.Text == "" {
 				continue // the base styles have the same selector
 			}
+			p.u.losing.rules[where] = true
 			p.add(root.File, &LookChange{Selector: where, Property: d.Property, Before: d.Old.Text, After: d.New.Text}, 0)
 		}
 	}
@@ -436,8 +457,7 @@ func (p *proof) isIn(some, others []string) bool {
 }
 
 func (p *proof) isScreen(variant string) bool {
-	_, ok := objectOf(p.c.cfg.Theme, "screens").Get(variant)
-	return ok
+	return p.c.names4 != nil && p.c.names4.Theme("--breakpoint-"+variant) != ""
 }
 
 // isTarget reports whether a variant is for something else than the element with the class.

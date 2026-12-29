@@ -1,0 +1,90 @@
+Opacities in class names that depend on a condition, on a state, or on nothing at all.
+
+-- input.css --
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+.card { @apply bg-red-500 bg-opacity-50; }
+.lone { @apply bg-opacity-50 p-1; }
+-- page.templ --
+package page
+
+templ Page(on bool) {
+	<p class={ "p-1", templ.KV("bg-red-500 bg-opacity-50", on), templ.KV("bg-blue-500", !on) }>text</p>
+	<p class={ "bg-red-500", templ.KV("bg-opacity-50", on) }>text</p>
+	<p class={ "bg-opacity-50", templ.KV("bg-red-500", on), templ.KV("bg-blue-500", !on) }>text</p>
+	<p class="bg-red-500 hover:bg-opacity-50 focus:bg-blue-500">text</p>
+	<p class="bg-red-500 hover:bg-blue-500 bg-opacity-50 md:bg-opacity-25">text</p>
+	<p class="!bg-red-500 !bg-opacity-50 text-white text-opacity-[0.33]">text</p>
+	<p class="bg-red-500/20 bg-opacity-50">text</p>
+	<p class="bg-[#123] bg-opacity-50 border-opacity-0 border-current">text</p>
+	<p class="placeholder-red-500 placeholder-opacity-50 divide-x divide-red-500 divide-opacity-50 ring ring-opacity-20">text</p>
+	<p class="bg-transparent bg-opacity-50">text</p>
+	<p class="peer-checked:bg-opacity-50 bg-opacity-10 peer-checked:bg-red-500 group-hover:bg-blue-500">text</p>
+}
+-- tailwind.config.js --
+module.exports = { content: ['*.templ'] }
+
+======== afterwards
+-- input.css --
+@import "tailwindcss";
+
+/*
+  Tailwind 4 has styles for hover only where there is a mouse. This keeps them for touch
+  screens too, where a tap sets them off.
+*/
+@custom-variant hover (&:hover);
+
+@theme {
+  /* A ring without a color was blue in Tailwind 3 */
+  --default-ring-color: rgb(59 130 246 / 0.5);
+}
+
+@theme {
+  /* What Tailwind 4 has other values for. Without a line, its new one counts */
+  --font-sans: ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+  --color-red-500: #ef4444;
+  --color-blue-500: #3b82f6;
+  --color-gray-200: #e5e7eb;
+}
+
+/*
+  In Tailwind 3 a border without a color was gray, and in Tailwind 4 it has the color of the
+  text. This keeps the gray ones. It can go once every border has a color.
+*/
+@layer base {
+  *,
+  ::after,
+  ::before,
+  ::backdrop,
+  ::file-selector-button {
+    border-color: var(--color-gray-200, currentcolor);
+  }
+}
+
+@layer utilities {
+  .card {
+    @apply bg-red-500/50;
+  }
+  .lone {
+    @apply p-1;
+  }
+}
+-- tailwind.config.js is gone --
+-- page.templ --
+package page
+
+templ Page(on bool) {
+	<p class={ "p-1", templ.KV("bg-red-500/50", on), templ.KV("bg-blue-500", !on) }>text</p>
+	<p class={ "bg-red-500", templ.KV("bg-red-500/50", on) }>text</p>
+	<p class={ "", templ.KV("bg-red-500/50", on), templ.KV("bg-blue-500/50", !on) }>text</p>
+	<p class="bg-red-500 hover:bg-red-500/50 focus:bg-blue-500">text</p>
+	<p class="bg-red-500/50 hover:bg-blue-500 md:bg-red-500/25">text</p>
+	<p class="!bg-red-500/50 text-white/[0.33]">text</p>
+	<p class="bg-red-500/20">text</p>
+	<p class="bg-[#123]/50 border-current">text</p>
+	<p class="placeholder-red-500/50 divide-x divide-red-500/50 ring-3 ring-opacity-20">text</p>
+	<p class="bg-transparent">text</p>
+	<p class="peer-checked:bg-red-500/50 group-hover:bg-blue-500">text</p>
+}note: input.css: in an @apply: Tailwind 4 has no bg-opacity-50. Add /50 to the class for the color, which is not here
+note: page.templ:12:102: Tailwind 4 has no ring-opacity-20. Add /20 to the class for the color, which is not here

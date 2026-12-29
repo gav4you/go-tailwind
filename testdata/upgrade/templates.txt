@@ -1,0 +1,112 @@
+Class names in many kinds of files, and words that only look like them.
+
+-- input.css --
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+-- tailwind.config.js --
+module.exports = { content: ['*.html', '*.vue', '*.svelte', '*.go', '*.js'] }
+-- index.html --
+<style>.shadow { color: red }</style>
+<div class='shadow-sm outline-none "x"' id="blur" data-class="rounded-sm">shadow-sm outline-none</div>
+<div class="flex-shrink-0
+  overflow-ellipsis	decoration-clone">text</div>
+<script>
+  const a = "shadow-sm", blur = 1; el.addEventListener("blur", () => {}); el.classList.add('rounded-sm')
+  const b = `flex ${a ? 'blur-sm' : "outline-none"} drop-shadow-sm`
+</script>
+-- page.vue --
+<template><p :class="{ 'shadow-sm': on, blur: off }" class="ring">text</p></template>
+<style scoped>
+.a { @apply shadow-sm; }
+.shadow-sm { color: red }
+</style>
+-- box.svelte --
+<script>
+  // Adds a <style> block with an @apply
+  const a = 'shadow-sm'
+</script>
+<style lang="scss">
+  p { @apply shadow-sm; }
+</style>
+<style>
+  p { color: red; }
+</style>
+-- page.go --
+package page
+
+const Class = "shadow-sm \"flex\" bg-gradient-to-r"
+
+var visible = map[string]string{"blur": "blur-sm", "class": `
+  rounded-sm outline-none`}
+-- page.js --
+export const classes = ['shadow-sm', "outline-none"], x = { shadow: 1, 'blur-sm': true }
+
+======== afterwards
+-- input.css --
+@import "tailwindcss";
+
+@theme {
+  /* A ring without a color was blue in Tailwind 3 */
+  --default-ring-color: rgb(59 130 246 / 0.5);
+}
+
+@theme {
+  /* What Tailwind 4 has other values for. Without a line, its new one counts */
+  --font-sans: ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+  --color-gray-200: #e5e7eb;
+}
+
+/*
+  In Tailwind 3 a border without a color was gray, and in Tailwind 4 it has the color of the
+  text. This keeps the gray ones. It can go once every border has a color.
+*/
+@layer base {
+  *,
+  ::after,
+  ::before,
+  ::backdrop,
+  ::file-selector-button {
+    border-color: var(--color-gray-200, currentcolor);
+  }
+}
+-- tailwind.config.js is gone --
+-- box.svelte --
+<script>
+  // Adds a <style> block with an @apply
+  const a = 'shadow-xs'
+</script>
+<style lang="scss">
+  p { @apply shadow-sm; }
+</style>
+<style>
+  p { color: red; }
+</style>-- index.html --
+<style>.shadow { color: red }</style>
+<div class='shadow-xs outline-hidden "x"' id="blur" data-class="rounded-xs">shadow-xs outline-hidden</div>
+<div class="flex-shrink-0
+  overflow-ellipsis	decoration-clone">text</div>
+<script>
+  const a = "shadow-xs", blur = 1; el.addEventListener("blur", () => {}); el.classList.add('rounded-xs')
+  const b = `flex ${a ? 'blur-xs' : "outline-hidden"} drop-shadow-xs`
+</script>-- page.go --
+package page
+
+const Class = "shadow-xs \"flex\" bg-linear-to-r/srgb"
+
+var visible = map[string]string{"blur": "blur-xs", "class": `
+  rounded-xs outline-hidden`}-- page.js --
+export const classes = ['shadow-xs', "outline-hidden"], x = { shadow: 1, 'blur-xs': true }
+-- page.vue --
+<template><p :class="{ 'shadow-xs': on, blur: off }" class="ring-3">text</p></template>
+<style scoped>
+@reference "./input.css";
+
+.a {
+  @apply shadow-xs;
+}
+
+.shadow-xs {
+  color: red;
+}
+</style>note: box.svelte: has a <style> with an @apply or theme(…) that has to be changed by hand: it is no plain CSS

@@ -65,4 +65,16 @@ func TestUpgradeCommand(t *testing.T) {
 		t.Error("the config is still there")
 	}
 	check(2, "", `the project is for Tailwind 4 already, because input.css has @import "tailwindcss"`)
+
+	// One without pages, but with a script
+	for name, text := range map[string]string{"input.css": "@tailwind utilities;\n", "Makefile": "css:\n\ttailwindcss -i input.css --postcss\n"} {
+		if err := os.WriteFile(name, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Remove("page.html"); err != nil {
+		t.Fatal(err)
+	}
+	check(1, "", "To look at (1):\n  Makefile:2:27: Tailwind 4 has no option --postcss")
+	check(1, "", "No classes were compared, so look at the pages before you go on.")
 }

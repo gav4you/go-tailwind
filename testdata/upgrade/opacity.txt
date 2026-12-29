@@ -26,6 +26,6 @@ Classes such as bg-opacity-50, which Tailwind 4 does not have.
 }
 -- index.html --
 <p class="bg-black/50 text-red-500/75 border-blue-500/20">text</p>
-<p class="bg-white hover:bg-white/50 md:bg-red-500">text</p>
+<p class="bg-white hover:bg-white/50 md:hover:bg-red-500/50 md:bg-red-500">text</p>
 <p class="{{ .Color }} bg-opacity-50">text</p>
 note: index.html:3:24: Tailwind 4 has no bg-opacity-50. Add /50 to the class for the color, which is not here

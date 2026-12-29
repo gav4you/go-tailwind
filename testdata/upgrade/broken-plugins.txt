@@ -1,0 +1,96 @@
+Plugins that stop Tailwind 4 go out of a config that stays, and what they did is written out.
+
+-- input.css --
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+-- old.js --
+const plugin = require('tailwindcss/plugin')
+module.exports = plugin(({ addVariant, addUtilities, matchUtilities }) => {
+  addVariant('wide', '@media (min-width: 999px)')
+  addVariant('wide-hover', '@media (min-width: 999px) { &:hover }')
+  addVariant('a b', '&:hover')
+  addUtilities({ '.old': { color: 'red' }, '.old > p': { color: 'blue' } })
+  matchUtilities({ gap2: (value) => ({ gap: value }) }, { values: { big: '9px' } })
+})
+-- mine.js --
+module.exports = ({ addUtilities }) => addUtilities({ '.mine': { color: 'green' } })
+-- tailwind.config.js --
+module.exports = {
+  content: ['*.html'],
+  daisyui: { themes: ['light'] },
+  plugins: [
+    require('./old.js'),
+    require('./mine.js'),
+    require('daisyui'),
+    ({ addVariant }) => addVariant('not good', '&:hover'),
+  ],
+}
+-- index.html --
+<div class="wide:flex wide-hover:flex old gap2-big mine md:old btn"><p>text</p></div>
+
+======== afterwards
+-- input.css --
+@import "tailwindcss";
+
+@plugin "./mine.js";
+
+@plugin "daisyui" {
+  themes: light --default;
+}
+
+/*
+  Tailwind 4 has styles for hover only where there is a mouse. This keeps them for touch
+  screens too, where a tap sets them off.
+*/
+@custom-variant hover (&:hover);
+
+@custom-variant wide {
+  @media (min-width: 999px) {
+    @slot;
+  }
+}
+
+@custom-variant wide-hover {
+  @media (min-width: 999px) {
+    &:hover {
+      @slot;
+    }
+  }
+}
+
+@theme {
+  /* What Tailwind 4 has other values for. Without a line, its new one counts */
+  --font-sans: ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+  --color-gray-200: #e5e7eb;
+}
+
+/*
+  In Tailwind 3 a border without a color was gray, and in Tailwind 4 it has the color of the
+  text. This keeps the gray ones. It can go once every border has a color.
+*/
+@layer base {
+  *,
+  ::after,
+  ::before,
+  ::backdrop,
+  ::file-selector-button {
+    border-color: var(--color-gray-200, currentcolor);
+  }
+}
+
+/* What a plugin for Tailwind 3 did, which Tailwind 4 can't run */
+@utility old {
+  color: red;
+
+  & > p {
+    color: blue;
+  }
+}
+
+@utility gap2-big {
+  gap: 9px;
+}
+-- tailwind.config.js is gone --
+note: tailwind.config.js: a plugin of the config doesn't work with Tailwind 4, so it is left out, and the stylesheet has what the project uses of it: tailwind.config.js:8:25: `addVariant('not good')` defines an invalid variant name. Variants should only contain alphanumeric, dashes, or underscore characters and start with a lowercase letter or number.
+note: tailwind.config.js: the plugin ./old.js doesn't work with Tailwind 4, so it is left out, and the stylesheet has what the project uses of it: old.js:5:3: `addVariant('a b')` defines an invalid variant name. Variants should only contain alphanumeric, dashes, or underscore characters and start with a lowercase letter or number.

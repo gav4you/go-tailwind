@@ -43,10 +43,18 @@ func (p Package) Upgrade(src string) (text string, ok bool) {
 		return src, false
 	}
 	text = lead + src
+	known := map[string]bool{}
+	for _, section := range root.Props {
+		if list, isObject := section.Value.(*jsread.Object); isObject && isDependencies(section.Name) {
+			for _, d := range list.Props {
+				known[d.Name] = true
+			}
+		}
+	}
 	var edits []textEdit
 	for _, section := range root.Props {
 		list, isObject := section.Value.(*jsread.Object)
-		if !isObject || !strings.HasSuffix(strings.ToLower(section.Name), "dependencies") {
+		if !isObject || !isDependencies(section.Name) {
 			continue
 		}
 		at := slices.IndexFunc(list.Props, func(d jsread.Prop) bool { return d.Name == tailwindPlugin })
@@ -75,7 +83,7 @@ func (p Package) Upgrade(src string) (text string, ok bool) {
 		version, _ := old.(string)
 		var added []string
 		for _, name := range p.Added {
-			if !slices.Contains(added, name) && !strings.Contains(src, `"`+name+`":`) {
+			if !slices.Contains(added, name) && !known[name] {
 				added = append(added, name)
 			}
 		}
@@ -101,6 +109,10 @@ func (p Package) Upgrade(src string) (text string, ok bool) {
 	}
 	e := postCSSEditor{src: text, edits: edits}
 	return strings.TrimPrefix(e.apply(), lead), true
+}
+
+func isDependencies(section string) bool {
+	return strings.HasSuffix(strings.ToLower(section), "dependencies")
 }
 
 // newer returns a range of versions that begins with target, unless it does so already.

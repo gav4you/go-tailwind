@@ -1,0 +1,82 @@
+Rules of the project for elements that a plugin has rules for too. In Tailwind 4 those of the
+plugin come last, so the ones of the project go into the layer after that.
+
+-- input.css --
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+@layer base {
+  /* Fields */
+  [type="text"],
+  select { @apply rounded-lg border-blue-500; }
+  h1 { @apply text-2xl; }
+}
+@layer base { textarea { @apply p-1; } }
+.bg-red { color: red; }
+-- tailwind.config.js --
+module.exports = { content: ['*.html'], plugins: [require('@tailwindcss/forms')] }
+-- index.html --
+<form class="bg-red p-2"><input type="text" class="border-red-500"><select></select></form>
+
+======== afterwards
+-- input.css --
+@import "tailwindcss";
+
+@plugin "@tailwindcss/forms";
+
+/*
+  Tailwind 4 has styles for hover only where there is a mouse. This keeps them for touch
+  screens too, where a tap sets them off.
+*/
+@custom-variant hover (&:hover);
+
+@theme {
+  /* What Tailwind 4 has other values for. Without a line, its new one counts */
+  --font-sans: ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+  --color-red-500: #ef4444;
+  --color-blue-500: #3b82f6;
+  --color-blue-600: #2563eb;
+  --color-gray-200: #e5e7eb;
+  --color-gray-500: #6b7280;
+}
+
+/*
+  In Tailwind 3 a border without a color was gray, and in Tailwind 4 it has the color of the
+  text. This keeps the gray ones. It can go once every border has a color.
+*/
+@layer base {
+  *,
+  ::after,
+  ::before,
+  ::backdrop,
+  ::file-selector-button {
+    border-color: var(--color-gray-200, currentcolor);
+  }
+}
+
+@layer base {
+  h1 {
+    @apply text-2xl;
+  }
+}
+
+@layer components {
+  /* Fields */
+  [type="text"],
+  select {
+    @apply rounded-lg border-blue-500;
+  }
+}
+
+@layer components {
+  textarea {
+    @apply p-1;
+  }
+}
+
+@layer utilities {
+  .bg-red {
+    color: red;
+  }
+}
+-- tailwind.config.js is gone --

@@ -18,6 +18,8 @@ type Plugin struct {
 	// IsOther says that it can't be written in a stylesheet: a function in the config, or one
 	// with options that aren't plain values.
 	IsOther bool
+	// IsCalled says that the config calls what the module has, as in `require("x")({ a: 1 })`.
+	IsCalled bool
 	// IsText says that it is only a text, such as the name of a plugin for Prettier, which
 	// Tailwind 3 passed over.
 	IsText bool
@@ -249,7 +251,7 @@ func readPlugin(n jsread.Node, modules map[string]string) Plugin {
 	if !ok {
 		return Plugin{IsOther: true}
 	}
-	p := Plugin{Name: module(call.Fn)}
+	p := Plugin{Name: module(call.Fn), IsCalled: true}
 	if p.Name == "" || len(call.Args) > 1 {
 		return Plugin{Name: p.Name, IsOther: true}
 	}

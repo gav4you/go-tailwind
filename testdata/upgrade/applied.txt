@@ -1,0 +1,72 @@
+Classes in no layer that an @apply takes, which needs a @utility for that.
+
+-- input.css --
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+/* A chip */
+.chip { padding: 1px; }
+.chip:hover, .dot { color: red; }
+@media print { .chip { display: none; } }
+.box .chip { margin: 0; }
+.alone { color: blue; }
+.tag { @apply chip dot !important; }
+-- index.html --
+<p class="tag chip alone">text</p>
+
+======== afterwards
+-- input.css --
+@import "tailwindcss";
+
+/*
+  Tailwind 4 has styles for hover only where there is a mouse. This keeps them for touch
+  screens too, where a tap sets them off.
+*/
+@custom-variant hover (&:hover);
+
+@theme {
+  /* What Tailwind 4 has other values for. Without a line, its new one counts */
+  --font-sans: ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+  --color-gray-200: #e5e7eb;
+}
+
+/*
+  In Tailwind 3 a border without a color was gray, and in Tailwind 4 it has the color of the
+  text. This keeps the gray ones. It can go once every border has a color.
+*/
+@layer base {
+  *,
+  ::after,
+  ::before,
+  ::backdrop,
+  ::file-selector-button {
+    border-color: var(--color-gray-200, currentcolor);
+  }
+}
+
+/* A chip */
+@utility chip {
+  padding: 1px;
+  &:hover {
+    color: red;
+  }
+  @media print {
+    display: none;
+  }
+  .box & {
+    margin: 0;
+  }
+}
+
+@utility dot {
+  color: red;
+}
+
+@layer utilities {
+  .alone {
+    color: blue;
+  }
+  .tag {
+    @apply chip! dot!;
+  }
+}

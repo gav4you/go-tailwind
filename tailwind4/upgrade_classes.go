@@ -152,13 +152,6 @@ func (u *Upgrader) lostSize(name string) string {
 	return ""
 }
 
-// Sort is [Compiler.SortClasses].
-func (u *Upgrader) Sort(classes []string) []string {
-	sorted := classes
-	u.z.try(func() { sorted = u.ds.sortClasses(classes) })
-	return sorted
-}
-
 func (u *Upgrader) upgrade(old string) string {
 	name := old
 	for _, step := range []func(*Upgrader, string) string{

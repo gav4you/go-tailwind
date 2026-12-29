@@ -1,8 +1,7 @@
 package go4wind
 
 import (
-	"slices"
-
+	"github.com/gav4you/go4wind/internal/look"
 	"github.com/gav4you/go4wind/internal/upgrade"
 	"github.com/gav4you/go4wind/tailwind"
 )
@@ -63,7 +62,8 @@ func (o *oldClasses) sets(class, property string) string {
 	return ""
 }
 
-// compare says which of two variants has its rules later.
+// compare says which of two variants wins where a class with each of them sets the same: it is
+// negative when that is b, because its selector counts more or its rules come later.
 func (o *oldClasses) compare(a, b string) int {
 	if a == b {
 		return 0
@@ -72,17 +72,7 @@ func (o *oldClasses) compare(a, b string) int {
 	order, ok := o.order[key]
 	if !ok {
 		names := []string{o.withVariants(a), o.withVariants(b)}
-		at := []int{-1, -1}
-		i := 0
-		o.build(names...).WalkRules(func(n *tailwind.Node) {
-			i++
-			for j, name := range names {
-				if upgrade.HasClass(n.Selector, name) {
-					at[j] = i
-				}
-			}
-		})
-		order = at[0] - at[1]
+		order = look.New(o.build(names...).String()).Weighs(names[0], names[1])
 		o.order[key] = order
 	}
 	return order
@@ -101,7 +91,7 @@ func (u *upgrader) elements(c *upgradeConfig) []upgrade.Element {
 		return nil
 	}
 	if c.opacity == nil {
-		variants := map[string]string{}
+		order := map[[2]string]int{}
 		c.opacity = &upgrade.Opacity{
 			Prefix:    c.cfg.Prefix,
 			Separator: c.cfg.Separator,
@@ -112,13 +102,12 @@ func (u *upgrader) elements(c *upgradeConfig) []upgrade.Element {
 				if a == b {
 					return 0
 				}
-				for _, v := range []string{a, b} {
-					if _, ok := variants[v]; !ok {
-						variants[v] = c.names.Class(c.old.withVariants(v))
-					}
+				key := [2]string{a, b}
+				if _, ok := order[key]; !ok {
+					names := []string{c.names.Class(c.old.withVariants(a)), c.names.Class(c.old.withVariants(b))}
+					order[key] = look.New(c.names.CSS(names...)).Weighs(names[0], names[1])
 				}
-				sorted := c.names.Sort([]string{variants[a], variants[b]})
-				return slices.Index(sorted, variants[a]) - slices.Index(sorted, variants[b])
+				return order[key]
 			},
 		}
 	}

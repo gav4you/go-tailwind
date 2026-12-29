@@ -51,6 +51,9 @@ type Rules struct {
 	// Plain are classes that stay rules in their layer, because they would lose against others
 	// as a `@utility`, which Tailwind sorts by what it does.
 	Plain map[string]bool
+	// IsLate reports whether a rule in the base layer, by one of its selectors, would lose
+	// against those of a plugin, which come last in it.
+	IsLate func(selector string) bool
 	// Elements changes the classes of an `@apply` that only change together. What it has to
 	// say goes to Note.
 	Elements []Element
@@ -291,6 +294,9 @@ func (s *Sheet) Upgrade(names Names, r Rules, isRoot bool) string {
 	s.replaceScreens(names)
 	s.makeUtilities(r.Applied, r.Plain)
 	s.addLayers()
+	if r.IsLate != nil {
+		s.moveLate(r.IsLate)
+	}
 	s.replaceDirectives(r)
 	s.sort()
 	if isRoot {
@@ -350,6 +356,11 @@ func (s *Sheet) upgradeApply(names Names, r Rules) {
 		for _, e := range r.Elements {
 			e.Upgrade(classes, func(_ *Class, message string) { r.Note(message) })
 		}
+		for _, c := range classes {
+			if len(r.Elements) > 0 && !c.Changed && oldOpacity.MatchString(c.Name) {
+				c.Replace("") // Tailwind 4 stops at a class that it doesn't know
+			}
+		}
 		var b strings.Builder
 		for i, c := range classes {
 			for j, word := range strings.Fields(cmpNew(c)) {
@@ -370,6 +381,8 @@ func (s *Sheet) upgradeApply(names Names, r Rules) {
 		}
 	})
 }
+
+var oldOpacity = lazyregexp.New(`(?:^|[:!-])(?:bg|text|border|divide|ring|placeholder)-opacity-[^:]+$`)
 
 var spaces = lazyregexp.New(`\s+`)
 
@@ -411,6 +424,45 @@ func replaceThemeIn(n *tailwind.Node, names Names) {
 	}
 	for _, c := range n.Nodes {
 		replaceThemeIn(c, names)
+	}
+}
+
+// moveLate takes rules from the base layer to the one for components.
+func (s *Sheet) moveLate(isLate func(selector string) bool) {
+	for _, layer := range slices.Clone(s.root.Nodes) {
+		if layer.Type != tailwind.AtRuleNode || layer.Name != "layer" || strings.TrimSpace(layer.Params) != "base" {
+			continue
+		}
+		wrapper := tailwind.NewAtRule("layer", "components")
+		wrapper.HasBody = true
+		var comments []*tailwind.Node
+		for _, n := range slices.Clone(layer.Nodes) {
+			if n.Type == tailwind.CommentNode {
+				comments = append(comments, n)
+				continue
+			}
+			if n.Type == tailwind.RuleNode && slices.ContainsFunc(n.Selectors(), isLate) {
+				for _, n := range append(comments, n) {
+					n.Remove()
+					wrapper.Append(n)
+				}
+			}
+			comments = nil
+		}
+		if len(wrapper.Nodes) == 0 {
+			continue
+		}
+		wrapper.Before, wrapper.BeforeSet = "\n\n", true
+		if len(layer.Nodes) == 0 {
+			s.root.InsertBefore(layer, wrapper)
+			layer.Remove()
+			continue
+		}
+		if i := s.root.Index(layer); i+1 < len(s.root.Nodes) {
+			s.root.InsertBefore(s.root.Nodes[i+1], wrapper)
+		} else {
+			s.root.Append(wrapper)
+		}
 	}
 }
 
@@ -575,10 +627,19 @@ func (s *Sheet) replaceDirectives(r Rules) {
 	}
 	// Another order than Tailwind's
 	if i, j := slices.Index(order, "utilities"), slices.Index(order, "base"); i >= 0 && j > i {
-		s.root.Prepend(statement("layer", "theme, components, utilities, base"))
+		s.prepend(statement("layer", "theme, components, utilities, base"))
 	} else if len(lines) > 1 || within != "" {
-		s.root.Prepend(statement("layer", "theme, base, components, utilities"))
+		s.prepend(statement("layer", "theme, base, components, utilities"))
 	}
+}
+
+// prepend puts a rule at the start, where only `@charset` can stand before it.
+func (s *Sheet) prepend(n *tailwind.Node) {
+	if len(s.root.Nodes) > 1 && s.root.Nodes[0].Name == "charset" {
+		s.root.InsertBefore(s.root.Nodes[1], n)
+		return
+	}
+	s.root.Prepend(n)
 }
 
 // importPlace is findTargetNode: an `@import` can't come after other rules.

@@ -1,0 +1,96 @@
+The rules of Tailwind in another order, and old directives.
+
+-- input.css --
+@charset "utf-8";
+@tailwind utilities;
+@tailwind components;
+@tailwind base;
+@variants hover, focus { .v { color: red; } }
+@responsive { .r { color: blue !important; } }
+@layer utilities {
+  .empty {}
+  .one, .two { color: green; }
+  .three:hover .four { color: pink; }
+}
+@screen md { .s { color: red; } }
+.m { margin: theme('spacing.4') -theme(spacing.2); }
+-- index.html --
+<p class="v r one md:two three four s m md:r">text</p>
+
+======== afterwards
+-- input.css --
+@charset "utf-8";
+@layer theme, components, utilities, base;
+@import "tailwindcss";
+
+/*
+  Tailwind 4 has styles for hover only where there is a mouse. This keeps them for touch
+  screens too, where a tap sets them off.
+*/
+@custom-variant hover (&:hover);
+
+@theme {
+  /* What Tailwind 4 has other values for. Without a line, its new one counts */
+  --font-sans: ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+  --color-gray-200: #e5e7eb;
+}
+
+/*
+  In Tailwind 3 a border without a color was gray, and in Tailwind 4 it has the color of the
+  text. This keeps the gray ones. It can go once every border has a color.
+*/
+@layer base {
+  *,
+  ::after,
+  ::before,
+  ::backdrop,
+  ::file-selector-button {
+    border-color: var(--color-gray-200, currentcolor);
+  }
+}
+
+@utility v {
+  color: red;
+}
+
+@utility one {
+  color: green;
+}
+
+@utility two {
+  color: green;
+}
+
+@utility three {
+  &:hover .four {
+    color: pink;
+  }
+}
+
+@utility four {
+  .three:hover & {
+    color: pink;
+  }
+}
+
+@layer base {
+  .r {
+    color: blue !important;
+  }
+}
+
+@layer utilities {
+  .empty {
+  }
+}
+
+@layer base {
+  @media (width >= theme(--breakpoint-md)) {
+    .s {
+      color: red;
+    }
+  }
+  .m {
+    margin: --spacing(4) -theme(spacing.2);
+  }
+}

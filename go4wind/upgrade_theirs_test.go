@@ -69,7 +69,7 @@ func TestUpgradeTheirs(t *testing.T) {
 			Compared    int
 		}{Name: j.Name}
 		err := guard(func() error {
-			u := &upgrader{o: o, losing: map[string]bool{}, sheets: map[string]*upgradeSheet{}, configs: map[string]*upgradeConfig{}, texts: map[string]*UpgradedFile{}}
+			u := &upgrader{o: o, losing: losers{map[string]bool{}, map[string]bool{}}, sheets: map[string]*upgradeSheet{}, configs: map[string]*upgradeConfig{}, texts: map[string]*UpgradedFile{}}
 			roots, err := u.change()
 			if err != nil {
 				return err

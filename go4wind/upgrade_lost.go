@@ -20,7 +20,10 @@ func (u *upgrader) replaceLost(c *upgradeConfig) {
 		return
 	}
 	var variants, classes []string
-	alone := newOldClasses(c.alone)
+	alone, old := newOldClasses(c.alone), c.old
+	if c.others != nil {
+		old = newOldClasses(c.others)
+	}
 	for name := range ruledClasses(c.before) {
 		lead, plain := upgrade.CutVariants(name, c.cfg.Separator)
 		for lead != "" {
@@ -30,7 +33,7 @@ func (u *upgrader) replaceLost(c *upgradeConfig) {
 				variants = append(variants, variant)
 			}
 		}
-		if c.daisyUI == nil && !slices.Contains(classes, plain) && c.old.has(plain) && !alone.has(plain) && !c.names.Has(c.names.Class(plain)) {
+		if !slices.Contains(classes, plain) && old.has(plain) && !alone.has(plain) && !c.names.Has(c.names.Class(plain)) {
 			classes = append(classes, plain)
 		}
 	}
@@ -46,7 +49,7 @@ func (u *upgrader) replaceLost(c *upgradeConfig) {
 		}
 	}
 	if len(classes) > 0 {
-		if css := upgrade.Utilities(c.old.build(classes...).String()); css != "" {
+		if css := upgrade.Utilities(old.build(classes...).String()); css != "" {
 			c.rules.Utilities = append(c.rules.Utilities, "/* What a plugin for Tailwind 3 did, which Tailwind 4 can't run */\n"+css)
 		}
 	}

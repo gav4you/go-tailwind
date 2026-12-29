@@ -1,0 +1,88 @@
+A config with colors from Tailwind, a plugin with options of its own, and sizes without line
+heights.
+
+-- input.css --
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+-- tailwind.config.js --
+const colors = require('tailwindcss/colors')
+module.exports = {
+  content: { files: ['./**/*.html', '!./node_modules', './{a,b'], relative: true },
+  theme: {
+    fontSize: { big: '40px', huge: ['50px', '60px'] },
+    extend: { colors: { brand: colors.sky, line: colors.gray[300] } },
+  },
+  plugins: [require('./own.js')({ size: 3 })],
+}
+-- own.js --
+module.exports = (options) => ({ addUtilities, theme }) => addUtilities({ '.own': { width: options.size + 'px', color: theme('colors.sky.500') } })
+-- index.html --
+<div class="text-big text-huge own bg-brand-500 border-line text-sky-300">text</div>
+
+======== afterwards
+-- input.css --
+@import "tailwindcss";
+
+@config "./tailwind.config.js";
+
+@theme {
+  /* What the config had in Tailwind 3, and does not have in Tailwind 4 */
+  --color-brand-50: #f0f9ff;
+  --color-brand-100: #e0f2fe;
+  --color-brand-200: #bae6fd;
+  --color-brand-300: #7dd3fc;
+  --color-brand-400: #38bdf8;
+  --color-brand-500: #0ea5e9;
+  --color-brand-600: #0284c7;
+  --color-brand-700: #0369a1;
+  --color-brand-800: #075985;
+  --color-brand-900: #0c4a6e;
+  --color-brand-950: #082f49;
+  --color-line: #d1d5db;
+}
+
+@theme {
+  /* What Tailwind 4 has other values for. Without a line, its new one counts */
+  --font-sans: ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+  --color-sky-50: #f0f9ff;
+  --color-sky-100: #e0f2fe;
+  --color-sky-200: #bae6fd;
+  --color-sky-300: #7dd3fc;
+  --color-sky-400: #38bdf8;
+  --color-sky-500: #0ea5e9;
+  --color-sky-600: #0284c7;
+  --color-sky-700: #0369a1;
+  --color-sky-800: #075985;
+  --color-sky-900: #0c4a6e;
+  --color-sky-950: #082f49;
+  --color-gray-50: #f9fafb;
+  --color-gray-100: #f3f4f6;
+  --color-gray-200: #e5e7eb;
+  --color-gray-300: #d1d5db;
+  --color-gray-400: #9ca3af;
+  --color-gray-500: #6b7280;
+  --color-gray-600: #4b5563;
+  --color-gray-700: #374151;
+  --color-gray-800: #1f2937;
+  --color-gray-900: #111827;
+  --color-gray-950: #030712;
+}
+
+/*
+  In Tailwind 3 a border without a color was gray, and in Tailwind 4 it has the color of the
+  text. This keeps the gray ones. It can go once every border has a color.
+*/
+@layer base {
+  *,
+  ::after,
+  ::before,
+  ::backdrop,
+  ::file-selector-button {
+    border-color: var(--color-gray-200, currentcolor);
+  }
+}
+note: tailwind.config.js: stays, and the stylesheet loads it, because a plugin is written in it or has options that a stylesheet can't have
+note: tailwind.config.js: has a pattern in its content that Tailwind 4 can't read: the pattern "/{a,b" of a source is not valid: a `{` without a `}`
+look: index.html:1:32: color was #0ea5e9 from own and is #7dd3fc from text-sky-300 now
+look: index.html:1:13: font-size was 50px from text-huge and is 40px from text-big now

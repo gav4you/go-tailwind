@@ -397,6 +397,13 @@ func (u *Upgrader) Theme(variable string) string {
 	return value
 }
 
+// IsInline reports whether a variable is only a name for a value: one from a config or a plugin
+// is in no rule of the CSS.
+func (u *Upgrader) IsInline(variable string) bool {
+	_, v := u.ds.theme.findKey([]string{variable})
+	return v != nil && v.options&themeInline != 0
+}
+
 // WithPrefix returns the name that a variable of the theme has in the CSS: `--tw-color-red-500`
 // for `--color-red-500` in a project with the prefix `tw`.
 func (u *Upgrader) WithPrefix(variable string) string { return u.ds.theme.prefixKey(variable) }

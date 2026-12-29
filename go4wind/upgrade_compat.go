@@ -67,6 +67,9 @@ func (u *upgrader) addCompatible(c *upgradeConfig) {
 	}
 	color := func(name, otherwise string) string {
 		if !u.uo.likeTailwind { // whose tool forgets the prefix, so that all borders lose their gray
+			if c.names.IsInline(name) && (c.rules.Config == nil || !strings.Contains(c.rules.Config.Theme, name+":")) {
+				return "--theme(" + name + ", " + otherwise + ")"
+			}
 			name = c.names.WithPrefix(name)
 		}
 		return "var(" + name + ", " + otherwise + ")"
@@ -209,6 +212,7 @@ func hasFuture(config *tailwind.Obj, name string) bool {
 
 var (
 	definedVariable = lazyregexp.New(`(?m)^\s*(--[\w-]+):`)
+	capital         = lazyregexp.New(`[A-Z]`)
 	variableLine    = lazyregexp.New(`(?m)^\s*--[\w-]+:.*$`)
 )
 
@@ -228,9 +232,16 @@ func (u *upgrader) addMissing(root *upgradeSheet, names *tailwind4.Upgrader) boo
 	if c.theme == "" || u.uo.likeTailwind {
 		return false
 	}
+	loadsColors := !u.uo.NewLook && strings.Contains(c.src, "tailwindcss/colors")
 	var lines []string
 	for _, m := range themeLine.FindAllStringSubmatch(c.theme, -1) {
-		if m[2] != "initial" && names.Theme(m[1]) == "" {
+		isForPlugin := slices.ContainsFunc(c.left, func(section string) bool {
+			return strings.HasPrefix(m[1], "--"+strings.ToLower(capital.ReplaceAllString(strings.TrimPrefix(section, "theme."), "-$0"))+"-")
+		})
+		now := names.Theme(m[1])
+		// The colors that the config loads are those of Tailwind 4 now
+		isOther := loadsColors && strings.HasPrefix(m[1], "--color-") && !look.IsSame(now, m[2])
+		if m[2] != "initial" && !isForPlugin && (now == "" || isOther) {
 			lines = append(lines, m[1]+": "+m[2]+";")
 		}
 	}
@@ -238,7 +249,7 @@ func (u *upgrader) addMissing(root *upgradeSheet, names *tailwind4.Upgrader) boo
 	if len(lines) == 0 || s == nil {
 		return false
 	}
-	s.AddTheme("", append([]string{"/* What the config has, and Tailwind 4 doesn't read there */"}, lines...))
+	s.AddTheme("", append([]string{"/* What the config had in Tailwind 3, and does not have in Tailwind 4 */"}, lines...))
 	u.texts[s.File].New = s.String()
 	return true
 }

@@ -1,0 +1,58 @@
+A theme for the typography plugin, which a stylesheet can't have.
+
+-- input.css --
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+-- tailwind.config.js --
+module.exports = {
+  darkMode: ['class', '[data-mode="dark"]'],
+  content: ['*.html'],
+  theme: { extend: { typography: { DEFAULT: { css: { color: '#123456', a: { color: 'red' } } } } } },
+  plugins: [require('@tailwindcss/typography')],
+}
+-- index.html --
+<div class="prose dark:prose-invert prose-a:underline">text</div>
+
+======== afterwards
+-- input.css --
+@import "tailwindcss";
+
+@config "./tailwind.config.js";
+
+@theme {
+  /* What Tailwind 4 has other values for. Without a line, its new one counts */
+  --font-sans: ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+  --color-gray-200: #e5e7eb;
+}
+
+/*
+  In Tailwind 3 a border without a color was gray, and in Tailwind 4 it has the color of the
+  text. This keeps the gray ones. It can go once every border has a color.
+*/
+@layer base {
+  *,
+  ::after,
+  ::before,
+  ::backdrop,
+  ::file-selector-button {
+    border-color: var(--color-gray-200, currentcolor);
+  }
+}
+note: tailwind.config.js: stays, and the stylesheet loads it, because a stylesheet can't have theme.typography
+look: index.html:1:13: & :not([class~="not-prose"], [class~="not-prose"] *)[class~="lead"] | color was #4b5563 from prose and is #4a5565 from prose now
+look: index.html:1:13: & figcaption:not([class~="not-prose"], [class~="not-prose"] *) | color was #6b7280 from prose and is #6a7282 from prose now
+look: index.html:1:13: & ol>li:not([class~="not-prose"], [class~="not-prose"] *)::marker | color was #6b7280 from prose and is #6a7282 from prose now
+look: index.html:1:13: & pre:not([class~="not-prose"], [class~="not-prose"] *) | background-color was #1f2937 from prose and is #1e2939 from prose now
+look: index.html:1:13: dark: & :not([class~="not-prose"], [class~="not-prose"] *)[class~="lead"] | color was #9ca3af from prose and is #99a1af from prose now
+look: index.html:1:13: dark: & blockquote:not([class~="not-prose"], [class~="not-prose"] *) | border-left-color was #374151 from prose and is #364153 from prose now
+look: index.html:1:13: dark: & figcaption:not([class~="not-prose"], [class~="not-prose"] *) | color was #9ca3af from prose and is #99a1af from prose now
+look: index.html:1:13: dark: & hr:not([class~="not-prose"], [class~="not-prose"] *) | border-bottom-color was #374151 from prose and is #364153 from prose now
+look: index.html:1:13: dark: & hr:not([class~="not-prose"], [class~="not-prose"] *) | border-left-color was #374151 from prose and is #364153 from prose now
+look: index.html:1:13: dark: & hr:not([class~="not-prose"], [class~="not-prose"] *) | border-right-color was #374151 from prose and is #364153 from prose now
+look: index.html:1:13: dark: & hr:not([class~="not-prose"], [class~="not-prose"] *) | border-top-color was #374151 from prose and is #364153 from prose now
+look: index.html:1:13: dark: & ol>li:not([class~="not-prose"], [class~="not-prose"] *)::marker | color was #9ca3af from prose and is #99a1af from prose now
+look: index.html:1:13: dark: & tbody tr:not([class~="not-prose"], [class~="not-prose"] *) | border-bottom-color was #374151 from prose and is #364153 from prose now
+look: index.html:1:13: dark: & tfoot:not([class~="not-prose"], [class~="not-prose"] *) | border-top-color was #4b5563 from prose and is #4a5565 from prose now
+look: index.html:1:13: dark: & thead:not([class~="not-prose"], [class~="not-prose"] *) | border-bottom-color was #4b5563 from prose and is #4a5565 from prose now
+look: index.html:1:13: dark: & ul>li:not([class~="not-prose"], [class~="not-prose"] *)::marker | color was #4b5563 from prose and is #4a5565 from prose now

@@ -13,6 +13,8 @@ import (
 	"github.com/gav4you/go4wind/internal/edit"
 	"github.com/gav4you/go4wind/internal/filekind"
 	"github.com/gav4you/go4wind/internal/jsmodule"
+	"github.com/gav4you/go4wind/internal/lazyregexp"
+	"github.com/gav4you/go4wind/internal/look"
 	"github.com/gav4you/go4wind/internal/upgrade"
 	"github.com/gav4you/go4wind/tailwind"
 	"github.com/gav4you/go4wind/tailwind4"
@@ -122,24 +124,19 @@ func Upgrade(o Options, uo UpgradeOptions) (res UpgradeResult, err error) {
 		return res, errors.New("go4wind: only a project whose stylesheet and config are files can be upgraded")
 	}
 	err = guard(func() error {
-		u, err := upgradeWith(o, uo, nil, otherFiles{})
+		u, err := upgradeWith(o, uo, losers{}, otherFiles{})
 		if err != nil {
 			return err
 		}
 		// Without one class as a utility, another can lose against it
-		plain := u.losing
-		for tries := 0; len(plain) > 0 && tries < 2; tries++ {
-			again, err := upgradeWith(o, uo, plain, u.others)
+		known := losers{}
+		for losing := u.losing; known.add(losing); {
+			again, err := upgradeWith(o, uo, known, u.others)
 			if err != nil {
 				break
 			}
-			if len(again.looks) < len(u.looks) {
+			if losing = again.losing; len(again.looks) < len(u.looks) {
 				u = again
-			}
-			known := len(plain)
-			plain = maps.Clone(plain)
-			if maps.Copy(plain, again.losing); len(plain) == known {
-				break
 			}
 		}
 		res = u.result()
@@ -148,10 +145,32 @@ func Upgrade(o Options, uo UpgradeOptions) (res UpgradeResult, err error) {
 	return res, err
 }
 
-// upgradeWith finds out what has to change when the classes in plain stay rules in a layer.
-// others can be from a run before.
-func upgradeWith(o Options, uo UpgradeOptions, plain map[string]bool, others otherFiles) (*upgrader, error) {
-	u := &upgrader{o: o, uo: uo, plain: plain, others: others, losing: map[string]bool{}, sheets: map[string]*upgradeSheet{}, configs: map[string]*upgradeConfig{}, texts: map[string]*UpgradedFile{}}
+// losers are what a project has that would lose against others in Tailwind 4.
+type losers struct {
+	// classes don't become a `@utility`, which Tailwind sorts by what it does, but stay rules
+	// in a layer.
+	classes map[string]bool
+	// rules, by what look.Relation returns for their selectors, go from the base layer to the
+	// one for components, because those of a plugin come last in the base layer.
+	rules map[string]bool
+}
+
+// add adds others, and reports whether there are new ones.
+func (l *losers) add(others losers) bool {
+	known := len(l.classes) + len(l.rules)
+	all := losers{map[string]bool{}, map[string]bool{}}
+	for _, from := range []losers{*l, others} {
+		maps.Copy(all.classes, from.classes)
+		maps.Copy(all.rules, from.rules)
+	}
+	*l = all
+	return len(l.classes)+len(l.rules) > known
+}
+
+// upgradeWith finds out what has to change when it is known what would lose. others can be from
+// a run before.
+func upgradeWith(o Options, uo UpgradeOptions, known losers, others otherFiles) (*upgrader, error) {
+	u := &upgrader{o: o, uo: uo, known: known, others: others, losing: losers{map[string]bool{}, map[string]bool{}}, sheets: map[string]*upgradeSheet{}, configs: map[string]*upgradeConfig{}, texts: map[string]*UpgradedFile{}}
 	return u, u.run()
 }
 
@@ -160,9 +179,9 @@ type upgrader struct {
 	uo  UpgradeOptions
 	dir string // o.Dir, absolute
 
-	// plain are classes of the project that don't become a `@utility`, and losing are those that
-	// look different because they did.
-	plain, losing map[string]bool
+	// known are those that are treated in another way because they would lose, and losing those
+	// that do.
+	known, losing losers
 
 	named   string                   // the stylesheet that the options name
 	sheets  map[string]*upgradeSheet // by their files
@@ -499,7 +518,8 @@ func (u *upgrader) upgradeSheet(s *upgradeSheet) {
 	if !u.uo.likeTailwind {
 		r.Applied = u.ownApplied(s.root.config)
 	}
-	r.HasTheme, r.Plain = s.root.themeSheet() != s, u.plain
+	r.HasTheme, r.Plain = s.root.themeSheet() != s, u.known.classes
+	r.IsLate = func(selector string) bool { return u.known.rules[look.Relation(selector)] }
 	if !s.Loads("base") {
 		r.Compatible = nil
 	}
@@ -538,7 +558,7 @@ func (u *upgrader) upgradeTemplates(root *upgradeSheet) error {
 			continue // another stylesheet is for it too
 		}
 		changed := t.Upgrade(file, f.Old)
-		f.New = changed.Text
+		f.New = u.upgradeStyles(root, file, changed.Text)
 		for _, n := range changed.Notes {
 			line, column := position(f.Old, n.Pos)
 			u.note(file, line, column, "%s", n.Message)
@@ -546,6 +566,40 @@ func (u *upgrader) upgradeTemplates(root *upgradeSheet) error {
 		c.elements = append(c.elements, fileElements{file, changed.Elements})
 	}
 	return nil
+}
+
+var styleBlock = lazyregexp.New(`(?ms)^([ \t]*<style\b[^>]*>)(.*?)(</style>)`)
+
+// upgradeStyles changes the styles in a component for Vue, Svelte or Astro, which a bundler
+// builds on their own.
+func (u *upgrader) upgradeStyles(root *upgradeSheet, file, text string) string {
+	if u.uo.likeTailwind || !slices.Contains([]string{".vue", ".svelte", ".astro"}, filepath.Ext(file)) {
+		return text
+	}
+	return styleBlock.ReplaceAllStringFunc(text, func(block string) string {
+		m := styleBlock.FindStringSubmatch(block)
+		now := block
+		err := guard(func() error {
+			s := upgrade.Parse(file, strings.Trim(m[2], "\r\n"))
+			if !s.NeedsReference() {
+				return nil
+			}
+			if strings.Contains(m[1], "lang=") && !strings.Contains(m[1], "postcss") {
+				return errors.New("it is no plain CSS")
+			}
+			r := root.config.rules
+			r.Quote, r.Compatible, r.HasTheme, r.Plain = s.QuoteOf(), nil, true, u.known.classes
+			r.Elements = u.elements(root.config)
+			r.Note = func(message string) { u.note(file, 0, 0, "in an @apply: %s", message) }
+			reference := "@reference " + r.Quote + upgrade.Relative(filepath.Dir(file), root.File) + r.Quote + ";"
+			now = m[1] + "\n" + reference + "\n\n" + strings.TrimRight(s.Upgrade(root.config.names, r, false), "\n") + "\n" + m[3]
+			return nil
+		})
+		if err != nil && (strings.Contains(m[2], "@apply") || strings.Contains(m[2], "theme(")) {
+			u.note(file, 0, 0, "has a <style> with an @apply or theme(…) that has to be changed by hand: %v", err)
+		}
+		return now
+	})
 }
 
 // ---- the files that are scanned ----

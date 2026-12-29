@@ -156,7 +156,7 @@ func (s *Sheet) add(in scope, decls []declaration) {
 	for _, selector := range selectors {
 		r := &rule{at: s.count, layer: layer, spec: specificity(selector), decls: decls}
 		where := func(selector string) string {
-			return strings.Join(append(slices.Clone(in.conditions), relation(selector)), " | ")
+			return strings.Join(append(slices.Clone(in.conditions), Relation(selector)), " | ")
 		}
 		classes := upgrade.ClassesIn(selector)
 		if len(classes) == 0 {
@@ -270,6 +270,26 @@ type Value struct {
 	By   string // the class that sets it
 }
 
+// TakeValues takes the custom properties of another stylesheet that this one has no values for.
+func (s *Sheet) TakeValues(from *Sheet) {
+	for name, value := range from.values {
+		if _, ok := s.values[name]; !ok {
+			s.values[name] = value
+		}
+	}
+}
+
+// Weighs says which of two classes wins in this stylesheet where both set the same: it is
+// negative when that is b. The layers are not asked.
+func (s *Sheet) Weighs(a, b string) int {
+	x, y := s.rules[a], s.rules[b]
+	if len(x) == 0 || len(y) == 0 {
+		return len(x) - len(y)
+	}
+	first, second := x[len(x)-1], y[len(y)-1]
+	return cmp.Or(slices.Compare(first.spec[:], second.spec[:]), first.at-second.at)
+}
+
 // Rules returns the selectors of the rules that Of knows nothing of, with their conditions.
 func (s *Sheet) Rules() []string { return slices.Sorted(maps.Keys(s.others)) }
 
@@ -303,7 +323,21 @@ type set struct {
 
 // Of returns what classes set together, by "property" for the element itself and by
 // "selector | property" for others.
-func (s *Sheet) Of(classes ...Class) map[string]Value {
+func (s *Sheet) Of(classes ...Class) map[string]Value { return s.OfAt(nil, classes...) }
+
+// Wheres returns the conditions and selectors that classes have rules for, for OfAt.
+func (s *Sheet) Wheres(classes ...Class) (all []string) {
+	for _, class := range classes {
+		for _, r := range s.rules[class.Plain] {
+			all = append(all, r.where)
+		}
+	}
+	return all
+}
+
+// OfAt is Of that says also what there is at the places of another look, such as `:hover` in a
+// wide window, which this one can have no rule for.
+func (s *Sheet) OfAt(wheres []string, classes ...Class) map[string]Value {
 	groups := map[string][]set{}
 	for _, class := range classes {
 		full := s.rules[class.Name]
@@ -329,6 +363,11 @@ func (s *Sheet) Of(classes ...Class) map[string]Value {
 			narrower[rest] = append(narrower[rest], width)
 		}
 	}
+	for _, where := range wheres {
+		if width, rest, ok := fromWidth(where); ok && (len(groups[rest]) > 0 || len(narrower[rest]) > 0) && !slices.Contains(narrower[rest], width) {
+			narrower[rest] = append(narrower[rest], width)
+		}
+	}
 	for rest, widths := range narrower {
 		slices.Sort(widths)
 		for i, width := range widths {
@@ -340,16 +379,26 @@ func (s *Sheet) Of(classes ...Class) map[string]Value {
 			}
 		}
 	}
-	// A state has the custom properties that the element always has
-	var always []set
-	for _, d := range groups["&"] {
-		if strings.HasPrefix(d.prop, "--") {
-			always = append(always, d)
+	// A state has the custom properties that the element has in any state
+	always := func(where string) (sets []set) {
+		from := "&"
+		if width, _, ok := fromWidth(where); ok {
+			for _, w := range narrower["&"] { // which are sorted
+				if w <= width {
+					from = atWidth(w, "&")
+				}
+			}
 		}
+		for _, d := range groups[from] {
+			if strings.HasPrefix(d.prop, "--") {
+				sets = append(sets, d)
+			}
+		}
+		return sets
 	}
 	for where, sets := range groups {
-		if where != "&" {
-			sets = slices.Concat(always, sets)
+		if _, rest, ok := fromWidth(where); where != "&" && !(ok && rest == "&") {
+			sets = slices.Concat(always(where), sets)
 		}
 		s.cascade(sets, where, func(prop string, value Value) { look[prop] = value })
 	}

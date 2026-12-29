@@ -1,0 +1,47 @@
+A plugin with a theme of its own, whose colors Tailwind 4 has in no variable.
+
+-- input.css --
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+-- own.js --
+const plugin = require('tailwindcss/plugin')
+module.exports = plugin(() => {}, { theme: { extend: { colors: { gray: { 200: '#ddd', 400: '#aaa' } } } } })
+-- tailwind.config.js --
+module.exports = { content: ['*.html'], plugins: [require('./own.js')] }
+-- index.html --
+<input class="border text-gray-400" placeholder="text">
+
+======== afterwards
+-- input.css --
+@import "tailwindcss";
+
+@plugin "./own.js";
+
+@theme {
+  /* What Tailwind 4 has other values for. Without a line, its new one counts */
+  --font-sans: ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+}
+
+/*
+  In Tailwind 3 a border without a color was gray, and in Tailwind 4 it has the color of the
+  text. This keeps the gray ones. It can go once every border has a color.
+*/
+@layer base {
+  *,
+  ::after,
+  ::before,
+  ::backdrop,
+  ::file-selector-button {
+    border-color: --theme(--color-gray-200, currentcolor);
+  }
+}
+
+/* The text in an empty field was gray in Tailwind 3. In Tailwind 4 it is a fainter color of the text. */
+@layer base {
+  input::placeholder,
+  textarea::placeholder {
+    color: --theme(--color-gray-400, #9ca3af);
+  }
+}
+-- tailwind.config.js is gone --

@@ -1,0 +1,100 @@
+A config for one page that is written with export default, and one of the same name for two
+stylesheets.
+
+options: respell
+
+-- input.css --
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+-- tailwind.config.mjs --
+import forms from '@tailwindcss/forms'
+import { bad } from './bad.mjs'
+export default {
+  content: { files: ['index.html'], transform: {} },
+  darkMode: ['variant', ['&:is(.dark *)', '&:is(.night *)']],
+  theme: {
+    screens: { sm: '500px', print: { raw: 'print' }, tall: { min: '10px', max: '20px' }, lg: '1000px' },
+    extend: { borderRadius: { DEFAULT: '3px', xl: '1rem' }, height: { 4.5: '18px' }, keyframes: { spin: { to: { rotate: '1turn' } } } },
+  },
+  plugins: [forms({ strategy: 'class' }), bad],
+}
+-- bad.mjs --
+export const bad = ({ addVariant }) => addVariant('no good', '&:hover')
+-- index.html --
+<p class="rounded h-4.5 print:hidden dark:flex animate-spin">text</p>
+<p class="rounded-sm h-[18rem] tall:flex lg:block">text</p>
+<p class="rounded-xl max-lg:p-1">text</p>
+
+======== afterwards
+-- input.css --
+@import "tailwindcss";
+
+@plugin "@tailwindcss/forms" {
+  strategy: "class";
+}
+
+@custom-variant dark {
+  &:is(.dark *) {
+    @slot;
+  }
+  &:is(.night *) {
+    @slot;
+  }
+}
+
+@custom-variant print {
+  @media print {
+    @slot;
+  }
+}
+
+@custom-variant tall {
+  @media (20px >= width >= 10px) {
+    @slot;
+  }
+}
+
+@theme {
+  --breakpoint-*: initial;
+  --breakpoint-sm: 500px;
+  --breakpoint-lg: 1000px;
+
+  --radius: 3px;
+  --radius-xl: 1rem;
+
+  --height-4_5: 18px;
+
+  @keyframes spin {
+    to {
+      rotate: 1turn;
+    }
+  }
+}
+
+@theme {
+  /* What Tailwind 4 has other values for. Without a line, its new one counts */
+  --font-sans: ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+  --color-gray-200: #e5e7eb;
+}
+
+/*
+  In Tailwind 3 a border without a color was gray, and in Tailwind 4 it has the color of the
+  text. This keeps the gray ones. It can go once every border has a color.
+*/
+@layer base {
+  *,
+  ::after,
+  ::before,
+  ::backdrop,
+  ::file-selector-button {
+    border-color: var(--color-gray-200, currentcolor);
+  }
+}
+-- tailwind.config.mjs is gone --
+-- index.html --
+<p class="rounded h-4.5 print:hidden dark:flex animate-spin">text</p>
+<p class="rounded-xs h-72 tall:flex lg:block">text</p>
+<p class="rounded-xl max-lg:p-1">text</p>
+note: tailwind.config.mjs: a plugin of the config doesn't work with Tailwind 4, so it is left out, and the stylesheet has what the project uses of it: bad.mjs:1:40: `addVariant('no good')` defines an invalid variant name. Variants should only contain alphanumeric, dashes, or underscore characters and start with a lowercase letter or number.
+look: index.html:3:22: max-lg:p-1 did nothing in Tailwind 3, and sets padding-bottom: .25rem now

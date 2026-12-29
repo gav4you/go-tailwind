@@ -29,6 +29,7 @@ type upgradeConfig struct {
 	user   *tailwind.Obj    // as it is written
 	cfg    *tailwind.Config // with all that Tailwind 3 adds
 	alone  *tailwind.Config // the same without plugins
+	others *tailwind.Config // the same without daisyUI, or nil
 	source upgrade.ConfigSource
 
 	before   string   // what Tailwind 3 makes of the stylesheet, or "" when that failed
@@ -41,6 +42,7 @@ type upgradeConfig struct {
 	opacity  *upgrade.Opacity
 	names4   *tailwind4.Upgrader // names, but for the new stylesheet
 	theme    string              // that of a config that stays, as a stylesheet has it
+	left     []string            // the settings in it that a stylesheet can't have
 	old      *oldClasses
 	contents []content3
 	broken   map[int]bool // plugins that Tailwind 4 can't run
@@ -118,6 +120,15 @@ func (u *upgrader) configOf(root *upgradeSheet) (*upgradeConfig, error) {
 		return nil, err
 	}
 	c.old = newOldClasses(c.cfg)
+	if i := slices.IndexFunc(c.source.Plugins, func(p upgrade.Plugin) bool { return p.Name == "daisyui" }); i >= 0 {
+		c.others = c.alone
+		if plugins := listOf(c.user, "plugins"); len(plugins) == len(c.source.Plugins) && len(plugins) > 1 {
+			alone.Set("plugins", slices.Delete(slices.Clone(plugins), i, i+1))
+			if c.others, err = tailwind.ResolveConfigFile(file, alone); err != nil {
+				return nil, err
+			}
+		}
+	}
 	u.configs[file] = c
 	return c, nil
 }
@@ -161,14 +172,11 @@ func (u *upgrader) prepare(root *upgradeSheet) error {
 		}
 		c.isMoved = u.canMove(c, moved)
 		if !c.isMoved && !u.uo.likeTailwind {
-			c.theme = moved.Theme
+			c.theme, c.left = moved.Theme, moved.Left
 			// Tailwind 4 has its own line heights for sizes of the config that have none
 			for _, m := range noLineHeight.FindAllStringSubmatch(moved.Theme, -1) {
 				r.Theme = append(r.Theme, m[0])
 			}
-		}
-		if !c.isMoved && !u.uo.NewLook && strings.Contains(c.src, "tailwindcss/colors") {
-			u.note(c.file, 0, 0, "loads tailwindcss/colors, which has other colors in Tailwind 4, written as oklch(…)")
 		}
 		if c.isMoved {
 			r.Config = moved
@@ -468,7 +476,9 @@ func (u *upgrader) canMove(c *upgradeConfig, moved *tailwind4.UpgradedConfig) bo
 			plugins = slices.Delete(plugins, i, i+1)
 		}
 	}
-	if !isNamed || slices.ContainsFunc(plugins, func(p upgrade.Plugin) bool { return p.IsOther }) {
+	if !isNamed || slices.ContainsFunc(plugins, func(p upgrade.Plugin) bool {
+		return p.IsOther || p.IsCalled && !u.uo.likeTailwind && !u.takesOptions(c, p.Name)
+	}) {
 		u.note(c.file, 0, 0, "stays, and the stylesheet loads it, because a plugin is written in it or has options that a stylesheet can't have")
 		return false
 	}
@@ -498,6 +508,13 @@ func (u *upgrader) canMove(c *upgradeConfig, moved *tailwind4.UpgradedConfig) bo
 	}
 	u.note(c.file, 0, 0, "has %s, which nothing reads, so it is left out", enumerate(others))
 	return true
+}
+
+// takesOptions reports whether `@plugin` can call a plugin, which needs one that is made with
+// plugin.withOptions.
+func (u *upgrader) takesOptions(c *upgradeConfig, name string) bool {
+	m, err := u.options(u.dir).LoadModule(tailwind4.ModuleRequest{Kind: tailwind4.PluginModule, ID: name, Base: filepath.Dir(c.file)})
+	return err != nil || m.PluginWithOptions != nil
 }
 
 // addConfig adds what a stylesheet has of a config that depends on where the stylesheet is.

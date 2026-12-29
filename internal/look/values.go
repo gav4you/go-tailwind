@@ -502,9 +502,9 @@ var (
 	newBetween = ">:not(:last-child)"
 )
 
-// relation writes in one way for which elements a selector is, when & is the one with the
+// Relation writes in one way for which elements a selector is, when & is the one with the
 // class. It leaves out what only says how much a selector counts.
-func relation(selector string) string {
+func Relation(selector string) string {
 	selector = commas.ReplaceAllString(strings.Join(strings.Fields(selector), " "), ", ")
 	selector = direction.ReplaceAllString(selector, "$2")
 	selector = isOpen.ReplaceAllString(selector, "[open]")
@@ -525,7 +525,7 @@ func relation(selector string) string {
 	}
 	if strings.HasPrefix(selector, ":is(") {
 		if end := upgrade.EndOfParentheses(selector, 3); end > 4 && len(upgrade.SplitList(selector[4:end-1], ',')) == 1 {
-			return relation(selector[4:end-1] + selector[end:])
+			return Relation(selector[4:end-1] + selector[end:])
 		}
 	}
 	const within = ":is(& *)" // `[type="date"]:is(.dark *)` is `.dark [type="date"]`
@@ -558,7 +558,7 @@ func relation(selector string) string {
 			break
 		}
 		end := upgrade.EndOfParentheses(selector, at+3)
-		inner := relation(selector[at+4 : max(at+4, end-1)])
+		inner := Relation(selector[at+4 : max(at+4, end-1)])
 		if !strings.HasPrefix(inner, "&") {
 			break
 		}
@@ -690,6 +690,8 @@ func sortParts(selector string) string {
 }
 
 var (
+	betweenWidths = lazyregexp.New(`\(([^()<>=]+?)\s*>=\s*width\s*>=\s*([^()<>=]+?)\)`)
+
 	minWidth  = lazyregexp.New(`\(\s*min-width\s*:\s*([^()]+?)\s*\)`)
 	maxWidth  = lazyregexp.New(`\(\s*max-width\s*:\s*([^()]+?)\s*\)`)
 	widthLast = lazyregexp.New(`\(([^()<>=]+?)\s*([<>]=?)\s*width\)`)
@@ -703,6 +705,7 @@ func condition(params string) string {
 		m := widthLast.FindStringSubmatch(text)
 		return "(width " + map[string]string{"<": ">", "<=": ">=", ">": "<", ">=": "<="}[m[2]] + " " + m[1] + ")"
 	})
+	params = betweenWidths.ReplaceAllString(params, "(width >= $2) and (width <= $1)")
 	params = minWidth.ReplaceAllString(params, "(width >= $1)")
 	params = maxWidth.ReplaceAllString(params, "(width <= $1)")
 	if inner, ok := strings.CutPrefix(params, "not all and (width >= "); ok && !strings.Contains(inner, "(") {

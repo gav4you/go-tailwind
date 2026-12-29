@@ -33,7 +33,7 @@ module.exports = {
 @config "./tailwind.config.js";
 
 @theme {
-  /* What the config has, and Tailwind 4 doesn't read there */
+  /* What the config had in Tailwind 3, and does not have in Tailwind 4 */
   --text-small: 0.75rem;
   --text-large: 1.5rem;
   --color-brand: rgba(1, 2, 3, 1);
