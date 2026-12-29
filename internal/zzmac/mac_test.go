@@ -1,12 +1,13 @@
-//go:build darwin
+//go:build darwin || windows
 
-// Package zzmac tries the Node builds on a Mac. It is not for main.
+// Package zzmac tries the plugin for Bun and esbuild on a Mac and on Windows. It is not for main.
 package zzmac
 
 import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -21,7 +22,7 @@ func TestNodeBuilds(t *testing.T) {
 		t.Fatal(err)
 	}
 	copied := filepath.Join(folder, "repo") // the other tests read the repository meanwhile
-	run := func(dir, name string, args ...string) bool {
+	run := func(dir, name string, args ...string) string {
 		start := time.Now()
 		cmd := exec.Command(name, args...)
 		cmd.Dir = filepath.Join(copied, dir)
@@ -29,26 +30,39 @@ func TestNodeBuilds(t *testing.T) {
 			cmd.Dir = folder
 		}
 		out, err := cmd.CombinedOutput()
-		if len(out) > 8000 {
-			out = append(append(out[:4000:4000], "\n...\n"...), out[len(out)-4000:]...)
+		if len(out) > 12000 {
+			out = append(append(out[:6000:6000], "\n...\n"...), out[len(out)-6000:]...)
 		}
 		t.Logf("%s %v in %q: %v after %v\n%s", name, args, dir, err, time.Since(start).Round(time.Second), out)
 		if err != nil {
 			t.Fail()
+			return ""
 		}
-		return err == nil
+		return string(out) + "ok"
 	}
-	if !run("", "cp", "-R", root, copied) {
+	if run("", "git", "clone", "--quiet", root, copied) == "" {
 		return
 	}
 	run("", "node", "--version")
-	if run("reference/tailwind4", "npm", "ci", "--ignore-scripts", "--no-audit", "--no-fund") {
-		run("reference/tailwind4", "node", "make-vite-fixtures.mjs")
-		run("reference/tailwind4", "node", "make-postcss-fixtures.mjs")
-		run("reference/tailwind4", "node", "make-webpack-fixtures.mjs")
+	run("reference/bun", "npm", "ci", "--ignore-scripts", "--no-audit", "--no-fund")
+	if run("reference/tailwind4", "npm", "ci", "--ignore-scripts", "--no-audit", "--no-fund") == "" {
+		return
 	}
-	if run("reference", "npm", "ci", "--omit=dev", "--ignore-scripts", "--no-audit", "--no-fund") {
-		run("reference", "node", "make-postcss-plugin-fixtures.cjs")
+	programs := []string{"node"}
+	names, _ := filepath.Glob(filepath.Join(copied, "reference/bun/node_modules/@oven/bun-*/bin/bun*"))
+	for _, name := range names {
+		if run("", name, "--version") != "" {
+			programs = append(programs, name)
+			break
+		}
 	}
-	run(".", "git", "diff", "--stat", "--exit-code")
+	if len(programs) < 2 {
+		t.Errorf("no Bun among %q", names)
+	}
+	for _, program := range programs {
+		out := run("reference/tailwind4", program, "make-bun-fixtures.mjs")
+		if n := strings.Count(out, " stylesheets, 0 not the same"); n < 3 { // one for each processor, and one for the rest
+			t.Errorf("%s: only %d parts", program, n)
+		}
+	}
 }
