@@ -81,16 +81,16 @@ How much of what Tailwind has go4wind has too. [How the scores are made](README.
 
 ## Command and watch mode
 
-**74.1%.** Everything that Tailwind's command can do.
+**84.4%.** Everything that Tailwind's command can do.
 
 | Section | Score | Counted | What is missing | Work |
 |---|---:|---|---|---|
-| Options and commands | 65.5% | 19 of 29 options of the commands build, init and canonicalize, and the timings of DEBUG | The command canonicalize with its three options, --postcss and four options of init in version 3, and how long each step takes. 79.3% with [#251](https://github.com/gav4you/go-tailwind/pull/251), not merged yet | medium |
+| Options and commands | 79.3% | 23 of 29 options of the commands build, init and canonicalize, and the timings of DEBUG | --postcss and four options of init in version 3, and how long each step takes | medium |
 | Watching | 100% | 9 of 9 situations after which the stylesheet has to be right |  |  |
 
-- **Options and commands** is at 100% when: each does the same as with Tailwind. Measured on 2026-12-28. How: The list below, against its code.
-  - There: `-i`, `-o`, `--watch`, `--poll`, `--minify`, `--optimize`, `--cwd`, `--map`, `--silent`, `--help`, `-i` in version 3, `-o` in version 3, `--watch` in version 3, `--poll` in version 3, `--content`, `--minify` in version 3, `--config`, `--no-autoprefixer`, `--help` in version 3
-  - Missing: `canonicalize`, `canonicalize --css`, `canonicalize --format`, `canonicalize --stream`, `--postcss` in version 3, `init --esm`, `init --ts`, `init --postcss`, `init --full`, the timings of `DEBUG=tailwindcss`
+- **Options and commands** is at 100% when: each does the same as with Tailwind. Measured on 2026-12-29. How: The list below, against its code.
+  - There: `-i`, `-o`, `--watch`, `--poll`, `--minify`, `--optimize`, `--cwd`, `--map`, `--silent`, `--help`, `-i` in version 3, `-o` in version 3, `--watch` in version 3, `--poll` in version 3, `--content`, `--minify` in version 3, `--config`, `--no-autoprefixer`, `--help` in version 3, `canonicalize`, `canonicalize --css`, `canonicalize --format`, `canonicalize --stream`
+  - Missing: `--postcss` in version 3, `init --esm`, `init --ts`, `init --postcss`, `init --full`, the timings of `DEBUG=tailwindcss`
 - **Watching** is at 100% when: right after every one. Measured on 2026-12-28. How: Nine cases with both commands: new, changed and deleted files, an import that was missing, files outside of the folder, a mistake and its repair.
   - There: a new class in a page, a new file, a deleted file, a class that is gone, an edited stylesheet, an import that was missing, a stylesheet outside of the folder, a config outside of the folder, a mistake and its repair
 
@@ -110,43 +110,44 @@ How much of what Tailwind has go4wind has too. [How the scores are made](README.
 
 ## Tailwind's other tools
 
-**1.7%.** What Tailwind has beside the compiler.
+**12.6%.** What Tailwind has beside the compiler.
 
 | Section | Score | Counted | What is missing | Work |
 |---|---:|---|---|---|
-| Shorten class names | 0% | 0 of 1,909 Tailwind's tests for it | The whole tool, which is built. 100% with [#251](https://github.com/gav4you/go-tailwind/pull/251), not merged yet | large |
+| Shorten class names | 100% | 1,909 of 1,909 Tailwind's tests for it |  |  |
 | Upgrade from version 3 to 4 | 0% | 0 of 347 Tailwind's tests for it | The whole tool. In work, on top of the one that shortens | large |
-| Sort class names | 0% | 0 of 6 abilities | Everything that changes files. The order itself is part of the tool that shortens. 16.6% with [#251](https://github.com/gav4you/go-tailwind/pull/251), not merged yet | medium |
+| Sort class names | 16.6% | 1 of 6 abilities | Everything that changes files. The order itself is there, as part of the tool that shortens | medium |
 | Editors | 6.2% | 0.5 of 8 abilities of its language server | `go4wind check` finds problems, but not while somebody types | large |
 | In the browser | 0% | 0 of 2 scripts that build in the page | It runs in a browser already, with 3 MB to load. Tailwind has 270 KB for version 4 | medium |
-| For other programs | 14.2% | 2 of 14 functions of the design system | Order, CSS of one class, its parts, and values of the theme. Some come with the tool that shortens. 28.5% with [#251](https://github.com/gav4you/go-tailwind/pull/251), not merged yet | small |
+| For other programs | 28.5% | 4 of 14 functions of the design system | CSS of one class, its parts, and values of the theme | small |
 
-- **Shorten class names** is at 100% when: all of its tests pass. Measured on 2026-12-28. How: Count of `canonicalize-candidates.test.ts` and `canonicalize.test.ts`.
+- **Shorten class names** is at 100% when: all of its tests pass. Measured on 2026-12-29. How: Count of `canonicalize-candidates.test.ts` and `canonicalize.test.ts`.
 - **Upgrade from version 3 to 4** is at 100% when: all of its tests pass, and every project that its tool can move moves here too. Measured on 2026-12-28. How: Count of the tests in `@tailwindcss-upgrade`.
-- **Sort class names** is at 100% when: order of the class names; in HTML and templ; in Go and JavaScript; in functions; in `@apply`; spaces and duplicates removed. Measured on 2026-12-28. How: The list below, against its code.
-  - Missing: the order of the class names, in HTML and templ, in Go and JavaScript, in functions such as `cn()`, in `@apply`, without spaces and duplicates
+- **Sort class names** is at 100% when: order of the class names; in HTML and templ; in Go and JavaScript; in functions; in `@apply`; spaces and duplicates removed. Measured on 2026-12-29. How: The list below, against its code.
+  - There: the order of the class names
+  - Missing: in HTML and templ, in Go and JavaScript, in functions such as `cn()`, in `@apply`, without spaces and duplicates
 - **Editors** is at 100% when: suggestions; the CSS of a class; colors; problems; repairs; links to files; sorting; the CSS above a list. Measured on 2026-12-28. How: The list below, against its code.
   - In part: problems while typing
   - Missing: suggestions, the CSS of a class under the mouse, colors next to class names, repairs for problems, links to files, sorting, highlighting of `@theme` and the like
 - **In the browser** is at 100% when: a page can load go4wind in place of either script. Measured on 2026-12-28. How: The list below, against its code.
   - Missing: the script for version 4, the script for version 3
-- **For other programs** is at 100% when: each has its counterpart in Go. Measured on 2026-12-28. How: Count of the functions in `design-system.ts`.
-  - There: `getClassList`, `getVariants`
-  - Missing: `getClassOrder`, `parseCandidate`, `parseVariant`, `compileAstNodes`, `printCandidate`, `printVariant`, `getVariantOrder`, `resolveThemeValue`, `trackUsedVariables`, `canonicalizeCandidates`, `candidatesToCss`, `candidatesToAst`
+- **For other programs** is at 100% when: each has its counterpart in Go. Measured on 2026-12-29. How: Count of the functions in `design-system.ts`.
+  - There: `getClassList`, `getVariants`, `getClassOrder`, `canonicalizeCandidates`
+  - Missing: `parseCandidate`, `parseVariant`, `compileAstNodes`, `printCandidate`, `printVariant`, `getVariantOrder`, `resolveThemeValue`, `trackUsedVariables`, `candidatesToCss`, `candidatesToAst`
 
 ## Keeping up
 
-**49.4%.** Tailwind's releases and corrections, and those of the packages that are part of go4wind.
+**60%.** Tailwind's releases and corrections, and those of the packages that are part of go4wind.
 
 | Section | Score | Counted | What is missing | Work |
 |---|---:|---|---|---|
 | Newest releases | 100% | 2 of 2 versions |  |  |
-| Corrections that wait for a release | 30% | 15 of 50 corrections on its main branches | Three belong to the upgrade, which is missing. 94% with [#248](https://github.com/gav4you/go-tailwind/pull/248), [#249](https://github.com/gav4you/go-tailwind/pull/249) and [#251](https://github.com/gav4you/go-tailwind/pull/251), not merged yet | large |
+| Corrections that wait for a release | 46% | 23 of 50 corrections on its main branches | Three belong to the upgrade, which is missing. 94% with [#248](https://github.com/gav4you/go-tailwind/pull/248) and [#249](https://github.com/gav4you/go-tailwind/pull/249), not merged yet | large |
 | Packages that are part of go4wind | 76.4% | 13 of 17 packages at their newest version | PostCSS, tailwind-scrollbar, tailwindcss-rtl and Flowbite. Projects with a newer one get theirs. 82.3% with [#244](https://github.com/gav4you/go-tailwind/pull/244), not merged yet | small |
 
 - **Newest releases** is at 100% when: both follow the newest release. Measured on 2026-12-28. How: `tailwind-releases.yml`, every day.
   - There: 4.3.5, 3.4.19
-- **Corrections that wait for a release** is at 100% when: each is right in go4wind, or built. Measured on 2026-12-28. How: The unreleased notes of both branches, each tried. Three more need nothing.
+- **Corrections that wait for a release** is at 100% when: each is right in go4wind, or built. Measured on 2026-12-29. How: The unreleased notes of both branches, each tried. Three more need nothing.
 - **Packages that are part of go4wind** is at 100% when: each is at the newest version, or a note says why not. Measured on 2026-12-27. How: [CREDITS.md](../../CREDITS.md).
   - There: tailwindcss, @tailwindcss/typography, @tailwindcss/forms, @tailwindcss/aspect-ratio, @tailwindcss/container-queries, @tailwindcss/line-clamp, daisyUI, lightningcss, tw-animate-css, shadcn, tailwindcss-animate, tailwind-merge, browserslist
   - Missing: PostCSS, tailwind-scrollbar, tailwindcss-rtl, Flowbite
