@@ -25,7 +25,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { pathToFileURL } from 'node:url'
-import { compile, Features, optimize, toSourceMap } from '@tailwindcss/node'
+import { compile, Features, normalizePath, optimize, toSourceMap } from '@tailwindcss/node'
 import { clearRequireCache } from '@tailwindcss/node/require-cache'
 import { Scanner } from '@tailwindcss/oxide'
 import * as esbuild from 'esbuild'
@@ -61,7 +61,7 @@ const tailwindcss = {
         if (compiler.root !== 'none') {
           const folder = compiler.root ? path.resolve(compiler.root.base, compiler.root.pattern) : ''
           if (folder && !fs.statSync(folder, { throwIfNoEntry: false })?.isDirectory()) {
-            throw new Error(`The path given to \`source(…)\` must be a directory but got \`source(${folder})\` instead.`)
+            throw new Error(`The path given to \`source(…)\` must be a directory but got \`source(${normalizePath(folder)})\` instead.`)
           }
           for (const [name, content] of loaded) {
             if (!name.startsWith(folder) || content.includes('\0')) continue
@@ -205,7 +205,8 @@ const SITES = [
   { name: 'as it is' },
   { name: 'minified', options: { minify: true } },
   { name: 'with source maps', options: { sourcemap: 'linked' }, files: { 'src/parts/theme.css': '@theme { --color-brand: #123456; }' } }, // see CHANGED
-  { name: 'minified, with source maps', options: { minify: true, sourcemap: 'linked' }, isWithoutMaps: true }, // npm's also have what no file has
+  // npm's maps also have what no file has. esbuild counts the letters in them too when it picks names for a script
+  { name: 'minified, with source maps', options: { minify: true, sourcemap: 'linked' }, isOnlyCSS: true },
   { name: 'a mistake', files: { 'src/part.module.css': '@reference "./app.css";\n.part { @apply nope; }' } },
 ]
 
@@ -285,6 +286,7 @@ const file = path.join(path.dirname(program), 'go4wind-tailwind.mjs')
 const { withOptions } = await import(pathToFileURL(file))
 const go4wind = { command: program, file, plugin: withOptions({ command: program }) }
 let ok = true
+if (isBun) await run(go4wind.plugin, top, { from: 'tailwind4/css/preflight.css' }) // starts go4wind here: Windows removes no folder that a program runs in
 if (parts) {
   for (const [i, c] of recorded().entries()) if (i % parts === Number(part)) await compare(go4wind.plugin, { ...c, ...BUILDS[i % BUILDS.length] })
 } else if (others) {
@@ -294,10 +296,10 @@ if (parts) {
   const cases = []
   for (const c of BUN_CASES) cases.push(await compare(go4wind.plugin, c))
   if (isForRecords) writeFixture('bun', { cases })
-  for (const { name, options, files, isWithoutMaps } of SITES) {
+  for (const { name, options, files, isOnlyCSS } of SITES) {
     const folder = write({ ...site, ...files })
     const [want, got] = [await buildSite(tailwindcss, folder, options), await buildSite(go4wind.plugin, folder, options)]
-    if (isWithoutMaps) for (const file of Object.keys(want)) if (file.endsWith('.map')) want[file] = got[file] &&= 'a map'
+    if (isOnlyCSS) for (const file of Object.keys(want)) if (/\.(js|map)$/.test(file)) want[file] = got[file] &&= 'a file'
     check(`a site, ${name}`, want, got)
     fs.rmSync(folder, { recursive: true })
   }
