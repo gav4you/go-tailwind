@@ -67,7 +67,7 @@ export const withOptions = (options = {}) => ({
       if (!isBun) return forEsbuild(answer, dir)
 
       if (isServer) {
-        signal ??= createSignal(dir)
+        if (!isWindows) signal ??= createSignal(dir)
         sheets.set(file, { answer, request })
         lookLater(500)
       }
@@ -80,7 +80,9 @@ export const withOptions = (options = {}) => ({
     // Bun's development server builds a stylesheet again only when a file changes that a page
     // loads. So this looks for other CSS itself, which can come from a stylesheet that is
     // imported in it or from the template of a Go program. Then it changes a file that the CSS
-    // imports, and Bun asks again for the stylesheets that are still in use
+    // imports, and Bun asks again for the stylesheets that are still in use. On Windows, Bun
+    // watches no file outside of the project, but there it also notices when only the time of
+    // the stylesheet changes
     function lookLater(ms) {
       clearTimeout(nextLook)
       const look = setTimeout(async () => {
@@ -92,8 +94,12 @@ export const withOptions = (options = {}) => ({
         const time = Date.now() - start
         if (isNews.includes(true)) await new Promise((resolve) => setTimeout(resolve, 200)) // Bun can have noticed it as well
         if (nextLook !== look) return
-        if (isNews.includes(true)) change(signal)
-        for (const [i, file] of [...sheets.keys()].entries()) if (isNews[i]) sheets.delete(file)
+        if (isNews.includes(true) && signal) change(signal)
+        for (const [i, file] of [...sheets.keys()].entries()) {
+          if (!isNews[i]) continue
+          sheets.delete(file)
+          if (isWindows) touch(file)
+        }
         if (sheets.size) lookLater(Math.min(Math.max(500, 100 * time), 10000))
       }, ms)
       look.unref()
@@ -103,6 +109,16 @@ export const withOptions = (options = {}) => ({
 })
 
 export default withOptions()
+
+const isWindows = process.platform === 'win32'
+
+// touch changes the time of a file by half a millisecond, which nobody sees
+function touch(file) {
+  try {
+    const { atimeMs, mtimeMs } = fs.statSync(file)
+    fs.utimesSync(file, atimeMs / 1000, (Math.floor(mtimeMs) + (mtimeMs % 1 ? 0 : 0.5)) / 1000)
+  } catch {} // it is gone
+}
 
 const mistake = ({ file, line, column, reason }) => new Error((line ? `${path.relative('', file)}:${line}:${column}: ` : '') + reason)
 
