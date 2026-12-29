@@ -11,6 +11,7 @@ type parser struct {
 	noReturnType int             // > 0: arrow functions have no return type
 	ambient      bool            // in a `declare`, which gives no values
 	layout       *Layout         // nil: nobody asked for it
+	placed       []Node          // the expressions in it, in the order in which they came
 	vars         *[]string       // Vars of the function or file
 	inner        int             // how many statements of the function or file are around this place
 	labels       []label         // those around this place in the function or file
@@ -248,6 +249,9 @@ func (p *parser) try(what string, fn func()) (ok bool) {
 		if r := recover(); r != nil {
 			if f, isFailure := r.(*failure); !isFailure || f.final {
 				panic(r)
+			}
+			for _, x := range p.placed[len(saved.placed):] {
+				delete(p.layout.Exprs, x)
 			}
 			*p, ok = saved, false
 			p.failed[at] = true
@@ -978,18 +982,19 @@ func (p *parser) name() string {
 	return n
 }
 
-// moduleName reads the string after `from`.
-func (p *parser) moduleName() string {
+// moduleName reads the string after `from`, and tells whether it has attributes.
+func (p *parser) moduleName() (name string, with bool) {
 	if p.tok.kind != tokString {
 		p.fail(p.tok.start, "expected a module name in quotes, found "+describe(p.tok))
 	}
-	s := p.tok.text
+	name = p.tok.text
 	p.next()
-	if (p.tok.is("with") || p.tok.is("assert")) && !p.tok.newline { // import attributes
+	if (p.tok.is("with") || p.tok.is("assert")) && !p.tok.newline {
 		p.next()
 		p.skipBalancedAt("{")
+		with = true
 	}
-	return s
+	return name, with
 }
 
 func (p *parser) importDeclaration() []Stmt {
@@ -997,7 +1002,7 @@ func (p *parser) importDeclaration() []Stmt {
 	d := &Import{At: p.at()}
 	p.next()
 	if p.tok.kind == tokString {
-		d.From = p.moduleName()
+		d.From, d.With = p.moduleName()
 		p.semicolon()
 		return one(d)
 	}
@@ -1014,7 +1019,7 @@ func (p *parser) importDeclaration() []Stmt {
 			p.types = true
 			p.expect("require")
 			p.expect("(")
-			d.From = p.moduleName()
+			d.From, _ = p.moduleName()
 			p.expect(")")
 			p.semicolon()
 			d.Names = []ImportName{{"module.exports", d.Default}}
@@ -1035,7 +1040,7 @@ func (p *parser) importDeclaration() []Stmt {
 		d.Names = p.importNames()
 	}
 	p.expect("from")
-	d.From = p.moduleName()
+	d.From, d.With = p.moduleName()
 	p.semicolon()
 	if typeOnly {
 		return nil
@@ -1123,7 +1128,7 @@ func (p *parser) exportDeclaration() []Stmt {
 			d.Names[0].Local = p.name()
 		}
 		p.expect("from")
-		d.From = p.moduleName()
+		d.From, d.With = p.moduleName()
 		p.semicolon()
 		return one(d)
 	case p.tok.is("{"), p.tok.is("type") && (p.peek().is("{") || p.peek().is("*")):
@@ -1138,7 +1143,7 @@ func (p *parser) exportDeclaration() []Stmt {
 			d.Names = p.importNames()
 		}
 		if p.eat("from") {
-			d.From = p.moduleName()
+			d.From, d.With = p.moduleName()
 		}
 		p.semicolon()
 		if typeOnly {
@@ -1391,12 +1396,22 @@ func (p *parser) expression() Node {
 	return x
 }
 
+// place notes where an expression is.
+func (p *parser) place(x Node, r Range) {
+	p.layout.Exprs[x] = r
+	p.placed = append(p.placed, x)
+}
+
 // assignment parses one expression.
 func (p *parser) assignment() (x Node) {
 	defer p.leave(p.enter(1))
 	if p.layout != nil {
 		start := p.tok.start
-		defer func() { p.layout.Exprs[x] = Range{Start: start, End: p.last} }()
+		defer func() {
+			if x != nil { // there was no mistake
+				p.place(x, Range{Start: start, End: p.last})
+			}
+		}()
 	}
 	if f := p.arrow(); f != nil {
 		return f
@@ -1915,7 +1930,7 @@ func (p *parser) property(at At) Prop {
 	}
 	if p.layout != nil {
 		if _, ok := p.layout.Exprs[prop.Value]; !ok {
-			p.layout.Exprs[prop.Value] = Range{Start: int(at), End: p.last, Key: key}
+			p.place(prop.Value, Range{Start: int(at), End: p.last, Key: key})
 		}
 	}
 	return prop

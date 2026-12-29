@@ -136,7 +136,7 @@ A score also goes down: when Tailwind has something new, when a new gap is found
 
 ## What the scores don't show
 
-- **Rare differences.** The sections about CSS count recorded cases, and all of these are right. The random tests of each night try new ones, and find a difference now and then. [STATUS.md](../../STATUS.md#2-what-the-random-tests-found) and [issue 243](https://github.com/gav4you/go-tailwind/issues/243) have what is open.
+- **Rare differences.** The sections about CSS count recorded cases, and all of these are right. The random tests of each night try new ones, and find a difference now and then. [STATUS.md](../../STATUS.md#2-what-the-random-tests-found) has what is open.
 - **Gaps that nobody has reported.** A gap is on the list when there is a source for it.
 
 ## Decisions

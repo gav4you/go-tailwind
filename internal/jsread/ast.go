@@ -529,6 +529,7 @@ type (
 		Default   string
 		Namespace string
 		Names     []ImportName
+		With      bool // it has attributes, as in `with { type: 'json' }`
 		Used      bool // the code uses one of these names, and not only as a type
 	}
 	// ExportDefault is `export default X` or `export = X`.
@@ -542,6 +543,7 @@ type (
 		At
 		From  string
 		Names []ImportName
+		With  bool // see Import
 	}
 )
 
