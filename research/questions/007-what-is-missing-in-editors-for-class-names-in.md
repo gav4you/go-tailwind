@@ -10,7 +10,7 @@ opened: 2026-12-23
 closed: 2026-12-24
 because: answered
 decision: build
-outcome: Only a page in our README. Tailwind's own language server works in templ and gomponents after one setting, also in a project without npm packages. A server of our own, or a command that sorts classes, would repeat what is there.
+outcome: A page in our README, for now. Tailwind's own language server works in templ and gomponents after one setting, also in a project without npm packages, and rustywind sorts nearly all lists there. Since 27 December 2026 go4wind is to have all that Tailwind has, so a command that sorts and a language server are on the scorecard. They are worth it where they do more than what is there: class names in plain Go strings, names that don't exist, and plugins without npm.
 reopen: Tailwind's language server stops working for templ or without npm packages, or people who use go4wind ask for sorting.
 ---
 

@@ -87,6 +87,7 @@ The finished `static/app.css` can be in your repository or not: [this is how to 
 | [Check class names](docs/check.md) | [misspelled and unknown classes](docs/check.md), [classes that Tailwind does not see](docs/check.md#classes-that-tailwind-does-not-see), [rules of your own](docs/check.md#rules-of-your-own), [editors](docs/check.md#in-an-editor), [AI assistants](docs/check.md#for-ai-assistants) |
 | [Shorten class names](docs/canonicalize.md) | [`go4wind canonicalize`](docs/canonicalize.md), [in your files](docs/canonicalize.md#in-your-files), [in Go](docs/canonicalize.md#in-go), [where it differs from Tailwind](docs/canonicalize.md#where-it-differs-from-tailwind) |
 | [Safety and limits](docs/limits.md) | [projects you don't trust](docs/limits.md#projects-you-dont-trust), [known limits](docs/limits.md#known-limits) |
+| [Working on go4wind](AGENTS.md) | [where things stand](STATUS.md), [how go4wind compares with Tailwind](research/scorecard/README.md), [notes on each part](NOTES.md) |
 
 <!-- Messages of go4wind, also of older versions, have the addresses of the three anchors in this table. So they have to stay. -->
 
