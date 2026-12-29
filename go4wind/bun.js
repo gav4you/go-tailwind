@@ -142,7 +142,7 @@ function locationOf({ file, line, column }, folder) {
   if (!line) return null
   let lineText = ''
   try {
-    lineText = fs.readFileSync(file, 'utf8').split('\n')[line - 1]
+    lineText = fs.readFileSync(file, 'utf8').split(/\r?\n/)[line - 1] ?? '' // it can be saved meanwhile
   } catch {} // it can be in a zip file of Yarn
   return { file: path.relative(folder, file), line, column: Buffer.byteLength(lineText.slice(0, column - 1)), lineText }
 }
