@@ -55,6 +55,8 @@
 - With Tailwind 4, `go4wind -map` also works with `-minify`, `-optimize` and `-browsers`, and `SourceMap` in Go with `Minify` and the like. The source map says which rule of which file a part of the minified stylesheet comes from. The places in it are those from Tailwind's command. But they are also right with `-optimize`, and in a minified stylesheet behind a character such as `é`, where Tailwind's are off.
 - On Windows, files that you write with `>` in PowerShell work, as in `'@import "tailwindcss";' > input.css`. They are in UTF-16. Tailwind's own command stops at such a stylesheet with an error such as "Invalid declaration", and finds no classes in such a page.
 - Configs and plugins that compute a lot take less time. With all 14,001 Material Design Icons, a build takes 0.8 s with `addIconSelectors()` of `@iconify/tailwind`, which took 1.4, and 2.2 s with a class for each of them from `@egoist/tailwindcss-icons`, which took 3.7. There can be more of them too: up to about 100,000 icons as classes, where version 1.1 stopped at 40,000.
+- What `go4wind` says about a build ends with how long it took, as in `go4wind: 12 files, 345 candidates. Done in 24ms`, in watch mode and after an error too. Tailwind's command has these words, and editors and scripts wait for them, for example to start a server after the first build. So they work with `go4wind` in its place. When the input CSS is missing, or is the output too, the message is that of Tailwind's command as well.
+- When nothing in the stylesheet shows for which version it is, as with `@import "tailwindcss/utilities";` alone, `go4wind` takes Tailwind 4 if the project's `package.json` [asks for that](docs/config.md#tailwind-3-or-4). Until now it took Tailwind 3.
 
 ### Fixed
 
@@ -119,6 +121,7 @@
 - With Tailwind 4, a class such as `foo-[3px]/bar` was missing if a plugin makes `foo` twice with `matchUtilities()`, the first time with `type: []`. A random test found it.
 - `go4wind` stopped at rare forms of types in a config in TypeScript: type arguments without a call, as in `const rem = toRem<string>`, or with a function in them, as in `Array<<T>(x: T) => T>`, a type such as `string[]` inside a template, and `x as number < 6`. It also stopped at `debugger`. And `go4windjs` runs configs with async generators now. Random tests found these.
 - `go4wind -i in.css -oout.css`, without a space behind the `-o`, printed the stylesheet and wrote no file. Now it is an error that says so.
+- An output such as `-o ./src/../app.css` was an error when there is no folder `src`. Now it is `./app.css`, as with Tailwind's command.
 - A config that never ends stops the build with an error. With some, such as `while (!list.includes(name)) {}` and a long list, the build went on all the same.
 - With Tailwind 3, a class with an opacity, such as `glow-brand/50`, was missing if a plugin has the function for that color in its own list of values, as in `values: { brand: ({ opacityValue }) => … }`.
 - `go4wind check` kept quiet about some unknown classes when any page in the project loads Tailwind or Bootstrap from a CDN. A page that stands alone, such as a mock-up or a `404.html`, no longer has a say in the others.

@@ -72,8 +72,13 @@ func (o Options) version(files *versionFiles) (version int, reason string, missi
 		if version := s.Kind.Version(); version != 0 {
 			return version, s.String(), false, nil
 		}
-		if s.Kind == filekind.Stops3 && !o.isForTailwind3() {
-			return 4, s.String(), missing, nil // Tailwind 3 could only stop
+		if !o.isForTailwind3() {
+			if s.Kind == filekind.Stops3 {
+				return 4, s.String(), missing, nil // Tailwind 3 could only stop
+			}
+			if name := o.packageFor4(files); name != "" {
+				return 4, name + " asks for Tailwind 4", missing, nil
+			}
 		}
 		// Tailwind 4 makes no use of a stylesheet that has nothing of it
 		if s.Kind == filekind.NoSign && !missing { // no class gets its styles
@@ -98,6 +103,25 @@ func (o Options) version(files *versionFiles) (version int, reason string, missi
 	}
 	// New projects use it
 	return 4, "there is no input CSS and no tailwind.config file", false, nil
+}
+
+// packageFor4 returns the name of the first package.json in the project that asks for
+// Tailwind CSS, if that is version 4, or else "". One that asks for both says nothing.
+func (o Options) packageFor4(files *versionFiles) string {
+	for _, dir := range o.configDirs() {
+		name := filepath.Join(dir, "package.json")
+		text, err := files.read(name)
+		if err != nil {
+			continue
+		}
+		if is3, is4 := packageWith3.Match(text), packageWith4.Match(text); is3 || is4 {
+			if is3 {
+				return ""
+			}
+			return name
+		}
+	}
+	return ""
 }
 
 // isGuess reports whether nothing in the project told version.

@@ -140,7 +140,7 @@ func TestMessages(t *testing.T) {
 	save(t, filepath.Join(dir, "wrong.css"), "@import 'tailwindcss/utilities';\n@utility a { @apply b; }")
 	save(t, filepath.Join(dir, "a.html"), "flex")
 	save(t, filepath.Join(dir, "tailwind.config.js"), "module.exports = { content: ['*.html'] }")
-	const built = "go4wind: Tailwind 3, because in.css has @tailwind components\ngo4wind: 1 files, 1 candidates\n"
+	const built = "go4wind: Tailwind 3, because in.css has @tailwind components\ngo4wind: 1 files, 1 candidates. Done in TIME\n"
 	for _, test := range []struct {
 		line, want string
 		status     int
@@ -149,18 +149,21 @@ func TestMessages(t *testing.T) {
 		{"build in.css -o out.css", "go4wind: warning: taking in.css for the input CSS, but it is better with -i before it\n" + built, 0},
 		{"-i in.css out.css", "go4wind: warning: ignoring out.css, because a file needs -i or -o before it, and a glob quotes around it\n" + built, 0},
 		{"-i in.css a b c d e", "go4wind: warning: ignoring a, b, c and 2 more, because a file needs -i or -o before it, and a glob quotes around it\n" + built, 0},
-		{"-i in.css -o out.css --map", "go4wind: Tailwind 3, because in.css has @tailwind components\ngo4wind: warning: there is no source map, because only Tailwind 4 has them\ngo4wind: 1 files, 1 candidates\n", 0},
-		{"-i v4.css -o out.css -m --map", "go4wind: Tailwind 4, because v4.css has @theme\ngo4wind: warning: tailwind.config.js is not used, because Tailwind 4 needs @config in the input CSS for that. If your pages look right, delete it\ngo4wind: 6 files, 4 candidates\n", 0},
+		{"-i in.css -o out.css --map", "go4wind: Tailwind 3, because in.css has @tailwind components\ngo4wind: warning: there is no source map, because only Tailwind 4 has them\ngo4wind: 1 files, 1 candidates. Done in TIME\n", 0},
+		{"-i v4.css -o out.css -m --map", "go4wind: Tailwind 4, because v4.css has @theme\ngo4wind: warning: tailwind.config.js is not used, because Tailwind 4 needs @config in the input CSS for that. If your pages look right, delete it\ngo4wind: 6 files, 4 candidates. Done in TIME\n", 0},
 		{"-i in.css -o out.css --map out.css.map -silent --clean", "", 0},
 		{"-i v4.css --map -", "go4wind: -map needs the name of a file, or nothing for a source map in the stylesheet\n", 2},
 		{"-o out.css --map v4.css", "go4wind: -map=v4.css would write the source map in place of the stylesheet. Write -map=v4.css.map, or only -map to have it at the end of the output\n", 2},
-		{"-i in.css -o out.css --optimize", "go4wind: Tailwind 3, because in.css has @tailwind components\ngo4wind: warning: the option to optimize without minifying has no effect, because only Tailwind 4 has it\ngo4wind: 1 files, 1 candidates\n", 0},
+		{"-i in.css -o out.css --optimize", "go4wind: Tailwind 3, because in.css has @tailwind components\ngo4wind: warning: the option to optimize without minifying has no effect, because only Tailwind 4 has it\ngo4wind: 1 files, 1 candidates. Done in TIME\n", 0},
 		{"-i v4.css -o out.css --postcss ./postcss.config.js -c tailwind.config.js -silent", "", 0},
 		{"-i in.css -o out.css --postcss", "go4wind: the plugins of a PostCSS config are written in JavaScript, which go4wind does not run. Without -postcss it inlines imports and adds vendor prefixes by itself\n", 2},
-		{"-i in.css -o ./in.css -silent", "go4wind: the input CSS and the output are the same file, ./in.css\n", 2},
-		{"-i - < in.css", "go4wind: Tailwind 3, because stdin.css has @tailwind components\ngo4wind: 1 files, 1 candidates\n", 0},
+		{"-i in.css -o ./in.css -silent", "go4wind: Specified input file in.css and output file ./in.css are identical.\n", 2},
+		{"-i in.css -o ./gone/../in.css -silent", "go4wind: Specified input file in.css and output file in.css are identical.\n", 2},
+		{"-i none.css -o out.css", "go4wind: Specified input file none.css does not exist.\n", 1},
+		{"-i sub/none.css -diff -o out.css", "go4wind: Specified input file sub/none.css does not exist.\n", 2},
+		{"-i - < in.css", "go4wind: Tailwind 3, because stdin.css has @tailwind components\ngo4wind: 1 files, 1 candidates. Done in TIME\n", 0},
 		{"-i -", "go4wind: Tailwind 3, because stdin.css has no @import \"tailwindcss\" and nothing else of Tailwind\n" +
-			"go4wind: warning: stdin.css is empty, so the stylesheet is too. For Tailwind 4, write @import \"tailwindcss\"; in it\ngo4wind: 1 files, 1 candidates\n", 0},
+			"go4wind: warning: stdin.css is empty, so the stylesheet is too. For Tailwind 4, write @import \"tailwindcss\"; in it\ngo4wind: 1 files, 1 candidates. Done in TIME\n", 0},
 		{"-i - -silent < wrong.css", "go4wind: stdin.css:2:21: Cannot apply unknown utility class `b`", 1},
 		{"-i in.css -watch", "go4wind: -watch needs -o and cannot be used with -candidates, -postcss-plugin, -vite-plugin or -webpack-loader\n", 2},
 		{"-i in.css --mimify", "go4wind: there is no option --mimify; did you mean -minify?\nRun go4wind -h for the options.\n", 2},
@@ -181,8 +184,9 @@ func TestMessages(t *testing.T) {
 		var stderr strings.Builder
 		cmd.Stderr = &stderr
 		cmd.Run()
-		if status := cmd.ProcessState.ExitCode(); status != test.status || !strings.HasPrefix(stderr.String(), test.want) || strings.HasSuffix(test.want, "\n") && stderr.String() != test.want {
-			t.Errorf("%s: status %d\n%swant %d\n%s", test.line, status, &stderr, test.status, test.want)
+		said := took.ReplaceAllString(filepath.ToSlash(stderr.String()), "TIME")
+		if status := cmd.ProcessState.ExitCode(); status != test.status || !strings.HasPrefix(said, test.want) || strings.HasSuffix(test.want, "\n") && said != test.want {
+			t.Errorf("%s: status %d\n%swant %d\n%s", test.line, status, said, test.status, test.want)
 		}
 	}
 	for _, line := range []string{"-h", "help", "build -i in.css --help"} {
@@ -234,7 +238,7 @@ func TestPipes(t *testing.T) {
 				t.Errorf("version %d: %s: %v\n%s%s\nwant\n%s", version, line, err, news, got, want)
 			}
 		}
-		const same = "go4wind: the input CSS and the output are the same file, in.css\n"
+		const same = "go4wind: Specified input file in.css and output file in.css are identical.\n"
 		if _, news, err := run("-i - -o in.css", file); err == nil || news != same {
 			t.Errorf("version %d: from and to in.css: %v\n%s", version, err, news)
 		}

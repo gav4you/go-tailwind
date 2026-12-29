@@ -60,6 +60,16 @@ func TestVersion(t *testing.T) {
 		{files{"app.css": loads3, "package.json": `{"tailwindcss": "4"}`}, Options{}, "3, app.css has @tailwind base"},
 		{css(loads4), Options{Content: TemplContent}, `4, app.css has @import "tailwindcss"`},
 
+		// But where it says nothing, a package.json that asks only for Tailwind 4 does.
+		{files{"app.css": "@tailwind utilities;", "package.json": `{"tailwindcss": "^4.1"}`}, Options{}, "4, package.json asks for Tailwind 4"},
+		{files{"app.css": "a { color: red }", "package.json": `{"@tailwindcss/cli": "latest"}`}, Options{}, "4, package.json asks for Tailwind 4"},
+		{files{"app.css": "@tailwind utilities;", "package.json": `{"tailwindcss": "^3.4"}`}, Options{}, "3, nothing in app.css is only for Tailwind 4"},
+		{files{"app.css": "@tailwind utilities;", "package.json": `{"tailwindcss": "^3.4", "@tailwindcss/postcss": "^4"}`}, Options{}, "3, nothing in app.css is only for Tailwind 4"},
+		{files{"app.css": "@tailwind utilities;", "package.json": `{"tailwindcss": "^4.1"}`}, Options{Content: TemplContent}, "3, nothing in app.css is only for Tailwind 4"},
+		{files{"app.css": `@import "./b.css";`, "package.json": `{"tailwindcss": "^4.1"}`}, Options{}, "4, package.json asks for Tailwind 4, missing"},
+		{files{"app.css": "@tailwind utilities;", "package.json": "{}", "web/package.json": `{"tailwindcss": "4"}`}, Options{Frontend: []string{"web"}}, "4, web/package.json asks for Tailwind 4"},
+		{files{"app.css": "@tailwind utilities;", "package.json": `{"tailwindcss": "3"}`, "web/package.json": `{"tailwindcss": "4"}`}, Options{Frontend: []string{"web"}}, "3, nothing in app.css is only for Tailwind 4"},
+
 		// Imports count, those in node_modules too, but not when the stylesheet
 		// itself says enough.
 		{files{"app.css": `@import "./css/a.css";`, "css/a.css": `@import "./b";`, "css/b.css": loads4}, Options{}, `4, css/b.css has @import "tailwindcss"`},

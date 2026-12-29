@@ -129,26 +129,42 @@ func TestWatch(t *testing.T) {
 
 	w.start("-c", "tailwind.json", "-content", "./*.templ", "-i", "input.css", "-pipeline", "next")
 	want("go4wind: Tailwind 3, because nothing in input.css is only for Tailwind 4", "")
-	want("go4wind: 1 files, 1 candidates: wrote app.css in TIME", ".p-1{padding:.25rem}")
+	want("go4wind: 1 files, 1 candidates: wrote app.css. Done in TIME", ".p-1{padding:.25rem}")
 	save("a.templ", "p-2")
-	want("go4wind: a.templ: wrote app.css in TIME", ".p-2{padding:.5rem}")
+	want("go4wind: a.templ: wrote app.css. Done in TIME", ".p-2{padding:.5rem}")
 	save("a.templ", "p-2 text")
-	want("go4wind: a.templ: app.css is up to date (TIME)", ".p-2{padding:.5rem}")
+	want("go4wind: a.templ: app.css is up to date. Done in TIME", ".p-2{padding:.5rem}")
 	save("input.css", ".x{@apply nope}")
-	want("go4wind: input.css:1:4: The `nope` class does not exist. If `nope` is a custom class, make sure it is defined within a `@layer` directive.", ".p-2{padding:.5rem}")
+	want("go4wind: input.css:1:4: The `nope` class does not exist. If `nope` is a custom class, make sure it is defined within a `@layer` directive.", "")
+	want("go4wind: app.css stays as it was. Done in TIME", ".p-2{padding:.5rem}")
 	save("input.css", "@tailwind utilities;")
-	want("go4wind: input.css: app.css is up to date (TIME)", ".p-2{padding:.5rem}")
+	want("go4wind: input.css: app.css is up to date. Done in TIME", ".p-2{padding:.5rem}")
 	save("tailwind.json", "{")
-	want("go4wind: tailwind.json:1:1: unexpected end of JSON input", ".p-2{padding:.5rem}")
+	want("go4wind: tailwind.json:1:1: unexpected end of JSON input", "")
+	want("go4wind: app.css stays as it was. Done in TIME", ".p-2{padding:.5rem}")
 	save("tailwind.json", `{ "important": true }`)
-	want("go4wind: tailwind.json: wrote app.css in TIME", ".p-2{padding:.5rem!important}")
+	want("go4wind: tailwind.json: wrote app.css. Done in TIME", ".p-2{padding:.5rem!important}")
 
 	// A warning is printed when it is new.
 	save("input.css", "@import './x.css';@tailwind utilities;")
 	want("go4wind: warning: input.css:1:1: `@import './x.css'` is not inlined, so the output lacks the styles of that file. Set InlineImports (go4wind -inline-imports) to include them.", "")
-	want("go4wind: input.css: wrote app.css in TIME", "@import \"./x.css\";.p-2{padding:.5rem!important}")
+	want("go4wind: input.css: wrote app.css. Done in TIME", "@import \"./x.css\";.p-2{padding:.5rem!important}")
 	save("a.templ", "p-1")
-	want("go4wind: a.templ: wrote app.css in TIME", "@import \"./x.css\";.p-1{padding:.25rem!important}")
+	want("go4wind: a.templ: wrote app.css. Done in TIME", "@import \"./x.css\";.p-1{padding:.25rem!important}")
+	w.stop()
+}
+
+// TestWatchMissingInput starts the command before there is an input CSS. The path of the
+// output has a folder that is not there either, which makes no difference in front of "..".
+func TestWatchMissingInput(t *testing.T) {
+	w := newWatched(t)
+	w.save("a.html", "p-1")
+	w.start("-i", "input.css", "-o", "./gone/../app.css", "-pipeline", "next")
+	w.want("go4wind: Specified input file input.css does not exist.", "")
+	w.want("go4wind: app.css is not there yet. Done in TIME", "")
+	w.save("input.css", "@tailwind utilities;")
+	w.want("go4wind: Tailwind 3, because nothing in input.css is only for Tailwind 4", "")
+	w.want("go4wind: input.css: wrote app.css. Done in TIME", ".p-1{padding:.25rem}")
 	w.stop()
 }
 
@@ -172,11 +188,11 @@ func TestWatchLog(t *testing.T) {
 	}
 	want := "go4wind: Tailwind 4, because input.css has @import \"tailwindcss\"\n"
 	for _, step := range []struct{ file, text, line string }{
-		{"", "", "go4wind: 3 files, 1 candidates: wrote app.css in TIME"},
-		{"a.html", "p-1 text", "go4wind: a.html: app.css is up to date (TIME)"},
-		{"a.html", "p-2", "go4wind: a.html: wrote app.css in TIME"},
-		{"input.css", "@import 'tailwindcss'; .x { @apply nope }", "go4wind: input.css:1:36: Cannot apply unknown utility class `nope`"},
-		{"input.css", "@import 'tailwindcss';", "go4wind: input.css: app.css is up to date (TIME)"},
+		{"", "", "go4wind: 3 files, 1 candidates: wrote app.css. Done in TIME"},
+		{"a.html", "p-1 text", "go4wind: a.html: app.css is up to date. Done in TIME"},
+		{"a.html", "p-2", "go4wind: a.html: wrote app.css. Done in TIME"},
+		{"input.css", "@import 'tailwindcss'; .x { @apply nope }", "go4wind: input.css:1:36: Cannot apply unknown utility class `nope`\ngo4wind: app.css stays as it was. Done in TIME"},
+		{"input.css", "@import 'tailwindcss';", "go4wind: input.css: app.css is up to date. Done in TIME"},
 	} {
 		if step.file != "" {
 			w.save(step.file, step.text)
