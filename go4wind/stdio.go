@@ -6,6 +6,7 @@ import (
 	_ "embed"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -212,6 +213,8 @@ type stdioRequest struct {
 	From   string `json:"from"`   // the file CSS is from
 	Dir    string `json:"dir"`    // the folder of the project
 	Config string `json:"config"` // "" for the one in Dir
+	// Given takes the place of Config when the program has the config as an object.
+	Given *givenConfig `json:"given,omitempty"`
 
 	// Cwd is process.cwd() in the Node build. The program can run in another folder:
 	// `go -C tools tool go4wind` starts it in tools.
@@ -224,6 +227,9 @@ type stdioRequest struct {
 	Tree      json.RawMessage `json:"tree,omitempty"` // a tailwind4.Tree
 	// Nodes says that the plugin takes the Root of an answer in place of its CSS.
 	Nodes bool `json:"nodes,omitempty"`
+	// Nesting asks for what npm tailwindcss/nesting makes of CSS: "all" of it, or with another
+	// plugin for the rules what comes "before" that and "after" it.
+	Nesting string `json:"nesting,omitempty"`
 	// PostCSS is the version of PostCSS that runs the plugin.
 	PostCSS string `json:"postcss,omitempty"`
 	// These are the options of npm @tailwindcss/postcss. RebaseURLs is its
@@ -257,7 +263,7 @@ type stdioRequest struct {
 
 // canBeForTailwind3 reports whether the version is still to be found out.
 func (req *stdioRequest) canBeForTailwind3() bool {
-	return req.Tree == nil && req.Vite == nil && req.Webpack == nil && req.Call == ""
+	return req.Tree == nil && req.Vite == nil && req.Webpack == nil && req.Call == "" && req.Nesting == ""
 }
 
 // viteRequest is what only Vite says about a stylesheet. From is the id that Vite
@@ -307,7 +313,7 @@ type stdioAnswer struct {
 	Error *stdioError `json:"error,omitempty"`
 
 	Version   int  `json:"version,omitempty"`   // 4, or not there
-	Unchanged bool `json:"unchanged,omitempty"` // there is nothing of Tailwind 4 in the stylesheet
+	Unchanged bool `json:"unchanged,omitempty"` // there is nothing to do in the stylesheet
 	// Tree takes the place of CSS for Tailwind 4 with PostCSS, unless that is
 	// optimized. Its files come after those of the request.
 	Tree *tailwind4.Tree `json:"tree,omitempty"`
@@ -415,6 +421,10 @@ type stdioProject struct {
 	layers map[string]*stdioSheet // those with a @tailwind rule, as they were without a mistake
 	newest string                 // the file of the one that was new last
 	mains  map[string]string      // the file of the one that a stylesheet has them from, by its own
+
+	// For a config that the program has given:
+	given []byte
+	link  *nodeLink
 }
 
 type stdioSheet struct {
@@ -454,6 +464,8 @@ func (s *stdio) fill(req stdioRequest, a *stdioAnswer) error {
 	switch {
 	case req.Call != "":
 		return s.call(req, a)
+	case req.Nesting != "":
+		return nest(req, a)
 	case req.Tree != nil:
 		return s.buildTree(req, a)
 	case req.Vite != nil, req.Webpack != nil:
@@ -592,13 +604,27 @@ func (s *stdio) project(req stdioRequest) (*stdioProject, error) {
 		return nil, err
 	}
 	key := projectKey{req.Dir, req.Config, at}
-	p := s.projects[key]
-	if p == nil {
-		p = &stdioProject{Builder: NewBuilder(s.optionsFor(req)), mains: map[string]string{}, layers: map[string]*stdioSheet{}}
-		p.at, p.bundled = at, true
-		s.projects[key] = p
+	if req.Given != nil && at == "" {
+		key.config = fmt.Sprintf("the one with the number %d", req.Given.Link)
 	}
+	p := s.projects[key]
+	switch {
+	case req.Given != nil && at == "":
+		if p, err = s.give(req, key, p); err != nil {
+			return nil, err
+		}
+	case p == nil:
+		p = projectWith(s.optionsFor(req), at)
+	}
+	s.projects[key] = p
 	return p, nil
+}
+
+// projectWith returns a project for a config. at is its file, if a stylesheet names it.
+func projectWith(o Options, at string) *stdioProject {
+	p := &stdioProject{Builder: NewBuilder(o), mains: map[string]string{}, layers: map[string]*stdioSheet{}}
+	p.at, p.bundled = at, true
+	return p
 }
 
 // tailwindRules matches the rules for which tailwindcss reads the @layer rules of a

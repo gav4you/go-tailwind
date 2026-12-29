@@ -1,10 +1,24 @@
 // What programs use of Tailwind 3 besides the plugin for PostCSS. go4wind works it out, in Go.
 'use strict'
 
-const { GivenLink, callSync, release } = require('./sync.cjs')
+const path = require('path')
+const { Loader } = require('./loader.cjs')
+const { GivenLink, callSync, loaderAsk, release } = require('./sync.cjs')
 
 // Which config each one was made of that resolveConfig has returned
 const origins = new WeakMap()
+
+/** Returns the config in a file, as an object. */
+exports.loadConfig = (file) => {
+  file = path.resolve(file)
+  try {
+    const config = require(file)
+    return config.default ?? config
+  } catch {
+    const config = new Loader(loaderAsk(3), false).mainSync(file)
+    return config.default ?? config
+  }
+}
 
 /** Returns a config with all of its defaults. */
 exports.resolveConfig = (config) => {
@@ -43,4 +57,15 @@ exports.generateRules = (classes, context) => {
     node = (text) => parse(text).first
   } catch {}
   return css.map((text, i) => [BigInt(i), node(text)])
+}
+
+// helper returns one of the functions that plugins load from inside of Tailwind 3, such as
+// `tailwindcss/lib/util/toColorValue`.
+let given // the link for what these functions get and return
+exports.helper = (module, name) => (...args) => {
+  if (!given) {
+    given = new GivenLink()
+    given.go = callSync('helpers', { link: given.number })
+  }
+  return given.decode(callSync('helper', { id: given.go, module, name, args: given.encode(args) }))
 }

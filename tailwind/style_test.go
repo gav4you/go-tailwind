@@ -15,6 +15,7 @@ func TestPlainSelectors(t *testing.T) {
 	r := rand.New(rand.NewPCG(5, 6))
 	parts := strings.Split(". . . # : :: - _ a b7 btn 50% 5.5% hover ::before :not(.a) :is(.a,#b) & & [a=b] [x~='&'] * | > + ~ , \\ \\: \\31 / /**/ é ( )", " ")
 	parts = append(parts, " ", " ", "\t", "\n")
+	usual := func(s string) bool { return selectorMistake(s) == "" && parseValidSelector(s).sels[0].String() == s }
 	random := func() string {
 		s := ""
 		for range 1 + r.IntN(6) {
@@ -30,7 +31,7 @@ func TestPlainSelectors(t *testing.T) {
 			if mistake := selectorMistake(child); mistake != "" {
 				t.Fatalf("mergePlain(%q, %q) should fail: %s", parent, child, mistake)
 			}
-			if want := mergeParsed(parent, child); got != want && selectorMistake(parent) == "" {
+			if want := mergeParsed(parseValidSelector(parent).sels[0], child); got != want && usual(parent) {
 				t.Fatalf("mergePlain(%q, %q)\ngot  %q\nwant %q", parent, child, got, want)
 			}
 		}

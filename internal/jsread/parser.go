@@ -647,7 +647,7 @@ func (p *parser) statement() []Stmt {
 			p.types = true
 			p.next()
 			p.cut(int(at), p.tok.start, 0)
-			return p.enum(at)
+			return p.enum(at, "an enum")
 		}
 		if next := p.peek(); p.tok.text != "let" || next.kind == tokName || next.is("{") || next.is("[") {
 			return p.variables()
@@ -763,7 +763,7 @@ func (p *parser) statement() []Stmt {
 		if next := p.peek(); next.kind == tokName && !next.newline {
 			p.types = true
 			if p.tok.text == "enum" {
-				return p.enum(at)
+				return p.enum(at, "TypeScript's enum")
 			}
 			return p.skipDeclaration(at, "TypeScript's "+p.tok.text)
 		}

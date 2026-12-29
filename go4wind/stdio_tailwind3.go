@@ -2,6 +2,7 @@ package go4wind
 
 import (
 	"encoding/json"
+	"fmt"
 	"strings"
 
 	"github.com/gav4you/go4wind/tailwind"
@@ -105,6 +106,30 @@ func newPostCSSNode(n *tailwind.Node) postcssNode {
 		}
 	}
 	return p
+}
+
+var nestSteps = map[string]tailwind.NestStep{
+	"all":    tailwind.NestAll,
+	"before": tailwind.NestBefore,
+	"after":  tailwind.NestAfter,
+}
+
+// nest answers a request with Nesting.
+func nest(req stdioRequest, a *stdioAnswer) error {
+	step, ok := nestSteps[req.Nesting]
+	if !ok {
+		return fmt.Errorf("there is no step %q of nesting", req.Nesting)
+	}
+	root, err := tailwind.Nest(req.CSS, tailwind.NestOptions{From: req.From, PostCSSVersion: req.PostCSS, Step: step})
+	if err != nil {
+		return err
+	}
+	if root.String() == req.CSS {
+		a.Unchanged = true
+		return nil
+	}
+	a.Root = asPostCSS(root)
+	return nil
 }
 
 func known[T any](v *T, is bool) *T {

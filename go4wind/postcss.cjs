@@ -20,7 +20,8 @@
 //            that wrote this file)
 //   base     the folder of the project, if it isn't the working directory
 // For Tailwind 3:
-//   config   the path of the Tailwind config, if it isn't in that folder
+//   config   the path of the Tailwind config, if it isn't in that folder. With the package
+//            go4wind from npm it can also be the config itself, as can the options
 // For Tailwind 4, the same as for @tailwindcss/postcss:
 //   optimize            whether to optimize and minify the CSS, or { minify: false } to only
 //                       optimize it (default: when NODE_ENV is 'production')
@@ -32,6 +33,7 @@
 'use strict'
 
 const { spawn } = require('child_process')
+const { createRequire } = require('module')
 const { resolve } = require('path')
 
 module.exports = (options = {}) => {
@@ -41,30 +43,31 @@ module.exports = (options = {}) => {
   const config = options.config ?? ''
   const optimize = options.optimize ?? process.env.NODE_ENV === 'production'
   const transformAssetUrls = options.transformAssetUrls ?? true
-  if (typeof config !== 'string') {
-    throw new TypeError('go4wind: the option `config` is the path of a file. go4wind reads the config itself.')
-  }
   const known = ['command', 'base', 'config', 'optimize', 'transformAssetUrls']
   const isConfig = !config && Object.keys(options).some((key) => !known.includes(key)) // tailwindcss 3 takes one here
+  // The package from npm has this function, to call the plugins in a config from go4wind
+  const given = (isConfig || typeof config !== 'string') && module.exports.give?.(isConfig ? options : config)
+  if (typeof config !== 'string' && !given) {
+    throw new TypeError('go4wind: the option `config` is the path of a file. go4wind reads the config itself.')
+  }
+  const send = given || ((request) => ask(command, request))
 
   return {
     postcssPlugin: 'go4wind',
     async Once(root, { result, postcss }) {
-      const { from, parser, syntax, stringifier } = result.opts
-      const more = (parser || syntax) && moreThanCSS()
+      const { from } = result.opts
       const dir = resolve(base)
       const { rawCache } = root
-      const { css, nodes } = print(root, postcss, more)
-      const { version } = result.processor || {}
-      let answer = await ask(command, { css, from, config, dir, tailwind4: true, nodes: true, postcss: version })
-      if (more) answer = more.show(answer)
+      const request = { config: given ? '' : config, dir, tailwind4: true, nodes: true }
+      const { answer: first, nodes, more } = await sendRoot(root, { result, postcss }, request, send)
+      let answer = first
 
       const isTailwind4 = answer.version === 4
       let inputs = [] // the files of a tree
       if (isTailwind4 && !answer.unchanged) {
         const { tree, ...read } = toTree(root)
         inputs = read.inputs
-        answer = await ask(command, {
+        answer = await send({
           dir,
           from: from ? resolve(from) : '',
           tree,
@@ -89,7 +92,7 @@ module.exports = (options = {}) => {
       // webpack shows its text, so it is the first directive and not the root.
       const directive = root.nodes.find(({ type }) => type === 'atrule') || root.first || root
       const { warnings } = answer
-      if (isConfig && !isTailwind4) warnings.push(leftOut)
+      if (isConfig && !isTailwind4 && !given) warnings.push(leftOut)
       for (const warning of warnings) result.warn(warning, { node: directive })
       if (answer.error) {
         const { reason, offset, place } = answer.error
@@ -103,19 +106,7 @@ module.exports = (options = {}) => {
 
       if (!isTailwind4) {
         if (!answer.root) throw new Error(tooOld)
-        // Each node gets the source of the one that it comes from. Other plugins
-        // need it to find the files that a url() names, and source maps are made
-        // of it.
-        if (root.source && !root.source.end) root.source.end = root.source.start
-        const make = ({ type, source, nodes: _, orphan, ...parts }) => {
-          const node = (more && more.restore(parts)) || postcss[type](parts)
-          node.source = (nodes.get(source) || root).source
-          return node
-        }
-        root.raws = { ...root.raws, ...answer.root.raws }
-        root.removeAll()
-        appendNodes(root, answer.root.nodes, make)
-        if (stringifier || syntax) root.walkComments((comment) => endLine(comment, stringifier || syntax))
+        replaceNodes(root, answer.root, { result, postcss, more, nodes })
         return
       }
 
@@ -134,6 +125,63 @@ module.exports = (options = {}) => {
   }
 }
 module.exports.postcss = true
+
+// The plugin that has go4wind take rules out of other rules, for Tailwind 3 and in the
+// place of tailwindcss/nesting. As there, `plugin` is another plugin for this, such as
+// postcss-nesting, or its name. Without one, rules nest as in Sass.
+//
+//   plugins: [require('./go4wind.cjs').nesting(), require('./go4wind.cjs')(), …]
+module.exports.nesting = (plugin) => {
+  const isPlugin = typeof plugin === 'function' || typeof plugin === 'string' || plugin?.postcssPlugin
+  return {
+    postcssPlugin: 'tailwindcss/nesting',
+    async Once(root, { result, postcss }) {
+      if (!isPlugin && Object.keys(plugin ?? {}).length > 0) {
+        throw new Error('tailwindcss/nesting should be loaded with a nesting plugin.')
+      }
+      for (const nesting of isPlugin ? ['before', 'after'] : ['all']) {
+        const { answer, ...sent } = await sendRoot(root, { result, postcss }, { nesting }, (request) => ask(go4wind, request))
+        if (answer.error) {
+          const { reason, offset } = answer.error
+          throw (sent.nodes.get(offset) || root).error(reason, { plugin: 'postcss-nested' })
+        }
+        if (!answer.unchanged) replaceNodes(root, answer.root, { result, postcss, ...sent })
+        if (nesting === 'before') {
+          const other = typeof plugin === 'string' ? createRequire(resolve('any.js'))(plugin) : plugin
+          await postcss([other.default ?? other]).process(root, result.opts)
+        }
+      }
+    },
+  }
+}
+module.exports.nesting.postcss = true
+
+// sendRoot asks go4wind for something about a stylesheet.
+async function sendRoot(root, { result, postcss }, request, send) {
+  const { from, parser, syntax } = result.opts
+  const more = (parser || syntax) && moreThanCSS()
+  const { css, nodes } = print(root, postcss, more)
+  const { version } = result.processor || {}
+  const answer = await send({ css, from, postcss: version, ...request })
+  return { answer: more ? more.show(answer) : answer, nodes, more }
+}
+
+// replaceNodes puts the nodes of an answer for Tailwind 3 in the place of those in root.
+function replaceNodes(root, answer, { result, postcss, more, nodes }) {
+  const { syntax, stringifier } = result.opts
+  // Each node gets the source of the one that it comes from. Other plugins need it to find
+  // the files that a url() names, and source maps are made of it.
+  if (root.source && !root.source.end) root.source.end = root.source.start
+  const make = ({ type, source, nodes: _, orphan, ...parts }) => {
+    const node = (more && more.restore(parts)) || postcss[type](parts)
+    node.source = (nodes.get(source) || root).source
+    return node
+  }
+  root.raws = { ...root.raws, ...answer.raws }
+  root.removeAll()
+  appendNodes(root, answer.nodes, make)
+  if (stringifier || syntax) root.walkComments((comment) => endLine(comment, stringifier || syntax))
+}
 
 // print returns the CSS of a stylesheet, and its nodes by the byte where they
 // begin in it.

@@ -28,9 +28,14 @@ exports.Loader = class Loader {
     this.#v4 = v4
   }
 
-  // main loads the file of a config or a plugin.
+  // main loads the file of a config or a plugin. mainSync can't load one that waits for something.
   async main(file) {
-    const { exports } = await this.#load(file, true)
+    return this.#exported(await this.#load(file, true))
+  }
+  mainSync(file) {
+    return this.#exported(this.#load(file, false))
+  }
+  #exported({ exports }) {
     return this.#v4 ? both(exports) : withDefault(exports)
   }
 
@@ -72,7 +77,7 @@ exports.Loader = class Loader {
   #load(file, isMain, isRequired = false) {
     this.files.add(file)
     const { code } = this.#ask({ compile: file })
-    if (code.async && !isMain) throw new Error(`${file}: only the config itself can have an await outside of a function`)
+    if (code.async && !isMain) throw new Error(`${file}: there can be no await outside of a function here`)
     const native = module_.createRequire(file)
     const module = Object.assign(new module_.Module(file), { filename: file, paths: native.resolve.paths('a') ?? [] })
     this.#modules.set(file, module)

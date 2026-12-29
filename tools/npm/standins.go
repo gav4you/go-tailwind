@@ -170,9 +170,36 @@ func (m *maker) data(version int) (map[string]string, error) {
 	files["colors.js"] = "=" + colorsFile(part("colors"), part("colorAliases"))
 	files["defaultTheme.js"] = "=" + themeFile(part("theme"), version)
 	if version == 3 {
+		for module, names := range tailwind.JSHelpers() {
+			module = strings.TrimPrefix(module, "tailwindcss/")
+			if _, has := files[module+".js"]; !has {
+				files[module+".js"] = "=" + helperFile(module, names)
+			}
+		}
+		// The files that programs find these in as well
+		for file, to := range map[string]string{
+			"lib/public/colors": "colors", "lib/public/create-plugin": "plugin", "lib/util/createPlugin": "plugin", "lib/public/default-config": "defaultConfig",
+			"lib/public/default-theme": "defaultTheme", "lib/public/load-config": "loadConfig", "lib/public/resolve-config": "resolveConfig", "lib/lib/load-config": "loadConfig",
+		} {
+			files[file+".js"] = "='use strict'\n\nexports.__esModule = true\nexports.default = require('../../" + to + ".js')\n"
+			if file == "lib/lib/load-config" {
+				files[file+".js"] = "='use strict'\n\nexports.loadConfig = require('../../loadConfig.js')\n"
+			}
+		}
+		files["lib/css/preflight.css"] = "=" + m.read("tailwind/preflight.css")
+		files["stubs/config.full.js"] = "=module.exports = require('../defaultConfig.js')\n"
 		files["defaultConfig.js"] = "='use strict'\n\nmodule.exports = { content: [], presets: [], darkMode: 'media', theme: require('./defaultTheme.js'), plugins: [] }\n"
 	}
 	return files, nil
+}
+
+// helperFile returns a file with functions from inside of Tailwind, which are in Go here.
+func helperFile(module string, names []string) string {
+	text := "// Tailwind has this for itself, but there are plugins that use it.\n'use strict'\n\nconst { helper } = require('go4wind/tailwind3')\n\nexports.__esModule = true\n"
+	for _, name := range names {
+		text += fmt.Sprintf("exports.%s = helper('tailwindcss/%s', '%s')\n", name, module, name)
+	}
+	return text
 }
 
 // script writes values as JavaScript.

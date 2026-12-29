@@ -104,9 +104,9 @@ func (p *parser) setFields(names []string, body int) {
 
 // enum parses `enum X { ... }`. Who asked for the source gets the code for it, and others know
 // only that there is one.
-func (p *parser) enum(at At) []Stmt {
+func (p *parser) enum(at At, what string) []Stmt {
 	if !p.records || p.ambient {
-		return p.skipDeclaration(at, "an enum")
+		return p.skipDeclaration(at, what)
 	}
 	start := p.tok.start
 	p.next()

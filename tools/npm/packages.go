@@ -171,6 +171,8 @@ func (m *maker) main() (*pack, error) {
 	}
 	p.add("service.cjs", service)
 	p.add("link.cjs", nodejs.Script)
+	p.add("loader.cjs", nodejs.LoadScript)
+	plugins["postcss.cjs"] += "module.exports.give = require('./given.cjs')\n"
 	for name, text := range plugins {
 		p.add(name, text)
 	}

@@ -1,7 +1,10 @@
 package go4wind
 
 import (
+	"bytes"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -82,18 +85,89 @@ func isFile(path string) bool {
 	return err == nil && !info.IsDir() || err != nil && !os.IsNotExist(err)
 }
 
+// callLoad finds and compiles files for a program that loads a config itself.
+func (s *stdio) callLoad(req stdioRequest) (any, error) {
+	var args struct {
+		Version int
+		Message nodejs.Message
+	}
+	if err := req.arguments(&args); err != nil {
+		return nil, err
+	}
+	return nodejs.Asked(args.Version == 4, args.Message), nil
+}
+
+// callHelpers makes the link for all that a program gives to Tailwind's helpers.
+func (s *stdio) callHelpers(req stdioRequest) (any, error) {
+	var args struct{ Link int }
+	if err := req.arguments(&args); err != nil {
+		return nil, err
+	}
+	return s.keep(s.newLink(args.Link, req.ID, false)), nil
+}
+
+// callHelper calls one of the helpers in Tailwind 3 that plugins load, such as
+// tailwindcss/lib/util/toColorValue.
+func (s *stdio) callHelper(req stdioRequest) (result any, err error) {
+	l, args, err := argumentsFor[*nodeLink, struct {
+		Module, Name string
+		Args         any
+	}](s, req)
+	if err != nil {
+		return nil, err
+	}
+	l.Lock()
+	defer l.Unlock()
+	defer nodejs.Catch("", &err)
+	l.request = req.ID
+	exports, _ := tailwind.JSModule(args.Module)
+	module, _ := exports.(*tailwind.Obj)
+	f, _ := module.Get(args.Name)
+	call, ok := f.(tailwind.JSFunc)
+	if !ok {
+		return nil, fmt.Errorf("go4wind has no function %s of %s", args.Name, args.Module)
+	}
+	return l.ToJS(call(l.Arguments(args.Args)...)), nil
+}
+
+// givenConfig is a config for Tailwind 3 that a program has as an object.
+type givenConfig struct {
+	Link   int             `json:"link"`
+	Config json.RawMessage `json:"config"`
+}
+
+// give returns the project for a request with such a config. It is a new one when something in
+// the config has changed.
+func (s *stdio) give(req stdioRequest, key projectKey, p *stdioProject) (_ *stdioProject, err error) {
+	defer nodejs.Catch("", &err)
+	if p != nil && bytes.Equal(p.given, req.Given.Config) {
+		p.link.request = req.ID
+		return p, nil
+	}
+	var config any
+	if err := json.Unmarshal(req.Given.Config, &config); err != nil {
+		return nil, err
+	}
+	link := s.newLink(req.Given.Link, req.ID, false)
+	o := s.optionsFor(req)
+	o.ConfigPath, o.Config = "", link.Config(config)
+	p = projectWith(o, key.at)
+	p.given, p.link = req.Given.Config, link
+	return p, nil
+}
+
 // callResolveConfig returns a config for Tailwind 3 with all of its defaults, as
 // tailwindcss/resolveConfig does.
 func (s *stdio) callResolveConfig(req stdioRequest) (result any, err error) {
 	defer nodejs.Catch("", &err)
-	l, cfg, err := s.givenConfig(req)
+	l, cfg, err := s.configFrom(req)
 	if err != nil {
 		return nil, err
 	}
 	return map[string]any{"id": s.keep(l), "config": l.ToJS(cfg.JS())}, nil
 }
 
-func (s *stdio) givenConfig(req stdioRequest) (*nodeLink, *tailwind.Config, error) {
+func (s *stdio) configFrom(req stdioRequest) (*nodeLink, *tailwind.Config, error) {
 	var args struct {
 		Link   int `json:"link"`
 		Config any `json:"config"`
@@ -115,7 +189,7 @@ type nodeContext struct {
 // callContext is the function createContext of Tailwind 3.
 func (s *stdio) callContext(req stdioRequest) (result any, err error) {
 	defer nodejs.Catch("", &err)
-	l, cfg, err := s.givenConfig(req)
+	l, cfg, err := s.configFrom(req)
 	if err != nil {
 		return nil, err
 	}

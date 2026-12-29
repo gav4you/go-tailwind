@@ -2,13 +2,26 @@
 // written in Go: the functions here hand their arguments to it, and hand back the answer.
 'use strict'
 
+const { pathToFileURL } = require('url')
 const { ask, fail, go4wind } = require('./service.cjs')
-const { GivenLink, call, callSync, release } = require('./sync.cjs')
+const { GivenLink, call, callSync, loaderAsk, release } = require('./sync.cjs')
 
 exports.build = async (options = {}) => {
   const { result, error } = await ask(go4wind, { call: 'build', args: options })
   if (error) throw fail(error)
   return result
+}
+
+// Loads the config or the plugin in a file for Tailwind 4, also in TypeScript
+exports.loadModule = async (file) => {
+  const { Loader } = require('./loader.cjs')
+  let module
+  try {
+    module = await import(pathToFileURL(file).href)
+  } catch {
+    module = await new Loader(loaderAsk(4), true).main(file)
+  }
+  return module.default ?? module
 }
 
 // Changes the addresses in the value of a declaration to start from another folder

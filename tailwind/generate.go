@@ -512,7 +512,7 @@ func (c *Context) generateRules(candidates []string) {
 						for _, x := range r.Selectors() {
 							sels = append(sels, applyImportantSelector(x, s))
 						}
-						r.Selector = joinSelectors(r.Selector, sels)
+						r.SetSelectors(sels)
 					})
 					rule = container.Nodes[0]
 					rule.Parent = nil

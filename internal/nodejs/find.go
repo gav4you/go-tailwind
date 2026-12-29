@@ -16,6 +16,12 @@ type Find struct {
 	Import bool   `json:"import"`
 }
 
+// Asked answers a question of load.cjs in a program that has loaded a config itself.
+func Asked(v4 bool, m Message) Message {
+	answer, _ := (&Link{v4: v4}).asked(m)
+	return answer
+}
+
 // asked answers the questions of load.cjs, and passes on all other messages.
 func (l *Link) asked(m Message) (answer Message, ok bool) {
 	files := jsmodule.ReadFile(jsmodule.FromDisk)

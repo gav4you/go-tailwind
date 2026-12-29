@@ -3,7 +3,6 @@
 
 const { createRequire } = require('module')
 const path = require('path')
-const { pathToFileURL } = require('url')
 const go4wind = require('go4wind')
 const { Features, Polyfills } = require('./constants.js')
 
@@ -37,8 +36,7 @@ exports.optimize = (css, { minify } = {}) => ({ code: go4wind.optimize(css, { mi
 exports.loadModule = async (id, base, onDependency, resolver) => {
   const file = (await resolver?.(id, base)) || createRequire(path.join(base, 'any.js')).resolve(id)
   onDependency?.(file)
-  const module = await import(pathToFileURL(file).href)
-  return { path: file, base: path.dirname(file), module: module.default ?? module }
+  return { path: file, base: path.dirname(file), module: await go4wind.loadModule(file) }
 }
 
 exports.normalizePath = (file) => file.replaceAll('\\', '/')

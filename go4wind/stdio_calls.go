@@ -25,6 +25,9 @@ var nodeCalls = map[string]func(s *stdio, req stdioRequest) (any, error){
 
 	// See stdio_links.go
 	"link":          (*stdio).callLink,
+	"load":          (*stdio).callLoad,
+	"helpers":       (*stdio).callHelpers,
+	"helper":        (*stdio).callHelper,
 	"resolveConfig": (*stdio).callResolveConfig,
 	"context":       (*stdio).callContext,
 	"contextOrder":  contextCall(callContextOrder),

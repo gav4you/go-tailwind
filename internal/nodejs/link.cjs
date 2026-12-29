@@ -30,11 +30,12 @@ exports.Link = class Link {
   }
 
   // run does what a message from Go asks for, and returns the message with the result.
-  run({ call, args = [] }) {
+  run({ call, args = [], spread }) {
     const around = this.#containers
     this.#containers = []
     try {
-      const value = this.#functions[call](...args.map((arg) => this.decode(arg)))
+      let value = this.#functions[call](...args.map((arg) => this.decode(arg)))
+      if (spread) value = [...(value ?? [])]
       // A variant may change the rules that it gets, and may return them
       const containers = this.#containers.map(({ node, root }) => ({ node, css: toPlain(root) }))
       const isContainer = this.#containers.some(({ root }) => root === value)
@@ -70,7 +71,7 @@ exports.Link = class Link {
       case 'number':
         return Number.isFinite(value) ? value : { n: String(value) }
       case 'function':
-        return isStyles && around.length > 0 ? String(value) : this.#function(value, around)
+        return isStyles && !around.every(Array.isArray) ? String(value) : this.#function(value, around)
       case 'object':
         break
       default:

@@ -31,6 +31,8 @@ type Message struct {
 	Call *int   `json:"call,omitempty"`
 	Args []any  `json:"args,omitempty"`
 	Like string `json:"like,omitempty"`
+	// Spread says that the result can be anything that has values, such as a Set.
+	Spread bool `json:"spread,omitempty"`
 
 	// Value is the result of a call. Own says that it is the default value that the
 	// other side has.
@@ -98,6 +100,7 @@ type Link struct {
 	nodes     []*tailwind.Node
 	asking    bool // see origin
 	answer    any
+	plugins   map[*tailwind.PluginDef]any // as they are in JavaScript
 }
 
 type goFunction struct {
@@ -132,7 +135,11 @@ func (l *Link) call(number int, args ...any) Message {
 	if args == nil {
 		args = []any{}
 	}
-	next := l.send(Message{Call: &number, Args: args})
+	return l.exchangeCalls(Message{Call: &number, Args: args})
+}
+
+func (l *Link) exchangeCalls(m Message) Message {
+	next := l.send(m)
 	for next.Call != nil {
 		next = l.send(l.Run(next))
 	}
@@ -427,11 +434,7 @@ func (l *Link) extractor(number int) any {
 		if l.answers(number) {
 			return nil
 		}
-		value := l.call(number, content).Value
-		list, ok := value.([]any)
-		if !ok {
-			fail("a content extractor returned something else than a list of class names")
-		}
+		list, _ := l.exchangeCalls(Message{Call: &number, Args: []any{content}, Spread: true}).Value.([]any)
 		for _, name := range list {
 			found = append(found, text(name, "a content extractor"))
 		}
@@ -459,7 +462,16 @@ func text(v any, from string) string {
 // plugin converts an entry of plugins: a function, what plugin() returns, or what
 // plugin.withOptions() returns, called or not. Tailwind 3 passes over anything else, but
 // undefined and null are errors.
-func (l *Link) plugin(v any) any {
+func (l *Link) plugin(v any) (plugin any) {
+	original := v
+	defer func() {
+		if d, ok := plugin.(*tailwind.PluginDef); ok {
+			if l.plugins == nil {
+				l.plugins = map[*tailwind.PluginDef]any{}
+			}
+			l.plugins[d] = original
+		}
+	}()
 	number, isFunction := function(v)
 	if isFunction && property(v, "__isOptionsFunction") == true {
 		v = l.call(number).Value
@@ -508,6 +520,12 @@ func object(list ...any) map[string]any {
 		list = []any{}
 	}
 	return map[string]any{"o": list}
+}
+
+// Arguments converts the arguments of a call of a function in Go.
+func (l *Link) Arguments(v any) []any {
+	list, _ := l.toGo(v, true).([]any)
+	return list
 }
 
 // ToJS converts a value for JavaScript.
@@ -568,6 +586,8 @@ func (l *Link) toJS(v any) any {
 		return l.named("", v)
 	case tailwind.JSLazy:
 		return l.toJS(v())
+	case *tailwind.PluginDef:
+		return orUndefined(l.plugins[v])
 	case tailwind.ConfigFunc:
 		if f := l.origin(func() { v(&tailwind.FuncArgs{Theme: noTheme}) }); f != nil {
 			return f
@@ -589,7 +609,7 @@ func (l *Link) toJS(v any) any {
 	case func(string) string: // of content.transform
 		return orUndefined(l.origin(func() { v("") }))
 	}
-	return undefined // a plugin
+	return undefined
 }
 
 func orUndefined(v any) any {
@@ -613,8 +633,10 @@ func (l *Link) named(name string, v any) any {
 			return own
 		}
 		out := l.apiFunction(name, f)
-		if text := f.BareValueText(); name == "__BARE_VALUE__" && text != "" {
-			out["text"] = text
+		if name == "__BARE_VALUE__" {
+			if text := f.BareValueText(); text != "" {
+				out["text"] = text
+			}
 		}
 		return out
 	}

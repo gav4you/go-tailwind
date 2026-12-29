@@ -28,7 +28,7 @@ function start() {
 }
 
 function receive({ id, answer, question }) {
-  const { resolve, reject, find } = waiting.get(id)
+  const { resolve, reject, find, isWhole } = waiting.get(id)
   if (question?.kind === 'call') return answerCall(id, question)
   if (question) {
     find(question).then(
@@ -39,7 +39,8 @@ function receive({ id, answer, question }) {
   }
   waiting.delete(id)
   if (waiting.size === 0) port.unref()
-  if (answer.error) reject(fail(answer.error))
+  if (isWhole) resolve(answer)
+  else if (answer.error) reject(fail(answer.error))
   else resolve(answer.result)
 }
 
@@ -58,15 +59,20 @@ function next(id) {
   }
 }
 
-// call returns a promise. The program can ask back for a file, which find looks for.
-exports.call = (call, args, find) =>
+const begin = (request, more) =>
   new Promise((resolve, reject) => {
     if (!port) start()
     const id = ++last
-    waiting.set(id, { resolve, reject, find })
+    waiting.set(id, { resolve, reject, ...more })
     port.ref()
-    port.postMessage({ id, request: { call, args } })
+    port.postMessage({ id, request })
   })
+
+// call returns a promise. The program can ask back for a file, which find looks for.
+exports.call = (call, args, find) => begin({ call, args }, { find })
+
+// request is the same for a stylesheet, and gives the whole answer with its error.
+exports.request = (request) => begin(request, { isWhole: true })
 
 // callSync returns the result.
 const callSync = (call, args) => {
@@ -81,6 +87,13 @@ const callSync = (call, args) => {
   }
 }
 exports.callSync = callSync
+
+// loaderAsk is how the loader of configs asks go4wind to find and compile a file.
+exports.loaderAsk = (version) => (message) => {
+  const answer = callSync('load', { version, message })
+  if (answer.error) throw fail(answer.error)
+  return answer
+}
 
 // ---- Functions of this program that go4wind calls
 
