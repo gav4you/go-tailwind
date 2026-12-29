@@ -92,5 +92,5 @@ module.exports = {
   gap: 9px;
 }
 -- tailwind.config.js is gone --
-note: tailwind.config.js: a plugin of the config doesn't work with Tailwind 4, so it is left out, and the stylesheet has what the project uses of it: tailwind.config.js:8:25: `addVariant('not good')` defines an invalid variant name. Variants should only contain alphanumeric, dashes, or underscore characters and start with a lowercase letter or number.
 note: tailwind.config.js: the plugin ./old.js doesn't work with Tailwind 4, so it is left out, and the stylesheet has what the project uses of it: old.js:5:3: `addVariant('a b')` defines an invalid variant name. Variants should only contain alphanumeric, dashes, or underscore characters and start with a lowercase letter or number.
+note: tailwind.config.js: a plugin of the config doesn't work with Tailwind 4, so it is left out, and the stylesheet has what the project uses of it: tailwind.config.js:8:25: `addVariant('not good')` defines an invalid variant name. Variants should only contain alphanumeric, dashes, or underscore characters and start with a lowercase letter or number.

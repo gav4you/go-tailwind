@@ -262,7 +262,8 @@ func (u *upgrader) newNames(c *upgradeConfig) (err error) {
 		return err
 	}
 	c.broken = map[int]bool{}
-	for i, err := range broken {
+	for _, i := range slices.Sorted(maps.Keys(broken)) {
+		err := broken[i]
 		name := "a plugin of the config"
 		if isNamed && c.source.Plugins[i].Name != "" {
 			if name = "the plugin " + c.source.Plugins[i].Name; name == "the plugin tailwindcss/plugin" {
