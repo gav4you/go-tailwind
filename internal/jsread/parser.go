@@ -23,11 +23,16 @@ type parser struct {
 	types        bool            // there is syntax of TypeScript
 	modules      bool            // there is syntax of ES modules
 	accessible   bool            // a parameter with a word like private came, which makes it a property
+	fields       []string        // the names of such parameters
+	superEnd     int             // where that ends
 	numbers      int32           // the last one that a name got
 	calls        int32           // and that a Call got
 	closures     int             // how many functions and classes there were
 	ownArguments bool            // the word arguments was in this function, or in an arrow function in it
 	used         map[string]bool // the variables that the code uses, from the first import on
+
+	records bool   // somebody asked for source
+	source  Source // without what try gave up
 
 	depth  int              // of what is around the current token
 	height int              // of the tree that was read last, in this place of its parent
@@ -99,16 +104,19 @@ func TooDeep(name, src string) error {
 
 // Parse parses a file. name is used in errors, and its extension does not
 // matter: types are read over in JavaScript files too.
-func Parse(name, src string) (*File, error) { return parse(name, src, nil) }
+func Parse(name, src string) (*File, error) {
+	f, _, err := parse(name, src, nil, false)
+	return f, err
+}
 
 // ParseLayout is Parse, and also says where everything is.
 func ParseLayout(name, src string) (*File, *Layout, error) {
 	l := &Layout{Exprs: map[Node]Range{}, Names: map[int]string{}}
-	f, err := parse(name, src, l)
+	f, _, err := parse(name, src, l, false)
 	return f, l, err
 }
 
-func parse(name, src string, layout *Layout) (f *File, err error) {
+func parse(name, src string, layout *Layout, records bool) (f *File, source *Source, err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			e, ok := r.(*failure)
@@ -116,10 +124,10 @@ func parse(name, src string, layout *Layout) (f *File, err error) {
 				panic(r)
 			}
 			line, col := position(src, e.offset)
-			f, err = nil, &Error{name, line, col, e.msg}
+			f, source, err = nil, nil, &Error{name, line, col, e.msg}
 		}
 	}()
-	p := &parser{lexer: lexer{src: src}, layout: layout, failed: map[attempt]bool{}, used: map[string]bool{}}
+	p := &parser{lexer: lexer{src: src}, layout: layout, failed: map[attempt]bool{}, used: map[string]bool{}, records: records}
 	if layout != nil {
 		p.names = layout.Names
 	}
@@ -142,7 +150,7 @@ func parse(name, src string, layout *Layout) (f *File, err error) {
 	f.Scope, f.Numbers = scopeOf(true, nil, f.Vars, f.Body).and(f.Hoisted), int(p.numbers)
 	f.Calls = int(p.calls)
 	f.Types, f.Modules, f.Strict = p.types, p.modules, p.strict(f.Body)
-	return f, nil
+	return f, &p.source, nil
 }
 
 // markUsed sets Used of the import statements in a file.
@@ -638,7 +646,8 @@ func (p *parser) statement() []Stmt {
 		if p.tok.text == "const" && p.peek().is("enum") {
 			p.types = true
 			p.next()
-			return p.skipDeclaration(at, "an enum")
+			p.cut(int(at), p.tok.start, 0)
+			return p.enum(at)
 		}
 		if next := p.peek(); p.tok.text != "let" || next.kind == tokName || next.is("{") || next.is("[") {
 			return p.variables()
@@ -753,10 +762,14 @@ func (p *parser) statement() []Stmt {
 	case "enum", "namespace", "module":
 		if next := p.peek(); next.kind == tokName && !next.newline {
 			p.types = true
+			if p.tok.text == "enum" {
+				return p.enum(at)
+			}
 			return p.skipDeclaration(at, "TypeScript's "+p.tok.text)
 		}
 	case "type", "interface", "declare":
 		if p.typeDeclaration() {
+			p.cut(int(at), p.last, ';')
 			return nil
 		}
 	}
@@ -925,6 +938,7 @@ func (p *parser) skipDeclaration(at At, what string) []Stmt {
 		p.next()
 	}
 	p.skipBalanced()
+	p.unread(at, what)
 	return p.unsupported(at, what)
 }
 
@@ -950,7 +964,7 @@ func (p *parser) variables() []Stmt {
 func (p *parser) declarations(kind string, at At, target *Pattern) (out []Stmt) {
 	for {
 		d := &VarDecl{At: at, Kind: kind, Target: target}
-		p.types = p.eat("!") || p.types
+		p.eatType("!")
 		p.typeAnnotation()
 		if p.eat("=") {
 			d.Init = p.assignment()
@@ -999,9 +1013,17 @@ func (p *parser) importDeclaration() []Stmt {
 	if p.tok.kind == tokString {
 		d.From = p.moduleName()
 		p.semicolon()
+		p.recordModule(d.At, 0, 0, d)
 		return one(d)
 	}
 	typeOnly := false
+	defer func() {
+		if typeOnly {
+			p.cut(int(d.At), p.last, ';')
+		} else {
+			p.recordModule(d.At, 0, 0, d)
+		}
+	}()
 	if p.tok.is("type") {
 		if next := p.peek(); next.is("{") || next.is("*") || next.kind == tokName && next.text != "from" {
 			typeOnly, p.types = true, true
@@ -1079,12 +1101,19 @@ func (p *parser) importNames() []ImportName {
 	return names
 }
 
-func (p *parser) exportDeclaration() []Stmt {
+func (p *parser) exportDeclaration() (out []Stmt) {
 	p.modules = true
 	at := p.at()
 	p.next()
+	inner := p.tok.start
+	defer func() {
+		if len(out) == 0 {
+			p.cut(int(at), p.last, ';')
+		}
+	}()
 	switch {
 	case p.eat("default"):
+		inner = p.tok.start
 		switch {
 		case p.atFunction():
 			f := p.function(true)
@@ -1093,29 +1122,42 @@ func (p *parser) exportDeclaration() []Stmt {
 				return nil
 			case f.Name == "":
 				giveName(f, "default", true)
-				return one(&ExportDefault{at, f})
+				d := &ExportDefault{at, f}
+				p.recordModule(at, inner, p.last, d)
+				return one(d)
 			}
-			return []Stmt{&FuncDecl{At: f.At, Func: f}, &ExportDefault{at, p.ident(at, f.Name)}}
+			d := &ExportDefault{at, p.ident(at, f.Name)}
+			p.recordModule(at, inner, 0, d)
+			return []Stmt{&FuncDecl{At: f.At, Func: f}, d}
 		case p.atClass():
 			start := p.at()
 			c, name := p.class()
 			if name == "" {
 				giveName(c, "default", true)
-				return one(&ExportDefault{at, c})
+				d := &ExportDefault{at, c}
+				p.recordModule(at, inner, p.last, d)
+				return one(d)
 			}
-			return []Stmt{&VarDecl{At: start, Kind: "let", Target: p.namePattern(start, name), Init: c}, &ExportDefault{at, p.ident(at, name)}}
+			d := &ExportDefault{at, p.ident(at, name)}
+			p.recordModule(at, inner, 0, d)
+			return []Stmt{&VarDecl{At: start, Kind: "let", Target: p.namePattern(start, name), Init: c}, d}
 		case p.tok.is("interface"):
 			p.typeDeclaration()
 			return nil
 		}
 		d := &ExportDefault{at, p.assignment()}
 		giveName(d.X, "default", true)
+		end := p.last
 		p.semicolon()
+		p.recordModule(at, inner, end, d)
 		return one(d)
 	case p.eat("="):
 		p.types = true
+		inner = p.tok.start
 		d := &ExportDefault{at, p.expression()}
+		end := p.last
 		p.semicolon()
+		p.recordModule(at, inner, end, d)
 		return one(d)
 	case p.eat("*"):
 		d := &ExportNames{At: at, Names: []ImportName{{"*", "*"}}}
@@ -1125,6 +1167,7 @@ func (p *parser) exportDeclaration() []Stmt {
 		p.expect("from")
 		d.From = p.moduleName()
 		p.semicolon()
+		p.recordModule(at, 0, 0, d)
 		return one(d)
 	case p.tok.is("{"), p.tok.is("type") && (p.peek().is("{") || p.peek().is("*")):
 		typeOnly := p.eat("type")
@@ -1144,9 +1187,10 @@ func (p *parser) exportDeclaration() []Stmt {
 		if typeOnly {
 			return nil
 		}
+		p.recordModule(at, 0, 0, d)
 		return one(d)
 	}
-	out := p.statement()
+	out = p.statement()
 	for _, s := range out {
 		switch d := s.(type) {
 		case *VarDecl:
@@ -1157,6 +1201,9 @@ func (p *parser) exportDeclaration() []Stmt {
 		case *FuncDecl:
 			d.Export = true
 		}
+	}
+	if len(out) > 0 {
+		p.recordModule(at, inner, 0, out...)
 	}
 	return out
 }
@@ -1177,6 +1224,7 @@ func (p *parser) atFunction() bool {
 func (p *parser) functionDeclaration() []Stmt {
 	d := &FuncDecl{At: p.at(), Func: p.function(true)}
 	if d.Func.Body.Stmts == nil {
+		p.cut(int(d.At), p.last, ';')
 		return nil
 	}
 	p.hoists = p.hoists || p.inner > 1
@@ -1226,16 +1274,27 @@ func (p *parser) parameters(f *Func) {
 			break
 		}
 		if p.tok.is("this") { // a type-only parameter
+			start := p.tok.start
 			p.types = true
 			p.next()
 			p.typeAnnotation()
+			end := p.last
+			if p.tok.is(",") {
+				end = p.tok.end
+			}
+			p.cut(start, end, 0)
 		} else {
+			start, accessible := p.tok.start, false
 			for slices.Contains(memberWords, p.tok.text) && p.tok.kind == tokName && p.peek().kind == tokName {
-				p.types, p.accessible = true, true
+				p.types, p.accessible, accessible = true, true, true
 				p.next()
 			}
+			p.cut(start, p.tok.start, 0)
 			param := p.pattern()
-			p.types = p.eat("?") || p.types
+			if accessible {
+				p.fields = append(p.fields, param.Name)
+			}
+			p.eatType("?")
 			p.typeAnnotation()
 			p.defaultValue(param)
 			f.Params = append(f.Params, param)
@@ -1514,7 +1573,11 @@ func (p *parser) arrow() Node {
 		} else {
 			p.parameters(f)
 			if p.noReturnType == 0 {
+				cuts := len(p.source.Cuts)
 				p.typeAnnotation()
+				for i := range p.source.Cuts[cuts:] {
+					p.source.Cuts[cuts+i].OneLine = true // no line break can come before =>
+				}
 			}
 		}
 		if p.tok.newline {
@@ -1594,6 +1657,7 @@ func (p *parser) binary(min int) Node {
 			}
 			p.next()
 			p.skipType()
+			p.cutType(int(at))
 			continue
 		}
 		p.next()
@@ -1619,6 +1683,7 @@ func (p *parser) unary() Node {
 			return &Update{At: at, Op: op, X: p.updated(p.unary())}
 		case "await":
 			if next := p.peek(); p.async || !next.newline && (next.kind != tokPunct || next.text == "(" || next.text == "[" || next.text == "{") {
+				p.source.Awaits = p.source.Awaits || !p.async
 				p.next()
 				p.unary()
 				return &Unsupported{at, "await"}
@@ -1665,13 +1730,12 @@ func (p *parser) postfix(x Node) Node {
 			_, super := x.(*Super)
 			x = p.call(x, p.arguments())
 			if super && p.super == nil {
-				p.super = x
+				p.super, p.superEnd = x, p.last
 			}
 		case p.tok.is("`"):
 			x = p.call(x, p.tagged())
 		case p.tok.is("!") && !p.tok.newline: // x!: TypeScript's non-null
-			p.types = true
-			p.next()
+			p.eatType("!")
 		case p.atAngle(): // f<T>(...)
 			if !p.try("type arguments", func() {
 				p.skipTypeBrackets()
@@ -1791,7 +1855,13 @@ func (p *parser) primary() Node {
 			if p.eat(".") {
 				p.modules = true
 				p.name()
+				if p.records {
+					p.source.Metas = append(p.source.Metas, Range{Start: int(at), End: p.last})
+				}
 				return p.ident(at, "import.meta")
+			}
+			if p.records {
+				p.source.Imports = append(p.source.Imports, Range{Start: int(at), End: p.last})
 			}
 			args := p.arguments()
 			if p.tok.is(".") || p.tok.is("?.") || p.tok.is("[") { // it wants more than to begin it
@@ -2007,9 +2077,10 @@ func (p *parser) templateParts(tagged bool, fn func()) (t *TemplateStrings, half
 
 // atClass reports whether a class starts here, and moves over the word abstract before it.
 func (p *parser) atClass() bool {
-	if p.tok.is("abstract") && p.peek().is("class") {
+	if start := p.tok.start; p.tok.is("abstract") && p.peek().is("class") {
 		p.types = true
 		p.next()
+		p.cut(start, p.tok.start, 0)
 	}
 	return p.tok.is("class")
 }
@@ -2029,6 +2100,7 @@ func (p *parser) class() (c Node, name string) {
 	}) {
 		return c, name
 	}
+	p.unread(p.at(), "this class")
 	f := &Func{At: p.at(), Class: true, Unread: true, Scope: &Scope{Kept: true}}
 	f.Name, _ = p.classHead()
 	start := p.tok.start
@@ -2058,9 +2130,10 @@ func (p *parser) classHead() (name string, extends Node) {
 			p.skipTypeBrackets()
 		}
 	}
-	if p.eat("implements") {
+	if start := p.tok.start; p.eat("implements") {
 		p.types = true
 		p.skipTypeList()
+		p.cut(start, p.last, 0)
 	}
 	return name, extends
 }
@@ -2120,6 +2193,11 @@ words:
 		case slices.Contains(memberWords, p.tok.text) && named && !next.newline:
 			p.types = true
 			typeOnly = typeOnly || p.tok.is("abstract") || p.tok.is("declare")
+			if p.tok.start == int(m.At) {
+				p.cut(p.tok.start, p.tok.end, ';')
+			} else {
+				p.cut(p.tok.start, p.tok.end, 0)
+			}
 		case p.tok.is("accessor") && named && !next.newline:
 			p.unexpected()
 		default:
@@ -2150,6 +2228,7 @@ words:
 	}
 	generator := p.eat("*")
 	if p.tok.is("[") && p.indexSignature() {
+		p.cut(int(m.At), p.last, ';')
 		return
 	}
 	if p.tok.is("#") {
@@ -2158,7 +2237,8 @@ words:
 		m.Number = p.tok.kind == tokNumber
 		m.Prop.Name, m.Computed = p.propertyName()
 	}
-	p.types = p.eat("?") || p.eat("!") || p.types
+	p.eatType("?")
+	p.eatType("!")
 	named := func(name string) bool { return m.Name == name && m.Computed == nil }
 	if !p.tok.is("(") && !p.tok.is("<") {
 		if what != "" || generator || named("constructor") || m.Static && named("prototype") || m.Name == "#constructor" {
@@ -2177,7 +2257,9 @@ words:
 			m.Value = f
 		}
 		p.semicolon()
-		if !typeOnly {
+		if typeOnly {
+			p.cut(int(m.At), p.last, ';')
+		} else {
 			c.Members = append(c.Members, m)
 		}
 		return
@@ -2186,19 +2268,22 @@ words:
 	if constructor && (what != "" || generator || c.Constructor != nil && !typeOnly) || m.Static && named("prototype") || m.Name == "#constructor" {
 		p.unexpected()
 	}
-	p.accessible = false
+	p.accessible, p.fields = false, nil
 	defer func(outside Node) { p.super = outside }(p.super)
 	p.super = nil
 	around := p.begin()
 	p.signature(f)
-	if p.accessible {
+	fields := p.fields
+	if p.accessible && !p.records {
 		p.unexpected() // the parameter would be a property too
 	}
 	if !p.tok.is("{") { // only its type
 		p.types, p.ownArguments = true, around.arguments
 		p.semicolon()
+		p.cut(int(m.At), p.last, ';')
 		return
 	}
+	start := p.tok.end
 	if m.Getter && (len(f.Params) > 0 || f.Rest != nil) || m.Setter && (len(f.Params) != 1 || f.Rest != nil) {
 		p.unexpected()
 	}
@@ -2206,6 +2291,7 @@ words:
 	p.end(f, around)
 	f.Strict, f.text.End = true, p.last
 	if constructor {
+		p.setFields(fields, start)
 		f.Name, f.Method, f.Class, f.Super = c.Name, false, true, p.super
 		c.Constructor = f
 		return
@@ -2237,8 +2323,9 @@ func (p *parser) indexSignature() bool {
 
 // typeAnnotation moves over `: type`.
 func (p *parser) typeAnnotation() {
-	if p.eat(":") {
+	if start := p.tok.start; p.eat(":") {
 		p.skipType()
+		p.cutType(start)
 	}
 }
 
@@ -2330,6 +2417,7 @@ func (p *parser) afterTypes() bool {
 // skipTypeBrackets moves over <T, U extends V = W>.
 func (p *parser) skipTypeBrackets() {
 	p.types = true
+	defer func(start int) { p.cut(start, p.last, 0) }(p.tok.start)
 	if !p.atAngle() {
 		p.expect("<")
 	}

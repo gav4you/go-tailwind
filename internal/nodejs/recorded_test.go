@@ -1,0 +1,183 @@
+package nodejs
+
+import (
+	"cmp"
+	"errors"
+	"os"
+	"path/filepath"
+	"regexp"
+	"runtime"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/gav4you/go4wind/internal/recorded"
+	"github.com/gav4you/go4wind/tailwind"
+	"github.com/gav4you/go4wind/tailwind4"
+)
+
+// These tests run the configs and plugins of all recorded builds in Node, also those that
+// go4wind reads without it. They need the packages for npm, installed:
+//
+//	node reference/npm/link.mjs PACKAGES
+//
+// The variables name folders with a node_modules that has go4wind's own tailwindcss.
+const (
+	modules3 = "GO4WIND_TEST_MODULES3"
+	modules4 = "GO4WIND_TEST_MODULES4"
+)
+
+func nodeWith(t *testing.T, variable string) Node {
+	folder := os.Getenv(variable)
+	if folder == "" {
+		t.Skip("needs Node, and the packages for npm in the folder that " + variable + " names")
+	}
+	t.Setenv("NODE_PATH", filepath.Join(folder, "node_modules"))
+	return Node{cmp.Or(os.Getenv(Variable), "node")}
+}
+
+// readAll reads configs for Tailwind 3 with Node only.
+func (n Node) readAll(name string, readFile func(string) ([]byte, error)) (*tailwind.Obj, error) {
+	if readFile == nil {
+		return n.runConfig(name, nil)
+	}
+	source, err := readFile(name)
+	if err != nil {
+		return nil, err
+	}
+	folder, err := os.MkdirTemp("", "recorded")
+	if err != nil {
+		return nil, err
+	}
+	defer os.RemoveAll(folder)
+	file := filepath.Join(folder, name)
+	if err := os.WriteFile(file, source, 0o644); err != nil {
+		return nil, err
+	}
+	return n.runConfig(file, nil)
+}
+
+func (n Node) loadAll(r tailwind4.ModuleRequest) (module tailwind4.Module, err error) {
+	path, err := tailwind4.FindModule(r.ID, r.Base)
+	if err != nil || !isScript(path) {
+		return tailwind4.LoadModule(r)
+	}
+	return n.runModule(path, r)
+}
+
+// folders are the temporary ones in the messages of errors.
+var folders = regexp.MustCompile(`\S*recorded\d+[/\\]`)
+
+func run(t *testing.T, cases []recorded.Case) {
+	tokens := make(chan struct{}, runtime.GOMAXPROCS(0))
+	for _, c := range cases {
+		build := c.Build
+		c.Build = func() (string, error) {
+			css, err := build()
+			if err != nil {
+				err = errors.New(folders.ReplaceAllString(err.Error(), ""))
+			}
+			return css, err
+		}
+		t.Run(c.Name, func(t *testing.T) {
+			t.Parallel()
+			tokens <- struct{}{}
+			defer func() { <-tokens }()
+			c.Test(t)
+		})
+	}
+}
+
+func TestRecorded3(t *testing.T) {
+	suites, err := recorded.Tailwind3("../../testdata", nodeWith(t, modules3).readAll)
+	if err != nil {
+		t.Fatal(err)
+	}
+	run(t, suites[0].Cases)
+}
+
+// better3 are projects for which the CSS is on purpose not that of Tailwind.
+var better3 = map[string]string{
+	"79": "a file that imports itself gets undefined for what it has not set yet, as from Tailwind for most of such files",
+}
+
+func TestLoading3(t *testing.T) {
+	// The recordings are for the versions of Node that can't load an ES module with require()
+	newer := nodeWith(t, modules3)
+	node := append(newer[:1:1], "--no-experimental-require-module", "--no-experimental-strip-types")
+	cases, err := recorded.Loading3("../../testdata", node.readAll)
+	if err != nil {
+		t.Fatal(err)
+	}
+	forNewer, _ := recorded.Loading3("../../testdata", newer.readAll)
+	for i, c := range cases {
+		if c.Want == "" && c.Error == "" {
+			c = forNewer[i]
+		}
+		t.Run(c.Name, func(t *testing.T) {
+			if why := better3[c.Name]; why != "" {
+				t.Skip(why)
+			}
+			t.Parallel()
+			spacing, err := c.Build()
+			if strings.HasSuffix(c.Want, `"undefined-undefined--undefined-"}}`) {
+				// The function flattenColorPalette has __esModule itself in the package for npm
+				spacing = strings.Replace(spacing, `"boolean-undefined--undefined-"`, `"undefined-undefined--undefined-"`, 1)
+			}
+			if spacing != c.Want || (err != nil) != (c.Error != "") {
+				t.Errorf("got %s %v\nwant %s %s", spacing, err, c.Want, c.Error)
+			}
+		})
+	}
+}
+
+func TestRecorded4(t *testing.T) {
+	suites, err := recorded.Tailwind4("../../testdata", nodeWith(t, modules4).loadAll)
+	if err != nil {
+		t.Fatal(err)
+	}
+	run(t, suites[0].Cases)
+}
+
+func TestConfigs4(t *testing.T) {
+	cases, err := recorded.Configs("../../testdata", nodeWith(t, modules4).loadAll)
+	if err != nil {
+		t.Fatal(err)
+	}
+	run(t, cases)
+}
+
+// other4 are projects for which the CSS is not that of Tailwind, and why.
+func other4(name string) string {
+	i, _ := strconv.Atoi(name)
+	switch {
+	case i == 57:
+		return "Tailwind has undefined for a name that comes from two modules"
+	case i == 79:
+		return "files that import each other, and Tailwind keeps the undefined of before"
+	case i >= 162 && i <= 175, i >= 2424 && i <= 2426:
+		return "Tailwind's colors by name in an import statement, which only go4wind has"
+	case i >= 1009 && i <= 1024:
+		return "a preset that is a function, but has the theme as a property"
+	}
+	return ""
+}
+
+func TestLoading4(t *testing.T) {
+	cases, err := recorded.Loading("../../testdata", nodeWith(t, modules4).loadAll)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range cases {
+		t.Run(c.Name, func(t *testing.T) {
+			if why := other4(c.Name); why != "" {
+				t.Skip(why)
+			}
+			t.Parallel()
+			css, err := c.Build()
+			if css != c.Want || (err != nil) != (c.Error != "") {
+				t.Errorf("error %v, want %q\n%s\nwant\n%s", err, c.Error, css, c.Want)
+			}
+		})
+	}
+}

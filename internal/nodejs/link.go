@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strconv"
 
+	"github.com/gav4you/go4wind/internal/jscompile"
 	"github.com/gav4you/go4wind/internal/jsmodule"
 	"github.com/gav4you/go4wind/internal/jsread"
 	"github.com/gav4you/go4wind/tailwind"
@@ -45,11 +46,22 @@ type Message struct {
 	Kind    string   `json:"kind,omitempty"`
 	Files   []string `json:"files,omitempty"`
 	Missing bool     `json:"missing,omitempty"`
+
+	// Find and Compile (a file) are questions of load.cjs. The answers are the File, and its
+	// Code. Node is set if the loader lets Node run the file first, ES if it is an ES module
+	// for Node, and SaysES if Node knows that a compiler made it of one.
+	Find    *Find           `json:"find,omitempty"`
+	Compile string          `json:"compile,omitempty"`
+	File    string          `json:"file,omitempty"`
+	Node    bool            `json:"node,omitempty"`
+	ES      bool            `json:"es,omitempty"`
+	SaysES  bool            `json:"saysES,omitempty"`
+	Code    *jscompile.Code `json:"code,omitempty"`
 }
 
 type container struct {
-	Node int    `json:"node"` // the number of the node in Go
-	CSS  string `json:"css"`
+	Node int `json:"node"` // the number of the node in Go
+	CSS  any `json:"css"`
 }
 
 // problem is an error in JavaScript, and where.
@@ -78,7 +90,7 @@ func (p *problem) err() error {
 //	{"r": [source, flags]}         a regular expression
 //	{"f": number, "o": [...]}      a function in JavaScript, with some of its properties
 //	{"g": number, "o": [...]}      a function in Go
-//	{"css": text}                  a node of PostCSS, with the number of "node" if it is in Go
+//	{"css": {...}}                 a node of PostCSS, with the number of "node" if it is in Go
 type Link struct {
 	exchange  func(Message) (Message, error)
 	v4        bool
@@ -105,10 +117,14 @@ func fail(format string, args ...any) {
 
 func (l *Link) send(m Message) Message {
 	next, err := l.exchange(m)
-	if err != nil {
-		panic(err)
+	for err == nil {
+		answer, ok := l.asked(next)
+		if !ok {
+			return next
+		}
+		next, err = l.exchange(answer)
 	}
-	return next
+	panic(err)
 }
 
 // call calls a function in JavaScript.
@@ -222,8 +238,8 @@ func (l *Link) toGo(v any, isAPI bool) any {
 		if r, ok := v["r"].([]any); ok && len(r) == 2 {
 			return &tailwind.RegExp{Source: r[0].(string), Flags: r[1].(string)}
 		}
-		if css, ok := v["css"].(string); ok {
-			return tailwind.ParseCSS(css)
+		if css := v["css"]; css != nil {
+			return l.css(css)
 		}
 		if v["o"] == nil {
 			return nil
@@ -238,6 +254,9 @@ func (l *Link) toGo(v any, isAPI bool) any {
 }
 
 func (l *Link) function(v any, number int, isAPI bool) any {
+	if section, ok := property(v, "bareValueOf").(string); ok {
+		return BareValueOf(section)
+	}
 	if g, ok := part(v, "g").(float64); ok && int(g) < len(l.functions) { // one that is in Go
 		value := l.functions[int(g)].value
 		switch value.(type) {
@@ -255,6 +274,23 @@ func (l *Link) function(v any, number int, isAPI bool) any {
 		return l.jsFunc(number)
 	}
 	return l.configFunc(number)
+}
+
+// BareValueOf is Tailwind's own function for a section of the default theme that makes a value
+// for a class such as border-7. The package for npm only says there which one it is.
+func BareValueOf(section string) tailwind.JSFunc {
+	exports, _ := tailwind4.JSModule("tailwindcss/defaultTheme")
+	theme, _ := exports.(*tailwind.Obj)
+	values, _ := theme.Get(section)
+	if make, ok := values.(tailwind.JSFunc); ok {
+		values = make(&tailwind.FuncArgs{Theme: func(string, any) any { return tailwind.NewObj() }})
+	}
+	if o, ok := values.(*tailwind.Obj); ok {
+		f, _ := o.Get("__BARE_VALUE__")
+		own, _ := f.(tailwind.JSFunc)
+		return own
+	}
+	return nil
 }
 
 // configFunc is a function in a config: a section of the theme or a color.
@@ -282,30 +318,11 @@ func (l *Link) jsFunc(number int) tailwind.JSFunc {
 		result := l.call(number, list...)
 		for _, c := range result.Containers {
 			if c.Node < len(l.nodes) {
-				replaceRules(l.nodes[c.Node], tailwind.ParseCSS(c.CSS))
+				replaceRules(l.nodes[c.Node], l.css(c.CSS))
 			}
 		}
 		return l.toGo(result.Value, true)
 	}
-}
-
-// replaceRules gives a container the rules that a variant has made of its own. What Tailwind
-// has noted about them stays with those in the same place.
-func replaceRules(container, changed *tailwind.Node) {
-	var copyMarks func(from, to *tailwind.Node)
-	copyMarks = func(from, to *tailwind.Node) {
-		to.CopyMarks(from)
-		if len(from.Nodes) != len(to.Nodes) {
-			return
-		}
-		for i := range from.Nodes {
-			copyMarks(from.Nodes[i], to.Nodes[i])
-		}
-	}
-	copyMarks(container, changed)
-	nodes := append([]*tailwind.Node{}, changed.Nodes...)
-	container.RemoveAll()
-	container.Append(nodes...)
 }
 
 // Config converts a config object, whose plugins, presets and content hold other things than
@@ -543,8 +560,8 @@ func (l *Link) toJS(v any) any {
 		rules := l.goFunction("", nil, func(Message) (any, bool) { return l.toJS(v.Container()), false })
 		return map[string]any{"variant": map[string]any{"rules": rules["g"], "separator": v.Separator(), "classOf": classOf["g"]}}
 	case *tailwind.Node:
-		l.nodes = append(l.nodes, v)
-		return map[string]any{"css": v.String(), "node": len(l.nodes) - 1}
+		number := len(l.nodes)
+		return map[string]any{"css": l.cssToJS(v), "node": number}
 	case *tailwind.FuncArgs:
 		return l.themeArgument(v)
 	case tailwind.JSFunc:

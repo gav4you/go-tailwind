@@ -23,6 +23,11 @@ import (
 //go:embed run.cjs
 var runScript string
 
+// LoadScript is load.cjs, which runs the files that go4wind compiles.
+//
+//go:embed load.cjs
+var LoadScript string
+
 // Node is the command that runs Node, such as []string{"node"}.
 type Node []string
 
@@ -53,7 +58,11 @@ func (n Node) ReadConfig(name string, readFile func(string) ([]byte, error)) (co
 	if _, err := os.Stat(abs); err != nil {
 		return nil, readErr
 	}
-	defer Catch(name, &err)
+	return n.runConfig(abs, readFile)
+}
+
+func (n Node) runConfig(abs string, readFile func(string) ([]byte, error)) (config *tailwind.Obj, err error) {
+	defer Catch(abs, &err)
 	link, value, err := n.load(abs, "", readFile)
 	if err != nil {
 		return nil, err
@@ -76,6 +85,10 @@ func (n Node) LoadModule(r tailwind4.ModuleRequest) (module tailwind4.Module, er
 	if err != nil || !isScript(path) {
 		return module, readErr
 	}
+	return n.runModule(path, r)
+}
+
+func (n Node) runModule(path string, r tailwind4.ModuleRequest) (module tailwind4.Module, err error) {
 	kind := "plugin"
 	if r.Kind == tailwind4.ConfigModule {
 		kind = "config"
@@ -127,17 +140,15 @@ func isScript(name string) bool {
 }
 
 // load runs a file in a new Node, which stays as long as the functions of the file are used.
-func (n Node) load(path, kind string, readFile func(string) ([]byte, error)) (*Link, any, error) {
+func (n Node) load(path, kind string, readFile func(string) ([]byte, error)) (link *Link, value any, err error) {
+	defer Catch(path, &err)
 	p, err := n.start()
 	if err != nil {
 		return nil, nil, err
 	}
-	link := NewLink(kind != "", p.exchange)
+	link = NewLink(kind != "", p.exchange)
 	runtime.AddCleanup(link, func(p *process) { p.stop() }, p)
-	loaded, err := p.exchange(Message{Load: path, Kind: kind})
-	if err != nil {
-		return nil, nil, err
-	}
+	loaded := link.send(Message{Load: path, Kind: kind})
 	if loaded.Error != nil {
 		return nil, nil, loaded.Error.err()
 	}
@@ -161,7 +172,10 @@ type process struct {
 }
 
 func (n Node) start() (*process, error) {
-	script := "const { Link, problem } = (() => { const exports = {}, __filename = '';\n" + Script + "\nreturn exports })();\n" + runScript
+	script := runScript
+	for _, file := range []string{LoadScript, Script} {
+		script = "(() => { const __filename = '';\n" + file + "\n})();\n" + script
+	}
 	cmd := exec.Command(n[0], append(n[1:len(n):len(n)], "-e", script)...)
 	cmd.Stderr = os.Stderr
 	input, err := cmd.StdinPipe()

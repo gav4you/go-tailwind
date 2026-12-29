@@ -1,13 +1,21 @@
 // Runs the configs and plugins of a project for the program go4wind, which starts Node with
-// this script and link.cjs. It gets a message on each line of its input and answers each with
-// one line. It ends when its input does.
+// this script, link.cjs and load.cjs. It gets a message on each line of its input and answers
+// each with one line. It ends when its input does.
 'use strict'
 
+const { Link, Loader, problem } = exports
 const fs = require('fs')
 const module_ = require('module')
 const path = require('path')
 const { StringDecoder } = require('string_decoder')
 const { pathToFileURL, fileURLToPath } = require('url')
+
+// With a script of its option -e, Node has these in all files, and its own modules by name too
+function dropGlobals() {
+  for (const name of ['require', 'exports', '__filename', '__dirname', ...module_.builtinModules]) {
+    if (!['crypto', 'console', 'process'].includes(name)) delete globalThis[name]
+  }
+}
 
 // What a config prints is for people, and the output is for go4wind
 process.stdout.write = process.stderr.write.bind(process.stderr)
@@ -59,14 +67,31 @@ module_.registerHooks?.({
   },
 })
 
+// Node warns about files that it can't run as they are, which is no news here
+const known = /^(Failed to load the ES module|Type Stripping|Support for loading ES Module in require)/
+const listeners = process.listeners('warning')
+process.removeAllListeners('warning')
+process.on('warning', (warning) => {
+  if (!known.test(warning.message)) for (const listener of listeners) listener.call(process, warning)
+})
+
 let link
+const exchange = (message) => (send(message), receive())
+// ask is exchange for a question of the loader
+function ask(message) {
+  const answer = exchange(message)
+  if (answer.error) throw link.error(answer.error)
+  return answer
+}
+
 const isPlugin = (value) => typeof value === 'function' || typeof value?.handler === 'function'
 const isConfig = (value) => ['blocklist', 'content', 'darkMode', 'important', 'plugins', 'prefix', 'presets', 'theme'].some((name) => name in value)
 
 async function load({ load: file, kind }) {
+  dropGlobals()
   const require = module_.createRequire(file)
-  link = new Link((message) => (send(message), receive()), require)
-  const exports = await importFile(file, require)
+  link = new Link(exchange, require)
+  const exports = await importFile(file, require, kind)
   let value = exports.default ?? exports
   // In a file that a compiler made CommonJS of, all exports are the default for Node
   if (kind && value?.__esModule && value.default && !(kind === 'plugin' ? isPlugin(value) : isConfig(value))) value = value.default
@@ -74,29 +99,22 @@ async function load({ load: file, kind }) {
   return { value: link.encode(value), files: [...files] }
 }
 
-// Node runs what it can. For the rest there is jiti, as with Tailwind, if the project has it.
-async function importFile(file, require) {
+// Node runs what it can, as with Tailwind. For the rest there is the loader.
+async function importFile(file, require, kind) {
   try {
-    return await import(pathToFileURL(file).href)
-  } catch (error) {
-    const jiti = findJiti(require)
-    if (!jiti) throw error
-    if (jiti.createJiti) return { default: await jiti.createJiti(file, { fsCache: false }).import(file, { default: true }) }
-    return { default: jiti(file, { interopDefault: true, cache: false })(file) }
-  }
-}
-
-function findJiti(require) {
-  for (const from of [require, module_.createRequire(path.join(process.cwd(), 'any.js'))]) {
-    for (const name of ['jiti', 'tailwindcss/package.json']) {
-      try {
-        return name === 'jiti' ? from(name) : module_.createRequire(from.resolve(name))('jiti')
-      } catch {}
+    return kind ? await import(pathToFileURL(file).href) : require(file)
+  } catch {
+    const loader = new Loader(ask, Boolean(kind))
+    try {
+      return await loader.main(file)
+    } finally {
+      for (const name of loader.files) files.add(name)
     }
   }
 }
 
 ;(async () => {
+  await null // Node sets the globals after this script has run
   for (;;) {
     const message = receive()
     if (message.load === undefined) {

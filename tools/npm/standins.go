@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/gav4you/go4wind/internal/nodejs"
 	"github.com/gav4you/go4wind/tailwind"
 	"github.com/gav4you/go4wind/tailwind4"
 )
@@ -177,7 +178,8 @@ func (m *maker) data(version int) (map[string]string, error) {
 // script writes values as JavaScript.
 type script struct {
 	strings.Builder
-	depth int
+	depth   int
+	section string // of the theme
 }
 
 var identifier = regexp.MustCompile(`^([a-zA-Z_$][\w$]*|0|[1-9]\d*)$`)
@@ -259,7 +261,8 @@ func (w *script) fields(o *tailwind.Obj) {
 	}
 	for name, v := range o.All() {
 		switch name {
-		case "__BARE_VALUE__": // a function that only Tailwind itself calls, for its own utilities
+		case "__BARE_VALUE__": // go4wind knows it by the section
+			w.line("__BARE_VALUE__: bare("+text(w.section)+", "+text(nodejs.BareValueOf(w.section).BareValueText())+"),", "\n")
 		case "...":
 			w.line("...theme("+text(v.(string))+"),", "\n")
 		default:
@@ -284,23 +287,29 @@ func isExpression(v any) bool {
 
 func colorsFile(colors, aliases *tailwind.Obj) string {
 	w := new(script)
-	w.WriteString("// Tailwind's colors.\n'use strict'\n\nmodule.exports = ")
-	w.value(colors)
+	w.WriteString("// Tailwind's colors.\n'use strict'\n")
+	for name, color := range colors.All() {
+		w.WriteString("\nexports." + name + " = ")
+		w.value(color)
+	}
 	w.WriteString("\n")
 	if aliases != nil {
 		w.WriteString("\n// Names of before\nfor (const [old, name] of Object.entries(")
 		w.value(aliases)
-		w.WriteString(")) {\n  Object.defineProperty(module.exports, old, { get: () => module.exports[name], enumerable: true })\n}\n")
+		w.WriteString(")) {\n  Object.defineProperty(exports, old, { get: () => exports[name], enumerable: true })\n}\n")
 	}
 	return w.String()
 }
 
 func themeFile(theme *tailwind.Obj, version int) string {
 	w := new(script)
-	w.WriteString("// Tailwind's default theme.\n'use strict'\n\nmodule.exports = {\n")
-	w.depth++
+	w.WriteString("// Tailwind's default theme.\n'use strict'\n")
+	if version == 4 {
+		w.WriteString(bareValues)
+	}
 	for name, section := range theme.All() {
-		w.line(key(name)+": ", "")
+		w.section = name
+		w.WriteString("\nexports." + name + " = ")
 		o, _ := section.(*tailwind.Obj)
 		spreads := ""
 		if o != nil {
@@ -308,7 +317,7 @@ func themeFile(theme *tailwind.Obj, version int) string {
 				spreads = v.(string)
 			}
 		}
-		onlySpreads := spreads != "" && !slices.ContainsFunc(keys(o), func(key string) bool { return key != "..." && key != "__BARE_VALUE__" })
+		onlySpreads := spreads != "" && !slices.ContainsFunc(keys(o), func(key string) bool { return key != "..." })
 		switch {
 		case name == "colors" && version == 4:
 			w.WriteString("() => ({ ...require('./colors.js') })")
@@ -334,9 +343,13 @@ func themeFile(theme *tailwind.Obj, version int) string {
 		default:
 			w.value(section)
 		}
-		w.WriteString(",\n")
+		w.WriteString("\n")
 	}
-	w.depth--
-	w.WriteString("}\n")
 	return w.String()
 }
+
+const bareValues = `
+// The function for numbers that a section does not have, such as the 7 in border-7. What it
+// does is in go4wind, which knows it by the section
+const bare = (section, text) => Object.defineProperties(() => {}, { bareValueOf: { value: section }, toString: { value: () => text } })
+`
