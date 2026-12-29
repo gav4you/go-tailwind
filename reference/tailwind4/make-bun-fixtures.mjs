@@ -176,6 +176,7 @@ const BUN_CASES = [
   { name: 'a component of a package that only its import names', files: { ...app, ...button, 'src/app.css': '@import "tailwindcss" source("../src");' }, loads },
   { name: 'a component of a package without a source', files: { ...app, ...button, 'src/app.css': '@import "tailwindcss" source(none);\n@source "../src/app.js";' }, loads },
   { name: 'a picture', files: { ...app, 'node_modules/ui/a.png': 'mt-3\0mt-4 ' }, loads: ['node_modules/ui/a.png'] },
+  { name: 'a file that is no text', files: { ...app, 'node_modules/ui/a.txt': 'mt-3\0mt-4 ' }, loads: ['node_modules/ui/a.txt'] },
   { name: 'a folder that is not there', files: { 'src/app.css': '@import "tailwindcss" source("./gone");' } },
   { name: 'a CSS module', files: { ...app, 'src/part.module.css': '@reference "./app.css";\n.part { @apply p-3; }' }, from: 'src/part.module.css' },
   ...BUILDS.slice(0, 2).flatMap((build) => [
