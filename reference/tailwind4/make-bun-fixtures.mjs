@@ -86,7 +86,7 @@ async function run(plugin, folder, { from = 'src/app.css', loads = [], bundler =
   console.log = console.error = () => {}
   plugin.setup({
     initialOptions: { entryPoints: [file], ...options },
-    onLoad: (_, callback) => (load = callback),
+    onLoad: ({ filter }, callback) => (load = (args) => (filter.test(args.path) ? callback(args) : undefined)),
     ...(bundler === 'Bun' && { config: {}, onBeforeParse() {} }),
   })
   const steps = []

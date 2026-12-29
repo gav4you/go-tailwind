@@ -46,9 +46,13 @@ export const withOptions = (options = {}) => ({
     const said = new Set() // the warnings
     let signal, nextLook
 
+    // Files with class names, and those of languages that other plugins load. No pictures or
+    // fonts: Bun before 1.4.4 crashes when a plugin is asked for one and leaves it to Bun
+    const names = isBun ? /\.(css|[cm]?[jt]sx?|html|json|toml|txt|vue|svelte|astro|mdx)$/ : /\.css$/
+
     // This name and that of the result are in pieces because they are class names too. Tailwind
     // would find them here, and make CSS for them in every project with this file
-    build.onLoad({ ['fil' + 'ter']: isBun ? /.*/ : /\.css$/, namespace: 'file' }, async ({ path: file, loader, defer }) => {
+    build.onLoad({ ['fil' + 'ter']: names, namespace: 'file' }, async ({ path: file, loader, defer }) => {
       if (!file.endsWith('.css')) return void loaded.add(file)
       if (file === signal) return
       const css = await fs.promises.readFile(file, 'utf8')
@@ -81,8 +85,8 @@ export const withOptions = (options = {}) => ({
     // loads. So this looks for other CSS itself, which can come from a stylesheet that is
     // imported in it or from the template of a Go program. Then it changes a file that the CSS
     // imports, and Bun asks again for the stylesheets that are still in use. On Windows, Bun
-    // watches no file outside of the project, but there it also notices when only the time of
-    // the stylesheet changes
+    // watches no file outside of the project, but there it also notices when only the times of
+    // the stylesheet are set
     function lookLater(ms) {
       clearTimeout(nextLook)
       const look = setTimeout(async () => {
@@ -112,11 +116,10 @@ export default withOptions()
 
 const isWindows = process.platform === 'win32'
 
-// touch changes the time of a file by half a millisecond, which nobody sees
+// touch sets the times of a file and leaves that of its last change as it is
 function touch(file) {
   try {
-    const { atimeMs, mtimeMs } = fs.statSync(file)
-    fs.utimesSync(file, atimeMs / 1000, (Math.floor(mtimeMs) + (mtimeMs % 1 ? 0 : 0.5)) / 1000)
+    fs.utimesSync(file, new Date(), fs.statSync(file).mtimeMs / 1000)
   } catch {} // it is gone
 }
 
