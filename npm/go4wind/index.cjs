@@ -130,10 +130,40 @@ function designSystem(compiler) {
     return known.get(key)
   }
   const candidates = new Map()
+  const values = new Map()
+  let places // of the classes in the list
+  const list = () => {
+    const all = ask('classList')
+    places ??= new Map(all.map(([name], i) => [name, i]))
+    return all
+  }
+  // Editors ask for one class after the other, in the order of the list. Then the answers for the
+  // next ones come along
+  const ahead = (call) => {
+    const ready = new Map()
+    let names, last, count
+    return (classes) => {
+      const [name] = classes
+      const at = places?.get(name)
+      if (classes.length !== 1 || at === undefined) return ask(call, { classes: [...classes] })
+      count = at === last + 1 ? Math.min(count * 4, 256) : 1
+      last = at
+      if (!ready.has(name)) {
+        names ??= [...places.keys()]
+        const next = names.slice(at, at + count)
+        ready.clear()
+        ask(call, { classes: next }).forEach((found, i) => ready.set(next[i], found))
+      }
+      const found = ready.get(name)
+      ready.delete(name)
+      return [found]
+    }
+  }
+  const classCSS = ahead('classCSS')
   return {
     theme: new Theme(ask),
     getClassOrder: (classes) => ask('classOrder', { classes: [...classes] }).map((at, i) => [classes[i], at < 0 ? null : BigInt(at)]),
-    getClassList: () => ask('classList'),
+    getClassList: list,
     getVariants: () =>
       ask('variants').map((variant) => ({
         ...variant,
@@ -152,11 +182,15 @@ function designSystem(compiler) {
     printCandidate: (candidate) => ask('printClass', { candidate }),
     printVariant: (variant) => ask('printVariant', { variant }),
     compileAstNodes: (candidate, flags = 1) => ask('compileCandidate', { candidate, respectImportant: Boolean(flags & 1) }),
-    resolveThemeValue: (path, inline = true) => ask('themeValue', { path, inline }) ?? undefined,
+    resolveThemeValue: (path, inline = true) => {
+      const key = (inline ? 'inline ' : '') + path
+      if (!values.has(key)) values.set(key, ask('themeValue', { path, inline }) ?? undefined)
+      return values.get(key)
+    },
     canonicalizeCandidates: (classes, { rem = 0, collapse = false, logicalToPhysical = false } = {}) =>
       ask('canonicalize', { classes: [...classes], rem, collapse, logicalToPhysical }),
-    candidatesToCss: (classes) => ask('classCSS', { classes: [...classes] }).map((css) => css || null),
-    candidatesToAst: (classes) => ask('classTree', { classes: [...classes] }),
+    candidatesToCss: (classes) => classCSS(classes).map((css) => css || null),
+    candidatesToAst: ahead('classTree'),
     storage: {},
   }
 }

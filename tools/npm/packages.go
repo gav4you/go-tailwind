@@ -15,7 +15,6 @@ import (
 type maker struct {
 	version string
 	root    string
-	engine  bool // whether the program is go4windjs
 }
 
 // system is one that there is a program for.
@@ -82,10 +81,6 @@ func (m *maker) program(s system) (*pack, error) {
 	defer os.RemoveAll(dir)
 	path := filepath.Join(dir, name)
 	args := []string{"build", "-trimpath", "-ldflags=-s -w -X github.com/gav4you/go4wind/internal/cli.version=v" + m.version, "-o", path, "./cmd/go4wind"}
-	if m.engine {
-		args[len(args)-1] = "./cmd/go4windjs"
-		args = append([]string{"-C", "go4windjs"}, args...)
-	}
 	cmd := exec.Command("go", args...)
 	cmd.Dir = m.root
 	cmd.Env = append(os.Environ(), "CGO_ENABLED=0", "GOOS="+s.goos, "GOARCH="+s.goarch, "GOARM=6")

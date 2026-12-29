@@ -26,9 +26,8 @@ func main() {
 	version := flag.String("version", "", "the `version` of go4wind, such as 1.2.0")
 	out := flag.String("o", "", "the `folder` to write to, which must be empty or missing")
 	systems := flag.String("systems", "all", "the `systems` to build the program for, separated by commas, such as linux-x64; all, or host for this one")
-	engine := flag.Bool("js", true, "put go4windjs in the packages, which also runs configs and plugins that are programs. With -js=false it is go4wind")
 	flag.Parse()
-	if err := run(*version, *out, *systems, *engine); err != nil {
+	if err := run(*version, *out, *systems); err != nil {
 		fmt.Fprintln(os.Stderr, "npm:", err)
 		os.Exit(1)
 	}
@@ -37,7 +36,7 @@ func main() {
 // versionRe is a version as npm takes it. It can say that it is one to try, such as 1.2.0-rc.1.
 var versionRe = regexp.MustCompile(`^\d+\.\d+\.\d+(-[\w.-]+)?$`)
 
-func run(version, out, names string, engine bool) error {
+func run(version, out, names string) error {
 	if !versionRe.MatchString(version) || out == "" {
 		return fmt.Errorf("it needs -version, such as 1.2.0 without a v, and -o")
 	}
@@ -48,7 +47,7 @@ func run(version, out, names string, engine bool) error {
 	if err != nil {
 		return err
 	}
-	m := maker{version: version, root: ".", engine: engine}
+	m := maker{version: version, root: "."}
 	programs := make([]*pack, len(built))
 	var wait sync.WaitGroup
 	errs := make([]error, len(built))
