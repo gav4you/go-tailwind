@@ -65,9 +65,49 @@ exports.writeSourceMap = ({ mappings }) => {
 
 exports.loadDesignSystem = async (css, options) => designSystem(await exports.compile(css, options))
 
+// The theme of a stylesheet. Linters send it to other threads, so it has data in its fields
+// and functions only in its class
+class Theme {
+  #ask
+  constructor(ask) {
+    const { prefix, entries, keyframes } = ask('theme')
+    this.#ask = ask
+    this.prefix = prefix || null
+    this.values = new Map(entries.map(({ name, value, options }) => [name, { value, options }]))
+    this.keyframes = new Set(keyframes)
+  }
+  get size() {
+    return this.values.size
+  }
+  entries() {
+    return this.values.entries()
+  }
+  get(names) {
+    return names.map((name) => this.values.get(name)?.value).find((value) => value !== undefined) ?? null
+  }
+  getKeyframes() {
+    return [...this.keyframes]
+  }
+  keysInNamespaces(namespaces) {
+    return this.#ask('themeNames', { namespaces: [...namespaces] })
+  }
+  namespace(namespace) {
+    return new Map(this.#ask('themeNamespace', { namespace }))
+  }
+  resolve(name, namespaces, options = 0) {
+    return this.#ask('resolveTheme', { name, namespaces, inline: Boolean(options & 1) })?.css ?? null
+  }
+  resolveValue(name, namespaces) {
+    return this.#ask('resolveTheme', { name, namespaces })?.value ?? null
+  }
+  resolveWith(name, namespaces, nested = []) {
+    const found = this.#ask('resolveTheme', { name, namespaces, nested })
+    return found && [found.css, found.nested]
+  }
+}
+
 function designSystem(compiler) {
   const ask = (call, args) => callSync(call, { id: compiler.id, ...args })
-  const { prefix, entries } = ask('theme')
   // Some programs compare variants by identity, or have them as keys
   const known = new Map()
   const same = (variant) => {
@@ -78,12 +118,7 @@ function designSystem(compiler) {
   }
   const candidates = new Map()
   return {
-    theme: {
-      prefix: prefix || null,
-      entries: () => entries.map(({ name, value, options }) => [name, { value, options }])[Symbol.iterator](),
-      get: (names) => entries.find(({ name }) => names.includes(name))?.value ?? null,
-      size: entries.length,
-    },
+    theme: new Theme(ask),
     getClassOrder: (classes) => ask('classOrder', { classes: [...classes] }).map((at, i) => [classes[i], at < 0 ? null : BigInt(at)]),
     getClassList: () => ask('classList'),
     getVariants: () =>

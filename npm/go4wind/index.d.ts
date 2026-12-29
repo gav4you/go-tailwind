@@ -116,8 +116,18 @@ export interface DesignSystem {
   theme: {
     prefix: string | null
     size: number
+    values: Map<string, { value: string; options: number }>
+    keyframes: Set<AstNode>
     entries(): IterableIterator<[name: string, { value: string; options: number }]>
     get(names: string[]): string | null
+    getKeyframes(): AstNode[]
+    /** Returns the names in a namespace such as `--color`: `['red-500', …]`. */
+    keysInNamespaces(namespaces: Iterable<string>): string[]
+    namespace(namespace: string): Map<string | null, string>
+    /** Returns the CSS for a name in one of the namespaces, such as `var(--color-red-500)`. */
+    resolve(name: string | null, namespaces: string[], options?: number): string | null
+    resolveValue(name: string | null, namespaces: string[]): string | null
+    resolveWith(name: string, namespaces: string[], nested?: string[]): [css: string, nested: Record<string, string>] | null
   }
   getClassOrder(classes: string[]): [name: string, order: bigint | null][]
   getClassList(): [name: string, { modifiers: string[] }][]

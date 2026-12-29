@@ -131,6 +131,15 @@ each('resolveThemeValue()', paths.flatMap((name) => [[name], [name, true], [name
 const USED = 16 // whether a class name was built that has it, which other calls change
 lists('theme.entries()', systems.custom.map((d) => [...d.theme.entries()].map(([name, { value, options }]) => [name, value, options & ~USED])))
 each('theme.get()', ['--color-red-500', '--spacing', '--nope', '--text-sm--line-height'], (one, name) => one.custom.theme.get([name]))
+const namespaces = ['--color', '--text', '--spacing', '--font', '--breakpoint', '--animate', '--nope', '--radius']
+each('theme.keysInNamespaces()', [...namespaces.map((name) => [name]), namespaces], (one, names) => one.custom.theme.keysInNamespaces(names))
+each('theme.namespace()', namespaces, (one, name) => one.custom.theme.namespace(name))
+const names = [['red-500', ['--color']], ['brand', ['--text', '--color']], ['sm', ['--text']], ['huge', ['--text']], ['body', ['--font']], ['nope', ['--color']], [null, ['--spacing']], [null, ['--nope', '--radius-lg']]]
+each('theme.resolve()', names.flatMap((args) => [args, [...args, 1]]), (one, args) => one.custom.theme.resolve(...args))
+each('theme.resolveValue()', names, (one, args) => one.custom.theme.resolveValue(...args))
+each('theme.resolveWith()', names, (one, args) => one.custom.theme.resolveWith(...args, ['--line-height', '--letter-spacing']))
+each('theme.getKeyframes()', ['plain', 'custom'], (one, name) => one[name].theme.getKeyframes().map(({ kind, name, params, nodes }) => [kind, name, params, nodes.length]))
+each('theme in another thread', ['custom'], (one, name) => { const copy = structuredClone(one[name].theme); return [Object.keys(copy).sort(), copy.values.size, copy.keyframes.size, copy.prefix] })
 each('theme.prefix', ['plain', 'prefix'], (one, name) => one[name].theme.prefix)
 
 const old = [...made, ...'bg-gradient-to-r break-words flex-grow flex-shrink-0 overflow-ellipsis [display:flex] [color:red] [color:#ef4444] w-[16px] w-[1rem] p-[4px] mt-[-4px] m-[calc(1rem*2)] !flex hover:!flex bg-[var(--x)] bg-[--x] [&:hover]:flex [@media(width>=40rem)]:flex data-[open]:flex aria-[checked="true"]:flex start-1 end-2 text-[0.875rem] leading-[1.5rem] text-sm/[1.25rem] bg-red-500/[50%] bg-red-500/[0.5] opacity-[0.5] z-[10] order-[1] rounded-[4px] bg-[#fff] bg-[white] h-[100%] w-[50%] max-w-[1280px] [&>p]:flex [&_p]:flex [p]:flex group-[&:hover]:flex supports-[display:grid]:flex min-w-[100vw] -mt-[0px] mt-[0px] grid-cols-[repeat(3,minmax(0,1fr))] tracking-[0.025em] duration-[150ms] [transition-duration:150ms] inset-x-[0px] translate-x-[50%] font-[700] border-[1px] border-[2px] text-[#ef4444] [font-weight:700] [margin:1rem] [margin-top:1rem] [padding:8px]'.split(' ')]

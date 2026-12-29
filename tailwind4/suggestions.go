@@ -124,11 +124,19 @@ var decimalName = lazyregexp.New(`(\d+)_(\d+)`)
 // names returns the names in a namespace, as they are in class names. Port of
 // keysInNamespaces in theme.ts.
 func (t *theme) names(namespace string) []string {
-	var names []string
+	names := t.keys(namespace)
+	for i := range names {
+		names[i] = decimalName.ReplaceAllString(names[i], "$1.$2")
+	}
+	return names
+}
+
+// keys are the names in a namespace as the variables have them. It is keysInNamespaces.
+func (t *theme) keys(namespace string) (names []string) {
 	for key := range t.values.all() {
 		name, ok := strings.CutPrefix(key, namespace+"-")
 		if ok && !strings.Contains(key[2:], "--") && !isIgnoredThemeKey(key, namespace) {
-			names = append(names, decimalName.ReplaceAllString(name, "$1.$2"))
+			names = append(names, name)
 		}
 	}
 	return names

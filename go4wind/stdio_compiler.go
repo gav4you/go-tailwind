@@ -364,7 +364,25 @@ func callThemeValue(c *nodeCompiler, args struct {
 }
 
 func callTheme(c *nodeCompiler, _ noArguments) (any, error) {
-	return map[string]any{"prefix": c.Prefix(), "entries": c.Theme()}, nil
+	return map[string]any{"prefix": c.Prefix(), "entries": c.Theme(), "keyframes": c.Keyframes()}, nil
+}
+
+type namespacesArgument struct{ Namespaces []string }
+
+func callThemeNames(c *nodeCompiler, args namespacesArgument) (any, error) {
+	return c.ThemeNames(args.Namespaces), nil
+}
+
+func callThemeNamespace(c *nodeCompiler, args struct{ Namespace string }) (any, error) {
+	return c.ThemeNamespace(args.Namespace), nil
+}
+
+func callResolveTheme(c *nodeCompiler, args struct {
+	Name               *string
+	Namespaces, Nested []string
+	Inline             bool
+}) (any, error) {
+	return c.ResolveTheme(args.Name, args.Namespaces, args.Inline, args.Nested), nil
 }
 
 func callVariants(c *nodeCompiler, _ noArguments) (any, error) { return c.VariantEntries(), nil }

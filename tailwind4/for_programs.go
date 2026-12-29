@@ -81,6 +81,66 @@ func (c *Compiler) Theme() []ThemeEntry {
 	return all
 }
 
+// Keyframes returns the `@keyframes` of the theme, as objects for JavaScript.
+func (c *Compiler) Keyframes() []map[string]any { return nodeObjects(c.ds.theme.keyframes) }
+
+// ThemeNames returns the names in some namespaces of the theme, such as `red-500` in
+// `--color`. It is keysInNamespaces.
+func (c *Compiler) ThemeNames(namespaces []string) []string {
+	names := []string{}
+	for _, namespace := range namespaces {
+		names = append(names, c.ds.theme.keys(namespace)...)
+	}
+	return names
+}
+
+// ThemeNamespace returns the names in a namespace with their values. The name of a value that
+// the namespace has itself is nil. It is namespace.
+func (c *Compiler) ThemeNamespace(namespace string) [][2]any {
+	list := [][2]any{}
+	for name, value := range c.ds.theme.namespace(namespace) {
+		if name == itself {
+			list = append(list, [2]any{nil, value})
+		} else {
+			list = append(list, [2]any{name, value})
+		}
+	}
+	return list
+}
+
+// ResolvedTheme is what a class name gets from the theme.
+type ResolvedTheme struct {
+	CSS    string            `json:"css"`   // `var(--color-red-500)`, or the value if it is inline
+	Value  string            `json:"value"` // the value itself
+	Nested map[string]string `json:"nested"`
+}
+
+// ResolveTheme finds a name in the first of the namespaces that has it, or without a name the
+// first of them that is a variable. nested are the ends of variables that belong to it, such as
+// `--line-height`. It is resolveWith.
+func (c *Compiler) ResolveTheme(name *string, namespaces []string, inline bool, nested []string) *ResolvedTheme {
+	t := c.ds.theme
+	key, v := t.findKey(namespaces)
+	if name != nil {
+		key, v = t.findValue(*name, namespaces)
+	}
+	if v == nil {
+		return nil
+	}
+	var options themeOptions
+	if inline {
+		options = themeInline
+	}
+	r := &ResolvedTheme{Value: v.value, Nested: map[string]string{}}
+	r.CSS, _ = t.print(key, v, options)
+	for _, end := range nested {
+		if css, ok := t.resolveKey(0, key+end); ok {
+			r.Nested[end] = css
+		}
+	}
+	return r
+}
+
 // ClassEntry is a class name to offer, with the modifiers that it takes.
 type ClassEntry struct {
 	Name      string
