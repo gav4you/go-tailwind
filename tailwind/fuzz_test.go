@@ -30,6 +30,9 @@ func FuzzBuild(f *testing.F) {
 
 // FuzzReadConfig does the same for a tailwind.config.js.
 func FuzzReadConfig(f *testing.F) {
+	// An endless loop stops at the limit after 20 seconds, which looks like one that never does.
+	defer func(max int) { maxSteps = max }(maxSteps)
+	maxSteps = 1_000_000
 	for _, folder := range []string{"config", "config-values"} {
 		err := filepath.WalkDir("../testdata/"+folder, func(path string, _ fs.DirEntry, err error) error {
 			if ext := filepath.Ext(path); err != nil || ext != ".js" && ext != ".ts" {
