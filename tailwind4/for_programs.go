@@ -3,7 +3,6 @@ package tailwind4
 import (
 	"encoding/json"
 	"slices"
-	"strings"
 )
 
 // Port of the parts of design-system.ts, sort.ts and intellisense.ts that other programs
@@ -54,22 +53,15 @@ func (c *Compiler) ClassCSS(classes []string) (css []string, err error) {
 }
 
 // ThemeValue returns the value of a variable of the theme, such as `--color-red-500` or
-// `--color-red-500 / 50%`. If it isn't inline it is `var(…)`, unless the theme says
+// `--color-red-500 / 50%`, or of a path like `colors.red.500`. If a variable isn't inline it is `var(…)`, unless the theme says
 // otherwise. It is resolveThemeValue.
 func (c *Compiler) ThemeValue(path string, inline bool) (value string, ok bool, err error) {
 	defer catch(&err)
-	opacity := ""
-	if i := strings.LastIndexByte(path, '/'); i >= 0 {
-		path, opacity = trim(path[:i]), trim(path[i+1:])
-	}
 	var options themeOptions
 	if inline {
 		options = themeInline
 	}
-	value, ok = c.ds.theme.resolveKey(options, path)
-	if opacity != "" && value != "" {
-		value = withAlpha(value, opacity)
-	}
+	value, ok = c.ds.resolveThemeValue(path, options)
 	return value, ok, nil
 }
 
@@ -267,6 +259,60 @@ func (c *Compiler) ClassTree(classes []string) (trees [][]map[string]any, err er
 		trees = append(trees, nodeObjects(c.ds.optimizeAST(nodes, 0, &budget{max: 2 * c.ds.budget.max})))
 	}
 	return trees, nil
+}
+
+// CompileNodes is Compile for a stylesheet that is a list of objects for JavaScript, as
+// JSON. It is compileAst.
+func CompileNodes(nodes []byte, o Options) (c *Compiler, err error) {
+	defer catch(&err)
+	var read []jsonNode
+	if err := json.Unmarshal(nodes, &read); err != nil {
+		return nil, err
+	}
+	return o.compile(func() []*node { return nodesOf(read) }, string(nodes)), nil
+}
+
+// Nodes returns what Build returned last as objects for JavaScript. There are none if the
+// Compiler [Compiler.IsEmpty].
+func (c *Compiler) Nodes() []map[string]any { return nodeObjects(c.tree) }
+
+// RebaseURLs changes the relative addresses in url(…) and image-set(…) of a value, which
+// start from one folder, so that they start from another.
+func RebaseURLs(value, from, to string) string {
+	return rebaseValue(value, func(url string) string { return rebase(url, from, to) })
+}
+
+// jsonNode is a node of a stylesheet, as Tailwind has it.
+type jsonNode struct {
+	Kind, Selector, Name, Params, Property string
+	Value                                  *string
+	Important                              bool
+	Nodes                                  []jsonNode
+}
+
+func nodesOf(nodes []jsonNode) []*node {
+	var tree []*node
+	for _, n := range nodes {
+		switch n.Kind {
+		case "rule":
+			tree = append(tree, styleRule(n.Selector, nodesOf(n.Nodes)...))
+		case "at-rule":
+			tree = append(tree, atRule(n.Name, n.Params, nodesOf(n.Nodes)...))
+		case "declaration":
+			if n.Value != nil {
+				made := decl(n.Property, *n.Value)
+				made.important = n.Important
+				tree = append(tree, made)
+			}
+		case "comment":
+			if n.Value != nil {
+				tree = append(tree, comment(*n.Value))
+			}
+		default:
+			throw("There is no `%s` in a stylesheet", n.Kind)
+		}
+	}
+	return tree
 }
 
 // CompiledRule is a rule for a candidate, with what its place in the stylesheet depends on.

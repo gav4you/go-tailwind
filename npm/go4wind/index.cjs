@@ -11,6 +11,9 @@ exports.build = async (options = {}) => {
   return result
 }
 
+// Changes the addresses in the value of a declaration to start from another folder
+exports.rebaseUrls = (value, from, to) => callSync('rebaseURLs', { value, from, to })
+
 exports.optimize = (css, { minify = false, browsers = [] } = {}) => callSync('optimize', { css, minify, browsers })
 
 // Nothing tells when a program is done with one of these but the memory of Node
@@ -24,16 +27,36 @@ exports.compile = async (css, options = {}) => {
     return resolve({ kind, name, base })
   }
   const loads = { loadsStylesheets: Boolean(loadStylesheet), loadsModules: Boolean(loadModule), findsFiles: Boolean(resolve) }
-  const args = { css, base, from, polyfills, rebaseUrls, ...loads }
+  const isTree = typeof css !== 'string'
+  const args = { ...(isTree ? { nodes: css } : { css }), base, from, polyfills, rebaseUrls, ...loads }
   const { id, ...made } = await call('compile', args, find)
   const compiler = {
     ...made,
-    build: (classes) => callSync('css', { id, classes: [...classes] }),
-    buildSourceMap: () => callSync('sourceMap', { id }),
+    build: (classes) => (isTree && !made.features ? css : callSync(isTree ? 'nodes' : 'css', { id, classes: [...classes] })),
+    buildSourceMap: () => decoded(callSync('sourceMap', { id })),
   }
   Object.defineProperty(compiler, 'id', { value: id })
   gone.register(compiler, id)
   return compiler
+}
+
+// The source map as an object, as npm tailwindcss has it. There lines start at 1
+function decoded({ files, places }) {
+  const sources = files.map((file) => ({ ...file, ignore: false }))
+  const mappings = places.map(([line, column, file, fromLine, fromColumn]) => ({
+    name: null,
+    originalPosition: file < 0 ? null : { source: sources[file], line: fromLine + 1, column: fromColumn },
+    generatedPosition: { line: line + 1, column },
+  }))
+  return { file: null, sources, mappings }
+}
+
+exports.writeSourceMap = ({ mappings }) => {
+  const files = [...new Set(mappings.map(({ originalPosition }) => originalPosition?.source).filter(Boolean))]
+  const places = mappings.map(({ originalPosition: from, generatedPosition: to }) =>
+    from?.source ? [to.line - 1, to.column, files.indexOf(from.source), from.line - 1, from.column] : [to.line - 1, to.column, -1, 0, 0],
+  )
+  return callSync('writeSourceMap', { files: files.map(({ url, content }) => ({ url: url ?? '', content: content ?? '' })), places })
 }
 
 exports.loadDesignSystem = async (css, options) => designSystem(await exports.compile(css, options))

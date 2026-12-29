@@ -51,6 +51,9 @@ type Options struct {
 	// not called for those. PackageStylesheet has some of other npm packages.
 	LoadStylesheet func(id, base string) (Stylesheet, error)
 
+	// LoadsBuiltIn makes LoadStylesheet read the stylesheets of Tailwind itself too.
+	LoadsBuiltIn bool
+
 	// LoadModule loads the plugin or config that a `@plugin` or `@config` names.
 	// The function LoadModule finds them as the Tailwind CLI does, and reads those
 	// that need no JavaScript engine. The one in package go4windjs has an engine.
@@ -165,7 +168,7 @@ func (o Options) compileWith(replaced map[int]*tailwind.PluginDef, ast []*node, 
 	}
 	known := map[string]bool{}
 	load := func(id, base string) (sheet Stylesheet, err error) {
-		if css, name, ok := builtIn(id); ok {
+		if css, name, ok := builtIn(id); ok && !o.LoadsBuiltIn {
 			sheet = Stylesheet{Content: css, Base: "tailwindcss", Path: name, isBuiltIn: true}
 		} else if o.LoadStylesheet == nil {
 			throw("No `LoadStylesheet` option to import `%s` with", id)

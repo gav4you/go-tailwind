@@ -144,9 +144,7 @@ func newSourceMap(css *cssText, files []File, places []mapping, short bool) *Sou
 	numbers := make([]int, len(files)) // of the files in the map, from 1
 	none := mapping{file: -1}
 	before, beforeLine := none, 0
-	// Each number is the difference from the one that was written before
-	var b strings.Builder
-	line, column, last := 0, 0, mapping{}
+	var w mappingWriter
 	for i := range places {
 		p := &places[i]
 		if p.file >= 0 {
@@ -162,26 +160,37 @@ func newSourceMap(css *cssText, files []File, places []mapping, short bool) *Sou
 		}
 		isRepeated := p.file == before.file && p.line == before.line && p.column == before.column
 		before, beforeLine = *p, toLine
-		if short && isRepeated {
-			continue
-		}
-		if toLine > line {
-			b.WriteString(strings.Repeat(";", toLine-line))
-			line, column = toLine, 0
-		} else if b.Len() > 0 && !strings.HasSuffix(b.String(), ";") {
-			b.WriteByte(',')
-		}
-		writeVLQ(&b, toColumn-column)
-		column = toColumn
-		if p.file >= 0 {
-			writeVLQ(&b, p.file-last.file)
-			writeVLQ(&b, p.line-last.line)
-			writeVLQ(&b, p.column-last.column)
-			last = *p
+		if !short || !isRepeated {
+			w.add(toLine, toColumn, *p)
 		}
 	}
-	m.Mappings = b.String()
+	m.Mappings = w.String()
 	return m
+}
+
+// mappingWriter writes the mappings of a source map. Each number in them is the difference
+// from the one that was written before.
+type mappingWriter struct {
+	strings.Builder
+	line, column int
+	last         mapping
+}
+
+func (w *mappingWriter) add(line, column int, from mapping) {
+	if line > w.line {
+		w.WriteString(strings.Repeat(";", line-w.line))
+		w.line, w.column = line, 0
+	} else if w.Len() > 0 && !strings.HasSuffix(w.String(), ";") {
+		w.WriteByte(',')
+	}
+	writeVLQ(&w.Builder, column-w.column)
+	w.column = column
+	if from.file >= 0 {
+		writeVLQ(&w.Builder, from.file-w.last.file)
+		writeVLQ(&w.Builder, from.line-w.last.line)
+		writeVLQ(&w.Builder, from.column-w.last.column)
+		w.last = from
+	}
 }
 
 // PlacesAt returns where parts of the CSS that Build returned last come from, for the
@@ -223,6 +232,29 @@ func writeVLQ(b *strings.Builder, n int) {
 		b.WriteByte(digits[v&31|32])
 	}
 	b.WriteByte(digits[v])
+}
+
+// MappedPlace is a place in a source map: what starts at Line and Column of the CSS comes from FromLine and
+// FromColumn of the file with the number File. Lines and columns start at 0.
+type MappedPlace struct{ Line, Column, File, FromLine, FromColumn int }
+
+// Places returns the places that a source map knows. File is -1 where the CSS comes from none.
+func (m *SourceMap) Places() []MappedPlace {
+	places := make([]MappedPlace, len(m.places))
+	for i, p := range m.places {
+		line, column := m.text.find(p.at)
+		places[i] = MappedPlace{line, column, p.file, p.line, p.column}
+	}
+	return places
+}
+
+// NewSourceMap makes a source map from places in the order of the CSS.
+func NewSourceMap(files []File, places []MappedPlace) *SourceMap {
+	var w mappingWriter
+	for _, p := range places {
+		w.add(p.Line, p.Column, mapping{file: p.File, line: p.FromLine, column: p.FromColumn})
+	}
+	return &SourceMap{Files: files, Mappings: w.String()}
 }
 
 // String returns the text of a ".map" file.

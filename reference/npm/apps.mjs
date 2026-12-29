@@ -4,7 +4,8 @@
 //   go run ./tools/npm -version 1.2.0 -systems host -o /tmp/npm
 //   node reference/npm/apps.mjs /tmp/npm /tmp/apps [names of apps, or none for all]
 //
-// MANAGER is npm (default), pnpm, yarn or bun. The folder /tmp/apps keeps what is installed,
+// MANAGER is npm (default), pnpm, yarn (version 1), yarn-pnp (version 4 without a node_modules
+// folder, with YARN as the path of its command) or bun. Yarn wants the packages of all systems. The folder /tmp/apps keeps what is installed,
 // so a second run only builds. No package runs a script when it is installed. With RUNS=5 it
 // also measures the times.
 import { spawn } from 'node:child_process'
@@ -20,11 +21,14 @@ const manager = process.env.MANAGER ?? 'npm'
 const INSTALL = {
   npm: ['npm', 'install', '--ignore-scripts', '--no-audit', '--no-fund', '--loglevel=error'],
   pnpm: ['pnpm', 'install', '--ignore-scripts', '--no-frozen-lockfile'],
-  yarn: ['yarn', 'install', '--ignore-scripts', '--no-lockfile', '--silent'],
+  yarn: ['yarn', 'install', '--ignore-scripts', '--no-lockfile', '--silent', '--mutex', 'file:' + path.join(os.tmpdir(), 'yarn.lock')],
   bun: ['bun', 'install', '--ignore-scripts'],
+  'yarn-pnp': [process.env.YARN ?? 'yarn', 'install'],
 }[manager]
 const { address, close } = await startRegistry(packages)
-const env = { ...process.env, ...settingsFor(address), CI: '1', NODE_ENV: 'production', NEXT_TELEMETRY_DISABLED: '1', NUXT_TELEMETRY_DISABLED: '1', ASTRO_TELEMETRY_DISABLED: '1', ...NO_PROXY() }
+const YARN4 = { YARN_ENABLE_SCRIPTS: '0', YARN_ENABLE_IMMUTABLE_INSTALLS: '0', YARN_NPM_MINIMAL_AGE_GATE: '0', YARN_NODE_LINKER: 'pnp', YARN_PNP_FALLBACK_MODE: 'all', YARN_ENABLE_TELEMETRY: '0', YARN_HTTPS_PROXY: process.env.HTTPS_PROXY ?? '', YARN_HTTPS_CA_FILE_PATH: process.env.NODE_EXTRA_CA_CERTS ?? '' }
+const pnp = manager === 'yarn-pnp'
+const env = { ...process.env, ...(pnp && YARN4), ...settingsFor(address), CI: '1', NODE_ENV: 'production', NEXT_TELEMETRY_DISABLED: '1', NUXT_TELEMETRY_DISABLED: '1', ASTRO_TELEMETRY_DISABLED: '1', ...NO_PROXY() }
 
 function NO_PROXY() {
   const hosts = '127.0.0.1,localhost'
@@ -55,6 +59,10 @@ function stylesheets(dir) {
 /** Returns the packages in a node_modules folder, by the folder that each is in. */
 function installed(dir) {
   const found = new Map()
+  if (pnp) {
+    const text = fs.readFileSync(path.join(dir, '.pnp.cjs'), 'utf8')
+    for (const [, name, version] of text.matchAll(/"packageLocation": ".*?node_modules\/(\S+?)\/",?\s*"packageDependencies": \[\s*\["[^"]+", "npm:([^"]+)"/g)) found.set(`${name}@${version}`, `${name}@${version}`)
+  }
   const look = (modules) => {
     for (const entry of fs.existsSync(modules) ? fs.readdirSync(modules, { withFileTypes: true }) : []) {
       const inside = path.join(modules, entry.name)
@@ -86,8 +94,8 @@ async function build(name, kind) {
   const app = apps[name]
   const dir = path.join(folder, manager, name, kind)
   const about = { name: `${name}`, private: true, ...(app.module && { type: 'module' }), dependencies: app.needs }
-  if (app.pins) pin(about, app.pins, manager)
-  const text = JSON.stringify(kind === 'go4wind' ? swap(about, { 3: '3.4.19', 4: '4.3.5' }, manager) : about, null, 2)
+  if (app.pins) pin(about, app.pins, manager.replace('-pnp', ''))
+  const text = JSON.stringify(kind === 'go4wind' ? swap(about, { 3: '3.4.19', 4: '4.3.5' }, manager.replace('-pnp', '')) : about, null, 2)
   const file = path.join(dir, 'package.json')
   fs.mkdirSync(dir, { recursive: true })
   if (!fs.existsSync(path.join(dir, 'installed')) || fs.readFileSync(path.join(dir, 'installed'), 'utf8') !== text) {
@@ -110,7 +118,8 @@ async function once(name, dir) {
   fs.rmSync(path.join(dir, app.out), { recursive: true, force: true })
   const [command, ...args] = app.build.split(' ')
   const start = performance.now()
-  const { code, output } = await run([path.join(dir, 'node_modules/.bin', command), ...args], dir)
+  const before = pnp ? [INSTALL[0], 'run', command] : [path.join(dir, 'node_modules/.bin', command)]
+  const { code, output } = await run([...before, ...args], dir)
   return code ? { error: `build: ${output.slice(-2500)}` } : { time: performance.now() - start }
 }
 

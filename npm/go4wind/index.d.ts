@@ -76,12 +76,41 @@ export interface Compiler {
   warnings: string[]
   /** Returns the CSS for all class names that it was given so far. */
   build(classes: Iterable<string>): string
-  /** Returns the source map of the last CSS, as JSON. It needs `from`. */
-  buildSourceMap(): string
+  /** Returns the source map of the last CSS. It needs `from`. */
+  buildSourceMap(): SourceMap
 }
+
+/** A source map, before it is written as text. Lines start at 1 and columns at 0. */
+export interface SourceMap {
+  file: string | null
+  sources: SourceFile[]
+  mappings: {
+    name: string | null
+    /** Where the CSS comes from. */
+    originalPosition: { source: SourceFile; line: number; column: number } | null
+    generatedPosition: { line: number; column: number }
+  }[]
+}
+export interface SourceFile {
+  url: string | null
+  content: string | null
+  ignore: boolean
+}
+
+/** Returns the text of a `.map` file. */
+export function writeSourceMap(map: SourceMap): string
+
+/** A part of a stylesheet. */
+export type AstNode =
+  | { kind: 'rule'; selector: string; nodes: AstNode[] }
+  | { kind: 'at-rule'; name: string; params: string; nodes: AstNode[] }
+  | { kind: 'declaration'; property: string; value: string | undefined; important: boolean }
+  | { kind: 'comment'; value: string }
 
 /** Compiles a stylesheet for Tailwind 4, for programs that find the class names themselves. */
 export function compile(css: string, options?: CompileOptions): Promise<Compiler>
+/** The same for a stylesheet that is a list of its parts. Then `build` returns such a list too. */
+export function compile(nodes: AstNode[], options?: CompileOptions): Promise<Omit<Compiler, 'build'> & { build(classes: Iterable<string>): AstNode[] }>
 
 export interface DesignSystem {
   theme: {

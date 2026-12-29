@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/gav4you/go4wind/tailwind4"
 )
 
 // This file says which files a dev server has to watch for new ones. It is a port
@@ -133,4 +135,19 @@ func (w *walk) whole(base, folder string, partial map[string]bool) (whole []stri
 		}
 	}
 	return whole
+}
+
+// Normalized returns the sources that are looked through, each with the innermost folder
+// that has all of its files. It is normalizedSources.
+func Normalized(sources []tailwind4.Source, read func(name string) ([]byte, error)) []Glob {
+	var globs []Glob
+	for _, e := range readSources(sources, read) {
+		switch e.kind {
+		case automatic, external:
+			globs = append(globs, Glob{e.base, "**/*"})
+		case matching:
+			globs = append(globs, Glob{e.base, e.pattern})
+		}
+	}
+	return globs
 }

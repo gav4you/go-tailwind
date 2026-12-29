@@ -23,6 +23,8 @@ import (
 type nodeCompiler struct {
 	sync.Mutex
 	*tailwind4.Compiler
+	// canonicalizers have found out much with the first class name, which they keep.
+	canonicalizers map[tailwind4.CanonicalizeOptions]*tailwind4.Canonicalizer
 }
 
 // nodeScanner finds class names for a program.
@@ -103,9 +105,11 @@ func argumentsFor[M, T any](s *stdio, req stdioRequest) (made M, args T, err err
 
 // nodeCompile has the options of the function compile, those of the npm packages.
 type nodeCompile struct {
-	CSS  string `json:"css"`
-	Base string `json:"base"`
-	From string `json:"from"`
+	CSS string `json:"css"`
+	// Nodes is the stylesheet as objects, in place of CSS.
+	Nodes json.RawMessage `json:"nodes"`
+	Base  string          `json:"base"`
+	From  string          `json:"from"`
 	// Polyfills has the bits of `Polyfills`, and all without it.
 	Polyfills *int `json:"polyfills"`
 	// LoadsStylesheets and LoadsModules say that the program has functions which find the
@@ -152,7 +156,7 @@ func (s *stdio) callCompile(req stdioRequest) (any, error) {
 		path, err := s.ask(stdioQuestion{req.ID, fileQuestion{kind, id, base}})
 		return cmp.Or(path, id), err
 	}
-	o := tailwind4.Options{Base: args.Base, From: args.From, RebaseURLs: args.RebaseURLs}
+	o := tailwind4.Options{Base: args.Base, From: args.From, RebaseURLs: args.RebaseURLs, LoadsBuiltIn: args.LoadsStylesheets}
 	if args.Polyfills != nil {
 		const atProperty, colorMix = 1, 2
 		o.NoPropertyFallback, o.NoColorMixFallback = *args.Polyfills&atProperty == 0, *args.Polyfills&colorMix == 0
@@ -202,7 +206,13 @@ func (s *stdio) callCompile(req stdioRequest) (any, error) {
 		}
 		return tailwind4.LoadModule(r)
 	}
-	c, err := tailwind4.Compile(args.CSS, o)
+	var c *tailwind4.Compiler
+	var err error
+	if args.Nodes != nil {
+		c, err = tailwind4.CompileNodes(args.Nodes, o)
+	} else {
+		c, err = tailwind4.Compile(args.CSS, o)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -236,8 +246,55 @@ type noArguments struct{}
 
 func callCSS(c *nodeCompiler, args classesArgument) (any, error) { return c.Build(args.Classes) }
 
+func callNodes(c *nodeCompiler, args classesArgument) (any, error) {
+	if _, err := c.Build(args.Classes); err != nil {
+		return nil, err
+	}
+	return c.Nodes(), nil
+}
+
+// nodeMap is a source map before its mappings are written as text. Each place has the
+// numbers of [tailwind4.MappedPlace].
+type nodeMap struct {
+	Files  []nodeMapFile `json:"files"`
+	Places [][5]int      `json:"places"`
+}
+
+type nodeMapFile struct {
+	URL     string `json:"url"`
+	Content string `json:"content"`
+}
+
 func callSourceMap(c *nodeCompiler, _ noArguments) (any, error) {
-	return c.SourceMap().String(), nil
+	m := c.SourceMap()
+	made := nodeMap{Files: []nodeMapFile{}, Places: [][5]int{}}
+	for _, f := range m.Files {
+		made.Files = append(made.Files, nodeMapFile{f.Path, f.Text})
+	}
+	for _, p := range m.Places() {
+		made.Places = append(made.Places, [5]int{p.Line, p.Column, p.File, p.FromLine, p.FromColumn})
+	}
+	return made, nil
+}
+
+// callWriteSourceMap returns a nodeMap as the text of a ".map" file.
+func (s *stdio) callWriteSourceMap(req stdioRequest) (any, error) {
+	var args nodeMap
+	if err := req.arguments(&args); err != nil {
+		return nil, err
+	}
+	var files []tailwind4.File
+	for _, f := range args.Files {
+		files = append(files, tailwind4.File{Path: f.URL, Text: f.Content})
+	}
+	var places []tailwind4.MappedPlace
+	for _, p := range args.Places {
+		places = append(places, tailwind4.MappedPlace{Line: p[0], Column: p[1], File: p[2], FromLine: p[3], FromColumn: p[4]})
+	}
+	slices.SortStableFunc(places, func(a, b tailwind4.MappedPlace) int {
+		return cmp.Or(cmp.Compare(a.Line, b.Line), cmp.Compare(a.Column, b.Column))
+	})
+	return tailwind4.NewSourceMap(files, places).String(), nil
 }
 
 func callClassOrder(c *nodeCompiler, args classesArgument) (any, error) {
@@ -269,7 +326,16 @@ func callCanonicalize(c *nodeCompiler, args struct {
 	Collapse          bool    `json:"collapse"`
 	LogicalToPhysical bool    `json:"logicalToPhysical"`
 }) (any, error) {
-	return c.Canonicalizer(tailwind4.CanonicalizeOptions{Rem: args.Rem, Collapse: args.Collapse, LogicalToPhysical: args.LogicalToPhysical}).Classes(args.Classes), nil
+	options := tailwind4.CanonicalizeOptions{Rem: args.Rem, Collapse: args.Collapse, LogicalToPhysical: args.LogicalToPhysical}
+	z := c.canonicalizers[options]
+	if z == nil {
+		z = c.Canonicalizer(options)
+		if c.canonicalizers == nil {
+			c.canonicalizers = map[tailwind4.CanonicalizeOptions]*tailwind4.Canonicalizer{}
+		}
+		c.canonicalizers[options] = z
+	}
+	return z.Classes(args.Classes), nil
 }
 
 func callThemeValue(c *nodeCompiler, args struct {
@@ -319,6 +385,14 @@ func callCompileCandidate(c *nodeCompiler, args struct {
 }) (any, error) {
 	rules, err := c.CompileCandidate(args.Candidate, args.RespectImportant)
 	return append([]tailwind4.CompiledRule{}, rules...), err
+}
+
+func (s *stdio) callRebaseURLs(req stdioRequest) (any, error) {
+	var args struct{ Value, From, To string }
+	if err := req.arguments(&args); err != nil {
+		return nil, err
+	}
+	return tailwind4.RebaseURLs(args.Value, args.From, args.To), nil
 }
 
 // callOptimize is the function optimize of npm @tailwindcss/node.
@@ -429,10 +503,8 @@ func callScanned(c *nodeScanner, _ noArguments) (any, error) {
 		globs = append(globs, nodeGlob{g.Folder, g.Pattern})
 	}
 	sources := []nodeGlob{}
-	for _, source := range c.sources {
-		if !source.Negated {
-			sources = append(sources, nodeGlob{source.Base, source.Pattern})
-		}
+	for _, g := range scanner.Normalized(c.sources, jsmodule.FromDisk) {
+		sources = append(sources, nodeGlob{g.Folder, g.Pattern})
 	}
 	return map[string]any{"files": append([]string{}, found.Files...), "scannedFiles": append([]string{}, c.files...), "globs": globs, "normalizedSources": sources}, nil
 }

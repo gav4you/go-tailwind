@@ -31,7 +31,10 @@ var nodeCalls = map[string]func(s *stdio, req stdioRequest) (any, error){
 	"release": (*stdio).callRelease,
 
 	"css":              compilerCall(callCSS),
+	"nodes":            compilerCall(callNodes),
 	"sourceMap":        compilerCall(callSourceMap),
+	"writeSourceMap":   (*stdio).callWriteSourceMap,
+	"rebaseURLs":       (*stdio).callRebaseURLs,
 	"classOrder":       compilerCall(callClassOrder),
 	"classCSS":         compilerCall(callClassCSS),
 	"classTree":        compilerCall(callClassTree),

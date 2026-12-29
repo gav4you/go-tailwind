@@ -1,1 +1,1 @@
-export { build, compile, loadDesignSystem, optimize, Scanner } from './index.cjs'
+export { build, compile, loadDesignSystem, optimize, Scanner, writeSourceMap } from './index.cjs'
