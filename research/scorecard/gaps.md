@@ -437,17 +437,17 @@ What people need and Tailwind doesn't give them, and whether go4wind does. Made 
 
 ## Go apps
 
-**83.9%.** Tailwind knows nothing of Go. This is what people do by hand today.
+**89.2%.** Tailwind knows nothing of Go. This is what people do by hand today.
 
-### Building with Go: 83.3%
+### Building with Go: 100%
 
 | What people need | Tailwind | go4wind | How | Counts | Work | Source |
 |---|---|---|---|---:|---|---|
-| Import the stylesheet of a Go module by its name | No | no | Copy it, or find its folder first | 1 | small | [Q28](../questions/028-do-the-component-libraries-for-templ-work-with.md) |
 | Say that a stylesheet in git is out of date | No | yes | -diff | 2 |  | [Q26](../questions/026-how-many-projects-publish-a-stylesheet-that-lacks.md), 28 of 381 projects |
 | Build from Go code, without another program | Start the program from Go | yes | go4wind.Build, Watch and Builder | 1 |  | [Q21](../questions/021-what-do-go-frameworks-and-generators-that-start.md) |
 | A stylesheet for pages from a database, or at the start of the app | Start the program from the app | yes | BuildText | 1 |  | [Q14](../questions/014-do-go-apps-need-stylesheets-that-are-built-while.md) |
 | Hugo sites | Through Node | yes | A guide. One command beside Hugo | 1 |  | [Q10](../questions/010-can-go4wind-give-hugo-sites-a-way-to-build.md) |
+| Import the stylesheet of a Go module by its name | No | yes | By its path in Go. `@source` takes one too | 1 |  | [Q28](../questions/028-do-the-component-libraries-for-templ-work-with.md) |
 
 ### Serving and working: 85.7%
 

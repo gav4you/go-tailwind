@@ -54,7 +54,8 @@ func (b *Builder) whyNone(files []string) (why string, misses bool) {
 		var empty []string
 		sources := slices.DeleteFunc(c.Sources(), func(s tailwind4.Source) bool { return s.Negated })
 		for _, s := range sources {
-			if found, err := scanner.Files([]tailwind4.Source{s}); err == nil && len(found) == 0 {
+			moved, _ := b.inGo.sources([]tailwind4.Source{s})
+			if found, err := scanner.Files(moved); err == nil && len(found) == 0 {
 				empty = append(empty, fmt.Sprintf("@source %q", s.Pattern))
 			}
 		}

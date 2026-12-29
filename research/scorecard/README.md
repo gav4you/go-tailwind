@@ -30,9 +30,9 @@ An area is something to work on for a while and then leave behind at 100%, or as
 | [Getting and using it](matching.md#getting-and-using-it) | 32.6% | 32.6% |  | Installing, 0% |
 | [Speed and memory](matching.md#speed-and-memory) | 75% | 75% |  | In Node builds and with icon sets, 62.5% |
 
-### Beating Tailwind: 29.4%
+### Beating Tailwind: 29.9%
 
-222 gaps are on the list, made on 2026-12-28. go4wind fills 62 of them. The list can never be complete.
+222 gaps are on the list, made on 2026-12-28. go4wind fills 63 of them. The list can never be complete.
 
 | Area | Score | Before | With what waits | Weakest section |
 |---|---:|---:|---:|---|
@@ -46,7 +46,7 @@ An area is something to work on for a while and then leave behind at 100%, or as
 | [Where the CSS is used](gaps.md#where-the-css-is-used) | 16.6% | 16.6% |  | Inside other pages, 0% |
 | [Safe and everywhere](gaps.md#safe-and-everywhere) | 38.8% | 38.8% |  | Getting it, 12.5% |
 | [Editors and AI assistants](gaps.md#editors-and-ai-assistants) | 17.3% | 17.3% |  | Editors, 5% |
-| [Go apps](gaps.md#go-apps) | 83.9% | 83.9% |  | Building with Go, 83.3% |
+| [Go apps](gaps.md#go-apps) | 89.2% | 83.9% |  | Serving and working, 85.7% |
 | [From one version to the next](gaps.md#from-one-version-to-the-next) | 25% | 25% |  | The step from 3 to 4, 0% |
 <!-- /scores -->
 

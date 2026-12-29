@@ -122,9 +122,31 @@ Import a Go package of components made with [templ](https://templ.guide) or [gom
 
 - This needs the project's `go.mod`. It also needs the `go` command if you use `vendor` or a workspace, or if a library has yet to be downloaded. You get a warning for each package that can't be looked at, because its classes may be missing.
 - Your theme applies to the library too. If it uses its own colour names, such as `bg-primary`, add them to your config or `@theme`.
-- A module that has class names but no such components isn't scanned. List its files in `content` or with `@source`.
+- A module that has class names but no such components isn't scanned. List its files in `content`, or with Tailwind 4 [by their path in Go](#the-stylesheet-of-a-library).
 - [templUI's guide](https://github.com/templui/templui/blob/v1.13.4/internal/service/content/docs/how-to-use.md) has a step for imported components that asks Go for the folder of the module and puts it into a stylesheet. With `go4wind` you don't need that step.
 - `-no-libraries` (`NoLibraries: true` in Go) turns this off.
+
+### The stylesheet of a library
+
+Some libraries have a stylesheet that their components need. From version 1.2 on, a stylesheet for Tailwind 4 can import it by its path in Go, the way your code imports a package. For [shadcn-templ](https://github.com/axadrn/shadcn-templ), after `go get github.com/axadrn/shadcn-templ/v2`, this is all:
+
+```css
+@import "tailwindcss";
+@import "github.com/axadrn/shadcn-templ/v2/assets/css/tw-animate.css";
+@import "github.com/axadrn/shadcn-templ/v2/assets/css/shadcn-tailwind.css";
+@import "github.com/axadrn/shadcn-templ/v2/assets/css/styles/style-nova.css" layer(base);
+```
+
+You get the files of the version in `go.mod`, wherever the module is. If you don't have it yet, `go4wind` downloads it. The guides of such libraries have a script instead that asks Go for the folder and writes it into a stylesheet, because Tailwind's own command can't find files by such a name.
+
+`@source "github.com/acme/kit/emails";` adds the classes in other files of a module, in a folder or by a pattern.
+
+- When there is no such file, the message says why, for example that no module in `go.mod` has such a path.
+- What Tailwind itself finds goes first: a package in `node_modules` by the same name, or for `@source` a folder next to your stylesheet.
+- Tailwind's extension for editors goes on without such a stylesheet, so it doesn't show the classes that need it.
+- Addresses in `url()` stay as the library wrote them, unless a [Node build](front-ends.md#in-a-node-build) rewrites them. So serve its fonts and pictures yourself.
+- `go mod tidy` takes a module out of `go.mod` when no Go file of yours imports a package of it.
+- With `vendor`, Go copies only the folders of packages that you import. `go4wind` takes other files from the module cache.
 
 ## Publish the stylesheet or not?
 
@@ -264,7 +286,7 @@ res, err := go4wind.BuildText(go4wind.TextOptions{
 
 - Embed all files that have class names. With templ these are the `.templ` files, and the `.go` files if they have some too. [Component libraries](#component-libraries) are not in your folders, so an app that imports one needs a finished stylesheet.
 - `//go:embed css` leaves out files whose names start with `_` or `.`. If you have some, write `//go:embed all:css`.
-- `@plugin` can only name the [plugins that are part of go4wind](config.md#tailwind-4). Another one is an error, and so are `@config` and the `@import` of an npm package. From version 1.2 on, `tw-animate-css` and `shadcn/tailwind.css` work, because they are part of go4wind too.
+- `@plugin` can only name the [plugins that are part of go4wind](config.md#tailwind-4). Another one is an error, and so are `@config` and the `@import` of an npm package or a file of a Go module. From version 1.2 on, `tw-animate-css` and `shadcn/tailwind.css` work, because they are part of go4wind too.
 - Call `stylesheet` in a test as well. Then you see a mistake in `input.css` before the app starts with it.
 - While you work on the app, `go4winddev.New` [follows your edits](#serve-it-from-a-go-web-app), as for any other app.
 
