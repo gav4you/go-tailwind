@@ -100,6 +100,12 @@ func (s *Sheet) addConfig(r Rules) {
 		s.add(themeBucket, r.Config.Utilities)
 		s.add(themeBucket, r.Config.Theme)
 	}
+	for _, source := range r.Inlined {
+		s.add(sourceBucket, "@source "+source+";")
+	}
+	for _, variant := range r.Variants {
+		s.add(variantBucket, variant)
+	}
 	s.AddTheme(r.Theme)
 }
 

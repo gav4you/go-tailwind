@@ -154,12 +154,15 @@ func (s *Sheet) add(in scope, decls []declaration) {
 
 // addValues reads the custom properties that a rule for all elements sets.
 func (s *Sheet) addValues(in scope, selector string, decls []declaration) {
-	isForAll := selector == "*" || selector == ":root" || selector == ":host" || selector == "::before"
+	isForAll := slices.Contains([]string{"*", ":root", ":host", "::before", "::after", ":before", ":after", "::backdrop"}, selector)
 	for _, d := range decls {
 		if !strings.HasPrefix(d.prop, "--") {
 			continue
 		}
 		old, isThere := s.values[d.prop]
+		if strings.HasPrefix(d.prop, "--tw-") && !isForAll {
+			continue // the class that it is for sets its own
+		}
 		if !isForAll || len(in.conditions) > 0 || isThere && old != d.value {
 			s.own[d.prop] = true
 		} else if strings.HasPrefix(d.prop, "--tw-") || in.layer >= 0 && s.layers[in.layer] == "theme" {
@@ -171,6 +174,9 @@ func (s *Sheet) addValues(in scope, selector string, decls []declaration) {
 // nest returns the selectors of a nested rule as they are without nesting.
 func nest(outer []string, selector string) (all []string) {
 	inner := upgrade.SplitList(selector, ',')
+	for i := range inner {
+		inner[i] = strings.TrimSpace(inner[i])
+	}
 	if len(outer) == 0 {
 		return inner
 	}
@@ -194,12 +200,19 @@ type Class struct {
 	Plain string
 }
 
+// Value is what a property is set to.
+type Value struct {
+	Text string // "" when it is not set
+	By   string // the class that sets it
+}
+
 // Of returns what classes set together, by "property" for the element itself and by
 // "selector | property" for others.
-func (s *Sheet) Of(classes ...Class) map[string]string {
+func (s *Sheet) Of(classes ...Class) map[string]Value {
 	type set struct {
 		declaration
 		*rule
+		by string
 	}
 	groups := map[string][]set{}
 	for _, class := range classes {
@@ -213,12 +226,12 @@ func (s *Sheet) Of(classes ...Class) map[string]string {
 			placed.at, placed.layer, placed.spec = from.at, from.layer, from.spec
 			for _, d := range r.decls {
 				for _, d := range expand(d) {
-					groups[r.where] = append(groups[r.where], set{d, &placed})
+					groups[r.where] = append(groups[r.where], set{d, &placed, class.Name})
 				}
 			}
 		}
 	}
-	look := map[string]string{}
+	look := map[string]Value{}
 	for where, sets := range groups {
 		slices.SortStableFunc(sets, func(a, b set) int {
 			if a.isImportant != b.isImportant {
@@ -236,21 +249,42 @@ func (s *Sheet) Of(classes ...Class) map[string]string {
 				local[d.prop] = d.value
 			}
 		}
-		props := map[string]string{}
+		props, by := map[string]string{}, map[string]string{}
 		for _, d := range sets {
 			if strings.HasPrefix(d.prop, "--") {
 				continue
 			}
 			if value, ok := s.resolve(d.value, local, 0); ok {
-				props[d.prop] = value
+				props[d.prop], by[d.prop] = value, d.by
 			}
 		}
-		lead := strings.TrimSuffix(where, "&")
-		if lead != "" {
-			lead += " | "
+		settled := settle(props)
+		setBy := func(prop string) string {
+			switch {
+			case by[prop] != "":
+				return by[prop]
+			case strings.HasPrefix(prop, "translate") || strings.HasPrefix(prop, "scale") || strings.HasPrefix(prop, "rotate") || strings.HasPrefix(prop, "skew"):
+				name, _, _ := strings.Cut(prop, "-")
+				return cmp.Or(by[name], by["transform"])
+			}
+			return ""
 		}
-		for prop, value := range settle(props) {
-			look[lead+prop] = value
+		lead := ""
+		switch {
+		case strings.HasSuffix(where, newBetween):
+			// The space is on the other side of each element there
+			settled, by = swapSides(settled), swapSides(by)
+			lead = strings.TrimSuffix(where, newBetween) + between + " | "
+		case strings.HasSuffix(where, "| &"):
+			lead = strings.TrimSuffix(where, "&")
+		case where != "&":
+			lead = where + " | "
+		}
+		for prop, value := range settled {
+			if prop == "outline-style" && value == "none" && strings.Contains(where, "(forced-colors: active)") {
+				continue // the rest of what `outline-hidden` does is there without the condition
+			}
+			look[lead+prop] = Value{value, setBy(prop)}
 		}
 	}
 	return look
@@ -333,19 +367,19 @@ func isWord(c byte) bool {
 // Difference is a property that has another value.
 type Difference struct {
 	Property string
-	Old, New string // "" when it is not set
+	Old, New Value
 }
 
 // Compare lists what is different in two looks.
-func Compare(old, now map[string]string) (all []Difference) {
+func Compare(old, now map[string]Value) (all []Difference) {
 	for prop, value := range old {
-		if other := now[prop]; !isSame(value, other) {
+		if other := now[prop]; !isSame(value.Text, other.Text) {
 			all = append(all, Difference{prop, value, other})
 		}
 	}
 	for prop, value := range now {
 		if _, ok := old[prop]; !ok {
-			all = append(all, Difference{prop, "", value})
+			all = append(all, Difference{prop, Value{}, value})
 		}
 	}
 	slices.SortFunc(all, func(a, b Difference) int { return strings.Compare(a.Property, b.Property) })
@@ -355,6 +389,11 @@ func Compare(old, now map[string]string) (all []Difference) {
 // isSame reports whether two values are the same to the eye: the shares of red, green and
 // blue in a color can be one apart, from the way they were worked out.
 func isSame(a, b string) bool {
+	if x, unit := number(a); unit == "px" || unit == "rem" {
+		if y, other := number(b); other != unit && (other == "px" || other == "rem") {
+			return unit == "px" && x == 16*y || unit == "rem" && 16*x == y // 1024px is 64rem now
+		}
+	}
 	for a != b {
 		i := 0
 		for i < len(a) && i < len(b) && a[i] == b[i] {

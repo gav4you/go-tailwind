@@ -28,10 +28,11 @@ type UpgradeOptions struct {
 	// Tailwind 4 recommends, as Tailwind's own upgrade tool does it: rounded to rounded-sm
 	// and flex-shrink-0 to shrink-0.
 	Respell bool
-	// NewColors takes the colours of Tailwind 4, whose shades of blue, for example, are not
-	// quite those of Tailwind 3. Otherwise the stylesheet gets the old ones that the project
-	// uses.
-	NewColors bool
+	// NewLook takes what Tailwind 4 draws in another way on purpose: its shades of the
+	// colors, its shadows and fonts, gradients that mix their colors in OKLab, the default
+	// cursor for buttons, and styles for hover only where there is a mouse. Otherwise the
+	// stylesheet gets what the project needs of it to look as before.
+	NewLook bool
 
 	// likeTailwind leaves out what Tailwind's own tool does not do, to compare with it.
 	likeTailwind bool
@@ -44,6 +45,10 @@ type UpgradeResult struct {
 	Files []UpgradedFile
 	// Notes say what is left to do by hand, or worth a look.
 	Notes []UpgradeNote
+	// Looks are the classes that look different after the upgrade, of Compared elements with
+	// other classes each.
+	Looks    []LookChange
+	Compared int
 }
 
 // UpgradedFile is a file with its text before and after the upgrade.
@@ -122,6 +127,8 @@ type upgrader struct {
 	texts                       map[string]*UpgradedFile
 	changedSheets, changedFiles []string
 	notes                       []UpgradeNote
+	looks                       []LookChange
+	compared                    int
 }
 
 // upgradeSheet is a stylesheet of the project.
@@ -174,6 +181,9 @@ func (u *upgrader) run() (err error) {
 			return err
 		}
 	}
+	for _, root := range roots {
+		u.prove(root)
+	}
 	return nil
 }
 
@@ -194,7 +204,7 @@ func (u *upgrader) result() (res UpgradeResult) {
 			res.Files = append(res.Files, *f)
 		}
 	}
-	res.Notes = u.notes
+	res.Notes, res.Looks, res.Compared = u.notes, u.looks, u.compared
 	return res
 }
 
@@ -407,6 +417,7 @@ func (u *upgrader) upgradeTemplates(root *upgradeSheet) error {
 		u.note(root.File, 0, 0, "Tailwind 4 can't build the new stylesheet: %v", err)
 		names = c.names
 	}
+	c.names4 = names
 	own := &ownClasses{names: map[string]bool{}, prefix: c.cfg.Prefix, skipsBuilt: true}
 	t := &upgrade.Templates{Names: names, Loose: u.uo.likeTailwind}
 	if !u.uo.likeTailwind {
@@ -418,12 +429,13 @@ func (u *upgrader) upgradeTemplates(root *upgradeSheet) error {
 		if f.New != f.Old {
 			continue // another stylesheet is for it too
 		}
-		var notes []upgrade.Note
-		f.New, _, notes = t.Upgrade(file, f.Old)
-		for _, n := range notes {
+		changed := t.Upgrade(file, f.Old)
+		f.New = changed.Text
+		for _, n := range changed.Notes {
 			line, column := position(f.Old, n.Pos)
 			u.note(file, line, column, "%s", n.Message)
 		}
+		c.elements = append(c.elements, fileElements{file, changed.Elements})
 	}
 	return nil
 }

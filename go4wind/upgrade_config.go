@@ -38,8 +38,10 @@ type upgradeConfig struct {
 	plugins  []upgrade.Plugin // for the stylesheet
 	daisyUI  *upgrade.DaisyUI // nil without it
 	opacity  *upgrade.Opacity
+	names4   *tailwind4.Upgrader // names, but for the new stylesheet
 	old      *oldClasses
 	contents []content3
+	elements []fileElements
 }
 
 // content3 is a pattern for files with class names.
@@ -386,7 +388,7 @@ func (u *upgrader) nameOptions(c *upgradeConfig) tailwind4.UpgradeOptions {
 			s.Variables(u.variables)
 		}
 	}
-	return tailwind4.UpgradeOptions{Prefix: c.cfg.Prefix, Respell: u.uo.Respell, SetsVariable: func(name string) bool { return u.variables[name] }}
+	return tailwind4.UpgradeOptions{Prefix: c.cfg.Prefix, Respell: u.uo.Respell, NewLook: u.uo.NewLook, LikeTailwind: u.uo.likeTailwind, SetsVariable: func(name string) bool { return u.variables[name] }}
 }
 
 // options are those for a stylesheet of the upgraded project in the folder base. It reads
@@ -464,7 +466,7 @@ func (u *upgrader) addConfig(c *upgradeConfig, s *upgradeSheet, r *upgrade.Rules
 		r.Plugins = append(r.Plugins, p.Rule(dir, filepath.Dir(c.file), r.Quote))
 	}
 	if !u.uo.likeTailwind {
-		r.Sources = append(r.Sources, u.inlined(c, r.Quote)...)
+		r.Inlined = append(r.Inlined, u.inlined(c, r.Quote)...)
 	}
 	for _, source := range c.contents {
 		path := upgrade.Relative(dir, filepath.Join(source.base, filepath.FromSlash(source.pattern)))

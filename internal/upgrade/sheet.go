@@ -36,6 +36,11 @@ type Rules struct {
 	// Compatible are rules that keep the look of version 3 where version 4 has another
 	// default.
 	Compatible []string
+	// Inlined are the parameters of `@source` rules that the stylesheet needs even if it
+	// loads the config.
+	Inlined []string
+	// Variants are more variants for the config.
+	Variants []string
 	// Theme are more lines for `@theme`.
 	Theme []string
 	// Applied are the class names of the project that an `@apply` needs, although they are

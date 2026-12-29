@@ -67,8 +67,24 @@ type Note struct {
 	Message string
 }
 
+// Upgraded is a file with the new class names.
+type Upgraded struct {
+	Text    string
+	Renames []Rename
+	Notes   []Note
+	// Elements has all classes of each element, also those that keep their names.
+	Elements [][]Pair
+}
+
+// Pair is a class of an element, before and after.
+type Pair struct {
+	Rename
+	Branch int // see [Class]
+}
+
 // Upgrade returns the text of a file with the new class names.
-func (t *Templates) Upgrade(file, text string) (upgraded string, renames []Rename, notes []Note) {
+func (t *Templates) Upgrade(file, text string) (u Upgraded) {
+	renames, notes := []Rename(nil), []Note(nil)
 	page := newPage(text)
 	lists := classfind.Find(file, text)
 	at := map[int]string{} // the words in places for class names
@@ -163,7 +179,19 @@ func (t *Templates) Upgrade(file, text string) (upgraded string, renames []Renam
 		kept = append(kept, r)
 	}
 	b.WriteString(text[end:])
-	return b.String(), kept, notes
+	for _, element := range order {
+		var pairs []Pair
+		for _, c := range elements[element] {
+			r, isChanged := changes[c.pos]
+			if !isChanged {
+				r = Rename{c.pos, c.Name, c.Name}
+			}
+			pairs = append(pairs, Pair{r, c.Branch})
+		}
+		u.Elements = append(u.Elements, pairs)
+	}
+	u.Text, u.Renames, u.Notes = b.String(), kept, notes
+	return u
 }
 
 func isQuote(c byte) bool { return c == '"' || c == '\'' || c == '`' }

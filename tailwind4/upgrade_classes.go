@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/gav4you/go4wind/internal/lazyregexp"
+	"github.com/gav4you/go4wind/tailwind"
 )
 
 // Port of the class names part of Tailwind's upgrade tool, codemods/template in
@@ -21,6 +22,11 @@ type UpgradeOptions struct {
 	// Tailwind 4 recommends, as Tailwind's own tool does it: `rounded` to `rounded-sm` and
 	// `h-[18rem]` to `h-72`.
 	Respell bool
+	// NewLook takes what Tailwind 4 draws in another way on purpose, such as gradients whose
+	// colors are mixed in OKLab.
+	NewLook bool
+	// LikeTailwind leaves out what Tailwind's own tool does not do.
+	LikeTailwind bool
 	// SetsVariable reports whether the project gives a custom property a value outside its
 	// theme. In Tailwind 4, `rounded` is `var(--radius, 0.25rem)`. It can be nil.
 	SetsVariable func(name string) bool
@@ -32,7 +38,8 @@ type Upgrader struct {
 	z       *Canonicalizer
 	ds      *designSystem
 	options UpgradeOptions
-	own     *theme // Tailwind's, without that of the project
+	own     *theme            // Tailwind's, without that of the project
+	old     map[string]string // the variables for the theme of Tailwind 3
 	names   map[string]string
 	screens map[string]string // the queries of those that are no plain width
 }
@@ -75,6 +82,7 @@ func NewUpgrader(css string, options Options, u UpgradeOptions) (*Upgrader, erro
 		ds:      ds,
 		options: u,
 		own:     own.ds.theme,
+		old:     oldValues(),
 		names:   map[string]string{},
 	}, nil
 }
@@ -108,6 +116,8 @@ func (u *Upgrader) upgrade(old string) string {
 		(*Upgrader).renameLegacy,
 		(*Upgrader).useKebabCase,
 		(*Upgrader).renameSizes,
+		(*Upgrader).renameCorners,
+		(*Upgrader).keepGradient,
 		(*Upgrader).useScreens,
 		(*Upgrader).orderVariants,
 		(*Upgrader).addVar,
@@ -316,6 +326,9 @@ func (u *Upgrader) renameSizes(name string) string {
 		if !ok || size.from != "" && !u.hasOwnSizes(size) {
 			continue
 		}
+		if value, ok := u.own.resolveKey(themeInline, size.from); ok && !u.options.Respell && isSameText(value, u.old[size.from]) {
+			continue // it is as it was
+		}
 		found := u.ds.parse(prefixOf(u.ds) + size.name)
 		if len(found) == 0 {
 			continue
@@ -325,6 +338,99 @@ func (u *Upgrader) renameSizes(name string) string {
 		return u.ds.printCandidate(renamed)
 	}
 	return name
+}
+
+// renameCorners does the same for single corners, which Tailwind's tool forgets.
+func (u *Upgrader) renameCorners(name string) string {
+	return u.rename(name, func(base string) string {
+		m := cornerSize.FindStringSubmatch(base)
+		if m == nil || !u.hasOwnSizes(newSizes["rounded"+m[2]]) {
+			return ""
+		}
+		if m[2] == "" && !u.options.Respell {
+			return ""
+		}
+		return m[1] + strings.TrimPrefix(newSizes["rounded"+m[2]].name, "rounded")
+	})
+}
+
+var cornerSize = lazyregexp.New(`^(rounded-(?:[trblse]|tl|tr|br|bl|ss|se|ee|es))(-sm)?$`)
+
+// keepGradient has a gradient mix its colors in sRGB, as all gradients did in Tailwind 3.
+func (u *Upgrader) keepGradient(name string) string {
+	if u.options.NewLook {
+		return name
+	}
+	return u.rename(name, func(base string) string {
+		if direction, ok := strings.CutPrefix(base, "bg-gradient-to-"); ok && !strings.Contains(direction, "/") {
+			return "bg-linear-to-" + direction + "/srgb"
+		}
+		return ""
+	})
+}
+
+// rename gives the utility in a class name another name, which is "" when it keeps its own.
+// base is without variants, prefix and !important.
+func (u *Upgrader) rename(name string, to func(base string) string) string {
+	if u.options.LikeTailwind {
+		return name
+	}
+	for _, c := range u.ds.parse(name) {
+		base := c.clone()
+		base.variants, base.important = nil, false
+		now := to(strings.TrimPrefix(u.ds.printCandidate(base), prefixOf(u.ds)))
+		if now == "" {
+			continue
+		}
+		for _, found := range u.ds.parse(prefixOf(u.ds) + now) {
+			renamed := found.clone()
+			renamed.variants, renamed.important = c.variants, c.important
+			return u.ds.printCandidate(renamed)
+		}
+	}
+	return name
+}
+
+// oldValues returns the theme of Tailwind 3 by the names of its variables in Tailwind 4.
+func oldValues() map[string]string {
+	values := map[string]string{}
+	config, err := tailwind.ResolveConfig(tailwind.NewObj())
+	if err != nil {
+		return values
+	}
+	eachThemeValue(config.Theme, nil, func(keys []string, value any) {
+		if name, ok := variableName(keys); ok {
+			values["--"+name] = jsString(value)
+		}
+	})
+	return values
+}
+
+func isSameText(a, b string) bool {
+	return strings.Join(strings.Fields(a), " ") == strings.Join(strings.Fields(b), " ")
+}
+
+// OldValue returns what a variable of the theme was in Tailwind 3, when the project has not
+// set it and it is something else in Tailwind 4: the colors, some shadows and the fonts.
+func (u *Upgrader) OldValue(name string) (value string, ok bool) {
+	from := name
+	for _, size := range newSizes {
+		if size.to == name && size.from != "" {
+			from = size.from
+		}
+	}
+	old, isOld := u.old[from]
+	own, isOwn := u.own.resolveKey(themeInline, name)
+	now, isNow := u.ds.theme.resolveKey(themeInline, name)
+	if !isOld || !isOwn || !isNow || now != own || isSameText(old, own) {
+		return "", false
+	}
+	if n, unit, isLength := splitNumber(old); isLength && unit == "px" { // 640px is 40rem
+		if m, other, _ := splitNumber(own); other == "rem" && n == 16*m {
+			return "", false
+		}
+	}
+	return old, true
 }
 
 func prefixOf(ds *designSystem) string {

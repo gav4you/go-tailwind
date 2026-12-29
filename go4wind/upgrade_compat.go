@@ -2,13 +2,13 @@ package go4wind
 
 import (
 	"cmp"
-	"fmt"
 	"slices"
 	"strings"
 
 	"github.com/gav4you/go4wind/internal/lazyregexp"
 	"github.com/gav4you/go4wind/internal/upgrade"
 	"github.com/gav4you/go4wind/tailwind"
+	"github.com/gav4you/go4wind/tailwind4"
 )
 
 // This file has what keeps the look of Tailwind 3 where the defaults of Tailwind 4 are others,
@@ -73,17 +73,20 @@ func (u *upgrader) addCompatible(c *upgradeConfig) {
 	if u.uo.likeTailwind {
 		return
 	}
+	if !u.uo.NewLook && strings.Contains(c.before, ":hover") && !hasFuture(c.user, "hoverOnlyWhenSupported") {
+		c.rules.Variants = append(c.rules.Variants, "/*\n  Tailwind 4 has styles for hover only where there is a mouse. This keeps them for touch\n  screens too, where a tap sets them off.\n*/\n@custom-variant hover (&:hover);")
+	}
 	any := func(is func(text string) bool) bool {
 		return slices.ContainsFunc(c.files, func(file string) bool { return is(u.texts[file].Old) })
 	}
-	if any(hasPlaceholder.MatchString) {
+	if !u.uo.NewLook && any(hasPlaceholder.MatchString) {
 		color := "var(--color-gray-400, #9ca3af)"
 		if c.names.Variable("colors.gray.400") == "" {
 			color = "#9ca3af" // as in Tailwind 3 when the project has no such color
 		}
 		add(placeholderRule, color)
 	}
-	if any(hasButton.MatchString) {
+	if !u.uo.NewLook && any(hasButton.MatchString) {
 		add(buttonRule, "")
 	}
 	if any(hasDialog.MatchString) {
@@ -159,7 +162,9 @@ func (u *upgrader) inlined(c *upgradeConfig, quote string) (sources []string) {
 		}
 	}
 	list("", names)
-	list("not ", c.cfg.Blocklist)
+	if c.isMoved {
+		list("not ", c.cfg.Blocklist)
+	}
 	for _, name := range []string{"separator", "corePlugins"} {
 		value, ok := c.user.Get(name)
 		switch o, _ := value.(*tailwind.Obj); {
@@ -184,19 +189,44 @@ func hasFalse(o *tailwind.Obj) bool {
 	return false
 }
 
-// themeColors returns the variables with the colors of Tailwind 3 for those of the default
-// palette that the new stylesheet uses, because they are other ones in Tailwind 4.
-func themeColors(css string) (lines []string) {
-	old := tailwind.Colors()
-	seen := map[string]bool{}
-	for _, m := range defaultColor.FindAllStringSubmatch(css, -1) {
-		shade, _ := objectOf(old, m[2]).Get(m[3])
-		if text, _ := shade.(string); text != "" && !seen[m[1]] && strings.HasPrefix(m[4], "oklch(") {
-			seen[m[1]] = true
-			lines = append(lines, fmt.Sprintf("%s: %s;", m[1], text))
-		}
+// hasFuture reports whether a config has switched something on under `future`.
+func hasFuture(config *tailwind.Obj, name string) bool {
+	if v, _ := config.Get("future"); v == "all" {
+		return true
 	}
-	return lines
+	on, _ := objectOf(config, "future").Get(name)
+	return on == true
 }
 
-var defaultColor = lazyregexp.New(`(?m)^\s*(--(?:\w+-)?color-([a-z]+)-(\d+)):\s*([^;]+);`)
+var definedVariable = lazyregexp.New(`(?m)^\s*(--[\w-]+):`)
+
+// keepValues gives the variables of the theme that a project uses, by the CSS of its new
+// stylesheet, the values that they had in Tailwind 3. It reports whether there are any.
+func (u *upgrader) keepValues(root *upgradeSheet, names *tailwind4.Upgrader, css string) bool {
+	c := root.config
+	if u.uo.NewLook || u.uo.likeTailwind {
+		return false
+	}
+	var lines []string
+	for _, m := range definedVariable.FindAllStringSubmatch(css, -1) {
+		name := m[1]
+		if c.rules.Prefix != "" {
+			name = "--" + strings.TrimPrefix(name, "--"+c.rules.Prefix+"-")
+		}
+		if value, ok := names.OldValue(name); ok && !strings.HasSuffix(name, "--line-height") {
+			if line := name + ": " + value + ";"; !slices.Contains(lines, line) {
+				lines = append(lines, line)
+			}
+		}
+	}
+	if len(lines) == 0 {
+		return false
+	}
+	s := root.themeSheet()
+	if s == nil {
+		s = root
+	}
+	s.AddTheme(append([]string{"/* What Tailwind 4 has other values for. Without a line, its new one counts */"}, lines...))
+	u.texts[s.File].New = s.String()
+	return true
+}

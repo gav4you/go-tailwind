@@ -44,7 +44,7 @@ type shade struct {
 
 func (o *Opacity) split(c *Class) shade {
 	s := shade{Class: c}
-	s.variants, s.base = cutVariants(cmpNew(c), o.Separator)
+	s.variants, s.base = CutVariants(cmpNew(c), o.Separator)
 	if s.base, s.bang = strings.CutPrefix(s.base, "!"); s.bang {
 		s.base = strings.TrimPrefix(s.base, "!")
 	}
@@ -75,6 +75,15 @@ func branchName(branch int) string { return "branch " + string(rune(branch)) }
 func variantEnd(text, separator string) int {
 	first, _ := cutFirstVariant(text, separator)
 	return first
+}
+
+// CutFirstVariant cuts the first of the variants at the start of a class.
+func CutFirstVariant(text, separator string) (variant, rest string) {
+	at, ok := cutFirstVariant(text, separator)
+	if !ok {
+		return text, ""
+	}
+	return text[:at], text[at+len(separator):]
 }
 
 // cutFirstVariant returns where the first separator is that is not in brackets.

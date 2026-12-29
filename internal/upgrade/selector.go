@@ -63,14 +63,7 @@ func ClassesIn(selector string) (classes []ClassAt) {
 			i++
 		case '.':
 			start(i)
-			end := i + 1
-			for end < len(selector) && isNameByte(selector[end]) {
-				if selector[end] == '\\' {
-					end++
-				}
-				end++
-			}
-			end = min(end, len(selector))
+			end := EndOfName(selector, i+1)
 			if end > i+1 {
 				classes = append(classes, ClassAt{classfind.Unescape(selector[i+1 : end]), i, end, compound})
 			}
@@ -86,6 +79,29 @@ func ClassesIn(selector string) (classes []ClassAt) {
 // HasClass reports whether a selector goes by a class.
 func HasClass(selector, class string) bool {
 	return slices.ContainsFunc(ClassesIn(selector), func(c ClassAt) bool { return c.Name == class })
+}
+
+// EndOfName returns where the name of a class or the like ends that starts at i.
+func EndOfName(text string, i int) int {
+	for i < len(text) && isNameByte(text[i]) {
+		if text[i] != '\\' {
+			i++
+			continue
+		}
+		digits := i + 1
+		for digits < len(text) && digits < i+7 && strings.IndexByte("0123456789abcdefABCDEF", text[digits]) >= 0 {
+			digits++
+		}
+		switch {
+		case digits == i+1:
+			i += 2
+		case digits < len(text) && isSpace(text[digits]): // \32 xl is 2xl
+			i = digits + 1
+		default:
+			i = digits
+		}
+	}
+	return min(i, len(text))
 }
 
 func isNameByte(c byte) bool {

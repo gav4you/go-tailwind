@@ -105,7 +105,7 @@ func (d *DaisyUI) Upgrade(classes []*Class, note func(c *Class, message string))
 		case isRenamed:
 			names := strings.Fields(now)
 			for i, name := range names {
-				inner, name := cutVariants(name, ":")
+				inner, name := CutVariants(name, ":")
 				inner = strings.ReplaceAll(inner, ":", d.Separator)
 				name, isOwn := strings.CutPrefix(name, "§")
 				if isOwn {
@@ -124,7 +124,7 @@ func (d *DaisyUI) Upgrade(classes []*Class, note func(c *Class, message string))
 
 // split cuts a class of daisyUI into its variants and the name without prefixes.
 func (d *DaisyUI) split(class string) (variants, name string, ok bool) {
-	variants, name = cutVariants(class, d.Separator)
+	variants, name = CutVariants(class, d.Separator)
 	name, ok = strings.CutPrefix(strings.TrimPrefix(name, "!"), d.Prefix)
 	if own, has := strings.CutPrefix(name, d.Own); has {
 		name = own
@@ -134,8 +134,8 @@ func (d *DaisyUI) split(class string) (variants, name string, ok bool) {
 	return variants, name, ok
 }
 
-// cutVariants cuts a class name before the last separator that is not in brackets.
-func cutVariants(class, separator string) (variants, name string) {
+// CutVariants cuts a class name before the last separator that is not in brackets.
+func CutVariants(class, separator string) (variants, name string) {
 	depth, end := 0, 0
 	for i := 0; i < len(class); i++ {
 		switch c := class[i]; {

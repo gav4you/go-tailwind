@@ -34,38 +34,27 @@ func expand(d declaration) (all []declaration) {
 	if corner := corners[prop]; corner != "" {
 		prop = corner
 	}
-	// lead-SIDE-trail
-	lead, trail := prop, ""
-	switch {
-	case prop == "inset" || strings.HasPrefix(prop, "inset-"):
-		lead = ""
-	case strings.HasPrefix(prop, "border-") && prop != "border-width" && prop != "border-style" && prop != "border-color":
-		lead = "border"
-	}
-	for _, last := range []string{"-width", "-style", "-color"} {
-		if strings.HasPrefix(prop, "border-") && strings.HasSuffix(prop, last) {
-			lead, trail = "border", last
+	// The name of a side is between lead and trail
+	lead, trail, middle, isBox := "", "", "", false
+	for _, name := range []string{"margin", "padding", "inset", "scroll-margin", "scroll-padding"} {
+		if rest, ok := strings.CutPrefix(prop, name); ok && (rest == "" || rest[0] == '-') && rest != "-trim" {
+			if lead, middle, isBox = name+"-", rest, true; name == "inset" {
+				lead = ""
+			}
 		}
 	}
-	name := func(side string) string { return strings.TrimPrefix(lead+"-", "-") + side + trail }
+	for _, name := range []string{"-width", "-style", "-color"} {
+		if rest, ok := strings.CutPrefix(prop, "border"); ok && strings.HasSuffix(rest, name) {
+			lead, trail, middle, isBox = "border-", name, strings.TrimSuffix(rest, name), true
+		}
+	}
+	name := func(side string) string { return lead + side + trail }
 	parts := fields(d.value)
 	at := func(i int) string {
 		for i >= len(parts) {
-			if i -= 2; i < 0 {
-				i = 0
-			}
+			i = max(i-2, 0)
 		}
 		return parts[i]
-	}
-	middle := strings.TrimSuffix(strings.TrimPrefix(prop, lead), trail)
-	isBox := lead == "margin" || lead == "padding" || lead == "" || strings.HasPrefix(prop, "margin-") || strings.HasPrefix(prop, "padding-") || trail != ""
-	if first, rest, ok := strings.Cut(prop, "-"); ok && (first == "margin" || first == "padding" || first == "inset") {
-		if first == "inset" {
-			first = ""
-		}
-		lead, middle = first, "-"+rest
-	} else if prop == "inset" {
-		middle = ""
 	}
 	switch {
 	case len(parts) == 0:
@@ -124,6 +113,20 @@ func borderSide(side string, parts []string, isImportant bool) []declaration {
 	return []declaration{{lead + "-width", width, isImportant}, {lead + "-style", style, isImportant}, {lead + "-color", color, isImportant}}
 }
 
+// swapSides gives each side what the one across has.
+func swapSides(props map[string]string) map[string]string {
+	swap := strings.NewReplacer("top", "bottom", "bottom", "top", "left", "right", "right", "left")
+	out := map[string]string{}
+	for prop, value := range props {
+		if strings.HasSuffix(prop, "-style") || strings.HasSuffix(prop, "-color") {
+			out[prop] = value
+		} else {
+			out[swap.Replace(prop)] = value
+		}
+	}
+	return out
+}
+
 // fields splits a value at its spaces.
 func fields(value string) (parts []string) {
 	for _, part := range upgrade.SplitList(strings.Join(strings.Fields(value), " "), ' ') {
@@ -154,13 +157,13 @@ func settle(props map[string]string) map[string]string {
 		case "box-shadow":
 			value = visibleShadows(plain(prop, value))
 		case "filter", "backdrop-filter":
-			if strings.TrimSpace(value) == "" {
-				continue
-			}
+			value = filters(value)
 		case "transition-property":
 			value = transitions(value)
 		case "background-image":
 			value = gradient(value)
+		case "justify-self", "align-self", "justify-items":
+			value = strings.TrimPrefix(value, "flex-") // the same in a grid
 		case "line-height":
 			value = lineHeight(plain(prop, value), size)
 		}
@@ -169,6 +172,17 @@ func settle(props map[string]string) map[string]string {
 			continue
 		}
 		out[prop] = value
+	}
+	switch out["clip"] {
+	case "rect(0, 0, 0, 0)":
+		delete(out, "clip")
+		out["clip-path"] = "inset(50%)"
+	case "auto":
+		delete(out, "clip")
+		out["clip-path"] = "none"
+	}
+	if out["outline-width"] == "0" {
+		delete(out, "outline-style")
 	}
 	// A line that is as good as no line
 	if out["outline"] == "2px solid #0000" && out["outline-offset"] == "2px" {
@@ -195,6 +209,7 @@ var (
 		b, _ := lightningcss.ParseBrowsers([]string{"chrome 90"}) // it only knows colors in sRGB
 		return b
 	}()
+	colorOf    = lazyregexp.New(`\b(?:oklch|oklab|lch|lab|hsl|rgb|color)\([^()]*\)`)
 	clearColor = lazyregexp.New(`#[0-9a-f]{6}00\b|#[0-9a-f]{3}0\b|\btransparent\b`)
 	hugeNumber = lazyregexp.New(`\b(?:\d{5,}|9999)px`)
 	mixedColor = lazyregexp.New(`^color-mix\(in (?:srgb|oklab), *(.+?) ([\d.]+)%, *(?:transparent|#0000)\)$`)
@@ -214,13 +229,11 @@ func plain(prop, value string) string {
 	if ok {
 		return text
 	}
-	text = value
-	if css, err := lightningcss.Optimize("a{"+prop+":"+value+"}", true, oldBrowser); err == nil {
-		css = strings.TrimPrefix(css, "a{")
-		for _, part := range upgrade.SplitList(css[:max(0, strings.IndexByte(css, '}'))], ';') {
-			if name, v, ok := strings.Cut(part, ":"); ok && name == prop {
-				text = v
-				break
+	text = colorOf.ReplaceAllStringFunc(optimized(prop, value), func(color string) string { return optimized("color", color) })
+	for _, other := range []string{"scale", "letter-spacing"} { // it works out sums for some properties only
+		if strings.HasPrefix(text, "calc(") && !strings.Contains(text, "var(") {
+			if sum := optimized(other, text); !strings.Contains(sum, "(") && !strings.Contains(sum, ",") {
+				text = sum
 			}
 		}
 	}
@@ -235,6 +248,21 @@ func plain(prop, value string) string {
 	plainMutex.Lock()
 	plainTexts[key] = text
 	plainMutex.Unlock()
+	return text
+}
+
+// optimized is what Lightning CSS makes of a value.
+func optimized(prop, value string) string {
+	text := value
+	if css, err := lightningcss.Optimize("a{"+prop+":"+value+"}", true, oldBrowser); err == nil {
+		css = strings.TrimPrefix(css, "a{")
+		for _, part := range upgrade.SplitList(css[:max(0, strings.IndexByte(css, '}'))], ';') {
+			if name, v, ok := strings.Cut(part, ":"); ok && name == prop {
+				text = v
+				break
+			}
+		}
+	}
 	return text
 }
 
@@ -296,6 +324,14 @@ func visibleShadows(value string) string {
 	return strings.Join(kept, ",")
 }
 
+// filters writes the numbers of filters without percent signs.
+func filters(value string) string {
+	value = strings.TrimSpace(strings.ReplaceAll(strings.Join(strings.Fields(value), " "), "blur(0)", ""))
+	return filterPercent.ReplaceAllStringFunc(value, func(text string) string { return "(" + percent(text[1:len(text)-1]) + ")" })
+}
+
+var filterPercent = lazyregexp.New(`\([\d.]+%\)`)
+
 // transitions returns the properties that Tailwind 3 knew.
 func transitions(value string) string {
 	var names []string
@@ -345,7 +381,11 @@ func gradient(value string) string {
 // settleTransform takes a transform apart, because Tailwind 4 has a property for each part.
 func settleTransform(value string, out map[string]string) {
 	set := func(prop, value, none string) {
-		if value = plain("width", value); value != none && value != "0" && value != "0px" && value != "0%" || none == "1" && value != "1" {
+		as := "width"
+		if none == "1" {
+			as = "scale"
+		}
+		if value = plain(as, value); value != none && (none == "1" || value != "0px" && value != "0%") {
 			out[prop] = value
 		}
 	}
@@ -372,6 +412,9 @@ func settleTransform(value string, out map[string]string) {
 		angle := func(prop, text string) {
 			if text = strings.TrimSuffix(text, "deg"); text != "0" {
 				out[prop] = plain("rotate", text+"deg")
+				if strings.HasPrefix(text, "calc(") {
+					out[prop] = plain("rotate", text)
+				}
 			}
 		}
 		switch name {
@@ -403,17 +446,24 @@ func percent(value string) string {
 }
 
 var (
-	whereOnly  = lazyregexp.New(`:where\(`)
-	ancestor   = lazyregexp.New(`^(.+?)\s+&([^\s>+~]*)$`)
-	sibling    = lazyregexp.New(`^(.+?)\s*~\s*&([^\s>+~]*)$`)
-	oldBetween = "& > :not([hidden]) ~ :not([hidden])"
-	newBetween = "& > :not(:last-child)"
+	commas    = lazyregexp.New(` *, *`)
+	whereOnly = lazyregexp.New(`:where\(`)
+	ancestor  = lazyregexp.New(`^(.+?)\s+&([^\s>+~]*)$`)
+	sibling   = lazyregexp.New(`^(.+?)\s*~\s*&([^\s>+~]*)$`)
+	between   = "each & > * after another one"
+	// Part of a compound, in :is() for no reason
+	oneCompound     = lazyregexp.New(`:is\(([.\[:](?:[^\s,()>+~\\]|\\.)+)\)`)
+	pseudoClasses   = lazyregexp.New(`&(?::[a-z-]+){2,}`)
+	tightCombinator = lazyregexp.New(`\s*([>+~])\s*`)
+
+	oldBetween = "&>:not([hidden])~:not([hidden])"
+	newBetween = "&>:not(:last-child)"
 )
 
 // relation writes in one way for which elements a selector is, when & is the one with the
 // class. It leaves out what only says how much a selector counts.
 func relation(selector string) string {
-	selector = strings.Join(strings.Fields(selector), " ")
+	selector = commas.ReplaceAllString(strings.Join(strings.Fields(selector), " "), ", ")
 	for {
 		m := whereOnly.FindStringIndex(selector)
 		if m == nil {
@@ -426,15 +476,43 @@ func relation(selector string) string {
 		}
 		selector = selector[:m[0]] + inner + selector[end:]
 	}
-	switch selector {
-	case oldBetween, newBetween:
-		return "between"
+	if strings.HasPrefix(selector, ":is(") {
+		if end := upgrade.EndOfParentheses(selector, 3); end > 4 && len(upgrade.SplitList(selector[4:end-1], ',')) == 1 {
+			return relation(selector[4:end-1] + selector[end:])
+		}
 	}
+	for {
+		m := oneCompound.FindStringSubmatchIndex(selector)
+		if m == nil {
+			break
+		}
+		selector = selector[:m[0]] + selector[m[2]:m[3]] + selector[m[1]:]
+	}
+	for {
+		at := strings.Index(selector, "(:is(")
+		if at < 0 {
+			break
+		}
+		end := upgrade.EndOfParentheses(selector, at+4)
+		if end >= len(selector) || selector[end] != ')' {
+			break
+		}
+		selector = selector[:at+1] + selector[at+5:end-1] + selector[end:]
+	}
+	selector = tightCombinator.ReplaceAllString(selector, "$1")
+	if selector == oldBetween {
+		return between
+	}
+	selector = pseudoClasses.ReplaceAllStringFunc(selector, func(text string) string {
+		names := strings.Split(text[2:], ":")
+		slices.Sort(names)
+		return "&:" + strings.Join(names, ":")
+	})
 	if m := ancestor.FindStringSubmatch(selector); m != nil && !strings.Contains(m[1], "&") {
 		return "&" + m[2] + ":is(" + m[1] + " *)"
 	}
 	if m := sibling.FindStringSubmatch(selector); m != nil && !strings.Contains(m[1], "&") {
-		return "&" + m[2] + ":is(" + m[1] + " ~ *)"
+		return "&" + m[2] + ":is(" + m[1] + "~*)"
 	}
 	return selector
 }
@@ -450,6 +528,9 @@ func condition(params string) string {
 	params = strings.Join(strings.Fields(params), " ")
 	params = minWidth.ReplaceAllString(params, "(width >= $1)")
 	params = maxWidth.ReplaceAllString(params, "(width <= $1)")
+	if inner, ok := strings.CutPrefix(params, "not all and (width >= "); ok && !strings.Contains(inner, "(") {
+		params = "(width < " + inner
+	}
 	return remWidth.ReplaceAllStringFunc(params, func(text string) string {
 		n, _ := number(text)
 		return strconv.FormatFloat(n*16, 'g', -1, 64) + "px"
@@ -464,15 +545,7 @@ func specificity(selector string) (spec [3]int) {
 			spec[i] += more[i]
 		}
 	}
-	name := func(i int) int {
-		for i < len(selector) && (isWord(selector[i]) || selector[i] == '\\' || selector[i] >= 0x80) {
-			if selector[i] == '\\' {
-				i++
-			}
-			i++
-		}
-		return min(i, len(selector))
-	}
+	name := func(i int) int { return upgrade.EndOfName(selector, i) }
 	for i := 0; i < len(selector); {
 		switch c := selector[i]; {
 		case c == '#':
