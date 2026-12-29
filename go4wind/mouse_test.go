@@ -33,6 +33,7 @@ templ List(name string, attrs templ.Attributes) {
 	<b class="peer">?</b><a class="opacity-0 md:peer-hover:opacity-60" href="/help">Help</a>
 	<div class="group" data-state="open"><a class="invisible opacity-0 group-hover:visible group-hover:opacity-100 active:opacity-50" href="/">Top</a></div>
 	<div class="hidden data-[open]:block"><button class="opacity-0! hover:opacity-100!">Close</button></div>
+	<div class="group"><p class="opacity-0 focus:opacity-100 group-hover:opacity-100"><a href="/">Top</a></p></div>
 }
 -- Row.tsx --
 export const Row = ({ row }) => <tr className="group">
@@ -65,6 +66,8 @@ export const Row = ({ row }) => <tr className="group">
 	<button data-more class="hidden group-hover:block">q</button>
 	<button class="more hidden group-hover:block">r</button>
 	<button class="invisible group-hover:visible">s</button>
+	<a class="opacity-0 pointer-events-none group-hover:opacity-100" href="/">A tip</a>
+	<a class="pointer-events-none group-hover:pointer-events-auto group-hover:inline-flex" href="/">t</a>
 	<!-- <button class="opacity-0 group-hover:opacity-100">t</button> -->
 </div>
 <aside class="hidden lg:block"><button class="opacity-0 hover:opacity-100">u</button></aside>
@@ -88,6 +91,7 @@ list.templ:20:78: "group-hover:opacity-100" needs a mouse, so nobody sees the bu
 list.templ:22:43: "md:peer-hover:opacity-60" needs a mouse, so nobody sees this <a> on a phone or with the keyboard; add "pointer-coarse:opacity-60 focus-visible:opacity-60"
 list.templ:23:69: "group-hover:visible" needs a mouse, so nobody sees this <a> on a phone; add "pointer-coarse:visible pointer-coarse:opacity-100"
 list.templ:24:66: "hover:opacity-100!" needs a mouse, so nobody sees this <button> on a phone or with the keyboard; add "pointer-coarse:opacity-100! focus-visible:opacity-100!"
+list.templ:25:59: "group-hover:opacity-100" needs a mouse, so nobody sees the link in this <p> on a phone or with the keyboard; add "pointer-coarse:opacity-100 focus-within:opacity-100"
 `
 	four := writeProject(t, pages+`
 -- in.css --

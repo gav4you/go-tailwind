@@ -151,15 +151,19 @@ func (t *theme) lookup(keys []string) (value, options any) {
 	}
 	name = "--" + name
 	variables := t.namespace(name)
-	t.budget.spend(int64(t.values.len()/4) + objectSize(variables.all(), 0))
-	if variables.len() == 0 {
+	t.budget.spend(int64(t.values.len()/4) + objectSize(variables, 0))
+	n := 0
+	for range variables {
+		n++
+	}
+	if n == 0 {
 		return nil, 0.0
 	}
 
 	type nestedValues struct{ values, options *tailwind.Obj }
 	nested := orderedMap[string, nestedValues]{}
-	values, allOptions := tailwind.NewObj(), tailwind.NewObj()
-	for key, value := range variables.all() {
+	values, allOptions := tailwind.SizedObj(n+1), tailwind.SizedObj(n)
+	for key, value := range variables {
 		if main, inner, ok := strings.Cut(key, "--"); ok {
 			n, ok := nested.get(main)
 			if !ok {
@@ -172,10 +176,12 @@ func (t *theme) lookup(keys []string) (value, options any) {
 			continue
 		}
 		variable := name
-		if key != "" {
-			variable += "-" + key
-		} else {
+		switch key {
+		case itself:
 			key = "DEFAULT"
+		case "": // Tailwind takes the options of `--color` for `--color-` too
+		default:
+			variable += "-" + key
 		}
 		values.Set(key, value)
 		allOptions.Set(key, float64(t.options(variable)))

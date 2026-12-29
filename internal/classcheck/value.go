@@ -33,6 +33,9 @@ var (
 // parseValue tells what a value looks like and, for those that go in order,
 // where it stands.
 func parseValue(s string) (valueKind, float64) {
+	if s != "" && 'a' <= s[0] && s[0] <= 'z' && s[len(s)-1] != ')' && !sizeRe.MatchString(s) {
+		return word, 0 // as most values are, without the time for the other expressions
+	}
 	if numberRe.MatchString(s) {
 		n, _ := strconv.ParseFloat(s, 64)
 		return number, n

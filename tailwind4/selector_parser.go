@@ -65,18 +65,25 @@ func (n *selectorNode) isType() bool {
 
 func selectorToCSS(ast []*selectorNode) string {
 	var b strings.Builder
-	writeSelector(&b, ast)
+	writeSelector(&b, ast, false)
 	return b.String()
 }
 
-func writeSelector(b *strings.Builder, ast []*selectorNode) {
+// selectorToMinimalCSS writes a selector without whitespace that it does not need.
+func selectorToMinimalCSS(ast []*selectorNode) string {
+	var b strings.Builder
+	writeSelector(&b, ast, true)
+	return b.String()
+}
+
+func writeSelector(b *strings.Builder, ast []*selectorNode, minify bool) {
 	for _, n := range ast {
 		switch n.kind {
 		case simpleSelector, valueSelector:
 			b.WriteString(n.value)
 		case combinatorSelector:
-			if n.value == " " {
-				b.WriteByte(' ')
+			if minify || n.value == " " {
+				b.WriteString(n.value)
 			} else {
 				b.WriteByte(' ')
 				b.WriteString(n.value)
@@ -85,16 +92,18 @@ func writeSelector(b *strings.Builder, ast []*selectorNode) {
 		case functionSelector:
 			b.WriteString(n.value)
 			b.WriteByte('(')
-			writeSelector(b, n.nodes)
+			writeSelector(b, n.nodes, minify)
 			b.WriteByte(')')
 		case complexSelector, compoundSelector:
-			writeSelector(b, n.nodes)
+			writeSelector(b, n.nodes, minify)
 		case listSelector:
 			for i := range n.nodes {
-				if i > 0 {
+				if i > 0 && minify {
+					b.WriteByte(',')
+				} else if i > 0 {
 					b.WriteString(", ")
 				}
-				writeSelector(b, n.nodes[i:i+1])
+				writeSelector(b, n.nodes[i:i+1], minify)
 			}
 		}
 	}

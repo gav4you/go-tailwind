@@ -152,6 +152,7 @@ type engine struct {
 	depth                     int                  // see deeper
 	given                     map[any]*goja.Object // what give made, by the object or list of Go
 	giving, giving4           bool
+	twins                     *tailwind.Twins
 	resolving                 bool                               // given has what the config itself made too, see resolved
 	entries                   map[*tailwind.PluginDef]goja.Value // what the config has for its plugins
 	asking                    bool                               // see themeCall
@@ -161,10 +162,15 @@ type engine struct {
 	missing bool
 
 	// For Migrate (migrate.go):
-	ownPlugins bool                          // Tailwind's official ones and daisyUI in Go, also when they are installed: go4wind decides that
+	ownPlugins bool                          // Tailwind's official ones and daisyUI in Go, also when that version of them is installed
 	made       map[*goja.Object]*goja.Object // plugins, by which function of options
 	// watch gets each call that plugins make to the plugin API.
 	watch func(name string, args []goja.Value, result goja.Value)
+	// filter gets it before, and returns the arguments to call it with, or nil to leave it out.
+	filter func(name string, args []goja.Value) []goja.Value
+	// handler is the function of the plugin that ran last, and handlers has the one of each.
+	handler  goja.Value
+	handlers map[*tailwind.PluginDef]goja.Value
 
 	natives map[string]*module // that Node runs, by absolute path; for Tailwind 3 the same as modules
 	trying  int                // how many files Node tries to run, see tryNode
@@ -201,6 +207,7 @@ func newEngine(readFile func(string) ([]byte, error)) *engine {
 		console:   func(text string) { fmt.Fprintln(os.Stderr, text) },
 		start:     time.Now(),
 	}
+	e.twins = tailwind.NewTwins(twinValues{e}, false)
 	e.natives = e.modules
 	e.vm.SetMaxCallStackSize(10_000)
 	e.setLanguage()

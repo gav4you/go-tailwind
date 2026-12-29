@@ -1,0 +1,17 @@
+The same with another separator, before which the function writes a backslash that a name doesn't need.
+-- tailwind.config.js --
+module.exports = {
+  content: [{ raw: 'dark_p-1 dark_hover_p-1 md_dark_p-1' }],
+  separator: '_',
+  darkMode: ['variant', ({ modifySelectors, separator }) => {
+    const on = ['.dark', '.night'].sort((a, b) => a.localeCompare(b, 'da'))[0]
+    modifySelectors(({ className }) => `${on} .dark\\${separator}${className}`)
+  }],
+}
+-- new --
+// tailwind.config.js:4: the function in darkMode changes rules in a way that go4wind can't, so dark: gives other CSS
+module.exports = {
+  content: [{ raw: 'dark_p-1 dark_hover_p-1 md_dark_p-1' }],
+  separator: '_',
+  darkMode: ['variant', '.dark &'],
+}

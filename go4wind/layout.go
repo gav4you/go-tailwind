@@ -20,20 +20,28 @@ import (
 
 type layout struct {
 	topic
-	names   map[string]bool        // the classes of Tailwind that this is about
-	own     map[string][]setting   // what they set
-	rules   map[string][]otherRule // those that go by something else, by what the element has: ".card", "li" or "*"
-	reached map[*box]bool          // what isReached found out
-	count   int                    // of the settings
-	tries   int                    // to fit a rule to an element
+	hasLayers bool                    // as Tailwind 4 has, where these decide which rule wins
+	names     map[string]bool         // the classes of Tailwind that this is about
+	own       map[string][]setting    // what they set
+	rules     map[string][]otherRule  // those that go by something else, by what the element has: ".card", "li", "[data-open" or "*"
+	marks     []string                // of these, the texts behind a bracket
+	reached   map[reach]bool          // what isReached found out
+	pages     []string                // those with a <style> element that says something about it
+	styled    map[*doc]string         // which of these a text is from
+	known     map[string][][]compound // selectors that some layout had already
+	count     int                     // of the settings
+	tries     int                     // to fit a rule to an element
 }
 
 // topic is what a layout is read for.
 type topic struct {
-	props   map[string]bool              // the properties that decide about it
+	props   map[string]bool              // the properties that decide about it, or nil for all
 	matters func(setting, compound) bool // whether a rule for this that isn't for a class of Tailwind can change it
 	applied func(text string) []setting  // what "@apply flex hidden" sets, roughly
 }
+
+// isAbout reports whether a property decides about the topic.
+func (t topic) isAbout(prop string) bool { return t.props == nil || t.props[prop] }
 
 // setting is a declaration for the elements that have a class.
 type setting struct {
@@ -41,8 +49,11 @@ type setting struct {
 	from, to    float64 // the widths of the screens that it is for, in pixels
 	isUnsure    bool    // it goes by something else as well, such as hover
 	needsMouse  bool    // it is in @media (hover: hover)
-	isWeak      bool    // it is in a layer that loses against Tailwind's classes
-	rank        int     // of two for the same the higher one wins
+	needsFocus  bool    // it is for :focus or the like
+	isAround    bool    // as :focus-within, for what is around the element with the focus
+	isImportant bool
+	isWeak      bool // it loses against Tailwind's classes, because of its layer or its selector
+	rank        int  // of two for the same the higher one wins
 }
 
 // otherRule is one that classes of Tailwind don't tell about. With one an element can be
@@ -57,10 +68,11 @@ type otherRule struct {
 // widths is about how wide an element gets with a long text.
 var widths = topic{
 	props: setOf(`display position float inset inset-inline inset-inline-start inset-inline-end left right
-		width min-width max-width inline-size min-inline-size max-inline-size overflow overflow-x overflow-inline
+		width min-width max-width inline-size min-inline-size max-inline-size overflow overflow-x overflow-y overflow-inline overflow-block
 		margin margin-inline margin-inline-start margin-inline-end margin-left margin-right
-		flex flex-shrink flex-basis flex-flow flex-direction flex-wrap align-items align-self justify-items justify-self place-items place-self
-		grid grid-template grid-template-columns grid-auto-columns grid-auto-flow table-layout columns column-count
+		flex flex-grow flex-shrink flex-basis flex-flow flex-direction flex-wrap align-items align-self justify-items justify-self place-items place-self
+		grid grid-template grid-template-columns grid-auto-columns grid-auto-flow grid-column grid-column-end grid-area
+		table-layout columns column-count
 		white-space text-wrap text-wrap-mode text-overflow container container-type contain writing-mode zoom`),
 	matters: func(s setting, _ compound) bool { return s.isWide() },
 	applied: func(text string) []setting {
@@ -86,7 +98,7 @@ func (c *checker) layout(names map[string]bool, about topic) (*layout, error) {
 	if err != nil {
 		return nil, err
 	}
-	l := &layout{topic: about, names: names, own: map[string][]setting{}, rules: map[string][]otherRule{}, reached: map[*box]bool{}}
+	l := &layout{topic: about, hasLayers: c.missing.version == 4, names: names, own: map[string][]setting{}, rules: map[string][]otherRule{}, known: c.selectors, reached: map[reach]bool{}, styled: map[*doc]string{}}
 	in := at{to: math.Inf(1), isTailwinds: true}
 	if c.missing.version == 3 {
 		in.depth = 1 // it has no layers
@@ -94,7 +106,24 @@ func (c *checker) layout(names map[string]bool, about topic) (*layout, error) {
 	if err := l.read(css, in); err != nil {
 		return nil, err
 	}
-	return l, l.read(c.sheet, at{to: math.Inf(1), depth: 1})
+	return l, l.readWhole(c, c.sheet)
+}
+
+// readWhole is read for a stylesheet that several rules need.
+func (l *layout) readWhole(c *checker, css string) error {
+	nodes, ok := c.trees[css]
+	if !ok {
+		var err error
+		if nodes, err = nodesOf(css); err != nil {
+			return err
+		}
+		if c.trees == nil {
+			c.trees = map[string][]*tailwind4.TreeNode{}
+		}
+		c.trees[css] = nodes
+	}
+	l.readNodes(nodes, at{to: math.Inf(1), depth: 1})
+	return nil
 }
 
 // addAll adds what there is to know about the layout in the whole project: the rules for
@@ -102,11 +131,30 @@ func (c *checker) layout(names map[string]bool, about topic) (*layout, error) {
 // loads.
 func (l *layout) addAll(c *checker) error {
 	if c.missing.build() {
-		if err := l.read(c.missing.sheet, at{to: math.Inf(1), depth: 1}); err != nil {
+		if err := l.readWhole(c, c.missing.sheet); err != nil {
+			return err
+		}
+	}
+	if c.styles == nil {
+		if err := c.readStyles(); err != nil {
 			return err
 		}
 	}
 	clear(l.reached)
+	clear(l.styled)
+	for _, s := range c.styles {
+		l.readRoughly(s.page, s.css)
+	}
+	return nil
+}
+
+// style is a stylesheet of the project, or a <style> element in a page.
+type style struct{ page, css string }
+
+// readStyles reads all of them. Each topic needs them, and to go through a whole project
+// takes a while.
+func (c *checker) readStyles() error {
+	c.styles = []style{}
 	visit := func(file string, _ bool) {
 		isSheet := filekind.IsStylesheet(file)
 		if !isSheet && !filekind.IsCode(file) {
@@ -116,12 +164,12 @@ func (l *layout) addAll(c *checker) error {
 		switch {
 		case err != nil:
 		case filepath.Ext(file) == ".css":
-			l.readRoughly("", string(text))
+			c.styles = append(c.styles, style{"", string(text)})
 		case isSheet:
-			l.readRoughly("", lineCommentRe.ReplaceAllString(string(text), ""))
+			c.styles = append(c.styles, style{"", lineCommentRe.ReplaceAllString(string(text), "")})
 		default:
 			for _, m := range styleRe.FindAllStringSubmatch(string(text), -1) {
-				l.readRoughly(file, m[1])
+				c.styles = append(c.styles, style{filepath.ToSlash(file), m[1]})
 			}
 		}
 	}
@@ -154,15 +202,24 @@ func (in at) with(s setting) setting {
 	return s
 }
 
-func (l *layout) read(css string, in at) error {
+// nodesOf returns the rules of a finished stylesheet.
+func nodesOf(css string) ([]*tailwind4.TreeNode, error) {
 	sheet, err := tailwind4.Compile("@theme{}"+css, tailwind4.Options{}) // without a theme it has no tree
+	if err != nil {
+		return nil, err
+	}
+	if _, err := sheet.Build(nil); err != nil {
+		return nil, err
+	}
+	return sheet.Tree().Nodes, nil
+}
+
+func (l *layout) read(css string, in at) error {
+	nodes, err := nodesOf(css)
 	if err != nil {
 		return err
 	}
-	if _, err := sheet.Build(nil); err != nil {
-		return err
-	}
-	l.readNodes(sheet.Tree().Nodes, in)
+	l.readNodes(nodes, in)
 	return nil
 }
 
@@ -171,11 +228,11 @@ func (l *layout) readNodes(nodes []*tailwind4.TreeNode, in at) {
 	for _, n := range nodes {
 		now := in
 		switch {
-		case n.Type == "decl" && in.depth > 0 && in.from < in.to && l.props[n.Prop]: // else it is for printing
+		case n.Type == "decl" && in.depth > 0 && in.from < in.to && l.isAbout(n.Prop): // else it is for printing
 			l.count++
 			s := in.with(setting{prop: n.Prop, value: n.Value, rank: l.count})
 			if n.Important {
-				s.rank, s.isWeak = s.rank+1<<30, false
+				s.rank, s.isImportant, s.isWeak = s.rank+1<<30, true, false
 			}
 			if in.depth > 1 {
 				s.rank -= 1 << 29 // rules in no layer of their own win
@@ -208,16 +265,27 @@ func (l *layout) add(sets []setting, in at) {
 	if len(sets) == 0 {
 		return
 	}
-	for _, parts := range selectors(in.selector) {
+	all, ok := l.known[in.selector]
+	if !ok {
+		all = selectors(in.selector)
+		if l.known != nil {
+			l.known[in.selector] = all
+		}
+	}
+	for _, parts := range all {
 		last := parts[len(parts)-1]
 		isPlain := len(parts) == 1 && last.isPlain && last.tag == "" && len(last.classes) == 1
 		class := ""
 		if i := slices.IndexFunc(last.classes, func(name string) bool { return l.names[name] }); i >= 0 {
 			class = last.classes[i]
 		}
+		needsFocus := slices.ContainsFunc(parts, compound.needsFocus)
+		isAround := needsFocus && !slices.ContainsFunc(parts, compound.isAtFocus)
+		isWeak := (!l.hasLayers || in.isTailwinds || in.depth > 1) && isWeaker(in.selector, parts)
 		var others []setting
 		for _, s := range sets {
-			s.isUnsure = s.isUnsure || !isPlain
+			s.isUnsure, s.isWeak = s.isUnsure || !isPlain, s.isWeak || isWeak && !s.isImportant
+			s.needsFocus, s.isAround = needsFocus, isAround
 			switch {
 			case class != "" && in.isTailwinds && (len(parts) == 1 || strings.Contains(class, ":")):
 				l.own[class] = append(l.own[class], s)
@@ -230,13 +298,31 @@ func (l *layout) add(sets []setting, in at) {
 			continue
 		}
 		key := "*"
-		if len(last.classes) > 0 {
+		switch {
+		case len(last.classes) > 0:
 			key = "." + last.classes[0]
-		} else if last.tag != "" {
+		case last.tag != "":
 			key = last.tag
+		case last.id != "" || len(last.words) > 0 || len(last.attrs) > 0:
+			mark := slices.Concat([]string{last.id}, last.words, last.attrs)
+			mark = slices.DeleteFunc(mark, func(text string) bool { return text == "" })
+			if key = "[" + mark[0]; l.rules[key] == nil {
+				l.marks = append(l.marks, mark[0])
+			}
 		}
 		l.rules[key] = append(l.rules[key], otherRule{parts, others, in.isElsewhere, in.page})
+		if in.page != "" && !slices.Contains(l.pages, in.page) {
+			l.pages = append(l.pages, in.page)
+		}
 	}
+}
+
+// isWeaker reports whether a rule loses against any class in the same layer, because its
+// selector has only the names of elements or is one :where(…).
+func isWeaker(selector string, parts []compound) bool {
+	const where = ":where"
+	return strings.HasPrefix(selector, where+"(") && closing(selector, len(where), true) == len(selector)-1 ||
+		!slices.ContainsFunc(parts, func(p compound) bool { return !p.isPlain || len(p.classes) > 0 })
 }
 
 // isLike reports whether two settings say the same.
@@ -256,12 +342,22 @@ func (s setting) isWide() bool {
 		return s.value == "absolute" || s.value == "fixed"
 	case "display":
 		return s.value != "none" && s.value != "list-item"
-	case "overflow", "overflow-x", "white-space", "text-wrap", "text-wrap-mode", "table-layout":
+	case "overflow", "overflow-x", "overflow-y", "white-space", "text-wrap", "text-wrap-mode", "table-layout":
 		return s.value != "visible" && s.value != "nowrap" && s.value != "auto"
-	case "left", "right":
-		return false
 	}
-	return !strings.HasPrefix(s.prop, "inset") && (!strings.HasPrefix(s.prop, "margin") || strings.Contains(s.value, "auto"))
+	return true
+}
+
+// isPlace reports whether it says where something is that is placed with "absolute". That
+// decides how wide it gets, and does nothing for others.
+func (s setting) isPlace() bool {
+	return s.prop == "left" || s.prop == "right" || strings.HasPrefix(s.prop, "inset")
+}
+
+// isMargin reports whether it is a margin that isn't "auto". It does nothing for how wide
+// something gets either, unless it wins against a class that makes the margin "auto".
+func (s setting) isMargin() bool {
+	return strings.HasPrefix(s.prop, "margin") && !strings.Contains(s.value, "auto")
 }
 
 // lineCommentRe matches the comments that Sass and Less have as well.
@@ -311,9 +407,9 @@ func (l *layout) readRoughly(page, css string) {
 			for _, s := range l.applied(text) {
 				in.sets = append(in.sets, in.at.with(s))
 			}
-		case l.props[prop]:
+		case prop != "" && l.isAbout(prop):
 			value, _, isImportant := strings.Cut(strings.ToLower(value), "!")
-			s := in.at.with(setting{prop: prop, value: strings.TrimSpace(value)})
+			s := in.at.with(setting{prop: prop, value: strings.TrimSpace(value), isImportant: isImportant})
 			s.isWeak = s.isWeak && !isImportant
 			in.sets = append(in.sets, s)
 		}
@@ -336,7 +432,7 @@ func screens(query string) (from, to float64, ok bool) {
 		switch part = strings.TrimSpace(part); part {
 		case "all", "screen", "only screen":
 			continue
-		case "print":
+		case "print", "(forced-colors: active)":
 			return 0, 0, true
 		}
 		m := screenRe.FindStringSubmatch(part)
@@ -378,9 +474,22 @@ type compound struct {
 	classes []string
 	id      string
 	attrs   []string // the names of attributes
-	words   []string // these are in its start tag as well, such as their values
+	typeIs  string   // the value of the one for the type
+	words   []string // these are in its start tag as well, such as the values of others
 	states  []string // hover, disabled
 	isPlain bool     // there is nothing more to it
+}
+
+// needsFocus reports whether the keyboard has to be at an element, or in it.
+func (p compound) needsFocus() bool {
+	return slices.ContainsFunc(slices.Concat(p.states, p.attrs), func(name string) bool {
+		return strings.Contains(name, "focus") && name != "-moz-focusring" // which is there for the browser's outline
+	})
+}
+
+// isAtFocus reports whether it has to be at the element itself.
+func (p compound) isAtFocus() bool {
+	return slices.Contains(p.states, "focus") || slices.Contains(p.states, "focus-visible")
 }
 
 // nested returns the selector of a rule in another one.
@@ -423,7 +532,9 @@ func selectors(list string) (all [][]compound) {
 			}
 			at := listRe.FindStringIndex(one)
 			if at == nil || len(all) >= maxSelectors {
-				all = append(all, compounds(one))
+				if parts := compounds(one); parts != nil { // else it is no more than ">"
+					all = append(all, parts)
+				}
 				continue
 			}
 			before := one[:at[0]+strings.IndexByte(one[at[0]:], ':')] // :is(.a, .b) > p
@@ -483,7 +594,14 @@ func compoundOf(text string) compound {
 			p.classes = append(p.classes, classfind.Unescape(name))
 		case c == '[' || c == '(':
 			end := closing(text, i, true)
-			if p.isPlain = false; c == '[' {
+			p.isPlain = false
+			switch is, n := typeIsRe.FindStringSubmatch(text[i:end]), len(p.states); {
+			case c == '(' && n > 0 && p.states[n-1] == "has":
+				p.states[n-1] += text[i:end] + ")" // :has(:focus)
+			case c == '(':
+			case is != nil:
+				p.attrs, p.typeIs = append(p.attrs, "type"), is[1]
+			default:
 				words := strings.FieldsFunc(text[i:end], func(r rune) bool { return strings.ContainsRune(`[]="'~|^$*`, r) })
 				p.attrs, p.words = append(p.attrs, words[:min(1, len(words))]...), append(p.words, words[min(1, len(words)):]...)
 			}
@@ -516,7 +634,15 @@ func (p compound) fits(b *box, isSure bool) bool {
 		return false
 	}
 	if p.id != "" {
+		if !strings.Contains(b.text, p.id) { // this is much faster
+			return false
+		}
 		if is := idRe.FindStringSubmatch(b.text); is == nil || is[1] != p.id {
+			return false
+		}
+	}
+	if p.typeIs != "" {
+		if is := fieldTypeRe.FindStringSubmatch(b.text); is != nil && is[1] != "" && is[1] != p.typeIs {
 			return false
 		}
 	}
@@ -530,19 +656,23 @@ func (p compound) fits(b *box, isSure bool) bool {
 }
 
 // hasAttr reports whether an element has an attribute, or one like :hidden that can set it.
-func (b *box) hasAttr(name string) bool {
+func (b *box) hasAttr(name string) bool { return b.attrAt(name) >= 0 }
+
+// attrAt returns where that is in the start tag, or -1.
+func (b *box) attrAt(name string) int {
 	if !strings.Contains(b.text, name) {
-		return false
+		return -1
 	}
 	isPart := func(text string) bool { return nameRe.MatchString(text) }
-	text := quotesRe.ReplaceAllString(b.text, `""`) // hidden is a class as well
+	blank := func(quoted string) string { return strings.Repeat(" ", len(quoted)) } // hidden is a class as well
+	text := quotesRe.ReplaceAllStringFunc(b.text, blank)
 	for at := 0; ; at += len(name) {
 		i := strings.Index(text[at:], name)
 		if i < 0 {
-			return false
+			return -1
 		}
 		if at += i; at > 0 && !isPart(text[at-1:]) && !isPart(text[at+len(name):]) {
-			return true
+			return at
 		}
 	}
 }
@@ -559,14 +689,13 @@ func (l *layout) isFor(b *box, r otherRule, i int) bool {
 	if l.tries++; l.tries > maxTries {
 		return true
 	}
-	by := r.parts[i].by
 	for i > 0 && (r.parts[i].by == '+' || r.parts[i].by == '~') {
 		i-- // it isn't known what is next to an element
 	}
 	if i == 0 {
 		return true
 	}
-	outer := b
+	by, outer := r.parts[i].by, b
 	for up := b.around; up != nil; up = up.around {
 		if up.text == "" { // a component has more in it
 			if by == '>' {
@@ -613,12 +742,45 @@ func (b *box) isStray() bool {
 
 // isReached reports whether a rule can be for an element that its classes don't tell of.
 func (l *layout) isReached(b *box) bool {
-	is, ok := l.reached[b]
+	key := reach{b.sum(), l.stylesOf(b.doc)}
+	is, ok := l.reached[key]
 	if !ok {
-		is = l.canSet(b, func(setting) bool { return true })
-		l.reached[b] = is
+		is = l.canSet(b, func(s setting) bool { return !s.isPlace() && !s.isMargin() })
+		l.reached[key] = is
 	}
 	return is
+}
+
+// reach is an element for isReached. The same one is in many pages.
+type reach struct {
+	sum    uint64
+	styles string
+}
+
+// stylesOf returns a text that only those have in common that are from the same pages with a
+// style of their own.
+func (l *layout) stylesOf(d *doc) string {
+	if len(l.pages) == 0 || d == nil {
+		return ""
+	}
+	all, ok := l.styled[d]
+	if !ok {
+		for i, page := range l.pages {
+			if d.isFrom(page) {
+				all += strconv.Itoa(i) + " "
+			}
+		}
+		l.styled[d] = all
+	}
+	return all
+}
+
+// mayChange reports whether a class that an element has under a condition says something
+// about the topic.
+func (l *layout) mayChange(b *box) bool {
+	return slices.ContainsFunc(b.perhaps, func(w classfind.Word) bool {
+		return len(l.own[w.Text]) > 0 || len(l.rules["."+w.Text]) > 0
+	})
 }
 
 // canSet reports whether such a rule can set something of this kind.
@@ -627,16 +789,41 @@ func (l *layout) canSet(b *box, isOne func(setting) bool) bool {
 	for _, w := range b.classes {
 		keys = append(keys, "."+w.Text)
 	}
+	for _, text := range l.marks {
+		if strings.Contains(b.text, text) {
+			keys = append(keys, "["+text)
+		}
+	}
 	return slices.ContainsFunc(keys, func(key string) bool {
 		return slices.ContainsFunc(l.rules[key], func(r otherRule) bool {
 			last := len(r.parts) - 1
-			if r.page != "" && r.page != b.page && len(r.parts[last].classes) == 0 {
+			if r.page != "" && (b.doc == nil || !b.isFrom(r.page)) && len(r.parts[last].classes) == 0 {
 				return false // that page has its own look
 			}
 			l.tries = 0
 			return slices.ContainsFunc(r.sets, isOne) && l.isFor(b, r, last)
 		})
 	})
+}
+
+// showsElsewhere reports whether a rule for the focus of an element can show something in it
+// or next to it, as input:focus + .knob does.
+func (l *layout) showsElsewhere(b *box) bool {
+	for _, rules := range l.rules {
+		for _, r := range rules {
+			last := len(r.parts) - 1
+			at := slices.IndexFunc(r.parts[:last], compound.isAtFocus)
+			if at < 0 || !slices.ContainsFunc(r.sets, setting.isSeen) || slices.ContainsFunc(r.parts[last].classes, func(name string) bool {
+				return strings.Contains(name, ":") || !strings.Contains(b.src, name) // the first is one of Tailwind's, such as in-focus:underline
+			}) {
+				continue
+			}
+			if l.tries = 0; l.isFor(b, r, at) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // ---- how an element is laid out ----
@@ -651,8 +838,13 @@ func (s shape) set(prop, value, class string) {
 	switch prop {
 	case "inline-size", "min-inline-size", "max-inline-size":
 		prop = strings.Replace(prop, "inline-size", "width", 1)
-	case "overflow", "overflow-inline":
+	case "overflow":
+		s["overflow-y"] = words[len(words)-1]
 		prop, value = "overflow-x", words[0]
+	case "overflow-inline":
+		prop = "overflow-x"
+	case "overflow-block":
+		prop = "overflow-y"
 	case "inset":
 		s["right"] = words[min(1, len(words)-1)]
 		prop, value = "left", words[len(words)-1]
@@ -693,7 +885,7 @@ func (s shape) set(prop, value, class string) {
 		}
 		return
 	case "flex": // none, 1, auto, 1 1 0%, 0 auto
-		s["flex-shrink"], s["flex-basis"], s["flex-shrink by"] = "1", "auto", class
+		s["flex-grow"], s["flex-shrink"], s["flex-basis"], s["flex-shrink by"] = "1", "1", "auto", class
 		numbers := 0
 		for _, word := range words {
 			if _, err := strconv.ParseFloat(word, 64); err != nil {
@@ -701,13 +893,16 @@ func (s shape) set(prop, value, class string) {
 				continue
 			}
 			if numbers++; numbers == 1 {
-				s["flex-basis"] = "0"
+				s["flex-grow"], s["flex-basis"] = word, "0"
 			} else {
 				s["flex-shrink"] = word
 			}
 		}
-		if words[0] == "none" {
-			s["flex-shrink"], s["flex-basis"] = "0", "auto"
+		switch words[0] {
+		case "none":
+			s["flex-grow"], s["flex-shrink"], s["flex-basis"] = "0", "0", "auto"
+		case "initial":
+			s["flex-grow"], s["flex-basis"] = "0", "auto"
 		}
 		return
 	case "text-wrap", "text-wrap-mode":
@@ -742,7 +937,7 @@ func widthKind(value string) int {
 // shape returns how an element is laid out on a screen of this width. ok is false if that
 // also goes by something else, such as hover.
 func (l *layout) shape(b *box, width float64) (s shape, ok bool) {
-	if b.isUnsure || l.isReached(b) {
+	if b.isUnsure || l.mayChange(b) || l.isReached(b) {
 		return nil, false
 	}
 	type wordSetting struct {
@@ -769,13 +964,76 @@ func (l *layout) shape(b *box, width float64) (s shape, ok bool) {
 	for _, one := range all {
 		s.set(one.prop, one.value, one.class)
 	}
+	if b.tag == "button" || b.tag == "fieldset" { // browsers lay them out in their own way
+		switch display := s["display"]; {
+		case s.isFlex() || s.isGrid() || display == "none" || display == "contents":
+		case strings.HasPrefix(display, "inline"):
+			s["display"] = "inline-block"
+		default:
+			s["display"] = "block"
+		}
+	}
 	return s, s["writing-mode"] == "" && s["zoom"] == "" && s["columns"] == "" && s["column-count"] == ""
+}
+
+// laid is an element and how it is laid out.
+type laid struct {
+	*box
+	shape
+}
+
+// chain returns an element and what is around it, from the inside outwards. The last one
+// has no shape if that also goes by something else. isHidden is true if one of them isn't
+// there.
+func (l *layout) chain(b *box, width float64) (all []laid, isHidden bool) {
+	isKnown := true
+	for ; b != nil; b = b.around {
+		switch s, ok := l.shape(b, width); {
+		case ok && s.is("display", "none"):
+			return nil, true
+		case !isKnown || ok && s.is("display", "contents"): // that has no box
+		default:
+			if isKnown = ok; !ok {
+				s = nil
+			}
+			all = append(all, laid{b, s})
+		}
+	}
+	for i := len(all) - 1; i >= 0; i-- { // items and what stands apart are no parts of a line or a table
+		e := all[i]
+		if i+1 < len(all) && (all[i+1].isFlex() || all[i+1].isGrid()) || e.is("position", "absolute", "fixed") || !e.is("float", "", "none") {
+			switch display := e.shape["display"]; {
+			case display == "inline" || display == "inline-block" || e.isInTable():
+				e.shape["display"] = "block"
+			default:
+				e.shape["display"] = strings.TrimPrefix(display, "inline-")
+			}
+		}
+	}
+	return all, false
 }
 
 func (s shape) is(prop string, values ...string) bool { return slices.Contains(values, s[prop]) }
 
-func (s shape) isFlex() bool { return s.is("display", "flex", "inline-flex") }
-func (s shape) isGrid() bool { return s.is("display", "grid", "inline-grid") }
+func (s shape) isFlex() bool    { return s.is("display", "flex", "inline-flex") }
+func (s shape) isRow() bool     { return s.isFlex() && !strings.HasPrefix(s["flex-direction"], "column") }
+func (s shape) isGrid() bool    { return s.is("display", "grid", "inline-grid") }
+func (s shape) isTable() bool   { return s.is("display", "table", "inline-table") }
+func (s shape) isInTable() bool { return strings.HasPrefix(s["display"], "table-") }
+
+// width returns what kind of width a property says.
+func (s shape) width(prop string) int { return widthKind(s[prop]) }
+
+// isPart reports whether an element is no wider than its place.
+func (s shape) isPart() bool {
+	return s.width("width") == widthPart || s.width("max-width") == widthPart
+}
+
+// isLimited reports whether an element is no wider with a long text in it than with a
+// short one.
+func (s shape) isLimited() bool {
+	return s.width("width") == widthFixed && !s.is("display", "table-cell") || s.width("max-width") == widthFixed || s.isContained()
+}
 
 // cuts reports whether an element has what truncate sets.
 func (s shape) cuts() bool {
@@ -783,19 +1041,55 @@ func (s shape) cuts() bool {
 }
 
 // canShrink reports whether an element in a flex row or a grid can be narrower than what is
-// in it.
+// in it. If it scrolls one way, it does so the other way too.
 func (s shape) canShrink() bool {
-	least := widthKind(s["min-width"])
-	return least == widthFixed || least == widthPart || !s.is("overflow-x", "", "visible", "clip")
+	least := s.width("min-width")
+	scrolls := func(prop string) bool { return !s.is(prop, "", "visible", "clip") }
+	return least == widthFixed || least == widthPart || scrolls("overflow-x") || scrolls("overflow-y")
 }
 
-// isContained reports whether nothing around an element goes by what is in it.
+// hasBasis reports whether an item of a flex row has the same width with any text, unless
+// that is too wide for the row.
+func (s shape) hasBasis() bool {
+	return s.width("flex-basis") == widthFixed && s.is("flex-grow", "", "0")
+}
+
+// isStiff reports whether an item of a flex row is always as wide as what is in it.
+func (s shape) isStiff() bool {
+	return s.is("flex-shrink", "0") && s.is("flex-basis", "", "auto") && !s.isPart() && !s.isLimited()
+}
+
+// isContained reports whether nothing around an element goes by what is in it. Parts of a
+// line and tables can't do that.
 func (s shape) isContained() bool {
-	return !s.is("container-type", "", "normal") || strings.Contains(s["contain"], "size") || s.is("contain", "strict")
+	return !s.is("display", "inline") && !s.isTable() && !s.isInTable() &&
+		(!s.is("container-type", "", "normal") || strings.Contains(s["contain"], "size") || s.is("contain", "strict"))
 }
 
 // plainColumnRe matches the columns that are at least as wide as what is in them.
 var plainColumnRe = lazyregexp.New(`^(?:auto|\d*\.?\d+fr|repeat\(\s*\d+\s*,\s*(?:auto|\d*\.?\d+fr)\s*\))$`)
+
+// hasShares reports whether a grid has columns that share the place, with fr. An element that
+// spans two or more columns doesn't make these any wider.
+func (s shape) hasShares() bool { return strings.Contains(s["grid-template-columns"], "fr") }
+
+// openColumnRe matches the columns that get as wide as what is in them, if there is room.
+var openColumnRe = lazyregexp.New(`^$|fr\b|auto|max-content|none|subgrid`)
+
+// hasFixedColumn reports whether a grid has a column with a width of its own, or with the
+// least that is possible.
+func (s shape) hasFixedColumn() bool {
+	columns := s["grid-template-columns"]
+	if s.is("grid-template-columns", "", "none") {
+		columns = s["grid-auto-columns"]
+	}
+	return slices.ContainsFunc(splitOutside(columns, " "), func(column string) bool { return !openColumnRe.MatchString(column) })
+}
+
+// spans reports whether an item of a grid can be in two or more columns.
+func (s shape) spans() bool {
+	return s["grid-column"] != "" || s["grid-column-end"] != "" || s["grid-area"] != ""
+}
 
 // columns reports whether each column of a grid is at least as wide as what is in it, as
 // those are that a grid makes on its own. isGiven is false for these.

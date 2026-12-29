@@ -75,6 +75,7 @@ The file is read in Go. There is no JavaScript engine; the reader knows the part
 - presets, and `import` or `require` of other files, JSON, installed packages, `tailwindcss/colors`, `tailwindcss/defaultTheme` and `tailwindcss/plugin`;
 - what plugins for icons and configs with design tokens need of Node: `readFileSync()`, `readdirSync()`, `existsSync()` and `statSync()` from `fs`, `path`, file URLs, `require.resolve()` and `import.meta`;
 - from version 1.2 on, functions for the content: `content.transform`, for example to make HTML of Markdown first, `content.extract`, and the `extractors` of Tailwind 2;
+- from version 1.2 on, plugins that change the theme, as in `theme('borderRadius').card = '12px'`, the values of their utilities, the safelist, the blocklist or the dark mode;
 - from version 1.2 on, classes, constructor functions, generators and `Proxy`, and so the packages for colors that are made of them, such as [chroma-js](https://github.com/gka/chroma.js), [color](https://github.com/Qix-/color), [colord](https://github.com/omgovich/colord), [polished](https://github.com/styled-components/polished) and [tinycolor2](https://github.com/bgrins/TinyColor);
 - most functions of [lodash](https://lodash.com) 4 that plugins use, such as `merge`, `mapValues` and `kebabCase`. They are in `go4wind`, so lodash doesn't have to be installed. From version 1.2 on, a plugin can also have lodash inside its own file, as in [Fumadocs](https://fumadocs.dev) 16.4 to 16.6;
 - from version 1.2 on, the time as a number and random numbers, from `Date.now()`, `performance.now()` and `Math.random()`. A stylesheet with such a value in it is another one at each build, as with Node;
@@ -136,12 +137,12 @@ Plugins written in the config work too, and so do those installed from npm whose
 
 ### Plugins from npm
 
-A plugin that isn't in the table has to be in `node_modules`. `npm install tailwindcss-animated` puts it there, and so do two lines without npm:
+A plugin that isn't in the table has to be in `node_modules`, or from version 1.2 on where [Yarn without that folder](front-ends.md#in-a-node-build) has it. `npm install tailwindcss-animated` puts it there, and so do two lines without npm:
 
     mkdir -p node_modules/tailwindcss-animated
     curl -fsSL https://registry.npmjs.org/tailwindcss-animated/-/tailwindcss-animated-2.1.0.tgz | tar -xz --strip-components 1 -C node_modules/tailwindcss-animated
 
-For a name with a `/` the file has only its second half: `https://registry.npmjs.org/@catppuccin/tailwindcss/-/tailwindcss-1.0.0.tgz`. If the plugin needs another package, the build names it, and you get that in the same way. Two in three need none. Keep these folders in your repository, so that every build has the same versions.
+For a name with a `/` the file has only its second half: `https://registry.npmjs.org/@catppuccin/tailwindcss/-/tailwindcss-1.0.0.tgz`. If the plugin needs another package, the build names it, and you get that in the same way. Four in five need none. Keep these folders in your repository, so that every build has the same versions.
 
 ### Another version of a plugin
 

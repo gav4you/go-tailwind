@@ -118,6 +118,9 @@ func (f *Flags) Parse(args []string) (words []string, err error) {
 			if like := f.like(name); like != "" {
 				return nil, fmt.Errorf("there is no option %s; did you mean -%s?", arg, like)
 			}
+			if letter, file := arg[1:2], arg[2:]; f.takesValue(letter) && strings.ContainsAny(file, "./") {
+				return nil, fmt.Errorf("there is no option %s; did you mean -%s %s?", arg, letter, file)
+			}
 			if f.Unknown == nil {
 				return nil, fmt.Errorf("there is no option %s", arg)
 			}
@@ -150,6 +153,12 @@ func (f *Flags) Parse(args []string) (words []string, err error) {
 // isOption says whether a word is an option. A dash alone stands for standard
 // input or output.
 func isOption(word string) bool { return len(word) > 1 && word[0] == '-' }
+
+// takesValue reports whether there is an option with that name that needs a value.
+func (f *Flags) takesValue(name string) bool {
+	option := f.set.Lookup(name)
+	return option != nil && !isBool(option)
+}
 
 func isBool(option *flag.Flag) bool {
 	b, ok := option.Value.(interface{ IsBoolFlag() bool })

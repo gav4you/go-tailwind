@@ -1,0 +1,11 @@
+{
+ "extending": ["basefunction","baseundefined","f",1],
+ "alone": ["t",2,["m"],1,{"a":[1]}],
+ "tagged": ["a|cb","|\\n|1,2",0],
+ "created": ["base","base",0],
+ "behind": ["yes","and","b","function",true],
+ "comparing": [true,false,[true,true],true,true,[true,true],true,true,true],
+ "casts": [true,true,true,1,2],
+ "brackets": [2,1,1,"3undefined","x"],
+ "templates": [1,"v",2,"z"]
+}

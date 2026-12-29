@@ -252,9 +252,11 @@ type jsRun struct {
 	got             map[any]jsGot   // see remember
 	ofConfig        bool            // see fromConfig
 	hasNames        bool            // for a JSReader: the config is JSON, which has plugins by name
-	given           map[any]any     // what fromConfig made of the objects and lists in a config with Tailwind 3
-	owners          map[any]any     // which objects and lists of the config others are made of, see resolved
-	asking          bool            // a function of the content answers with itself, see askContent
+	twins           jsTwins
+	given           map[any]any // what fromConfig made of the objects and lists in a config with Tailwind 3
+	outside         *Twins      // for a config in another engine, else nil
+	owners          map[any]any // which objects and lists of the config others are made of, see resolved
+	asking          bool        // a function of the content answers with itself, see askContent
 	answer          any
 	others          []*otherPlugin     // the plugins that it imports in place of a port
 	ports           map[string]any     // see portValue
@@ -1022,6 +1024,15 @@ func (r *jsRun) tailwindModule(name string) (any, bool) {
 		return nil, false
 	}
 	v := r.module(name, exports)
+	if n, ok := v.(*jsNative); ok {
+		n.helper = true
+	} else if o, ok := v.(*Obj); ok {
+		for _, e := range o.All() {
+			if n, ok := e.(*jsNative); ok {
+				n.helper = true
+			}
+		}
+	}
 	switch name {
 	case "tailwindcss/colors":
 		r.colors, _ = v.(*Obj)

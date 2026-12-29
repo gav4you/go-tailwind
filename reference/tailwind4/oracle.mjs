@@ -11,12 +11,18 @@ import { availableParallelism } from 'node:os'
 import { fileURLToPath } from 'node:url'
 import { Worker, isMainThread, parentPort } from 'node:worker_threads'
 import { compile } from 'tailwindcss'
+import colors from 'tailwindcss/colors'
+import defaultTheme from 'tailwindcss/defaultTheme'
+import { restorer } from '../fuzz/changes.mjs'
 import { loadModule, loadStylesheet } from './lib.mjs'
 import { run as runModule } from './modules.mjs'
 
 const LIMIT = 4000 // milliseconds for one case
 
+const restore = restorer(defaultTheme, colors)
+
 async function run(c) {
+  restore() // plugins can change them
   // Not async, or a sheet that is missing would fail later than one with a
   // mistake, and Tailwind gives the error that comes first.
   const load = (id, base) => {

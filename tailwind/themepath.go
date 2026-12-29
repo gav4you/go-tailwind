@@ -74,7 +74,7 @@ func (c *Context) themePathError(path string) string {
 
 func isThemeValue(v any) bool {
 	switch v.(type) {
-	case string, float64, []any, ColorFunc:
+	case string, float64, []any, ColorFunc, ConfigFunc: // the last from a plugin that changed the theme
 		return true
 	}
 	return false

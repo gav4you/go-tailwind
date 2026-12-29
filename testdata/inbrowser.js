@@ -1,0 +1,238 @@
+// Says what a browser makes of pieces of a page. TestInBrowser, in go4wind/inbrowser_test.go,
+// puts this into a page behind its question, and reads the answer from what is left of that.
+
+const { css, width, look, groups } = JSON.parse(document.querySelector('script').textContent)
+const long = 'longword '.repeat(400).trim() // some 29,000 pixels
+
+// The pieces are in a frame, which can have any width
+const frame = document.createElement('iframe')
+frame.style.cssText = `width: ${width}px; height: 900px; border: 0`
+document.body.append(frame)
+const { contentDocument: page, contentWindow: view } = frame
+page.write('<!doctype html><body>')
+
+const sheetOf = (text) => {
+  const sheet = new view.CSSStyleSheet()
+  sheet.replaceSync(text)
+  return sheet
+}
+page.adoptedStyleSheets = [sheetOf(css)]
+const properties = [...view.getComputedStyle(page.body)].filter((name) => !name.startsWith('--'))
+
+/** Returns each property of an element and of all that is in it, but for what nobody can see. */
+function styles(root) {
+  const all = new Map()
+  const elements = [root, ...root.querySelectorAll('*')]
+  elements.forEach((e, i) => {
+    for (const pseudo of i ? [''] : ['', '::before', '::after', '::placeholder', '::marker']) {
+      const style = view.getComputedStyle(e, pseudo || null)
+      for (const name of properties) {
+        let value = style.getPropertyValue(name)
+        const [, side] = /^(border-.*|outline|column-rule)-(?:color|style)$/.exec(name) ?? []
+        if (side && style.getPropertyValue(`${side}-width`) === '0px') value = ''
+        if (name.startsWith('transition-') && style.transitionProperty === 'none') value = ''
+        if (name.startsWith('mask-') && style.maskImage === 'none') value = ''
+        all.set(`${i ? `the ${i}. element in it, <${e.localName}>` : `the <${e.localName}>${pseudo}`}: ${name}`, value)
+      }
+    }
+  })
+  return all
+}
+
+/** Says what is different in the second one, or nothing. */
+function changes(a, b) {
+  const all = []
+  for (const [name, value] of a) if (b.get(name) !== value) all.push(`${name} is ${value}, and ${b.get(name)} there`)
+  return all.slice(0, 3).join('; ')
+}
+
+/** Says of some elements whether one sees all of them, some or none. */
+function seen(elements) {
+  const all = elements.map((e) => {
+    if (!e.getClientRects().length || view.getComputedStyle(e).visibility !== 'visible') return false
+    for (let up = e; up; up = up.parentElement) if (view.getComputedStyle(up).opacity === '0') return false
+    return true
+  })
+  return all.every(Boolean) ? 'all' : all.some(Boolean) ? 'some' : 'none'
+}
+
+/** Returns what one presses: the element with data-target, or what is in it. */
+function targets(section) {
+  const pressed = 'button, a, input, select, summary'
+  const target = section.querySelector('[data-target]')
+  return target.matches(pressed) ? [target] : [...target.querySelectorAll(pressed)]
+}
+
+/** Returns how an element is drawn. An outline without a width or a color is none. */
+function drawn(e) {
+  const style = view.getComputedStyle(e)
+  const isClear = (color) => /^transparent$|, 0\)$|\/ 0\)$/.test(color)
+  const all = new Map()
+  for (const name of properties) if (!/^(outline|transition|animation|z-index|perspective-origin|transform-origin|box-shadow)/.test(name)) all.set(name, style.getPropertyValue(name))
+  const hasOutline = style.outlineStyle !== 'none' && style.outlineWidth !== '0px' && !isClear(style.outlineColor)
+  all.set('outline', hasOutline ? `${style.outlineStyle} ${style.outlineWidth} ${style.outlineColor} ${style.outlineOffset}` : 'none')
+  const shadows = style.boxShadow.split(/,(?![^(]*\))/).filter((one) => !/, 0\)|\/ 0\)| 0px 0px 0px 0px/.test(one))
+  all.set('box-shadow', shadows.join().trim())
+  return all
+}
+
+// What a question can ask about each piece of a group
+const looks = {
+  /** Says for each piece but the first what looks different in the first. */
+  styles([first, ...others]) {
+    if ([...first.firstElementChild.classList].some(isUnknown)) return ['', ...others.map(() => '')]
+    const all = styles(first.firstElementChild)
+    return ['', ...others.map((section) => changes(all, styles(section.firstElementChild)))]
+  },
+
+  /** Says whether the long text is cut off. */
+  text: (sections) => sections.map((section) => {
+    const walker = page.createTreeWalker(section, NodeFilter.SHOW_TEXT)
+    while (walker.nextNode() && !walker.currentNode.data.includes(long));
+    const e = walker.currentNode.parentElement
+    if (!e.getClientRects().length) return 'hidden'
+    for (let up = e; up !== section; up = up.parentElement) {
+      const { left, width } = up.getBoundingClientRect()
+      if (left > 3000 || width > 3000) return 'too long'
+    }
+    return e.scrollWidth > e.clientWidth + 1 && view.getComputedStyle(e).textOverflow === 'ellipsis' ? 'cut off' : 'too long'
+  }),
+
+  /** Says whether one sees what can be pressed. */
+  seen: (sections) => sections.map((section) => seen(targets(section))),
+
+  /** And when the keyboard is at it, if that can get there. */
+  'seen with the focus': (sections) => sections.map((section) => {
+    const all = targets(section).map((e) => {
+      e.focus()
+      return page.activeElement === e ? seen([e]) : ''
+    }).filter(Boolean)
+    page.activeElement?.blur()
+    return !all.length ? 'out of reach' : all.every((one) => one === 'all') ? 'all' : all.includes('all') ? 'some' : 'none'
+  }),
+
+  /** Says what changes when the keyboard gets to the element with data-target. */
+  focus: (sections) => sections.map((section) => {
+    const target = section.querySelector('[data-target]'), all = []
+    for (let e = target; e !== section; e = e.parentElement) all.push(e)
+    const before = all.map(drawn)
+    target.focus()
+    const text = all.map((e, i) => changes(before[i], drawn(e))).filter(Boolean).join('; ')
+    const isVisible = target.matches(':focus-visible')
+    page.activeElement?.blur()
+    return isVisible ? text : 'the keyboard is not there'
+  }),
+}
+
+/** Puts the pieces of some groups into the page and looks at them. */
+function lookAt(some) {
+  page.body.innerHTML = some.flat().map((html) => `<section style="display: flow-root; position: relative">${html.replace('{{ .Name }}', long)}</section>`).join('')
+  const sections = [...page.body.children]
+  return some.map((group) => looks[look](sections.splice(0, group.length)))
+}
+
+/** The same for lists of classes, with the rules for them in the order of the list. */
+function lookAtLists() {
+  const own = sheetOf('')
+  page.adoptedStyleSheets = [sheetOf(others.join('\n')), own]
+  const sample = (list) => {
+    own.replaceSync(list.split(' ').flatMap((name) => rules.get('.' + CSS.escape(name)) ?? []).join('\n'))
+    page.body.innerHTML = `<section style="width: 600px; height: 400px; position: relative">
+      <div class="${list}">text <span>one</span><b>two</b><i>three</i></div>
+      <input placeholder="p" class="${list}"><ul class="${list}"><li>a</li><li>b</li></ul></section>`
+    return styles(page.body.firstElementChild)
+  }
+  return groups.map(([all, ...others]) => {
+    if (all.split(' ').some(isUnknown)) return ['', ...others.map(() => '')]
+    const first = sample(all)
+    return ['', ...others.map((list) => changes(first, sample(list)))]
+  })
+}
+
+/**
+ * Returns the rules of a stylesheet for each class, with the at-rules around them, and all
+ * others. unknown has the classes with a rule of which the browser understands nothing.
+ */
+function rulesOf(sheet) {
+  const rules = new Map(), others = [], unknown = new Set()
+  const walk = (list, before, after) => {
+    for (const rule of list) {
+      const text = before + rule.cssText + after
+      const [name] = /^\.(?:\\[\da-f]{1,6}\s?|\\.|[\w-]|[^\x00-\x7f])+/i.exec(rule.selectorText ?? '') ?? []
+      if (name) {
+        rules.set(name, [...rules.get(name) ?? [], text])
+        if (!rule.style.length && !rule.cssRules.length) unknown.add(name)
+      } else if (rule instanceof view.CSSGroupingRule && !rule.selectorText) walk(rule.cssRules, before + rule.cssText.slice(0, rule.cssText.indexOf('{') + 1), '}' + after)
+      else others.push(text)
+    }
+  }
+  walk(sheet.cssRules, '', '')
+  return { rules, others, unknown }
+}
+
+const { rules, others, unknown } = rulesOf(sheetOf(css))
+// What such a class takes away from others, it does not in this browser
+const isUnknown = (name) => unknown.has('.' + CSS.escape(name))
+
+/**
+ * Says for each piece of a group but the first whether it is drawn in another way than that.
+ * What is a little further down in an image can look a little different, so the pieces of a
+ * group are in the same place of one image each.
+ */
+async function lookAtPixels() {
+  const answers = []
+  for (let i = 0; i < groups.length; i += 50) {
+    const some = groups.slice(i, i + 50), first = await pixels(some.map((group) => group[0]))
+    answers.push(...some.map(() => ['']))
+    for (let k = 1; k < some[0].length; k++) {
+      const others = await pixels(some.map((group) => group[k]))
+      others.forEach((all, n) => answers[i + n].push(all.every((value, at) => value === first[n][at]) ? '' : 'it is drawn in another way'))
+    }
+  }
+  return answers
+}
+
+/** Returns the pixels of pieces of HTML, which are below each other in an image. */
+async function pixels(pieces) {
+  const width = 300, height = 80
+  const { body } = document.implementation.createHTMLDocument('')
+  body.append(Object.assign(document.createElement('style'), { textContent: css }))
+  pieces.forEach((innerHTML, i) => {
+    const piece = Object.assign(document.createElement('div'), { innerHTML })
+    piece.style.cssText = `position: absolute; left: 20px; top: ${i * height + 20}px; width: 200px; height: 0`
+    body.append(piece)
+  })
+  const image = new Image()
+  image.src = 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${pieces.length * height}">
+    <foreignObject width="100%" height="100%">${new XMLSerializer().serializeToString(body)}</foreignObject></svg>`)
+  await image.decode()
+  const canvas = Object.assign(document.createElement('canvas'), { width, height: pieces.length * height })
+  const context = canvas.getContext('2d', { willReadFrequently: true })
+  context.drawImage(image, 0, 0)
+  return pieces.map((_, i) => new Uint32Array(context.getImageData(0, i * height, width, height).data.buffer))
+}
+
+function answer() {
+  if (look === 'lists') return lookAtLists()
+  if (look === 'pixels') return lookAtPixels()
+  const answers = []
+  for (let i = 0; i < groups.length; i += 50) answers.push(...lookAt(groups.slice(i, i + 50)))
+  return answers
+}
+
+// Only in a window with the focus can the keyboard be at something, and it gets that a moment
+// after it opens. As long as the page in the frame is not closed, the browser waits for it
+// before it prints this one.
+let tries = 0
+async function start() {
+  if (!document.hasFocus() && tries++ < 1000) return setTimeout(start, 10)
+  let result
+  try {
+    result = { answers: await answer() }
+  } catch (error) {
+    result = { error: error.stack }
+  }
+  document.documentElement.innerHTML = '<pre></pre>'
+  document.querySelector('pre').textContent = JSON.stringify(result)
+}
+start()

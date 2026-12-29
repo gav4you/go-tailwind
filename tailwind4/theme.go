@@ -1,6 +1,7 @@
 package tailwind4
 
 import (
+	"iter"
 	"slices"
 	"strings"
 )
@@ -28,6 +29,10 @@ type theme struct {
 	values    orderedMap[string, *themeValue]
 	keyframes []*node
 	budget    *budget
+
+	// keepsVariables is set while class names are compared: the utilities then have the
+	// variables of `@theme inline` too, not their values.
+	keepsVariables bool
 }
 
 // ignoredThemeKeys are namespaces that start like another one but are not part
@@ -182,10 +187,14 @@ func (t *theme) markUsed(key string) bool {
 }
 
 func (t *theme) print(key string, v *themeValue, options themeOptions) (string, bool) {
-	switch {
-	case v == nil:
+	if v == nil {
 		return "", false
-	case (options|v.options)&themeInline != 0:
+	}
+	if !t.keepsVariables {
+		options |= v.options
+	}
+	switch {
+	case options&themeInline != 0:
 		return v.value, true
 	}
 	return t.variable(key, v), true
@@ -237,22 +246,30 @@ func (t *theme) resolveWith(name string, namespaces []string, nested ...string) 
 	return value, extra, true
 }
 
-// namespace returns the names and values of a namespace, as they are in the
-// theme. The value of the namespace itself has an empty name.
-func (t *theme) namespace(namespace string) *orderedMap[string, string] {
-	values := &orderedMap[string, string]{}
-	prefix := namespace + "-"
-	for key, v := range t.values.all() {
-		switch {
-		case key == namespace:
-			values.set("", v.value)
-		case strings.HasPrefix(key, prefix+"-"):
-			values.set(key[len(namespace):], v.value) // `--text-sm--line-height`
-		case strings.HasPrefix(key, prefix):
-			values.set(key[len(prefix):], v.value)
+// itself is the name that namespace gives the value of the namespace itself. An
+// empty name is that of a variable such as `--color-`, which the color 1.DEFAULT of
+// a config becomes.
+const itself = "\x00"
+
+// namespace visits the names and values of a namespace, as they are in the
+// theme, which must not change meanwhile.
+func (t *theme) namespace(namespace string) iter.Seq2[string, string] {
+	return func(yield func(string, string) bool) {
+		for key, v := range t.values.all() {
+			name, ok := strings.CutPrefix(key, namespace)
+			switch {
+			case !ok || name != "" && name[0] != '-':
+				continue
+			case name == "":
+				name = itself
+			case !strings.HasPrefix(name, "--"): // as in `--text-sm--line-height`
+				name = name[1:]
+			}
+			if !yield(name, v.value) {
+				return
+			}
 		}
 	}
-	return values
 }
 
 func (t *theme) addKeyframes(n *node) {

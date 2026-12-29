@@ -1,0 +1,65 @@
+A project can have another version of a plugin that go4wind has itself. If that gives other CSS,
+the plugin stays, and a note says so. One that gives the same needs no note. A preset from a
+package is written with such a plugin in it.
+-- tailwind.config.mjs --
+import forms from '@tailwindcss/forms'
+import ratio from '@tailwindcss/aspect-ratio'
+import preset from 'tw-preset'
+
+export default {
+  content: [{ raw: 'form-input aspect-w-4 aspect-h-3 p-card prose' }],
+  presets: [preset({ card: '20px' })],
+  plugins: [forms({ strategy: 'class' }), ratio],
+}
+-- node_modules/@tailwindcss/forms/package.json --
+{ "name": "@tailwindcss/forms", "version": "0.4.0", "license": "MIT", "main": "src/index.js" }
+-- node_modules/@tailwindcss/forms/src/index.js --
+const plugin = require('tailwindcss/plugin')
+module.exports = plugin.withOptions((options = { strategy: 'base' }) => ({ addBase }) => {
+  addBase({ [options.strategy === 'base' ? "[type='text']" : '.form-input']: { padding: '0.5rem', borderWidth: '1px' } })
+})
+-- node_modules/@tailwindcss/aspect-ratio/package.json --
+{ "name": "@tailwindcss/aspect-ratio", "version": "0.4.1", "main": "index.js" }
+-- node_modules/@tailwindcss/aspect-ratio/index.js --
+const plugin = require('tailwindcss/plugin')
+const box = (position, size, inset) => ({ position, height: size, width: size, top: inset, right: inset, bottom: inset, left: inset })
+const ratio = 'calc(var(--tw-aspect-h) / var(--tw-aspect-w) * 100%)'
+module.exports = plugin(
+  ({ matchComponents, addComponents, theme }) => {
+    matchComponents(
+      {
+        'aspect-w': (value) => [{ position: 'relative', paddingBottom: ratio, '--tw-aspect-w': value }, { '> *': box('absolute', '100%', '0') }],
+        'aspect-h': (value) => ({ '--tw-aspect-h': value }),
+      },
+      { values: theme('aspectRatio') },
+    )
+    addComponents({ '.aspect-none': { position: 'static', paddingBottom: '0' }, '.aspect-none > *': box('static', 'auto', 'auto') })
+  },
+  { theme: { aspectRatio: Object.fromEntries(Array.from({ length: 16 }, (_, i) => [i + 1, String(i + 1)])) } },
+)
+-- node_modules/tw-preset/package.json --
+{ "name": "tw-preset", "version": "1.0.0" }
+-- node_modules/tw-preset/index.js --
+const next = (f) => new Function('f', 'return f()')(f)
+module.exports = ({ card }) => next(() => ({ theme: { extend: { spacing: { card } } }, plugins: [require('@tailwindcss/typography')] }))
+-- node_modules/@tailwindcss/typography/package.json --
+{ "name": "@tailwindcss/typography", "version": "0.5.1", "main": "src/index.js" }
+-- node_modules/@tailwindcss/typography/src/index.js --
+module.exports = require('tailwindcss/plugin')(({ addComponents }) => addComponents({ '.prose': require('./styles') }))
+-- node_modules/@tailwindcss/typography/src/styles.js --
+module.exports = { maxWidth: '65ch' }
+-- new --
+// tailwind.config.mjs:7: @tailwindcss/typography 0.5.1 gives other CSS than version 0.5.20, which go4wind has itself, so it needs the package @tailwindcss/typography in node_modules
+// tailwind.config.mjs:8: @tailwindcss/forms 0.4.0 gives other CSS than version 0.5.11, which go4wind has itself, so it stays, and needs the package @tailwindcss/forms in node_modules
+import forms from '@tailwindcss/forms'
+import ratio from '@tailwindcss/aspect-ratio'
+import typography from '@tailwindcss/typography'
+
+export default {
+  content: [{ raw: 'form-input aspect-w-4 aspect-h-3 p-card prose' }],
+  presets: [
+    // tw-preset 1.0.0
+    { theme: { extend: { spacing: { card: '20px' } } }, plugins: [typography] },
+  ],
+  plugins: [forms({ strategy: 'class' }), ratio],
+}

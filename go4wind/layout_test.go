@@ -35,7 +35,7 @@ func TestBoxes(t *testing.T) {
 		{"a.vue", `<Button as-child><a class="b"></a></Button>`, "Button?, a.b? in Button"},
 	} {
 		var got []string
-		for _, b := range boxes(tt.page, classfind.WithoutComments(tt.src)) {
+		for _, b := range boxes(&doc{file: tt.page}, classfind.WithoutComments(tt.src)) {
 			name := b.tag
 			for _, w := range b.classes {
 				name += "." + w.Text
@@ -80,12 +80,12 @@ func TestIsReached(t *testing.T) {
 		{`<div class="row">@card() { <p class="note">x</p> }</div>`, `.row p { display: grid } .row > .note { display: grid }`, "p"},
 		{`<div class="row">@card() { <p class="flex">x</p> }</div>`, `.row > p { display: grid }`, ""},
 	} {
-		l := &layout{topic: widths, names: map[string]bool{"flex": true}, own: map[string][]setting{}, rules: map[string][]otherRule{}, reached: map[*box]bool{}}
+		l := &layout{topic: widths, names: map[string]bool{"flex": true}, own: map[string][]setting{}, rules: map[string][]otherRule{}, reached: map[reach]bool{}}
 		if err := l.read(tt.css, at{to: math.Inf(1), depth: 1}); err != nil {
 			t.Fatal(err)
 		}
 		found := map[string]bool{}
-		for _, b := range boxes("a.templ", tt.page) {
+		for _, b := range boxes(&doc{file: "a.templ"}, tt.page) {
 			if b.text != "" && l.isReached(b) {
 				found[b.tag] = true
 			}
@@ -95,9 +95,9 @@ func TestIsReached(t *testing.T) {
 		}
 	}
 	// One that can fit in millions of ways
-	l := &layout{topic: widths, own: map[string][]setting{}, rules: map[string][]otherRule{}, reached: map[*box]bool{}}
+	l := &layout{topic: widths, own: map[string][]setting{}, rules: map[string][]otherRule{}, reached: map[reach]bool{}}
 	l.readRoughly("", "i"+strings.Repeat(" div", 12)+"{ display: grid }")
-	all := boxes("a.html", strings.Repeat("<div>", 60)+strings.Repeat("</div>", 60))
+	all := boxes(&doc{file: "a.html"}, strings.Repeat("<div>", 60)+strings.Repeat("</div>", 60))
 	if l.isReached(all[5]) || !l.isReached(all[59]) {
 		t.Error("the one with too many ways has to count as reached")
 	}
@@ -107,14 +107,14 @@ func TestIsReached(t *testing.T) {
 // have it, for some of them, and for those in a certain place.
 func TestLayoutOwn(t *testing.T) {
 	const css = `.badge { width: fit-content } .badge:first-child { width: 1px } .menu .badge { width: 2px } .group:hover .group-hover\:flex { display: flex }`
-	l := &layout{topic: widths, names: map[string]bool{"badge": true, "group-hover:flex": true}, own: map[string][]setting{}, rules: map[string][]otherRule{}, reached: map[*box]bool{}}
+	l := &layout{topic: widths, names: map[string]bool{"badge": true, "group-hover:flex": true}, own: map[string][]setting{}, rules: map[string][]otherRule{}, reached: map[reach]bool{}}
 	if err := l.read(css, at{to: math.Inf(1), depth: 1, isTailwinds: true}); err != nil {
 		t.Fatal(err)
 	}
 	if own := l.own["badge"]; len(own) != 2 || own[0].isUnsure || !own[1].isUnsure || len(l.own["group-hover:flex"]) != 1 {
 		t.Errorf("the classes set %v", l.own)
 	}
-	all := boxes("a.html", `<p class="menu"><i class="badge"></i></p><b class="badge"></b>`)
+	all := boxes(&doc{file: "a.html"}, `<p class="menu"><i class="badge"></i></p><b class="badge"></b>`)
 	if !l.isReached(all[1]) || l.isReached(all[2]) {
 		t.Error("the rule for .menu .badge is for the first badge")
 	}
@@ -125,8 +125,9 @@ func TestLayoutOwn(t *testing.T) {
 func TestShape(t *testing.T) {
 	for css, want := range map[string]string{
 		"inline-size: 1px; min-inline-size: 2px; max-inline-size: 3px": "max-width:3px min-width:2px width:1px",
-		"overflow: hidden auto":                            "overflow-x:hidden",
-		"overflow-inline: clip":                            "overflow-x:clip",
+		"overflow: hidden auto":                            "overflow-x:hidden overflow-y:auto",
+		"overflow: clip":                                   "overflow-x:clip overflow-y:clip",
+		"overflow-inline: clip; overflow-block: auto":      "overflow-x:clip overflow-y:auto",
 		"inset: 1px":                                       "left:1px right:1px",
 		"inset: 1px 2px 3px 4px":                           "left:4px right:2px",
 		"inset-inline: 1px 2px; inset-inline-end: 3px":     "left:1px right:3px",
@@ -139,10 +140,11 @@ func TestShape(t *testing.T) {
 		"place-items: center start":                        "align-items:center justify-items:start",
 		"place-self: center":                               "align-self:center justify-self:center",
 		"flex-flow: column wrap":                           "flex-direction:column flex-wrap:wrap",
-		"flex: 1":                                          "flex-basis:0 flex-shrink:1",
-		"flex: 0 0 calc(1px + 1%)":                         "flex-basis:calc(1px + 1%) flex-shrink:0",
-		"flex: auto":                                       "flex-basis:auto flex-shrink:1",
-		"flex: none":                                       "flex-basis:auto flex-shrink:0",
+		"flex: 1":                                          "flex-basis:0 flex-grow:1 flex-shrink:1",
+		"flex: 0 0 calc(1px + 1%)":                         "flex-basis:calc(1px + 1%) flex-grow:0 flex-shrink:0",
+		"flex: auto":                                       "flex-basis:auto flex-grow:1 flex-shrink:1",
+		"flex: initial":                                    "flex-basis:auto flex-grow:0 flex-shrink:1",
+		"flex: none":                                       "flex-basis:auto flex-grow:0 flex-shrink:0",
 		"text-wrap: balance":                               "white-space:normal",
 		"white-space: pre; text-wrap: nowrap":              "white-space:nowrap",
 		"grid-template-columns: repeat(2, minmax(0, 1fr)); display: block": "display:block grid-template-columns:repeat(2, minmax(0, 1fr))",
@@ -176,6 +178,9 @@ func TestSelectors(t *testing.T) {
 		`a:hover:not(.b, i) :root`:          "a:hover:not…  html:root…",
 		`#top [data-x="y z"] p[title]`:      "#top…  @data-x[y z]…  p@title…",
 		`.a, `:                              ".a",
+		`>, a > , :is(>)`:                   "a",
+		`p[type='text' i]:focus`:            "p@type=text:focus…",
+		`p:has(> a:focus):not(b) i`:         "p:has(> a:focus):not…  i",
 	} {
 		var got []string
 		for _, parts := range selectors(list) {
@@ -193,6 +198,9 @@ func TestSelectors(t *testing.T) {
 				}
 				for _, name := range p.attrs {
 					out += "@" + name
+				}
+				if p.typeIs != "" {
+					out += "=" + p.typeIs
 				}
 				if p.words != nil {
 					out += "[" + strings.Join(p.words, "|") + "]"

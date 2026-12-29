@@ -38,6 +38,9 @@ func TestParse(t *testing.T) {
 		{"--jobs 4 -v=2 x", "words=x unknown=--jobs 4 unknown=-v=2"},
 		{"--minfy", "there is no option --minfy; did you mean -minify?"},
 		{"-ouptut out.css", "there is no option -ouptut; did you mean -output?"},
+		{"-i in.css -oout.css", "there is no option -oout.css; did you mean -o out.css?"},
+		{"-i./in.css", "there is no option -i./in.css; did you mean -i ./in.css?"},
+		{"-out -i in.css", "in=in.css unknown=-out"},
 		{"-i in.css -h", "help"},
 		{"build --help", "help"},
 	} {

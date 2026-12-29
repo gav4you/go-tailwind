@@ -184,14 +184,58 @@ var directiveRe = lazyregexp.New(`^[^\s=>{"'/]+`)
 // declareRe matches what comes before the name of a new variable.
 var declareRe = lazyregexp.New(`\b(?:var|let|const)\s+$`)
 
+// names returns the matches of nameRe. The expression takes long for a whole file, and a
+// name is short. So this looks for the word first, and then the expression only gets what
+// can be a part of the match.
+func names(src string) (all [][]int) {
+	words := [...]string{"lass", "LASS", "cls", "Cls"}
+	next := [len(words)]int{-1, -1, -1, -1} // where each of them is
+	for pos := 0; ; {
+		word := len(src)
+		for i := range words {
+			if next[i] < pos {
+				next[i] = len(src)
+				if n := strings.Index(src[pos:], words[i]); n >= 0 {
+					next[i] = pos + n
+				}
+			}
+			word = min(word, next[i])
+		}
+		if word == len(src) {
+			return all
+		}
+		start, end := word, word
+		for start > pos && isInName(src[start-1]) {
+			start--
+		}
+		for end < len(src) && isInName(src[end]) {
+			end++
+		}
+		after := end
+		for after < len(src) && strings.IndexByte("\"']? \t\n\f\r:=+>", src[after]) >= 0 {
+			after++
+		}
+		pos = end
+		if m := nameRe.FindStringSubmatchIndex(src[start:after]); m != nil {
+			for i := range m {
+				m[i] += start
+			}
+			all = append(all, m)
+			pos = m[1]
+		}
+	}
+}
+
+// isInName reports whether the first part of nameRe matches c.
+func isInName(c byte) bool {
+	return isNameByte(c) && c < 0x80 || c == '-' || c == ':' || c == '.' || c == '@' || c == '['
+}
+
 // named reads the values of attributes, fields and variables named for classes.
 func (f *finder) named() {
-	if !strings.Contains(f.src, "lass") && !strings.Contains(f.src, "LASS") && !strings.Contains(f.src, "cls") && !strings.Contains(f.src, "Cls") {
-		return // most files of a project, without the time the expression takes
-	}
 	defer func() { f.value, f.when = 0, Always }()
 	variables := map[string]int{} // where the values start that they are declared with
-	for _, m := range nameRe.FindAllStringSubmatchIndex(f.src, -1) {
+	for _, m := range names(f.src) {
 		before, op, p := f.src[m[2]:m[3]], f.src[m[4]:m[5]], m[1]
 		if p >= len(f.src) || f.done[p] {
 			continue
@@ -746,23 +790,44 @@ func (f *finder) skipSpace(p int) int {
 
 // ---- any other quoted text ----
 
-var quotedRe = []*lazyregexp.Regexp{
-	lazyregexp.New(`"(?:[^"\\\n]|\\.)*"`),
-	lazyregexp.New(`'(?:[^'\\\n]|\\.)*'`),
-	lazyregexp.New("`[^`]*`"),
+// stringFrom returns where the first string from pos on starts and ends, without its
+// quotes. In a "..." or '...' a backslash can come before anything but a new line, and
+// only the ones in backquotes go on there. The result is -1 when there is none.
+func stringFrom(src string, pos int, quote byte) (start, end int) {
+	start = -1 // or where the text starts that is being read
+	for i := pos; i < len(src); i++ {
+		switch c := src[i]; {
+		case start < 0:
+			n := strings.IndexByte(src[i:], quote)
+			if n < 0 {
+				return -1, -1
+			}
+			i += n
+			start = i + 1
+		case c == quote:
+			return start, i
+		case quote == '`':
+		case c == '\n':
+			start = -1
+		case c == '\\':
+			if i++; i < len(src) && src[i] == '\n' {
+				start = -1
+			}
+		}
+	}
+	return -1, -1
 }
 
 // quoted reads the strings that nothing above did.
 func (f *finder) quoted() {
 	var single []Word
-	for _, re := range quotedRe {
-		for _, m := range re.FindAllStringIndex(f.src, -1) {
-			start, end := m[0]+1, m[1]-1
+	for _, quote := range []byte("\"'`") {
+		for start, end := stringFrom(f.src, 0, quote); start >= 0; start, end = stringFrom(f.src, end+1, quote) {
 			text := f.src[start:end]
-			if !strings.Contains(text, "-") || f.read(m[0], m[1]) {
+			if !strings.Contains(text, "-") || f.read(start-1, end+1) {
 				continue
 			}
-			ps := f.glued(start, end, f.gluedBefore(m[0]), f.operator(m[1]) == "+" && f.gluedAfter(m[1]))
+			ps := f.glued(start, end, f.gluedBefore(start-1), f.operator(end+1) == "+" && f.gluedAfter(end+1))
 			if len(strings.Fields(text)) > 1 {
 				f.add(Text, f.words(ps, Text), nil)
 				continue

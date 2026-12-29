@@ -12,33 +12,105 @@ import (
 
 // box is an element of a page.
 type box struct {
-	page       string // the file
+	*doc
 	tag, text  string // text is the whole start tag
 	start, end int    // of the start tag
 	inside     int    // where what is in it ends
 	classes    []classfind.Word
-	around     *box // the element that it is in, or nil
-	isUnsure   bool // it isn't known how it is laid out
-	isBound    bool // nor whether it has other classes than these
-	isOpen     bool // nor where it ends
+	perhaps    []classfind.Word // those that it has under a condition, as far as a page says so
+	around     *box             // the element that it is in, or nil
+	isUnsure   bool             // it isn't known how it is laid out
+	isBound    bool             // nor whether it has other classes than these
+	isOpen     bool             // nor where it ends
+	hash       uint64
 }
 
 var (
-	// boxRe matches what says where an element is: tags, the components of templ, with
-	// what is in them behind it, and where a new template starts.
-	boxRe  = lazyregexp.New(`<(/?)([a-zA-Z.:][\w.:-]*)|(@[a-zA-Z_][\w.]*)|(?m:^templ [^\n]*\{)|\{\{-?\s*define\b`)
 	wordRe = lazyregexp.New(`[\w)\]]$`)
 	// asChildRe matches how a component for React or Vue is told to give its classes to
 	// the element in it: <Button asChild><a>
 	asChildRe = lazyregexp.New(`\s(?:asChild|as-child|:?as=(?:\{(?:React\.)?Fragment\}|"template"))`)
+	defineRe  = lazyregexp.New(`^\{\{-?\s*define\b`)
 )
 
-// boxes returns the elements of a page.
-func boxes(page, src string) (all []*box) {
-	ext := filepath.Ext(page)
+// mark is what says where an element is.
+type mark struct {
+	kind       markKind
+	name       string // of the tag
+	start, end int
+}
+
+type markKind int
+
+const (
+	startTag  markKind = iota + 1
+	endTag             // </div>
+	component          // @card.Card, one of templ with what is in it behind it
+	template           // where a new one starts: templ Card() { or {{define "card"}}
+)
+
+// nextMark returns the first mark from pos on. Its kind is 0 when there is none.
+func nextMark(src string, pos int) mark {
+	for i := pos; i < len(src); i++ {
+		switch src[i] {
+		case '<':
+			kind, start := startTag, i+1
+			if strings.HasPrefix(src[start:], "/") {
+				kind, start = endTag, start+1
+			}
+			if end := wordEnd(src, start, ".:-"); end > start && strings.IndexByte("0123456789_-", src[start]) < 0 {
+				return mark{kind, src[start:end], i, end}
+			}
+		case '@':
+			if end := wordEnd(src, i+1, "."); end > i+1 && strings.IndexByte("0123456789.", src[i+1]) < 0 {
+				return mark{component, "", i, end}
+			}
+		case '{':
+			if strings.HasPrefix(src[i:], "{{") {
+				if start := defineRe.FindString(src[i:]); start != "" {
+					return mark{template, "", i, i + len(start)}
+				}
+			}
+		case 't':
+			if strings.HasPrefix(src[i:], "templ ") && (i == 0 || src[i-1] == '\n') {
+				line, _, _ := strings.Cut(src[i:], "\n")
+				if n := strings.LastIndexByte(line, '{'); n >= 0 {
+					return mark{template, "", i, i + n + 1}
+				}
+			}
+		}
+	}
+	return mark{}
+}
+
+// wordEnd returns where the letters, digits and others end that start at pos.
+func wordEnd(src string, pos int, others string) int {
+	for pos < len(src) && (isWord(src[pos]) && src[pos] < 0x80 || strings.IndexByte(others, src[pos]) >= 0) {
+		pos++
+	}
+	return pos
+}
+
+// boxes returns the elements of a text, and that without the comments. It is asked for the
+// same one several times in a row.
+func (c *checker) boxes(d *doc) (plain string, all []*box) {
+	if c.boxed.doc != d {
+		if c.boxed.doc, c.boxed.plain = d, d.src; d.page != nil {
+			c.boxed.all = c.elements(d)
+		} else {
+			c.boxed.plain = classfind.WithoutComments(d.src)
+			c.boxed.all = boxes(d, c.boxed.plain)
+		}
+	}
+	return c.boxed.plain, c.boxed.all
+}
+
+// boxes returns the elements of a file. src is its text without the comments.
+func boxes(d *doc, src string) (all []*box) {
+	ext := filepath.Ext(d.file)
 	var open []*box
 	add := func(b *box) {
-		b.page = page
+		b.doc = d
 		if len(open) > 0 {
 			b.around = open[len(open)-1]
 		}
@@ -53,31 +125,28 @@ func boxes(page, src string) (all []*box) {
 		open = open[:i]
 	}
 	at := 0
-	for _, m := range boxRe.FindAllStringSubmatchIndex(src, -1) {
-		if m[0] < at {
-			continue
-		}
-		for len(open) > 0 && open[len(open)-1].tag == "" && open[len(open)-1].inside <= m[0] {
+	for m := nextMark(src, 0); m.kind > 0; m = nextMark(src, min(at, len(src))) {
+		for len(open) > 0 && open[len(open)-1].tag == "" && open[len(open)-1].inside <= m.start {
 			open = open[:len(open)-1]
 		}
-		switch {
-		case m[6] >= 0: // @card.Card(props) { ... }
+		at = m.end
+		switch tag := m.name; m.kind {
+		case component: // @card.Card(props) { ... }
 			if ext != ".templ" {
 				continue
 			}
-			if at = m[1]; at < len(src) && src[at] == '(' {
+			if at < len(src) && src[at] == '(' {
 				at = closing(src, at, true) + 1
 			}
 			if rest := strings.TrimLeft(src[min(at, len(src)):], " \t"); strings.HasPrefix(rest, "{") {
 				at = len(src) - len(rest)
-				b := &box{start: m[0], end: at + 1, inside: closing(src, at, false), isUnsure: true}
+				b := &box{start: m.start, end: at + 1, inside: closing(src, at, false), isUnsure: true}
 				add(b)
 				open = append(open, b)
 			}
-		case m[4] < 0:
-			leave(0, m[0])
-		case m[2] < m[3]:
-			tag := src[m[4]:m[5]]
+		case template:
+			leave(0, m.start)
+		case endTag:
 			i := len(open) - 1
 			for i >= 0 && open[i].tag != tag && open[i].tag != "" {
 				i--
@@ -88,18 +157,17 @@ func boxes(page, src string) (all []*box) {
 				}
 				continue
 			}
-			open[i].inside = m[0]
-			leave(i+1, m[0])
+			open[i].inside = m.start
+			leave(i+1, m.start)
 			open = open[:i]
-		default:
-			tag := src[m[4]:m[5]]
+		case startTag:
 			_, isKnown := displayOf[tag]
-			text := tagFrom(src, m[0])
-			if at = m[0] + len(text) + 1; at > len(src) || src[at-1] != '>' || !isKnown && wordRe.MatchString(src[max(0, m[0]-1):m[0]]) {
-				at = m[1] // a comparison, or a type as in useState<string>
+			text := tagFrom(src, m.start)
+			if at = m.start + len(text) + 1; at > len(src) || src[at-1] != '>' || !isKnown && wordRe.MatchString(src[max(0, m.start-1):m.start]) {
+				at = m.end // a comparison, or a type as in useState<string>
 				continue
 			}
-			b := &box{page: page, tag: tag, text: src[m[0]:at], start: m[0], end: at, inside: at}
+			b := &box{doc: d, tag: tag, text: src[m.start:at], start: m.start, end: at, inside: at}
 			b.read(text)
 			add(b)
 			b.isUnsure = b.isUnsure || b.around != nil && asChildRe.MatchString(b.around.text)
@@ -166,12 +234,10 @@ func (b *box) read(tag string) {
 	}
 	b.isBound = len(attr) > 1 || len(anyClassRe.FindAllStringIndex(tag, 2)) != len(attr) || boundRe.MatchString(tag) ||
 		len(attr) == 0 && isPartly(tag) ||
-		len(attr) == 1 && isPartly(tag[:attr[0][0]]) && !wholeRe.MatchString(b.page) // of two attributes a browser takes the first
+		len(attr) == 1 && isPartly(tag[:attr[0][0]]) && !wholeRe.MatchString(b.file) // of two attributes a browser takes the first
 	_, isKnown := displayOf[b.tag]
 	b.isUnsure = !isKnown || b.isBound || isPartly(tag) || strings.HasPrefix(b.tag, "t") && widthIs.MatchString(tag)
-	if style := styleIsRe.FindStringSubmatch(tag); style != nil && (!strings.Contains(style[1], ":") || wideRe.MatchString(style[1])) {
-		b.isUnsure = true
-	}
+	b.isUnsure = b.isUnsure || hasWideStyle(tag)
 	if b.isBound || len(attr) == 0 {
 		return
 	}
@@ -181,6 +247,26 @@ func (b *box) read(tag string) {
 		b.classes = append(b.classes, classfind.Word{Text: name, Pos: b.start + start})
 		start += len(name)
 	}
+}
+
+// addNames adds those of an element's classes that Tailwind has.
+func (c *checker) addNames(names map[string]bool, b *box) {
+	for _, words := range [][]classfind.Word{b.classes, b.perhaps} {
+		for _, w := range words {
+			if c.Has(w.Text) && c.Exists(w.Text) {
+				names[w.Text] = true
+			}
+		}
+	}
+}
+
+// hasWideStyle reports whether the style attribute of an element can say how wide it gets.
+func hasWideStyle(tag string) bool {
+	if !strings.Contains(tag, "style") {
+		return false
+	}
+	style := styleIsRe.FindStringSubmatch(tag)
+	return style != nil && (!strings.Contains(style[1], ":") || wideRe.MatchString(style[1]))
 }
 
 var (

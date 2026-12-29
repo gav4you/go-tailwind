@@ -21,7 +21,12 @@ type (
 	// []any: a config can read it, but not change it, because others have it too.
 	jsList struct {
 		items  []any
-		frozen bool // by Object.freeze()
+		twin   *[]any // the engine's list, see jstheme.go
+		stale  bool   // that has not got a change yet
+		part   bool   // the config did not make this list, but got it from Tailwind
+		frozen bool   // by Object.freeze()
+		// css says that these are the nodes of a CSS node, which only its methods change.
+		css bool
 		// holes says that items were left out, as in [, 1] or Array(3). They read
 		// as undefined, but some methods pass over them. left has their indexes if
 		// an assignment beyond the end made all of them, else nil.
@@ -30,8 +35,6 @@ type (
 		// props are the properties besides the items, or nil: those that the config gave
 		// the list, and those that a match has, such as its index.
 		props *Obj
-		// css says that these are the nodes of a CSS node, which only its methods change.
-		css bool
 	}
 	// jsIter gives one value after the other, once: list.entries().
 	jsIter struct{ next func() (v any, ok bool) }
@@ -858,6 +861,9 @@ func (m *jsModule) changes(at jsread.Stmt, v any, name string) {
 			m.unsupported(at, "changing a color that Tailwind's own theme uses")
 		}
 		if x.own {
+			if x.twin != nil && !x.stale {
+				m.run.changing(m, at, x)
+			}
 			return
 		}
 	case *jsList:
@@ -865,6 +871,9 @@ func (m *jsModule) changes(at jsread.Stmt, v any, name string) {
 			m.unsupported(at, "changing the list of nodes that a CSS node has")
 		}
 		if !x.frozen {
+			if x.twin != nil && !x.stale {
+				m.run.changing(m, at, x)
+			}
 			return
 		}
 	case *jsFunc, *jsPluginWithOptions:

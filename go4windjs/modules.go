@@ -46,8 +46,9 @@ type module struct {
 	forRequire *goja.Object        // what require() gives for an ES module in Node
 	imports    map[string][]string // the names that such a module imports, by module
 	loaded     bool
-	order      []string // of its exports, when that matters (exportOrder)
-	own        []string // of its exports in Node, those that are not from another module
+	uses       map[string]string // the files that it has found, by the names that it has for them
+	order      []string          // of its exports, when that matters (exportOrder)
+	own        []string          // of its exports in Node, those that are not from another module
 
 	// Where the code that runs is in the file: shift is the number of columns
 	// before the file's text on the first line, or sourceMap has it.
@@ -109,6 +110,11 @@ func (e *engine) jsonDefault(m *module) {
 }
 
 func (e *engine) find(from *module, name string, isImport bool) (file string, src []byte) {
+	defer func(name string) {
+		if src != nil && from.uses != nil {
+			from.uses[name] = file
+		}
+	}(name)
 	if strings.HasPrefix(name, "file:") {
 		name = e.filePath(name)
 	}
@@ -143,7 +149,10 @@ func (e *engine) notFound(from *module, name string) {
 
 // load runs a file, or reads it when it is JSON.
 func (e *engine) load(file string, src []byte, by loader) *module {
-	m := &module{file: file, name: jsmodule.RelPath(file), object: e.vm.NewObject(), loader: by, saysES: e.v4 && jsmodule.SaysES(src)}
+	m := &module{
+		file: file, name: jsmodule.RelPath(file), object: e.vm.NewObject(), loader: by,
+		saysES: e.v4 && jsmodule.SaysES(src), uses: map[string]string{},
+	}
 	modules := e.modules
 	if by == node {
 		modules = e.natives
@@ -330,7 +339,7 @@ func (e *engine) compileES(m *module, id, src string) goja.Value {
 		Banner:         banner,
 		Footer:         footer,
 		Define:         define,
-		Supported:      map[string]bool{"dynamic-import": false, "exponent-operator": false},
+		Supported:      map[string]bool{"async-generator": false, "dynamic-import": false, "exponent-operator": false},
 		TsconfigRaw:    tsconfig,
 		LogLevel:       api.LogLevelSilent,
 	})
@@ -829,11 +838,14 @@ func (e *engine) builtin(from *module, name string) *builtin {
 func (e *engine) replaceable(from *module, name string) bool {
 	daisyui := name == "daisyui" || strings.HasPrefix(name, "daisyui/")
 	if e.ownPlugins && (daisyui || strings.HasPrefix(name, "@tailwindcss/")) {
-		if name == "daisyui" || !daisyui {
-			return false
+		port := tailwind.FindPort(name)
+		if daisyui {
+			port = tailwind.FindPort("daisyui")
 		}
-		_, ok := tailwind.FindPort("daisyui").Other(e.readFile, filepath.Dir(from.file))
-		return ok // the themes in it can be others
+		if port != nil {
+			_, other := port.Other(e.readFile, filepath.Dir(from.file))
+			return other
+		}
 	}
 	plugins := tailwind.PluginNames
 	if e.v4 {
@@ -875,6 +887,10 @@ func (e *engine) newBuiltin(name string) goja.Value {
 		exports := e.toJS(v)
 		if o, ok := v.(*tailwind.Obj); ok && o.Has("default") {
 			e.markES(exports.(*goja.Object))
+			if strings.TrimSuffix(name, ".js") == flattenColors {
+				f, _ := o.Get("default")
+				set(exports.(*goja.Object), "default", e.flattenColors(f.(tailwind.JSFunc)))
+			}
 		}
 		return exports
 	}
@@ -885,6 +901,18 @@ func (e *engine) newBuiltin(name string) goja.Value {
 		return e.postcssPlugin(name)
 	}
 	return nil
+}
+
+const flattenColors = "tailwindcss/lib/util/flattenColorPalette"
+
+// flattenColors is that helper of Tailwind, whose result has the functions that it gets.
+func (e *engine) flattenColors(flatten tailwind.JSFunc) goja.Value {
+	return e.function("default", func(c goja.FunctionCall) goja.Value {
+		colors := flatten(e.argument(c.Argument(0)))
+		defer func(was bool) { e.giving4 = was }(e.giving4)
+		e.giving4 = true
+		return e.toJS(colors)
+	})
 }
 
 // markES marks exports as those of an ES module, as compilers do.

@@ -14,6 +14,7 @@ import (
 	"sync"
 
 	"github.com/gav4you/go4wind/internal/jssort"
+	"github.com/gav4you/go4wind/internal/jsstyle"
 	"github.com/gav4you/go4wind/internal/lazyregexp"
 )
 
@@ -492,7 +493,7 @@ func dynamicPlugins() map[string]Plugin {
 			if o, ok := options.(*Obj); ok {
 				for _, k := range []string{"lineHeight", "letterSpacing", "fontWeight"} {
 					if v, ok := o.Get(k); ok {
-						out.Set(dashify(k), v)
+						out.Set(jsstyle.Dashify(k), v)
 					}
 				}
 			} else if options != nil {

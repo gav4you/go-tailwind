@@ -121,7 +121,7 @@ func (c *class) free(v *setting, others []*class) bool {
 			return true // that one sets it, too
 		}
 		needed = needed || slices.Contains(o.reads, v.name) && slices.ContainsFunc(o.sets, func(q setting) bool {
-			return q.what != 0 && q.gives != 0 && c.sets.has(q.what)
+			return q.what != 0 && q.gives != 0 && (c.sets.has(q.what) || c.vars.has(q.what))
 		})
 	}
 	return !needed

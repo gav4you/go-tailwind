@@ -53,6 +53,7 @@ type (
 		props   *Obj
 		methods jsMethods
 		partly  bool                // JavaScript has more properties than these
+		helper  bool                // it is one that a module of Tailwind exports
 		library bool                // it is JavaScript's own: libraryNames has the names of all
 		v8      bool                // it is not written in JavaScript, as some of Node are, so its text is known
 		names   []string            // what Object.getOwnPropertyNames() lists before props; nil: not known

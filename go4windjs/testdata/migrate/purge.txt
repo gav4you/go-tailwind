@@ -18,7 +18,7 @@ module.exports = {
 -- node_modules/split-text/package.json --
 { "name": "split-text" }
 -- node_modules/split-text/index.js --
-exports.split = (text) => text.split(/[.\s]/)
+exports.split = new Function('text', 'return text.split(/[.\\s]/)')
 -- new --
 // tailwind.config.js:7: go4wind can't read extractors, so they are left out
 module.exports = {

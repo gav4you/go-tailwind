@@ -277,7 +277,7 @@ func isNegated(p string) bool { return strings.HasPrefix(p, "!") && !strings.Has
 func globStart(dir, p string) (base string, rest []string) {
 	drive := filepath.VolumeName(p)
 	base, rest = splitGlob(p[len(drive):])
-	return jsmodule.From(dir, drive+base), rest
+	return jsmodule.OnDisk(jsmodule.From(dir, drive+base)), rest
 }
 
 // splitQuestionMark is for Windows, where no file has a "?" in its name, and fast-glob
@@ -303,6 +303,9 @@ var braceRangeRe = lazyregexp.New(`(^|[^\\])\{[^{},/]*\.\.[^{},/]*\}`)
 
 func newGlob(base string, rest []string, dot bool) (*glob, error) {
 	g := &glob{root: filepath.VolumeName(base), dot: dot}
+	if archive, _, isIn := strings.Cut(filepath.ToSlash(base), ".zip/"); isIn { // a package from Yarn
+		g.root = base[:len(archive)+len(".zip")]
+	}
 	for _, n := range strings.Split(filepath.ToSlash(base[len(g.root):]), "/") {
 		if n != "" {
 			g.segs = append(g.segs, globSeg{lit: n})
@@ -423,7 +426,7 @@ func (w *globWalk) dir(path, real string, depth int, states []uint64) {
 	}
 	seen := map[string]bool{}
 	if read {
-		entries, _ := os.ReadDir(path + "/") // a folder that can't be read has no content
+		entries, _ := jsmodule.ReadDir(path + "/") // a folder that can't be read has no content
 		for _, e := range entries {
 			seen[e.Name()] = true
 			w.entry(path+"/"+e.Name(), real+"/"+e.Name(), e, depth, states)
@@ -434,7 +437,11 @@ func (w *globWalk) dir(path, real string, depth int, states []uint64) {
 			continue
 		}
 		seen[n.name] = true
-		if fi, err := os.Lstat(path + "/" + n.name); err == nil {
+		fi, err := os.Lstat(path + "/" + n.name)
+		if err != nil {
+			fi, err = jsmodule.Stat(path + "/" + n.name)
+		}
+		if err == nil {
 			w.entry(path+"/"+n.name, n.real, fs.FileInfoToDirEntry(fi), depth, states)
 		}
 	}

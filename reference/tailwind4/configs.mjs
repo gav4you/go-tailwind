@@ -7,6 +7,7 @@
 //   TAILWIND4_CONFIGS=/tmp/configs.json.gz go test -run TestConfigs ../../tailwind4 ../../go4windjs
 import fs from 'node:fs'
 import { gzipSync } from 'node:zlib'
+import { changed4 } from '../fuzz/changes.mjs'
 import { PACKAGES, config } from '../fuzz/configs.mjs'
 import { lines, random, words } from '../fuzz/random.mjs'
 import { PLUGINS } from '../fuzz/tailwind4.mjs'
@@ -388,7 +389,16 @@ function classes(r, configs, plugins) {
   })
 }
 
+/** A project whose plugins change the theme and more, see changes.mjs. */
+function changed(test, r) {
+  const { css, sources, builds } = changed4(r)
+  const modules = Object.entries(sources).map(([kind, source]) => ({ kind, id: `./${kind}.js`, from: '/base', base: '/base', source }))
+  return { test, css, base: '/base', sheets: [], modules, builds: builds.map((candidates) => ({ candidates })) }
+}
+
 function project(seed, i) {
+  const changes = random(seed ^ 0x6a09e667, i) // so that the other projects stay the same
+  if (changes.chance(0.1)) return changed(`${seed}-${i}`, changes)
   const r = random(seed, i)
   const own = r.chance(0.6)
   // Tailwind writes the source of a function where a plugin takes the colour for a text

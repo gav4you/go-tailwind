@@ -7,6 +7,30 @@ import (
 	"testing"
 )
 
+// TestLodashAsked has a package.json that asks for a version of lodash, which is not installed.
+func TestLodashAsked(t *testing.T) {
+	for _, c := range []struct {
+		pkg, asked string
+		inGo       bool
+	}{
+		{"lodash", "^4.17.21", true}, {"lodash", "^4.0.0", true}, {"lodash", "^4", true}, {"lodash", "~4.17.4", true}, {"lodash", "4.17.21", true},
+		{"lodash", "4.x", true}, {"lodash", "4", true}, {"lodash", "*", true}, {"lodash", "latest", true}, {"lodash", "workspace:*", true}, {"lodash", ">= 4.17", true},
+		{"lodash", "4.17.4", false}, {"lodash", "~4.16.0", false}, {"lodash", "^3.10.1", false}, {"lodash", "3.x", false}, {"lodash", "^5.0.0", false},
+		{"lodash.merge", "^4.6.2", true}, {"lodash.merge", "^4.0.0", true}, {"lodash.merge", "~4.6.0", true}, {"lodash.merge", "4.6.2", true},
+		{"lodash.merge", "4.6.1", false}, {"lodash.merge", "~4.5.0", false}, {"lodash.merge", "^3.0.0", false},
+	} {
+		read := readFiles(map[string]string{
+			"/p/package.json":       `{ "devDependencies": { "` + c.pkg + `": "` + c.asked + `" } }`,
+			"/p/tailwind.config.js": "module.exports = { x: typeof require('" + c.pkg + "') }",
+		})
+		if got, err := ReadConfigFile("/p/tailwind.config.js", read); (err == nil) != c.inGo {
+			t.Errorf("%s %s: %v", c.pkg, c.asked, err)
+		} else if x := got.lookup("x"); err == nil && x != "function" {
+			t.Errorf("%s %s: a %v", c.pkg, c.asked, x)
+		}
+	}
+}
+
 // TestLodashVersions tells the functions in Go from the file that a project has.
 // Values are in testdata/config-values/lodash.js and testdata/random/programs.json.gz.
 func TestLodashVersions(t *testing.T) {

@@ -243,7 +243,10 @@ type breakpoint struct{ name, width string }
 // breakpoints returns the breakpoints of the theme, the smallest one first.
 func (ds *designSystem) breakpoints() []breakpoint {
 	var list []breakpoint
-	for name, width := range ds.theme.namespace("--breakpoint").all() {
+	for name, width := range ds.theme.namespace("--breakpoint") {
+		if name == itself {
+			name = "null" // as Tailwind writes it into `--theme(--breakpoint-null)`
+		}
 		list = append(list, breakpoint{name, width})
 	}
 	sortBreakpoints(list)

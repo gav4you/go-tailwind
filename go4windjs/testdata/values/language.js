@@ -40,6 +40,7 @@ module.exports = {
     /(?<year>\d+)-(?<month>\d+)/.exec('2024-05').groups.month, 'sm:md:x'.match(/[\w-]+(?=:)/g), 'fooBar'.replace(/(?<=o)[A-Z]/, '_'), 'é'.normalize('NFD').length,
     [...'a\u{1f600}'].length, String.raw`a\n${1}`, 1_000, [1, 2, 3].at(-1), null ?? 'x', undefined?.a.b, `${[1, 2]}`,
     (() => { class A { static #n = 1; static get n() { return A.#n } static { A.m = 2 } } return [A.n, A.m] })(),
+    (() => { const seen = []; async function* f(n) { for (let i = 0; i < n; i++) { seen.push(i); yield i } } const all = f(2); all.next(); (async () => { for await (const x of f(1)) seen.push(x) })(); return [seen.join(), typeof all[Symbol.asyncIterator], f.name, f.length] })(),
     Array.from({ length: 3 }, (_, i) => i * 0.1), [0.1, 0.2].reduce((a, b) => a + b), (0.000001234).toString(), (1e21).toString(), (255).toString(16), (12.345).toFixed(2), (0.1).toPrecision(3),
   ],
   order: Object.keys({ b: 1, 10: 1, a: 1, 2: 1, '01': 1 }),

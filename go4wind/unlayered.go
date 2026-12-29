@@ -112,10 +112,11 @@ func (r *looseRule) tags() int {
 }
 
 // look notes the classes in a file that are on elements with rules in no layer.
-func (u *unlayered) look(c *checker, file, src string, lists []list) {
-	if u == nil || len(u.rules) == 0 || c.missing.isApart(file) {
+func (u *unlayered) look(c *checker, d *doc, lists []list) {
+	if u == nil || len(u.rules) == 0 || d.isApart {
 		return
 	}
+	src := d.src
 	line, at := 1, 0
 	for _, l := range lists {
 		for _, words := range runs(src, l.Words) {
@@ -132,7 +133,7 @@ func (u *unlayered) look(c *checker, file, src string, lists []list) {
 					}
 					line += strings.Count(src[at:w.Pos], "\n")
 					at = w.Pos
-					one = &use{class: w.Text, rules: rules, file: file, line: line}
+					one = &use{class: w.Text, rules: rules, file: d.file, line: line}
 					u.uses = append(u.uses, one)
 				}
 				u.seen[key+w.Text] = one
@@ -145,13 +146,13 @@ func (u *unlayered) look(c *checker, file, src string, lists []list) {
 }
 
 // isApart reports whether a page is in a folder such as docs, where pages can have a
-// stylesheet of their own.
-func (m *missing) isApart(file string) bool {
-	is := func(file string) bool {
-		rel, ok := m.rel(realSlashPath(file))
+// stylesheet of their own. name is what realSlashPath returns.
+func (m *missing) isApart(name string) bool {
+	is := func(name string) bool {
+		rel, ok := m.rel(name)
 		return ok && (filekind.IsTest(rel) || spareRe.MatchString(rel))
 	}
-	return is(file) && !is(m.o.Input)
+	return is(name) && !is(realSlashPath(m.o.Input))
 }
 
 // runs returns the words of a list in groups that are always on an element together.
@@ -203,7 +204,7 @@ func (u *unlayered) rulesFor(kind classfind.Kind, src string, words []classfind.
 
 const maxTag = 1 << 12 // how much of a tag can come before its class attribute
 
-var tagRe = lazyregexp.New(`<([a-zA-Z][\w.:-]*)`)
+var tagRe = lazyregexp.New(`^<([a-zA-Z][\w.:-]*)`)
 
 // elementAt returns the name of the element whose tag pos is in, or "" when that is not
 // certain.
@@ -218,12 +219,15 @@ func elementAt(src string, pos int) string {
 func tagAt(src string, pos int) (start int, name string, depth int) {
 	start = max(0, pos-maxTag)
 	src = src[start:pos]
-	tags := tagRe.FindAllStringSubmatchIndex(src, -1)
-	if tags == nil {
-		return 0, "", 0
+	open := len(src)
+	var tag []string
+	for tag == nil {
+		if open = strings.LastIndexByte(src[:open], '<'); open < 0 {
+			return 0, "", 0
+		}
+		tag = tagRe.FindStringSubmatch(src[open:])
 	}
-	last := tags[len(tags)-1]
-	for i := last[1]; i < len(src); i++ {
+	for i := open + len(tag[0]); i < len(src); i++ {
 		switch src[i] {
 		case '{':
 			depth++
@@ -239,7 +243,7 @@ func tagAt(src string, pos int) (start int, name string, depth int) {
 			}
 		}
 	}
-	return start + last[0], src[last[2]:last[3]], depth
+	return start + open, tag[1], depth
 }
 
 // problems returns one problem for each rule in no layer that wins against a class

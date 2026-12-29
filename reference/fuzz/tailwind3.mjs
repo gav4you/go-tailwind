@@ -12,6 +12,7 @@
 import fs from 'node:fs'
 import { createRequire } from 'node:module'
 import { gunzipSync, gzipSync } from 'node:zlib'
+import { changed3, restorer } from './changes.mjs'
 import { rewriter } from './damage.mjs'
 import { nextMinify } from './next.mjs'
 import { minify, mistaken } from './peers.mjs'
@@ -26,6 +27,9 @@ const FOR_4 = /@(?:theme|utility|variant|custom-variant|source|plugin|reference)
 
 /** Returns project number index of a seed: {name, config, css, extension, content}. */
 async function project(seed, index) {
+  const name = `${seed}-${index}`
+  const changes = random(seed ^ 0x6a09e667, index) // so that the other projects stay the same
+  if (changes.chance(0.06)) return { name, ...changed3(changes) }
   const { classNames } = await import('./classes.mjs')
   const { config } = await import('./configs.mjs')
   const { stylesheet } = await import('./sheets.mjs')
@@ -48,10 +52,10 @@ async function project(seed, index) {
   ])
   const extension = r.pick(['html', 'html', 'html', 'js', 'templ', 'go', 'vue', 'svelte', 'md'])
   const content = r.list(1, 4, () => around(r.list(1, 12, className))).join('')
-  return { name: `${seed}-${index}`, config: source, css, extension, content }
+  return { name, config: source, css, extension, content }
 }
 
-let runs = 0
+let runs = 0, restore
 
 /**
  * Adds what Tailwind gives for a project: the CSS of each pipeline, and of its
@@ -63,14 +67,18 @@ async function build(p) {
   const tailwindcss = require('tailwindcss')
   const { formatNodes } = require('tailwindcss/lib/cli/build/utils.js')
   const { loadAutoprefixer, loadPostcssImport } = require('tailwindcss/lib/cli/build/deps.js')
-  const module = { exports: {} }
-  if (p.config) new Function('module', 'require', p.config)(module, require)
-  // The page is given as text, so that nothing has to be written
-  const { content, ...config } = module.exports
-  config.content = { files: [{ raw: p.content, extension: p.extension }] }
-  // With the config and the stylesheet of the last run, Tailwind would go on with what
-  // it has from that one, and leave the rules in @layer where they are
-  const tailwind = () => tailwindcss({ ...config, run: runs++ })
+  // Plugins can change the config, and the theme that Tailwind itself has
+  restore ??= restorer(require('tailwindcss/stubs/config.full'), require('tailwindcss/defaultTheme'), require('tailwindcss/colors'))
+  const tailwind = () => {
+    restore()
+    const module = { exports: {} }
+    if (p.config) new Function('module', 'require', p.config)(module, require)
+    // The page is given as text, so that nothing has to be written
+    const content = { files: [{ raw: p.content, extension: p.extension }] }
+    // With the config and the stylesheet of the last run, Tailwind would go on with what
+    // it has from that one, and leave the rules in @layer where they are
+    return tailwindcss({ ...module.exports, content, run: runs++ })
+  }
   const run = (css, ...plugins) => postcss(plugins).process(css, { from: undefined })
   let built, crashed = false
   const attempt = async (error, make) => {

@@ -144,7 +144,7 @@ func FuzzEdits(f *testing.F) {
 		compare func(p *project, version int, tool string, options int) (different func(sheets []string) string)
 	}{
 		{4, "Builder", compareBuilder}, {4, "Watch", compareWatch},
-		{4, "vite", compareStdio}, {4, "webpack", compareStdio}, {4, "postcss", compareStdio},
+		{4, "vite", compareStdio}, {4, "webpack", compareStdio}, {4, "bundler", compareStdio}, {4, "postcss", compareStdio},
 		{3, "Builder", compareBuilder}, {3, "Watch", compareWatch}, {3, "postcss", compareStdio},
 	}
 	f.Fuzz(func(t *testing.T, choices []byte) {
@@ -173,6 +173,7 @@ func FuzzEdits(f *testing.F) {
 			}
 		}
 		os.Symlink("src/deep", p.path("linked"))
+		inYarn := map[string]string{} // the folders of packages
 		different := kind.compare(p, kind.version, kind.tool, next(16))
 
 		aside := t.TempDir()
@@ -221,6 +222,24 @@ func FuzzEdits(f *testing.F) {
 					return "take away node_modules/" + pkg
 				}
 				return "link node_modules/" + pkg + " to store/" + pkg + version
+			case 7: // with Yarn's Plug'n'Play, it is in a zip file, or its folder has another path
+				pkg, version := pick("pkg", "own"), pick("1", "2")
+				files := map[string]string{
+					"index.css": "@theme { --spacing-pkg: " + version + "ex; }",
+					"index.js":  "module.exports = ({ addUtilities }) => addUtilities({ '.own': { top: '" + version + "ex' } })",
+				}
+				folder := "yarn/" + pkg + version
+				if inYarn[pkg] = "./" + folder + ".zip/node_modules/" + pkg + "/"; next(2) == 0 {
+					p.write(folder+".zip", zipped(t, pkg, files))
+				} else {
+					inYarn[pkg] = "./yarn/__virtual__/" + pkg + "/1/" + folder + "/"
+					for name, text := range files {
+						p.write(folder+"/"+name, text)
+					}
+				}
+				takeAway("node_modules/" + pkg)
+				p.write(".pnp.cjs", plugAndPlay(inYarn))
+				return "take away node_modules/" + pkg + " and have it in " + inYarn[pkg]
 			}
 			text, how := pick(g.texts...), pick("write ", "write ", "remove and write ", "replace ", "replace by an older ")
 			path := p.path(name)
@@ -388,6 +407,11 @@ func compareStdio(p *project, version int, tool string, options int) func(sheets
 					req.Vite = &viteRequest{File: req.From, Environment: "client", SourceMap: options&4 != 0}
 				case "webpack":
 					req.Webpack = &webpackRequest{File: req.From, SourceMap: options&4 != 0}
+				case "bundler":
+					req.Bundler = &bundlerRequest{SourceMap: options&4 != 0}
+					if options&8 != 0 {
+						req.Bundler.Loaded = []string{p.path("src/a.html"), p.path("ignored/e.txt"), p.path("node_modules/own/main.js"), p.path("app.css")}
+					}
 				case "postcss":
 					req.CSS, req.Tree = "", treeOf(t, req.CSS, req.From)
 				}

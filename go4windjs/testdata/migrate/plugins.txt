@@ -37,7 +37,7 @@ const flat = (colors, name = '') => Object.entries(colors).reduce((all, [k, v]) 
 // Gives f(), in a way that go4wind can't.
 exports.next = (f) => new Function('f', 'return f()')(f)
 -- new --
-// tailwind.config.js:12: the plugin gives other CSS for grid-[0.5], grid-[4], pad-[#123456] and 10 more
+// tailwind.config.js:12: the plugin gives other CSS for grid-[0.5], grid-[4]
 module.exports = {
   content: [{ raw: 'btn hover:btn-lg tab-2 tab-[3] bar-a -bar-b clip-1 dot-red-500/50 box-1/half box-2 pick-a pick-b grid-[4] pad-sm' }],
   prefix: '',

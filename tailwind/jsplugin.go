@@ -463,6 +463,8 @@ func fromJS(v any) any {
 	switch x := v.(type) {
 	case Null:
 		return nil
+	case jsLinked:
+		return x.v
 	case JSFunc:
 		return ConfigFunc(func(a *FuncArgs) any {
 			if a.own != nil {

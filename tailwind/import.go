@@ -540,8 +540,8 @@ func applyImportMedia(bundle []*importStmt) {
 // ---- resolve ----
 
 // cssResolver is resolve with postcss-import's options: .css files, packages
-// in web_modules and node_modules, symlinks followed. It looks for a file by
-// reading it, so that Options.ReadFile hears of each place.
+// in web_modules and node_modules or from Yarn's Plug'n'Play, symlinks followed. It
+// looks for a file by reading it, so that Options.ReadFile hears of each place.
 type cssResolver struct {
 	read func(path string) ([]byte, error)
 }
@@ -571,9 +571,17 @@ func (r cssResolver) resolve(id, base string) (file, css string, ok bool) {
 			}
 		}
 		if dir == filepath.Dir(dir) {
-			return "", "", false
+			break
 		}
 	}
+	path := jsmodule.ReadFile(r.read).FromYarn(base, id)
+	if path == "" {
+		return "", "", false
+	}
+	if file, css, ok = r.named(id, path); !ok {
+		file, css, _ = r.asDirectory(path, 0)
+	}
+	return file, css, file != ""
 }
 
 // named looks for the file with this id and path. A slash at the end of an id says that it

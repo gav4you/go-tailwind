@@ -760,12 +760,16 @@ func (s *source) sets(written string, start, end, p int) (list []set, ok bool) {
 // literal or, if that is a number, may do so.
 func (s *source) compares(start, end int, written string, l literal) bool {
 	src, value := s.src[start:end], regexp.QuoteMeta(l.text())
+	isThere := strings.Contains(src, l.text()) // most are not, and an expression takes longer to find that out
 	switch l.kind {
 	case textPart:
+		if !isThere {
+			return false
+		}
 		value = "[\"'`]" + value + "[\"'`]"
 		return regexp.MustCompile(`(?:[=!]=\s*|\bcase\b[^:\n]*)` + value + `|` + value + `\s*[=!]=`).MatchString(src)
 	case numberPart:
-		if l.text() == "0" || regexp.MustCompile(`(?:[=!]=\s*|\bcase\b[^:\n]*\b)`+value+`\b`).MatchString(src) {
+		if l.text() == "0" || isThere && regexp.MustCompile(`(?:[=!]=\s*|\bcase\b[^:\n]*\b)`+value+`\b`).MatchString(src) {
 			return true
 		}
 		for _, m := range regexp.MustCompile(`\b`+regexp.QuoteMeta(written)+`\s*[<>]=?\s*([\w.]+)`).FindAllStringSubmatch(src, -1) {

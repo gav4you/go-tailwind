@@ -20,7 +20,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { gunzipSync, gzipSync } from 'node:zlib'
 
-const { EXAMPLES, randomProjects } = await import('../tailwind4/loading.mjs')
+const { EXAMPLES, isMistyped, randomProjects } = await import('../tailwind4/loading.mjs')
 const require = createRequire(import.meta.url)
 const { loadConfig } = require('tailwindcss/lib/lib/load-config')
 const resolveConfig = require('tailwindcss/resolveConfig')
@@ -92,6 +92,6 @@ if (process.env.OLDER_NODE) {
     const { config, files, error } = project
     return error && load({ config, files }, folder(i)).want ? { config, files, newer: true } : project
   })
-  write(projects.filter((project) => !isLenient(project) && !isStrange(project) && !importsItself(project)))
+  write(projects.filter((project) => !isMistyped(project) && !isLenient(project) && !isStrange(project) && !importsItself(project)))
 }
 fs.rmSync(root, { recursive: true })

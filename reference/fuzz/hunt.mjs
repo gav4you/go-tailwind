@@ -22,21 +22,25 @@ const root = path.join(here, '../..')
 
 // A comparison is a script that records what the real tool gives for count
 // random cases, and the Go test that reads the recording named by a variable. With two
-// packages, both have a test of that name. Those with builders have scripts in place of
+// packages, both have a test of that name. (With two tests, only go4windjs has the second,
+// which migrates the configs.) Those with builders have scripts in place of
 // the test, which build the recorded cases in Node with go4wind's plugins and the real ones.
-// The others are Go fuzz tests, which mostly look for crashes. minimize is how much
-// Go does to make each new input shorter: by default it spends up to a minute.
+// With a seed, the Go test makes the cases itself, from the seed in that variable, and has a
+// browser judge them, or compares two ways to write the same page. The others are Go fuzz
+// tests, which mostly look for crashes. minimize is how much Go does to make each new input
+// shorter: by default it spends up to a minute.
 const HUNTS = {
-  projects: { title: 'Tailwind 3: projects', script: 'tailwind3.mjs', count: 2000, cases: 'cases', pkg: ['go4wind', 'go4windjs'], test: 'TestRandomProjects', variable: 'TAILWIND3_CASES' },
+  projects: { title: 'Tailwind 3: projects', script: 'tailwind3.mjs', count: 2000, cases: 'cases', pkg: ['go4wind', 'go4windjs'], test: '(TestRandomProjects|TestRandomMigrate)', variable: 'TAILWIND3_CASES' },
   extractor: { title: 'Tailwind 3: class names in texts', script: 'extractor.mjs', count: 60000, cases: 'texts', pkg: 'tailwind', test: 'TestExtractorRandom', variable: 'EXTRACTOR_CASES' },
   globs: { title: 'Tailwind 3: file patterns', script: 'globs.mjs', count: 2000, cases: 'trees', pkg: 'tailwind', test: 'TestGlobFilesRandom', variable: 'GLOB_CASES' },
   imports: { title: 'Tailwind 3: stylesheets that import others', script: 'imports.mjs', count: 4000, cases: 'projects', pkg: 'tailwind', test: 'TestImportRandom', variable: 'IMPORT_CASES' },
-  loading3: { title: 'Tailwind 3: imports of plugins and configs', script: 'loading3.mjs', count: 1500, cases: 'projects', pkg: ['tailwind', 'go4windjs'], test: 'TestLoadingRandom', variable: 'TAILWIND3_LOADING' },
+  loading3: { title: 'Tailwind 3: imports of plugins and configs', script: 'loading3.mjs', count: 1500, cases: 'projects', pkg: ['tailwind', 'go4windjs'], test: '(TestLoadingRandom|TestLoadingMigrate)', variable: 'TAILWIND3_LOADING' },
   minified: { title: 'Tailwind 3: minified stylesheets', script: 'cssnano.mjs', count: 30000, cases: 'cases', pkg: 'tailwind', test: 'TestRandomMinify', variable: 'CSSNANO_CASES' },
   images: { title: 'Tailwind 3: images in minified stylesheets', script: 'images.mjs', count: 10000, cases: 'cases', pkg: 'internal/svgo', test: 'TestRandomImages', variable: 'IMAGE_CASES' },
   prefixes: { title: 'Tailwind 3: prefixes for the browsers of a project', script: 'autoprefixer.mjs', count: 20000, cases: 'cases', pkg: 'tailwind', test: 'TestRandomPrefixes', variable: 'AUTOPREFIXER_CASES' },
   classes: { title: 'Tailwind 4: class names', script: 'tailwind4.mjs', count: 3000, cases: 'cases', pkg: 'tailwind4', test: 'TestStylesheets', variable: 'TAILWIND4_STYLESHEETS' },
   stylesheets: { title: 'Tailwind 4: stylesheets', script: '../tailwind4/stylesheets.mjs', count: 6000, cases: 'cases', pkg: 'tailwind4', test: 'TestStylesheets', variable: 'TAILWIND4_STYLESHEETS' },
+  daisyui: { title: 'Tailwind 4: options and themes of daisyUI', script: '../tailwind4/daisyui-options.mjs', count: 1500, cases: 'cases', pkg: 'tailwind4', test: 'TestStylesheets', variable: 'TAILWIND4_STYLESHEETS' },
   optimize: { title: 'Tailwind 4: minified', script: '../tailwind4/optimize.mjs', count: 3000, cases: 'cases', pkg: 'internal/lightningcss', test: 'TestOptimize', variable: 'TAILWIND4_OPTIMIZE' },
   css: { title: 'Minifier: any CSS, for old browsers too', script: '../tailwind4/any-css.mjs', count: 30000, cases: 'cases', pkg: 'internal/lightningcss', test: 'TestOptimize', variable: 'TAILWIND4_OPTIMIZE' },
   texts: { title: 'Tailwind 4: scanned texts', script: '../tailwind4/texts.mjs', count: 60000, cases: 'texts', pkg: 'tailwind4/scanner', test: 'TestTexts', variable: 'TAILWIND4_TEXTS' },
@@ -47,12 +51,16 @@ const HUNTS = {
   loading: { title: 'Tailwind 4: imports of plugins and configs', script: '../tailwind4/loading.mjs', count: 1500, cases: 'projects', pkg: 'go4windjs', test: 'TestLoading', variable: 'TAILWIND4_LOADING' },
   reading: { title: 'Tailwind 4: imports of plugins and configs, without an engine', script: '../tailwind4/loading.mjs', count: 1500, cases: 'projects', pkg: 'tailwind4', test: 'TestLoading', variable: 'TAILWIND4_LOADING' },
   plugin3: { title: 'Tailwind 3: the plugin for PostCSS', script: 'tailwind3.mjs', count: 2000, cases: 'cases', builders: ['make-postcss-plugin-fixtures.cjs'], variable: 'TAILWIND3_CASES' },
-  plugins4: { title: 'Tailwind 4: the plugins for PostCSS, Vite and webpack', script: '../tailwind4/stylesheets.mjs', count: 6000, cases: 'cases', builders: ['tailwind4/make-postcss-fixtures.mjs', 'tailwind4/make-vite-fixtures.mjs', 'tailwind4/make-webpack-fixtures.mjs'], variable: 'TAILWIND4_STYLESHEETS' },
+  plugins4: { title: 'Tailwind 4: the plugins for PostCSS, Vite, webpack, Bun and esbuild', script: '../tailwind4/stylesheets.mjs', count: 6000, cases: 'cases', builders: ['tailwind4/make-postcss-fixtures.mjs', 'tailwind4/make-vite-fixtures.mjs', 'tailwind4/make-webpack-fixtures.mjs', 'tailwind4/make-bun-fixtures.mjs'], variable: 'TAILWIND4_STYLESHEETS' },
   programs: { title: 'Configs: programs', script: 'programs.mjs', count: 20000, cases: 'cases', pkg: ['tailwind', 'go4windjs'], test: 'TestConfigPrograms', variable: 'CONFIG_PROGRAMS' },
+  browser: { title: 'go4wind check: what a browser says', pkg: 'go4wind', test: 'TestInBrowser', seed: 'BROWSER_SEED' },
+  components: { title: 'go4wind check: pages cut into components', pkg: 'go4wind', test: 'TestCheckComponents', seed: 'COMPONENTS_SEED' },
+  live: { title: 'Live reload: pages of an app that changes', pkg: 'go4windhttp', test: 'TestLiveInBrowser', seed: 'LIVE_SEED' },
   build: { title: 'Crashes: Tailwind 3', pkg: 'tailwind', test: 'FuzzBuild' },
   config: { title: 'Crashes: tailwind.config.js', pkg: 'tailwind', test: 'FuzzReadConfig' },
   minify: { title: 'Crashes: minifier', pkg: 'internal/lightningcss', test: 'FuzzRun' },
   check: { title: 'Crashes: go4wind check, a file', pkg: 'internal/classfind', test: 'FuzzFind' },
+  pages: { title: 'Crashes: go4wind check, components', pkg: 'internal/templpages', test: 'FuzzPages' },
   judge: { title: 'Crashes: go4wind check, a class', pkg: 'internal/classcheck', test: 'FuzzJudge' },
   has: { title: 'Crashes: go4wind check, Tailwind 3', pkg: 'tailwind', test: 'FuzzHasClass' },
   merge: { title: 'Merging classes', pkg: 'go4windmerge', test: 'FuzzMerge' },
@@ -73,11 +81,11 @@ fs.mkdirSync(folder, { recursive: true })
 /**
  * Runs a program and returns {ok, output}. memory is the most that it may use,
  * as a part of what the machine has: without a limit, input that needs ever
- * more would take the machine down, and the results with it.
+ * more would take the machine down, and the results with it. 0 is for no limit.
  */
 function run(program, args, { memory = 1, env, cwd = root } = {}) {
   const limit = Math.floor(os.totalmem() * 0.8 * memory)
-  if (process.platform === 'linux') [program, args] = ['prlimit', [`--as=${limit}`, program, ...args]]
+  if (process.platform === 'linux' && limit) [program, args] = ['prlimit', [`--as=${limit}`, program, ...args]]
   const { status, error, stdout, stderr } = spawnSync(program, args,
     { cwd, env: { ...process.env, ...env }, encoding: 'utf8', maxBuffer: 1 << 30 })
   if (error) throw error
@@ -130,9 +138,23 @@ function compare(result, seed) {
     ? Array.from(output.matchAll(/^\d+ stylesheets, (\d+) not the same/gm), (m) => +m[1]).reduce((a, b) => a + b, 0)
     : output.match(new RegExp(`^ +--- FAIL: ${test}/`, 'gm'))?.length
   const different = counted || 1
-  const again = builders ? `node reference/${name}` : `go -C ${name} test -run ${test}`
+  const again = builders ? `node reference/${name}` : `go -C ${name} test -run '${test}'`
   const repeat = `node ${recorder} ${count} ${seed} /tmp/cases.json.gz && ${variable}=/tmp/cases.json.gz ${again}`
   result.differences.push({ different, repeat, output: output.slice(0, 5000) })
+}
+
+/** One round of a test that makes its own cases. */
+function judge(result, seed) {
+  const { pkg, test, seed: variable } = HUNTS[result.name]
+  const { ok, output } = run(binary(pkg), ['-test.run', `^${test}$`, '-test.v', '-test.timeout', '15m'],
+    { cwd: path.join(root, pkg), env: { [variable]: seed }, memory: 0 }) // a browser takes far more addresses than memory
+  const count = (what) => Array.from(output.matchAll(new RegExp(`(\\d+) ${what}`, 'g')), (m) => +m[1]).reduce((a, b) => a + b, 0)
+  result.compared += count('compared, ')
+  if (ok) return
+  const lines = output.replace(/^=== .*\n/gm, '')
+  const driver = process.env.WEBDRIVER ? `WEBDRIVER=${process.env.WEBDRIVER} ` : ''
+  fs.writeFileSync(path.join(folder, `${result.name}-${seed}.txt`), lines)
+  result.differences.push({ different: count('wrong, ') || 1, repeat: `${driver}${variable}=${seed} go test -run ${test} ./${pkg}`, output: lines.slice(0, 5000) })
 }
 
 /** Has Go look for input that crashes a program, for some milliseconds. */
@@ -151,16 +173,17 @@ function fuzz(result, time) {
   result.differences.push({ different: 1, repeat: `go test -run ${test}/${path.basename(input)} ./${pkg}`, output: `${pkg}/${input}:\n${text}\n${found}` })
 }
 
-const comparisons = results.filter(({ name }) => HUNTS[name].script)
-const fuzzers = results.filter(({ name }) => !HUNTS[name].script)
+const comparisons = results.filter(({ name }) => HUNTS[name].script || HUNTS[name].seed)
+const fuzzers = results.filter((result) => !comparisons.includes(result))
 fuzzers.forEach((result, i) => fuzz(result, (end - Date.now()) / (fuzzers.length - i + comparisons.length)))
 
 for (let round = 0, longest = 0, failed = 0; failed < ENOUGH && Date.now() + longest < end; round++) {
   const open = comparisons.filter(({ differences }) => differences.length < ENOUGH)
   if (!open.length) break
   const start = Date.now()
+  const result = open[round % open.length], once = HUNTS[result.name].seed ? judge : compare
   try {
-    compare(open[round % open.length], +seed + round)
+    once(result, +seed + round)
   } catch (error) {
     // The other rounds count, and the job is red in the end
     console.error(error.message)

@@ -32,6 +32,7 @@ func TestCommands(t *testing.T) {
 		"3 -i in.css -o out.css --map -":                         "an error, as for version 4",
 		"4 -i in.css -o out.css --map --minify":                  "the source map has the same places, but none twice, and the whole paths of the files",
 		"4 -i - -o out.css --map < in.css":                       "the name of the input in the source map has its folder, as for a file",
+		"4 -i in.css -oout.css":                                  "an error, as for version 3. Version 4 takes each letter for an option, and writes a file true",
 		"4 in.css -o out.css":                                    "the input file can come without -i, as for version 3",
 		"4 build in.css -o out.css":                              "the same",
 		"4 build -o out.css in.css --minify":                     "the same",
@@ -161,7 +162,7 @@ func TestMessages(t *testing.T) {
 		{"-i -", "go4wind: Tailwind 3, because stdin.css has no @import \"tailwindcss\" and nothing else of Tailwind\n" +
 			"go4wind: warning: stdin.css is empty, so the stylesheet is too. For Tailwind 4, write @import \"tailwindcss\"; in it\ngo4wind: 1 files, 1 candidates\n", 0},
 		{"-i - -silent < wrong.css", "go4wind: stdin.css:2:21: Cannot apply unknown utility class `b`", 1},
-		{"-i in.css -watch", "go4wind: -watch needs -o and cannot be used with -candidates, -postcss-plugin, -vite-plugin or -webpack-loader\n", 2},
+		{"-i in.css -watch", "go4wind: -watch needs -o and cannot be used with -candidates, -postcss-plugin, -vite-plugin, -webpack-loader or -bun-plugin\n", 2},
 		{"-i in.css --mimify", "go4wind: there is no option --mimify; did you mean -minify?\nRun go4wind -h for the options.\n", 2},
 		{"start", "go4wind: there is no command start\nRun go4wind -h for the options.\n", 2},
 		{"init -p", "go4wind: warning: ignoring -postcss, because go4wind needs no PostCSS config\n", 0},

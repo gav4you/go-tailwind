@@ -34,7 +34,10 @@ func unreleased(now []string, released string) map[string]*regexp.Regexp {
 				add(option, "(^|[ `|])-?"+option+`\b`)
 			}
 		case words[0] == "method": // method (*Styles) Merge(...string) string
-			add(words[2], "[.`]"+words[2]+`\b`)
+			// Errors have a method that tests call too, and a function can have the same name
+			if name := words[2]; name != "Error" && !strings.Contains(released, ", func "+name+"(") {
+				add(name, "[.`]"+name+`\b`)
+			}
 		case strings.Contains(what, " struct, "): // type Options struct, Dir string
 			if field := words[3]; !strings.Contains(released, " struct, "+field+" ") {
 				add(field, "`"+field+`\b|\b`+field+`:`)

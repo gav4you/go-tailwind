@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gav4you/go4wind/go4wind"
 	"github.com/gav4you/go4wind/internal/cssdiff"
@@ -151,6 +152,7 @@ func TestMigrateErrors(t *testing.T) {
 	for _, c := range []struct{ name, text, want string }{
 		{"a mistake in it", "module.exports = {\n  theme: a.b,\n}", "tailwind.config.js:2:10: ReferenceError: a is not defined"},
 		{"what is not data", "module.exports = { theme: { extend: { spacing: { a: new Date(0) } } } }", "tailwind.config.js: the config has something that is not data and that a config has no place for"},
+		{"a function in darkMode that go4wind can't run", "module.exports = { darkMode: ['variant', () => { throw new Error('a'.localeCompare('b', 'da')) }] }", "tailwind.config.js: go4wind can't run the function in darkMode"},
 		{"a plugin with a function as a value", "module.exports = { plugins: [Reflect.get([({ addUtilities }) => addUtilities({ '.a': { color: [() => {}] } })], 0)] }", "tailwind.config.js:1:172: a plugin has a function where Tailwind needs a plain value"},
 		{"a plugin of a package with one", "module.exports = { plugins: [require('tw-odd')] }", "tailwind.config.js: node_modules/tw-odd/index.js:1:42: a plugin has a function where Tailwind needs a plain value"},
 	} {
@@ -167,6 +169,32 @@ func TestMigrateErrors(t *testing.T) {
 	}
 	if _, err := Migrate("no such file.js"); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("error %v for a file that is not there", err)
+	}
+}
+
+// TestStopAfter stops a loop that has no end. The engine works again after it.
+func TestStopAfter(t *testing.T) {
+	e := newEngine(nil)
+	run := func(code string, after time.Duration) string {
+		defer e.stopAfter(after)()
+		v, err := e.vm.RunString(code)
+		if err != nil {
+			return err.Error()
+		}
+		return v.String()
+	}
+	for _, c := range []struct {
+		code  string
+		after time.Duration
+		want  string
+	}{
+		{"1 + 1", time.Hour, "2"},
+		{"for (;;) try { for (;;) {} } catch {}", 10 * time.Millisecond, "it takes too long"},
+		{"2 + 2", time.Hour, "4"},
+	} {
+		if got := run(c.code, c.after); !strings.Contains(got, c.want) {
+			t.Errorf("%s: %s, want %s", c.code, got, c.want)
+		}
 	}
 }
 

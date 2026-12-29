@@ -43,7 +43,10 @@ export default (options = {}) => {
   const servers = new Set() // Nuxt has two with the same plugin
   const untold = new Map() // the modules with new CSS that open pages don't know of, with their environments
   let timer
-  let builtAt, nextLook, signal, outputs // for `vite build --watch`
+  // For `vite build --watch`
+  const isBuilding = new Map() // for each environment with an open watcher, whether it builds right now
+  let builtAt, nextLook, signal, outputs
+  let lookTime = 10 // about how long one look for other classes takes
   const isWatched = ({ meta }) => config.command === 'build' && meta?.watchMode
   return plugin({
     name: 'go4wind',
@@ -92,7 +95,7 @@ export default (options = {}) => {
         said.set(id, answer.warnings)
         const scans = answer.globs.length > 0 || css.includes('@source') // a source that is not there yet has no glob
         sheets.set(`${name ?? ssr} ${id}`, { ...answer, id, environment: name, scans, build, start })
-        if (scans && watched) this.addWatchFile((signal ??= createSignal(config.root)))
+        if (scans && watched && (signal ??= createSignal(config.root))) this.addWatchFile(signal)
         if (!answer.unchanged) return { code: answer.css, map: answer.map ?? null }
       },
     },
@@ -120,32 +123,43 @@ export default (options = {}) => {
     },
     // `vite build --watch` builds again only when a file changes that it knows. So between
     // two builds this looks for other classes itself
-    buildStart: stopLooking,
+    buildStart() {
+      if (isWatched(this)) isBuilding.set(this.environment?.name, true)
+      stopLooking()
+    },
+    buildEnd() {
+      const { name } = this.environment ?? {}
+      if (isBuilding.has(name)) isBuilding.set(name, false)
+    },
     closeBundle: {
       order: 'post', // others can write files here
       sequential: true,
       handler() {
         builtAt = Date.now() + 100 // on Windows, the date of a file can be ahead of this clock
-        if (isWatched(this)) lookLater(1000)
+        lookLater(1000)
       },
     },
-    closeWatcher: stopLooking,
+    closeWatcher() {
+      isBuilding.delete(this.environment?.name)
+      lookLater(1000) // in SvelteKit it is the one for the browser, and that for the server stays open
+    },
   })
 
   function lookLater(ms) {
     stopLooking()
+    if (!isBuilding.size || [...isBuilding.values()].includes(true)) return
     const look = setTimeout(async () => {
       const start = Date.now()
-      const answers = await buildAgain([...sheets.values()].filter(({ scans, isTold }) => scans && !isTold))
+      const answers = await buildAgain([...sheets.values()].filter(({ scans, isTold, environment }) => scans && !isTold && isBuilding.has(environment)))
       const isNew = answers.some(hasNews)
-      const took = Date.now() - start // which is a long time if the computer slept
+      lookTime = Math.min(Math.max(10, Date.now() - start), 1.5 * lookTime) // one can take long because the computer is busy
       if (isNew) await sleep(200) // Vite can have noticed it as well
       if (nextLook !== look) return
       if (isNew) {
         change(signal)
         for (const [sheet] of answers) sheet.isTold = true // the build replaces it, if it is still in use
       }
-      lookLater(Math.min(Math.max(1000, 100 * took), 10000))
+      lookLater(Math.min(100 * lookTime, 10000))
     }, ms)
     look.unref?.() // Deno has none
     nextLook = look
@@ -233,25 +247,6 @@ const isUsed = (module) => Boolean(isBuilt(module) ?? module?.importers.size)
 const isBuilt = (module) => module?.transformResult ?? module?.ssrTransformResult // in Vite 5, the latter is the server's
 
 const fileOf = (id) => path.resolve(id.replace(/\?.*$/, ''))
-
-// createSignal makes a file that a build watches only to be told something. Nobody takes it
-// away when the build is stopped, so it has the same name each time
-function createSignal(root) {
-  let folder = os.tmpdir()
-  try {
-    folder = fs.realpathSync(folder) // on a Mac it is a link, and changes are reported for where it leads
-  } catch {}
-  const file = path.join(folder, 'go4wind-' + Buffer.from(root).toString('base64url').slice(-100))
-  change(file)
-  return file
-}
-
-function change(file) {
-  const { O_WRONLY, O_CREAT, O_TRUNC, O_NOFOLLOW } = fs.constants
-  try {
-    fs.writeFileSync(file, String(Date.now()), { flag: O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW }) // others can put a link there
-  } catch {} // without a folder for it, the next save has to do
-}
 
 // TypeScript would compare the plugin with the types of the project's version of
 // Vite.

@@ -9,6 +9,7 @@ import (
 	"errors"
 	"io"
 	"io/fs"
+	"iter"
 	"math"
 	"net/url"
 	"os"
@@ -63,6 +64,9 @@ func FromDisk(path string) ([]byte, error) {
 	}
 	f, err := os.Open(path)
 	if err != nil {
+		if f := openFromYarn(path); f != nil {
+			return readFromYarn(f, path)
+		}
 		return nil, Missing(err)
 	}
 	defer f.Close()
@@ -326,24 +330,36 @@ func (r ReadFile) resolve(dir, name string, how rules) (string, []byte) {
 	if root, p := r.scope(dir); p != nil && p.Name == pkg && p.Exports.set() {
 		return r.export(root, p, sub, how)
 	}
-	for ; ; dir = filepath.Dir(dir) {
-		if filepath.Base(dir) != "node_modules" {
-			root := filepath.Join(dir, "node_modules", filepath.FromSlash(pkg))
-			p := r.packageJSON(root)
-			if p != nil && p.Exports.set() {
-				return r.export(root, p, sub, how)
+	for root := range r.places(dir, pkg) {
+		p := r.packageJSON(root)
+		if p != nil && p.Exports.set() {
+			return r.export(root, p, sub, how)
+		}
+		file := filepath.Join(root, filepath.FromSlash(sub))
+		if how.exact && sub != "" {
+			if b := r.read(file); b != nil || p != nil { // require() goes on to the next one
+				return file, b
 			}
-			file := filepath.Join(root, filepath.FromSlash(sub))
-			if how.exact && sub != "" {
-				if b := r.read(file); b != nil || p != nil { // require() goes on to the next one
-					return file, b
-				}
-			} else if f, b := r.fileOrDirectory(file, name); b != nil {
-				return f, b
+		} else if f, b := r.fileOrDirectory(file, name); b != nil {
+			return f, b
+		}
+	}
+	return "", nil
+}
+
+// places are the folders where a package can be for the files in dir, the nearest one first.
+func (r ReadFile) places(dir, pkg string) iter.Seq[string] {
+	return func(yield func(string) bool) {
+		for up := dir; ; up = filepath.Dir(up) {
+			if filepath.Base(up) != "node_modules" && !yield(filepath.Join(up, "node_modules", filepath.FromSlash(pkg))) {
+				return
+			}
+			if up == filepath.Dir(up) {
+				break
 			}
 		}
-		if dir == filepath.Dir(dir) {
-			return "", nil
+		if folder := r.FromYarn(dir, pkg); folder != "" {
+			yield(folder)
 		}
 	}
 }
@@ -365,16 +381,8 @@ func packageOf(name string) (pkg, sub string) {
 // HasPackage reports whether the package of a module is installed for the files in dir.
 func (r ReadFile) HasPackage(dir, name string) bool {
 	pkg, _ := packageOf(name)
-	for pkg != "" {
-		if r.packageJSON(filepath.Join(dir, "node_modules", filepath.FromSlash(pkg))) != nil {
-			return true
-		}
-		if dir == filepath.Dir(dir) {
-			break
-		}
-		dir = filepath.Dir(dir)
-	}
-	return false
+	_, p := r.folder(dir, pkg)
+	return pkg != "" && p != nil
 }
 
 // baseStyles are the names of the file with Tailwind 3's base styles in its package.
@@ -491,17 +499,12 @@ func (r ReadFile) Folder(dir, name string) string {
 }
 
 func (r ReadFile) folder(dir, pkg string) (string, *packageJSON) {
-	for ; ; dir = filepath.Dir(dir) {
-		if filepath.Base(dir) != "node_modules" {
-			folder := filepath.Join(dir, "node_modules", filepath.FromSlash(pkg))
-			if p := r.packageJSON(folder); p != nil {
-				return folder, p
-			}
-		}
-		if dir == filepath.Dir(dir) {
-			return "", nil
+	for folder := range r.places(dir, pkg) {
+		if p := r.packageJSON(folder); p != nil {
+			return folder, p
 		}
 	}
+	return "", nil
 }
 
 // HasOtherTailwind reports whether name is a module of Tailwind that a file has

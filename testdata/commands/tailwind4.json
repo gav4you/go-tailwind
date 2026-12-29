@@ -141,6 +141,14 @@
 			}
 		},
 		{
+			"line": "-i in.css -oout.css",
+			"failed": false,
+			"stdout": "",
+			"files": {
+				"true": "/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */\n.block {\n  display: block;\n}\n.flex {\n  display: flex;\n}\n.grid {\n  display: grid;\n}\n.box {\n  margin: 0px;\n  .in & {\n    user-select: none;\n  }\n}\n"
+			}
+		},
+		{
 			"line": "-i in.css -o out.css --minify --minify",
 			"failed": false,
 			"stdout": "",

@@ -33,7 +33,12 @@ type Obj struct {
 	few   []any          // the value of each
 	many  map[string]any // the values by key in place of few, from maxFew+1 keys on
 	own   bool           // a config file made it, and can change it
-	js    *jsShape       // what else a config file gave it, or nil
+	stale bool           // a config file changed it, which its twin does not have yet
+	// outside means that this is a copy of an object in another JavaScript engine, see Twins.
+	outside bool
+	run     uint32   // whose twin it has, if it is the engine's
+	js      *jsShape // what else a config file gave it, or nil
+	twin    *Obj     // see jstheme.go
 }
 
 // maxFew is how many keys an object can have that is searched from the start. Most have
@@ -53,7 +58,9 @@ func NewObj(kv ...any) *Obj {
 	return o
 }
 
-// sizedObj makes an empty object with room for n keys.
+// SizedObj makes an empty object with room for n keys.
+func SizedObj(n int) *Obj { return sizedObj(n) }
+
 func sizedObj(n int) *Obj {
 	o := &Obj{}
 	if n > 0 {

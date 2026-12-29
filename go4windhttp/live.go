@@ -141,14 +141,19 @@ func (l *live) merger() *go4windmerge.Merger {
 	return l.merge
 }
 
-// script returns the tag for live.js.
+// script returns the tag for live.js. It runs as soon as it is there, also when the rest of
+// the page takes long, so that it knows of a form that someone sends from the first part.
 func (l *live) script(prefix string) string {
 	st, _ := l.state()
-	return `<script src="` + html.EscapeString(prefix+"live.js") + `" data-page="` + st.Page + `" defer></script>`
+	return `<script src="` + html.EscapeString(prefix+liveFile) + `" data-page="` + st.Page + `" async></script>`
 }
 
 //go:embed live.js
 var liveJS string
+
+// liveFile is the name of the script. Browsers keep it, so that a page has it also when the
+// app ends in the moment in which the page loads. Then it hears from the next run of the app.
+var liveFile = "live." + newSheet(liveJS).hash + ".js"
 
 // serve answers a request for one of the files under the prefix, and reports
 // whether there is one with that name.
@@ -156,9 +161,12 @@ func (l *live) serve(w http.ResponseWriter, r *http.Request, name string) bool {
 	switch {
 	case name == "live":
 		l.follow(w, r)
-	case name == "live.js":
+	case strings.HasPrefix(name, "live.") && strings.HasSuffix(name, ".js"):
 		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
 		w.Header().Set("Cache-Control", "no-cache")
+		if name == liveFile {
+			w.Header().Set("Cache-Control", "max-age=31536000, immutable")
+		}
 		http.ServeContent(w, r, "", time.Time{}, strings.NewReader(liveJS))
 	case isSheet(name):
 		css, err := l.src.Build()

@@ -26,6 +26,7 @@ type UtilOptions struct {
 	preserveSource bool // the space of the input stylesheet stays
 	// Those of MatchUtilities and MatchComponents, see MatchOptions
 	types                  []TypeSpec
+	given                  *Obj // what values returns, unless it works them out
 	values                 func() *Obj
 	supportsNegativeValues bool
 	modifiers              any
@@ -103,6 +104,7 @@ type Context struct {
 	classList          []classEntry
 	notValues          map[*Obj]string // see PluginAPI.values
 	builder            *Builder        // what the Context builds for, if it is one
+	changed            *ownTheme       // if a plugin changed the theme: cfg is a copy of changed.cfg then
 }
 
 // PluginAPI is what plugins receive.
@@ -112,6 +114,8 @@ type PluginAPI struct {
 	// Those of another engine, from NewPluginAPI
 	functions *Obj
 	colors    *Obj
+
+	places *Places // for Tailwind 4, see SetPlaces
 
 	added *[]func(js *Obj) // what a plugin adds with JS, or nil; see once
 }
@@ -534,14 +538,16 @@ func (a *PluginAPI) matchLayer(layer string, utils []NamedUtility, mo MatchOptio
 	if len(types) == 0 {
 		types = []TypeSpec{{Type: "any"}}
 	}
+	var opts *UtilOptions
 	values := mo.values
 	if values == nil {
-		values = func() *Obj { return mo.Values }
+		values = func() *Obj { return opts.given }
 	}
-	opts := &UtilOptions{
+	opts = &UtilOptions{
 		RespectPrefix:          !mo.NoRespectPrefix,
 		RespectImportant:       respectImportant,
 		types:                  types,
+		given:                  mo.Values,
 		values:                 values,
 		supportsNegativeValues: mo.SupportsNegativeValues,
 		modifiers:              goValue(mo.Modifiers),
@@ -553,12 +559,11 @@ func (a *PluginAPI) matchLayer(layer string, utils []NamedUtility, mo MatchOptio
 		rule := u.Fn
 		id := a.ctx.prefixIdentifier(identifier, opts.RespectPrefix)
 		a.ctx.classList = append(a.ctx.classList, classEntry{id, opts})
-		cfg := a.ctx.cfg
 		wrapped := func(modifier string, isOnlyPlugin bool) []*Obj {
 			if notValues {
 				fail("Cannot use 'in' operator to search for '%s' in %s\nThe values for `%s` in the config must be an object.", modifier, text, identifier)
 			}
-			value, coercedType, utilModifier, ok := coerceValue(opts.types, modifier, opts, cfg)
+			value, coercedType, utilModifier, ok := coerceValue(opts.types, modifier, opts, a.ctx.cfg)
 			if !ok || value == nil {
 				return nil
 			}

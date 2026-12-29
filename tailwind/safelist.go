@@ -23,6 +23,9 @@ type classEntry struct {
 // User classes in the input's @layer blocks can match a pattern too, so this
 // runs after they are registered.
 func (c *Context) configCandidates() []string {
+	if c.changed != nil {
+		c.changed.readSafelist(c.cfg)
+	}
 	if len(c.cfg.RawContent)+len(c.cfg.Safelist)+len(c.cfg.SafelistPatterns) == 0 {
 		return nil
 	}

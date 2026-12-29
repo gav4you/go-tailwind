@@ -63,11 +63,38 @@ func TestConfigFiles(t *testing.T) {
 	})
 }
 
+// TestConfigAgain builds several times with one config whose plugins change its theme. Each build
+// starts with the objects as the config made them.
+func TestConfigAgain(t *testing.T) {
+	const dir = "../testdata/config/changed-theme/"
+	cfg, err := LoadConfigFile(dir+"tailwind.config.js", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	page, err := os.ReadFile(dir + "index.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var first string
+	for i := range 3 {
+		css, err := Build(cfg, "@tailwind components;\n@tailwind utilities;", strings.Fields(string(page)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if i == 0 {
+			first = css
+		}
+		if css != first || !strings.Contains(css, ".underline") {
+			t.Errorf("build %d:\n%s\nthe first one:\n%s", i+1, css, first)
+		}
+	}
+}
+
 // TestConfigValues evaluates expressions, imports and exports as config files
 // write them, and expects Node's values (reference/make-config-fixtures.cjs).
 func TestConfigValues(t *testing.T) {
 	t.Setenv("NODE_ENV", "set")
-	for _, file := range []string{"values.ts", "library.js", "modules.ts", "files.js", "lodash.js", "nodes.js", "postcss.js", "bundled.js"} {
+	for _, file := range []string{"values.ts", "library.js", "modules.ts", "files.js", "lodash.js", "nodes.js", "postcss.js", "bundled.js", "types.ts"} {
 		name, _, _ := strings.Cut(file, ".")
 		t.Run(name, func(t *testing.T) {
 			got, err := ReadConfigFile("../testdata/config-values/"+file, nil)
@@ -251,6 +278,19 @@ func TestPortConfig(t *testing.T) {
 	}
 }
 
+// TestAskedFunction: a function of a plugin that is written in Go is called to find out if it is
+// one of a config file. It has a theme to call then, see noTheme.
+func TestAskedFunction(t *testing.T) {
+	var asked, theme bool
+	color, _ := colorFunc(ConfigFunc(func(a *FuncArgs) any {
+		asked, theme = true, a.Theme != nil
+		return a.Theme("colors", nil)
+	}))
+	if f := functionOf(color); f != nil || !asked || !theme {
+		t.Errorf("got %v, called %v, with a theme %v", f, asked, theme)
+	}
+}
+
 // TestConfigEnvironment: of the environment a config gets NODE_ENV, a few names that say
 // how programs run, what is not there, and what it sets itself. Asking for more is an
 // error, see TestConfigErrors.
@@ -430,7 +470,11 @@ func TestConfigErrors(t *testing.T) {
 		// Tailwind's own objects, which others have too
 		{"const colors = require('tailwindcss/colors')\ncolors§.gray = colors.zinc", "changing a color that Tailwind's own theme uses" + engine},
 		{"const colors = require('tailwindcss/colors')\n§delete colors.gray[500]", "changing this object (it is Tailwind's own, or frozen)" + engine},
-		{"module.exports = { theme: { margin: ({ theme }) => { const s = theme('spacing'); s§.x = '1px'; return s } } }", "changing this object (it is Tailwind's own, or frozen)" + engine},
+		{"module.exports = { theme: { margin: ({ theme }) => { const s = theme('fontFamily.sans'); s§.push('x'); return {} } } }", ".push on a list that the config did not make" + engine},
+		{"const l = [['a']]\nmodule.exports = { theme: { extend: { x: { l } } }, plugins: [() => { l[0]§.push('b') }] }", "changing a list that is in another one" + engine},
+		{"const content = ['x']\nmodule.exports = { content, plugins: [() => { content§.push('y') }] }", "changing the content of the config while the plugins run" + engine},
+		{"const page = { raw: 'flex' }\nmodule.exports = { content: [page], plugins: [() => { page§.raw += ' p-1' }] }", "changing the content of the config while the plugins run" + engine},
+		{"const width = { a: '1px' }\nmodule.exports = { safelist: ['w-a'], theme: { width }, content: { files: [{ raw: '' }], transform: () => { width§.a = '2px'; return '' } } }", "changing the config when all plugins have run" + engine},
 		{"module.exports = { theme: { margin: ({ colors }) => { colors§.red = {}; return {} } } }", "changing a color that Tailwind's own theme uses" + engine},
 		{"const l = Object.freeze([1])\nl§.push(2)", "changing this object (it is Tailwind's own, or frozen)" + engine},
 		{"'use strict'\nconst l = Object.freeze([1])\nl§[0] = 2", `"0" can't be changed`},

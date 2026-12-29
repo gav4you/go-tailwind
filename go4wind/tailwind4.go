@@ -191,6 +191,9 @@ func (b *Builder) compile() error {
 		sources = append(sources, tailwind4.Source{Base: options.Base, Pattern: filepath.Base(b.o.Input)})
 	}
 	b.find = b.findIn(sources)
+	if b.sheet != nil && b.sheet.tool == bundler {
+		b.find = b.sheet.withLoaded(b.find, c.Root())
+	}
 	return nil
 }
 
@@ -433,7 +436,7 @@ func findRoot(root *tailwind4.Root) (folder string, err error) {
 	if i := strings.IndexAny(folder, "*{"); i >= 0 {
 		folder = folder[:strings.LastIndexByte(folder[:i], '/')+1]
 	}
-	folder = jsmodule.From(root.Base, folder)
+	folder = jsmodule.OnDisk(jsmodule.From(root.Base, folder))
 	if info, err := os.Stat(folder); err != nil || !info.IsDir() {
 		return "", &tailwind4.Error{Message: fmt.Sprintf("The `source(%s)` does not exist or is not a directory.", root.Pattern), Place: root.Place}
 	}

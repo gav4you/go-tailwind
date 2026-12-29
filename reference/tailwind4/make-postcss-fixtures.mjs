@@ -24,7 +24,7 @@ import atImport from 'postcss-import'
 import postcss from 'postcss'
 import tailwindcss from '@tailwindcss/postcss'
 import { writeFixture } from './lib.mjs'
-import { buildProgram, check, CRASH, finish, isForRecords, others, projects, recorded, runParts, shortener, talk, top, UNKNOWN, withoutFolders, write } from './node-builds.mjs'
+import { buildProgram, check, CRASH, finish, isForRecords, olderPlugin, others, projects, recorded, runParts, shortener, talk, top, UNKNOWN, withoutFolders, write } from './node-builds.mjs'
 import { CASES } from './postcss-cases.mjs'
 import * as urls from './urls.mjs'
 
@@ -115,7 +115,12 @@ const OPTIONS = [{}, { optimize: true }, { optimize: { minify: false } }]
 let ok = true
 if (parts) {
   const go4wind = (options) => plugin({ ...options, command: [program, '-tailwind', '4'] })
-  for (const [i, c] of recorded().entries()) if (i % parts === Number(part)) await compare(go4wind, { ...c, options: OPTIONS[i % 3] })
+  const older = createRequire(import.meta.url)(olderPlugin('go4wind.cjs'))
+  for (const [i, c] of recorded().entries()) {
+    if (i % parts !== Number(part)) continue
+    await compare(go4wind, { ...c, options: OPTIONS[i % 3] })
+    if (i % 11 === 0) await compare((options) => older({ ...options, command: [program, '-tailwind', '4'] }), { ...c, name: `with the plugin of 1.1.0: ${c.name}`, options: OPTIONS[i % 3] })
+  }
 } else if (others) {
   ok = await runParts(import.meta.url, [program])
 } else {

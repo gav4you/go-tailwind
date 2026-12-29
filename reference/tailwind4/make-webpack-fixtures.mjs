@@ -7,7 +7,9 @@
 // stylesheets that harvest-tests.mjs and make-fixtures.mjs recorded with both
 // loaders, and prints where the CSS, a file or a folder to watch, or an error is not
 // the same. That is a failure. The loaders get from this script what they use of
-// webpack. npm @tailwindcss/turbopack is the same loader. Needs Go.
+// webpack. npm @tailwindcss/turbopack is the same loader. Then it builds a whole site
+// with Rsbuild, with npm @rsbuild/plugin-tailwindcss and with go4wind's plugin, and
+// compares all files. Rsbuild runs the loaders in Rspack. Needs Go.
 //
 // Run: cd reference/tailwind4 && npm ci && node make-webpack-fixtures.mjs
 //
@@ -17,6 +19,8 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { createRequire } from 'node:module'
+import { createRsbuild } from '@rsbuild/core'
+import { pluginTailwindcss } from '@rsbuild/plugin-tailwindcss'
 import { writeFixture } from './lib.mjs'
 import { buildProgram, check, CRASH, finish, isForRecords, others, projects, recorded, runParts, saveEdit, shortener, shortMessage, talk, top, undoEdits, UNKNOWN, withoutFolders, write } from './node-builds.mjs'
 import { CASES } from './postcss-cases.mjs'
@@ -91,6 +95,31 @@ async function compare(go4wind, { name, files, dir = '.', options = {}, at = UNK
   return { name, files, ...(c.edits && { edits: c.edits }), talk: lines, want }
 }
 
+/** Builds a site with Rsbuild, and returns its files. */
+async function buildSite(plugin, folder, { mode = 'production', ...config }) {
+  process.env.NODE_ENV = mode
+  const out = {}
+  // Otherwise the names of modules come from the paths of their loaders
+  const tools = { rspack: { optimization: { moduleIds: 'natural' } }, ...config.tools }
+  const output = { filenameHash: false, ...config.output }
+  const { build } = await createRsbuild({ cwd: folder, config: { mode, logLevel: 'silent', tools, output, plugins: [plugin] } })
+  try {
+    const { close } = await build()
+    await close()
+  } catch (e) {
+    out.error = e.message
+  }
+  const dist = path.join(folder, 'dist')
+  if (fs.existsSync(dist)) {
+    for (const name of fs.readdirSync(dist, { recursive: true }).sort()) {
+      const file = path.join(dist, name)
+      if (fs.statSync(file).isFile()) out[name] = fs.readFileSync(file, 'utf8')
+    }
+    fs.rmSync(dist, { recursive: true })
+  }
+  return out
+}
+
 const component = '@reference "./app.css";\n.title { @apply underline p-2; }\n'
 const app = { 'src/app.css': '@import "tailwindcss";\n@theme { --spacing: 1px; }', 'src/App.vue': `<p class="flex"><style>${component}</style>` }
 const WEBPACK_CASES = [
@@ -102,6 +131,35 @@ const WEBPACK_CASES = [
   { name: 'a production build', files: app, mode: 'production' },
   { name: 'a production build without optimizing', files: app, mode: 'production', options: { optimize: false } },
   { name: 'a production build that only optimizes', files: app, mode: 'production', options: { optimize: {} } },
+]
+
+const site = {
+  'src/index.js': `import './app.css'
+import part from './part.module.css'
+import text from './text.css?inline'
+import address from './far.css?url'
+
+document.body.append(part.part, text, address)`,
+  'src/app.css': '@import "tailwindcss";\n@theme { --color-brand: #123456; }\n.app { @apply hover:text-brand; }',
+  'src/part.module.css': '@reference "./app.css";\n.part { composes: base from "./base.module.css"; @apply rounded-xl p-6; }',
+  'src/base.module.css': '@reference "./app.css";\n.base { @apply font-bold text-brand; }',
+  'src/text.css': '@reference "./app.css";\n.text { @apply underline p-[7px]; }',
+  'src/far.css': '@reference "./app.css";\n.far { @apply italic p-[9px]; }',
+  'views/page.templ': '<p class="mt-8 bg-brand/50 dark:flex">',
+}
+const RSBUILD_CASES = [
+  { name: 'for production' },
+  { name: 'for development', config: { mode: 'development', output: { sourceMap: false } } }, // npm's loader has no source maps
+  { name: 'without minification', config: { output: { minify: false } } },
+  { name: 'without minification of CSS', config: { output: { minify: { css: false } } } },
+  { name: 'with minification of JavaScript', config: { output: { minify: { js: true } } } },
+  { name: 'for a server', config: { output: { target: 'node' } } },
+  { name: 'for a server, with CSS', config: { output: { target: 'node', emitCss: true } } },
+  { name: 'styles in JavaScript', config: { output: { injectStyles: true } } },
+  { name: 'without the loader of Lightning CSS', config: { tools: { lightningcssLoader: false } } },
+  { name: 'without optimizing', options: { optimize: false }, config: { output: { minify: false } } },
+  { name: 'only optimized', options: { optimize: { minify: false } }, config: { output: { minify: false } } },
+  { name: 'a mistake', files: { 'src/base.module.css': '@reference "./app.css";\n.base { @apply nope; }' } },
 ]
 
 const [program = buildProgram('-webpack-loader', 'go4wind-loader.cjs'), part, parts] = process.argv.slice(2)
@@ -117,6 +175,12 @@ if (parts) {
   const cases = []
   for (const c of WEBPACK_CASES) cases.push(await compare(go4wind, c))
   if (isForRecords) writeFixture('webpack', { cases })
+  for (const { name, options, config = {}, files } of RSBUILD_CASES) {
+    const folder = write({ ...site, ...files })
+    const want = await buildSite(pluginTailwindcss(options), folder, config)
+    check(`Rsbuild, ${name}`, want, await buildSite(go4wind.loader.pluginTailwindcss({ ...options, command: go4wind.command }), folder, config))
+    fs.rmSync(folder, { recursive: true })
+  }
   ok = await runParts(import.meta.url, [program])
 }
 finish(ok)

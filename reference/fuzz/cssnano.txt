@@ -82,6 +82,10 @@ a { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/20
 
 a { background-image: url('data:image/svg+xml,<svg><text>é → 😀</text></svg>') url("data:image/svg+xml,%3Csvg%3E%3Ctext%3E%C3%A9 %F0%9F%98%80%3C/text%3E%3C/svg%3E") }
 
+a { background-image: url("data:image/svg+xml,<svg><text>a
+b</text></svg>") url("data:image/svg+xml,%3Csvg%3E%3Ctext%3Ea
+b%3C/text%3E%3C/svg%3E") url("data:image/svg+xml,%3Csvg%3E%3Ctext%3Ea%0ab%3C/text%3E%3C/svg%3E") }
+
 a { background-image: url("data:image/svg+xml,<svg><path d='M0 0h5v5z'></svg>") url("data:image/svg+xml,not an image") url("data:image/svg+xml,") url("data:image/svg+xml,%3Csvg%3E%") url("data:image/svg+xml") url("data:image/svg+xml;charset=latin1,%3Csvg/%3E") }
 
 a { background-image: image-set(url("data:image/svg+xml,%3Csvg%3E%3Cg/%3E%3Cpath d='M0 0h1.000v1z'/%3E%3C/svg%3E") 1x, "data:image/svg+xml,%3Csvg%3E%3C/svg%3E" 2x); --a: url("data:image/svg+xml,%3Csvg%3E%3Cg/%3E%3Cpath d='M0 0h1.000v1z'/%3E%3C/svg%3E"); content: "data:image/svg+xml,%3Csvg%3E%3C/svg%3E" }

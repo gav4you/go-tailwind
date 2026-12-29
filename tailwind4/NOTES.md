@@ -70,7 +70,7 @@ The Go tests compare the output with recorded output of the npm packages, byte f
 | `TestPlugins` | the CSS of the four official plugins and `tailwindcss-animate`, with their options, a prefix, `important` and other themes |
 | `TestPackages` in `go4windjs` | those with `tailwindcss-animate` or `@tailwindcss/container-queries` alone once more, with the npm packages, which the engine runs |
 | `TestLoading`, here and in `go4windjs` | the CSS for 2,648 projects whose plugin or config imports other files: it shows what each import gives. 200 of them are random, and most of the others are a table of what a file can export and what is done with it. In 110 the presets, the plugins or the content are of a wrong kind. Without an engine 2,077 of them are read, and the others are an `UnsupportedError`. |
-| `TestConfigs`, here and in `go4windjs` | the CSS for 1,379 projects, each with one of 22 values, such as `null`, a list or a number, in one of 87 places of a config for Tailwind 3 or of a plugin; and for 265 random ones with configs and plugins of their own |
+| `TestConfigs`, here and in `go4windjs` | the CSS for 1,401 projects, each with one of 22 values, such as `null`, a list or a number, in one of 88 places of a config for Tailwind 3 or of a plugin; and for 273 random ones with configs and plugins of their own, 28 of which change the theme, their values or the settings |
 | `TestDaisyUI` | every class of daisyUI 5, with and without a prefix, and 70 stylesheets with its options, themes and variants |
 | `TestPackageStylesheets` | every class of `tw-animate-css` and of shadcn's stylesheet, and 22 more stylesheets that import them: with a prefix, variants, other values, a theme of shadcn/ui or in another order |
 | `TestClasses` | the 23,286 utilities that Tailwind suggests in editors, alone and with every modifier (336,085 class names); the 398 suggested variants with 12 utilities each; 52,000 unusual class names, most of them not valid |
@@ -83,7 +83,7 @@ The Go tests compare the output with recorded output of the npm packages, byte f
 | `TestTrees` in `scanner` | the files that sources name, in 47 folders of the tests of Tailwind's scanner, and in 2,000 random ones with links, git repositories and ignore files |
 | `TestPatterns` in `scanner` | the files that 4,000 random patterns name in one folder, in `@source` and in `.gitignore` files, valid or not |
 | `TestFindFiles` | the files that 7,329 imports and 2,529 plugins find in 452 projects, most of them random, with packages and links; or the error |
-| `TestTailwind4Projects` in `go4wind` | the file that the command writes for seventeen small projects, or its error. Two are web apps with templ files, and two have the options `--minify` and `--optimize`. |
+| `TestTailwind4Projects` in `go4wind` | the file that the command writes for nineteen small projects, or its error. Two are web apps with templ files, and two have the options `--minify` and `--optimize`. |
 | `TestBuilderEdits` in `go4wind` | what watch mode has after each of 200 random edits of a project, next to a new build |
 
 The scripts in `reference/tailwind4` make the recordings in `testdata/tailwind4`. For the scanner and the imports they also have examples of what random input misses. These were found by changing the Go code in one place at a time, to see which changes no test noticed.
@@ -120,6 +120,30 @@ A scan takes about as long as with the npm package: 45 ms for the 549 files of t
 
 For the project with templ files in `testdata/tailwind4/projects`, `go4wind` takes 9 ms and Tailwind's command 115 ms.
 
+## Shorter class names
+
+`Compiler.Canonicalizer` is a port of `canonicalize-candidates.ts`, which is behind `tailwindcss canonicalize`, the suggestions of Tailwind's extension for editors and a part of `@tailwindcss/upgrade`. [docs/canonicalize.md](../docs/canonicalize.md) says what it is for, and "Shorter class names in files" in the main `NOTES.md` what `go4wind` adds to it.
+
+- **How it works:** two class names mean the same when the CSS of both is the same in a form of its own, their *signature* (`canonicalize_signatures.go`): with the values of the theme in place of its variables, shorthands written out, what can be calculated calculated, and sorted. For each name `canonicalize_candidates.go` tries steps such as `mt-[0.5rem]` to `mt-2`, and keeps what has the same signature. `canonicalize_collapse.go` looks for one name with the signature of several.
+- **All names that it can suggest** (`allKnown`) are those that editors show, 20,000 with the default theme. Their signatures are made when the first list needs them, which takes about 0.8 of the 1.1 seconds that the command needs. Tailwind's command needs 3.1 on the same computer.
+- **It has seven changes that Tailwind made after 4.3.5:** #20697, #20698, #20715, #20719, #20720, #20737 and #20756. They were ported before the release that has them, so for now there is no npm package to compare with, only a checkout: `canonicalize.mjs` in `reference/tailwind4` says how to make it. After that release both scripts below take the release, and they belong into `engines.go` in `tools/releases` (`otherScripts` has them until then), so that each new version of Tailwind records them again.
+- **Recordings:**
+
+      node harvest-canonicalize.mjs CHECKOUT   # Tailwind's own tests: TestCanonicalizeUpstream
+      node canonicalize.mjs CHECKOUT           # random lists with five stylesheets: TestCanonicalize
+      node canonicalize.mjs CHECKOUT 7         # other lists, and more of them, see the script
+
+- **Compared on real lists** (28 December 2026): 145,554 lists of class names from the files of 372 stylesheets of public Go projects, each with its own stylesheet. 54,767 of them have a shorter form. 32 are not as in Tailwind, all of them because its result depends on earlier lists: 30 have `translate-x-[-50%] translate-y-[-50%]`, for which Tailwind gives `translate-[-50%]` or `-translate-[50%]`. Another 56 stylesheets were left out, because they need an npm package that wasn't installed, or run code of the project.
+- **All class names one by one:** the 80,062 that Tailwind suggests or that `class-lists.json.gz` has give the same.
+- **Not done:** no browser has compared how elements look before and after. The signatures, and the CSS of whole lists in `LooksSame`, are what tells that they look the same.
+- **What is different** is in `TestCanonicalizeBetter`:
+  - *The result doesn't depend on earlier lists.* Tailwind keeps an index of all names that it came across, and looks there for one name in place of several. So `overflow-x-auto overflow-y-auto` stays in a new process, and becomes `overflow-auto` after `p-1`. Here the index has all names from the start, and forgets those of a list when it is done. Of 3,900 random lists 78 give another result in Tailwind when they are turned around. The script leaves these out, and those for which Tailwind finds something shorter when it gets its own result.
+  - *`[&_&]:flex` stays.* Tailwind takes it for `in-[&]:flex`, which looks for another element around this one.
+  - *`[&:nth-last-of-type(2)]` is `nth-last-of-type-2`.* Tailwind's table has `nth-of-last-type` there, so nothing happens.
+  - *`[&[aria-foo~="true"]]` is `aria-[foo~="true"]`.* Tailwind writes `aria-[aria-foo~="true"]`, which looks for `aria-aria-foo`.
+  - *`theme()` without anything in it* is an error in Tailwind, and ends the command.
+  - *Many utilities of the project's own with the same properties* take time in Tailwind, which tries all combinations. Here only those are tried that can be one name together, and at most 12 names at once (`combinations`).
+
 ## Mistakes of Tailwind that are kept
 
 The goal is the same CSS, so these are the same as in 4.3.5. Each but the last has an example in `reference/tailwind4/examples.mjs`, or in `trees.mjs` for the scanner.
@@ -143,6 +167,7 @@ The goal is the same CSS, so these are the same as in 4.3.5. Each but the last h
 - When an installed plugin that is here in Go too stops with an error, or needs an engine, that in Go takes its place, with a warning.
 - With a config that has `screens` or `containers`, `Variants` lists `max-tablet`, `@card` and the like. Tailwind suggests those of the theme as it was before the config, though the ones of the config work as well.
 - daisyUI prints its name when it runs, and the option `logs` turns that off. Here it never does. For an option of the wrong kind, such as `themes: true`, the error says what is wrong with it, where daisyUI has "includes is not a function".
+- A plugin that changes something inside of Tailwind's own theme, as in `theme('keyframes').spin.to = {}`, changes it in Node for all stylesheets that the same process builds afterwards. Here it is for the one stylesheet. And `__CSS_VALUES__`, which Tailwind puts into the colors for itself, is one object for all sections that are made of the colors.
 - Tailwind crashes at some of the objects that stand for a module or a JSON file, when a config passes one on as a whole: "Cannot convert a Symbol value to a string", or "Maximum call stack size exceeded". Here they are like other objects.
 - An `await` outside of a function is an error in `go4windjs`.
 - A plugin or a config that was compiled to CommonJS, such as `daisyui.js`, is in `exports.default`. npm's Tailwind stops at such a plugin and finds no setting in such a config, because Node has all exports as the default. Tailwind's standalone program takes them, and so do `go4wind` and `go4windjs`. With `daisyui.js` of five releases (5.0.35 to 5.8.3) it gives the same styles as the program.
@@ -181,7 +206,10 @@ Most files are named after the one they are a port of, and the functions are in 
 | `optimize_ast.go`, `nesting.go` | `optimizeAst` in `ast.ts` |
 | `css_utility.go` | `createCssUtility` in `utilities.ts` |
 | `core_utilities.go`, `fixed_utilities.css` | `createUtilities` in `utilities.ts` |
-| `classes.go` | `intellisense.ts`, without the modifiers |
+| `classes.go` | `intellisense.ts` |
+| `canonicalize_candidates.go`, `canonicalize_signatures.go`, `canonicalize_collapse.go` | `canonicalize-candidates.ts`, its steps in the order of the file, its caches, and `collapseCandidates` |
+| `calc.go`, `expand_declaration.go`, `print_candidate.go` | `constant-fold-declaration.ts` and `canonicalize-calc-expressions.ts`, `expand-declaration.ts`, `printCandidate` and `printVariant` in `candidate.ts` |
+| `class_order.go`, `../internal/cli/canonicalize.go` | `sort.ts`, `packages/@tailwindcss-cli/src/commands/canonicalize/index.ts` |
 | `suggestions.go`, `suggestions.txt` | the calls of `suggest` in `createUtilities`: the values that editors show |
 | `arbitrary_value.go` | `decode-arbitrary-value.ts`, `math-operators.ts`, `is-valid-arbitrary.ts` |
 | `data_type.go` | `infer-data-type.ts`, `is-color.ts`, `dimensions.ts` |

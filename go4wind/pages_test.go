@@ -1,0 +1,252 @@
+package go4wind
+
+import (
+	"path/filepath"
+	"regexp"
+	"strings"
+	"testing"
+
+	"github.com/gav4you/go4wind/internal/classfind"
+)
+
+// wholePages is a project with mistakes that no file shows by itself.
+const wholePages = `
+-- go.mod --
+module example.com/shop
+-- app.css --
+@import "tailwindcss";
+-- ui/ui.go --
+package ui
+
+type Props struct {
+	Class string
+	Kind  string
+	Attrs templ.Attributes
+}
+
+const inputClass = "w-full rounded"
+
+func kindOf(p Props) string {
+	switch p.Kind {
+	case "danger":
+		return "bg-amber-500 h-8"
+	case "plain":
+		return "bg-transparent"
+	}
+	return "bg-blue-600"
+}
+-- ui/ui.templ --
+package ui
+
+import "example.com/shop/utils"
+
+templ Button(p Props) {
+	<button class={ "rounded px-3 h-9 bg-slate-700", kindOf(p), p.Class } { p.Attrs... }>
+		{ children... }
+	</button>
+}
+
+templ Link(href, class string) {
+	<a href={ templ.URL(href) } class={ utils.TwMerge("px-3 text-white", class) }>{ children... }</a>
+}
+
+templ Card(title string) {
+	<section class="flex gap-2">
+		<h2 class="font-bold">{ title }</h2>
+		<div>{ children... }</div>
+	</section>
+}
+
+templ Input(class string, isBad bool) {
+	<input class={ inputClass, class, templ.KV("rounded-sm", isBad) }/>
+}
+
+templ Tool(class string) {
+	<button class={ "p-1", class }>{ children... }</button>
+}
+-- views/page.templ --
+package views
+
+import "example.com/shop/ui"
+
+const wide = "px-1"
+
+templ Page(name string, isBad bool) {
+	<main class="p-4">
+		@ui.Button(ui.Props{Class: "px-2"}) { Save }
+		@ui.Button(ui.Props{Kind: "danger", Class: "text-white m-1 p-2 h-7 z-10"}) { Delete }
+		@ui.Button(ui.Props{Kind: "plain", Attrs: templ.Attributes{"class": "px-1"}}) { Cancel }
+		@ui.Button(ui.Props{Class: wide}) { Print }
+		@ui.Link("/", "px-2 text-black") { Home }
+		@ui.Card("Name") {
+			<p class="truncate">{ name }</p>
+		}
+		@ui.Input("border-gray-300", isBad)
+		<div class="group flex">
+			@ui.Tool("opacity-0 group-hover:opacity-100") { Copy }
+			@ui.Tool("outline-none") { Undo }
+		</div>
+	</main>
+}
+`
+
+// TestCheckWholePages checks what the components of a project are together.
+func TestCheckWholePages(t *testing.T) {
+	const (
+		inCode = `
+ui/ui.go:14:11: "bg-amber-500" has no effect next to "bg-slate-700" in ui/ui.templ:6, which is always there and comes later in Tailwind's CSS
+ui/ui.go:14:24: "h-8" has no effect next to "h-9" in ui/ui.templ:6, which is always there and comes later in Tailwind's CSS
+ui/ui.go:18:10: "bg-blue-600" has no effect next to "bg-slate-700" in ui/ui.templ:6, which is always there and comes later in Tailwind's CSS`
+		inComponents = `
+ui/ui.templ:18:3: "truncate" in views/page.templ:15 cuts nothing off, because this <div> is never narrower than the text in it; add "min-w-0"`
+		inPage = `
+views/page.templ:5:15: "px-1" has no effect next to "px-3" in ui/ui.templ:6, which comes later in Tailwind's CSS
+views/page.templ:9:31: "px-2" has no effect on the <button> of Button, because its own "px-3" in ui/ui.templ:6 comes later in Tailwind's CSS; write "px-2!"
+views/page.templ:10:66: "h-7" has no effect on the <button> of Button, because its own "h-9" in ui/ui.templ:6 comes later in Tailwind's CSS; write "h-7!"
+views/page.templ:17:14: "border-gray-300" has no effect, because nothing gives this <input> a border; add "border", or load the plugin @tailwindcss/forms
+views/page.templ:19:24: "group-hover:opacity-100" needs a mouse, so nobody sees this <button> on a phone or with the keyboard; add "pointer-coarse:opacity-100 focus-visible:opacity-100"
+views/page.templ:20:14: "outline-none" hides the keyboard focus on this <button>; leave it out, since a click shows no outline anyway`
+	)
+	o := writeProject(t, wholePages)
+	config, err := filepath.Abs(o.ConfigPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(o.Dir)
+	four := Options{Dir: ".", Input: "app.css"}
+	three := Options{Dir: ".", ConfigPath: config, Content: []string{"./**/*.templ"}}
+	inPage3 := strings.NewReplacer(`"px-2!"`, `"!px-2"`, `"h-7!"`, `"!h-7"`).Replace(inPage)
+	inPage3 = regexp.MustCompile(`\n.*needs a mouse.*`).ReplaceAllString(inPage3, "") // a tap does the same there
+	page, code := filepath.Join("views", "page.templ"), filepath.Join("ui", "ui.go")
+	for _, tt := range []struct {
+		name  string
+		o     Options
+		files []string
+		want  string
+	}{
+		{"version 4", four, nil, inCode + inComponents + inPage},
+		{"a page", four, []string{page}, inPage},
+		{"code", four, []string{code}, inCode},
+		{"both", four, []string{page, code}, inPage + inCode},
+		{"version 3", three, nil, inComponents + inPage3 + inCode}, // its patterns have only the components
+		{"a page with version 3", three, []string{filepath.Join(o.Dir, page)}, inPage3},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			got := problems(t, tt.o, CheckOptions{Files: tt.files})
+			want(t, filepath.ToSlash(got), tt.want+"\n")
+		})
+	}
+}
+
+// TestCheckPagesTogether checks how what several pages say about one place comes together.
+func TestCheckPagesTogether(t *testing.T) {
+	o := writeProject(t, `
+-- app.css --
+@import "tailwindcss";
+-- views/ui.templ --
+package views
+
+templ Row() {
+	<div class="flex">
+		<div class="flex-1">{ children... }</div>
+	</div>
+}
+
+templ Tool(class string) {
+	<button class={ utils.TwMerge("p-1 opacity-0 group-hover:opacity-100", class) }>{ children... }</button>
+}
+
+templ Shown(class string) {
+	<button class={ utils.TwMerge("p-1 opacity-0 group-hover:opacity-100", class) }>{ children... }</button>
+}
+
+templ Chip(kind string) {
+	<b class={ chip(kind), "h-4" }>the last one wins</b>
+	<b class={ "h-4", chip(kind) }>{ kind }</b>
+}
+-- views/chip.go --
+package views
+
+func chip(kind string) string {
+	if kind == "large" {
+		return "h-6"
+	}
+	return "h-3 px-1"
+}
+-- views/pages.templ --
+package views
+
+templ One(name string) {
+	@Row() {
+		<p class="truncate">{ name }</p>
+	}
+	<div class="group flex">
+		@Shown("opacity-100") { Save }
+	</div>
+	@Chip("small")
+}
+
+templ Two(name string) {
+	@Row() {
+		<p class="truncate">{ name }</p>
+	}
+	<div class="group flex">
+		@Tool("m-1") { Copy }
+		@Tool("m-2") { Delete }
+	</div>
+	@Chip("small")
+}
+`)
+	t.Chdir(o.Dir)
+	got := problems(t, Options{Dir: ".", Input: "app.css"}, CheckOptions{})
+	want(t, filepath.ToSlash(got), `views/chip.go:7:10: "h-3" has no effect next to "h-4" in views/ui.templ:19, which is always there and comes later in Tailwind's CSS
+views/ui.templ:5:3: "truncate" in views/pages.templ:5 and views/pages.templ:15 cuts nothing off, because this <div> is never narrower than the text in it; add "min-w-0"
+views/ui.templ:10:47: "group-hover:opacity-100" needs a mouse, so nobody sees this <button> on a phone or with the keyboard; add "pointer-coarse:opacity-100 focus-visible:opacity-100"
+`)
+}
+
+// TestWordsIn checks which classes are in an attribute of a page, and which of them are
+// always there.
+func TestWordsIn(t *testing.T) {
+	for _, tt := range [][2]string{ // "?" is behind those with a condition, "…" stands for what isn't known
+		{"", ""},
+		{" p-2\n\tm-1 ", "p-2 m-1"},
+		{"p-2 {{.}}", "p-2 …"},
+		{"p-2{{.}} m-1", "m-1 …"},
+		{"{{.}}p-2 m-1", "m-1 …"},
+		{"p-2 {{if .}}m-1{{end}}", "p-2 m-1?"},
+		{"p-2 {{if .}}m-1 z-10{{else}}m-2 z-10{{end}} w-4", "p-2 m-1? z-10 m-2? w-4"},
+		{"{{if .}}m-1 z-10{{else if .}}m-2 z-10{{end}}", "m-1? z-10? m-2? z-10?"},
+		{"p-2{{if .}} m-1{{end}} w-4", "p-2 m-1? w-4"},
+		{"p-2{{if .}} m-1{{else}} m-2{{end}}", "p-2 m-1? m-2?"},
+		{"p-2{{if .}}m-1{{end}} w-4", "w-4 …"},
+		{"p-{{if .}}2{{else}}4{{end}} w-4", "w-4 …"},
+		{"{{if .}}p-{{end}}2 w-4", "w-4 …"},
+		{"{{if .}}p-2 {{end}}{{if .}}m-1 {{end}}w-4", "p-2? m-1? w-4"},
+		{"{{if .}}p-2{{end}}{{if .}} m-1{{end}}", "p-2? m-1?"},
+		{"{{if .}}p-2{{end}}{{if .}}m-1{{end}}", "…"},
+		{"{{if .}}p-2 {{if .}}m-1{{end}}{{else}}w-4{{end}}", "p-2? m-1? w-4?"},
+		{"{{if .}}p-2 {{if .}}m-1{{else}}m-1 m-2{{end}}{{else}}p-2 m-1{{end}}", "p-2 m-1 m-2?"},
+		{"{{if .}}{{.}}{{end}} p-2", "p-2 …"},
+		{"{{if .}}p-2{{else}}", "p-2?"},
+		{"p-2 {{if", "p-2 …"},
+	} {
+		words, isWhole := wordsIn(tt[0], [2]int{0, len(tt[0])})
+		var all []string
+		for _, w := range words {
+			if tt[0][w.Pos:w.Pos+len(w.Text)] != w.Text {
+				t.Errorf("%q: %q is not at %d", tt[0], w.Text, w.Pos)
+			}
+			if w.When != classfind.Always {
+				w.Text += "?"
+			}
+			all = append(all, w.Text)
+		}
+		if !isWhole {
+			all = append(all, "…")
+		}
+		if got := strings.Join(all, " "); got != tt[1] {
+			t.Errorf("%q: got %q, want %q", tt[0], got, tt[1])
+		}
+	}
+}

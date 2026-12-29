@@ -297,17 +297,26 @@ $brand: red;
 document.querySelector("nav .looked-up").focus();
 `)
 	o.Input = filepath.Join(o.Dir, "input.css")
-	want(t, problems(t, o, CheckOptions{Strict: true}), `
+	const unknown = `
 a.templ:5:69: unknown class "dark"
 a.templ:6:12: unknown class "unknown-one"
 a.templ:6:24: unknown class "hover:unknown-two"
-`)
+`
+	want(t, problems(t, o, CheckOptions{Strict: true}), unknown)
 	want(t, problems(t, o, CheckOptions{Strict: true, CSS: []string{"node_modules/ui/*.css"}, Ignore: []string{"dark"}}), `
 a.templ:6:24: unknown class "hover:unknown-two"
 `)
 	if _, err := Check(o, CheckOptions{CSS: []string{"nowhere/*.css"}}); err == nil {
 		t.Error("no error for a stylesheet that is not there")
 	}
+
+	// The same package from Yarn's Plug'n'Play
+	if err := os.RemoveAll(filepath.Join(o.Dir, "node_modules")); err != nil {
+		t.Fatal(err)
+	}
+	addFiles(t, o.Dir, "\n-- .pnp.cjs --\n"+plugAndPlay(map[string]string{"ui": "./ui.zip/node_modules/ui/"})+
+		"\n-- ui.zip --\n"+zipped(t, "ui", map[string]string{"theme.css": ".from-package {}", "more.css": ".from-tilde {}", "parts/_part.scss": ".from-partial {}"}))
+	want(t, problems(t, o, CheckOptions{Strict: true}), unknown)
 }
 
 func TestCheckFiles(t *testing.T) {

@@ -1,0 +1,204 @@
+.z-10 {
+  z-index: 10
+}
+
+.gap-1 {
+  gap: 1px
+}
+
+.gap-2 {
+  gap: 2px
+}
+
+.gap-last {
+  gap: 70px
+}
+
+.gap-own {
+  gap: 7px
+}
+
+.gap-x-1 {
+  -moz-column-gap: 1px;
+       column-gap: 1px
+}
+
+.gap-x-2 {
+  -moz-column-gap: 2px;
+       column-gap: 2px
+}
+
+.gap-x-last {
+  -moz-column-gap: 70px;
+       column-gap: 70px
+}
+
+.gap-x-own {
+  -moz-column-gap: 7px;
+       column-gap: 7px
+}
+
+.gap-y-1 {
+  row-gap: 1px
+}
+
+.gap-y-2 {
+  row-gap: 2px
+}
+
+.gap-y-last {
+  row-gap: 70px
+}
+
+.gap-y-own {
+  row-gap: 7px
+}
+
+.rounded-more {
+  border-radius: 6px
+}
+
+.rounded-own {
+  border-radius: 9px
+}
+
+.border-ink {
+  --tw-border-opacity: 1;
+  border-color: rgb(17 17 17 / var(--tw-border-opacity, 1))
+}
+
+.bg-brand\/50 {
+  background-color: rgb(170 187 204 / 0.5)
+}
+
+.p-1 {
+  padding: 1px
+}
+
+.p-2 {
+  padding: 2px
+}
+
+.p-3 {
+  padding: 3px
+}
+
+.text-base {
+  font-size: 17px;
+  line-height: 25px
+}
+
+.text-pair {
+  font-size: 10px;
+  line-height: 12px
+}
+
+.italic {
+  font-style: italic
+}
+
+.text-red {
+  --tw-text-opacity: 1;
+  color: rgb(255 0 0 / var(--tw-text-opacity, 1))
+}
+
+.underline {
+  text-decoration-line: underline
+}
+
+.opacity-third {
+  opacity: 0.33
+}
+
+.shadow-two {
+  --tw-shadow: 0 0 1px red, 0 0 2px blue, 0 0 3px green;
+  --tw-shadow-colored: 0 0 1px var(--tw-shadow-color), 0 0 2px var(--tw-shadow-color), 0 0 3px var(--tw-shadow-color);
+  box-shadow: var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), var(--tw-shadow)
+}
+
+.same {
+  --same: true true false true
+}
+
+.names {
+  --names: 1 2 own 1 2 own
+}
+
+.after {
+  color: #112233;
+  background: #000200;
+  border-color: none;
+  top: 7px;
+  font: "17px"
+}
+
+.tab-large {
+  -moz-tab-size: 8;
+    -o-tab-size: 8;
+       tab-size: 8
+}
+
+.tab-late {
+  -moz-tab-size: 16;
+    -o-tab-size: 16;
+       tab-size: 16
+}
+
+.tab-late\/thin {
+  -moz-tab-size: 16;
+    -o-tab-size: 16;
+       tab-size: 16;
+  --name: t
+}
+
+.tab-late\/wide {
+  -moz-tab-size: 16;
+    -o-tab-size: 16;
+       tab-size: 16;
+  --name: w
+}
+
+.tab-other {
+  -moz-tab-size: 32;
+    -o-tab-size: 32;
+       tab-size: 32
+}
+
+.stick-1 {
+  top: 1px;
+  bottom: 1px
+}
+
+.stick-last {
+  top: 70px;
+  bottom: 70px
+}
+
+.stick-own {
+  top: 7px;
+  bottom: 7px
+}
+
+.dark\:flex:is(.late *) {
+  display: flex
+}
+
+@media (min-width: 640px) {
+  .sm\:flex {
+    display: flex
+  }
+}
+
+@media (min-width: 800px) {
+  .md\:flex {
+    display: flex
+  }
+}
+
+@media (min-width: 1024px) {
+  @media not all and (min-width: 800px) {
+    .lg\:max-md\:flex {
+      display: flex
+    }
+  }
+}

@@ -44,7 +44,7 @@ func (e *engine) tailwind() *module {
 // isLineClamp reports whether o is the plugin @tailwindcss/line-clamp that
 // Tailwind finds, see tailwind.LineClamp.
 func (e *engine) isLineClamp(o *goja.Object) bool {
-	file, src := e.find(e.tailwind(), lineClamp, false)
+	file, src := e.find(e.tailwind(), "@tailwindcss/line-clamp", false)
 	m := e.modules[file]
 	return src != nil && m != nil && m.exports() == goja.Value(o)
 }

@@ -136,12 +136,18 @@ func inNodeBuild(r *setup.Result) string {
 %s builds %s with %s. This writes a file that takes its place:
 
     %s %s -o %s
-
-Then change this in %[1]s:
-
 `, config, stylesheet, b.Package, howToRun(), b.Option, plugin)
-		for _, c := range b.Changes {
-			fmt.Fprintf(text, "    - %s\n    + %s\n", c.Old, c.New)
+		if len(b.Changes) > 0 {
+			fmt.Fprintf(text, "\nThen change this in %s:\n\n", config)
+			for _, c := range b.Changes {
+				fmt.Fprintf(text, "    - %s\n    + %s\n", c.Old, c.New)
+			}
+		} else {
+			fmt.Fprintf(text, `
+This is what to change in %s:
+
+    https://github.com/gav4you/go4wind/blob/main/docs/front-ends.md#in-place-of-nuxts-module
+`, config)
 		}
 	}
 	if len(r.More) > 0 {

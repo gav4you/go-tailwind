@@ -1,0 +1,116 @@
+A plugin can change the theme and the settings for everything that comes after it, and for Tailwind itself.
+-- tailwind.config.js --
+const js = (value) => (0, eval)('(v) => v')(value)
+const sizes = { small: '1px' }
+
+module.exports = {
+  content: [{ raw: 'rounded-card p-13 p-x-y shadow shadow-md text-red-500 bg-blue-500/50 font-sans mine-a mine-c mine-[3px] pad-more pad-q z-5 z-6 opacity-7 opacity-8 old-1 old-2 size-small size-big dark:p-1' }],
+  darkMode: ['class', '.dark'],
+  safelist: ['p-1'],
+  blocklist: ['p-2'],
+  theme: { extend: { spacing: { gone: '1px' } } },
+  plugins: [
+    ({ theme }) => {
+      theme('borderRadius').card = js('12px')
+    },
+    ({ config, theme }) => {
+      Object.assign(theme('spacing'), { 13: js('3.25rem'), 'x-y': '1px' })
+      Object.assign(theme('padding'), { 13: js('3.25rem'), 'x-y': '1px' })
+      delete theme('boxShadow').DEFAULT
+      theme('textColor').red[500] = js('#f00')
+      theme('backgroundColor').blue = { 500: ({ opacityValue = 1 }) => js(`rgb(0 0 255 / ${opacityValue})`) }
+      theme('fontFamily').sans.push('x')
+      config('theme').mine = { a: js('1px'), 'b.c': '2px' }
+      config('safelist').push('p-3', 'p-4')
+      config('blocklist')[0] = 'p-3'
+      config('darkMode')[1] = js('.night')
+    },
+    // The first one is the object that Tailwind has, and the second one only new plugins see.
+    ({ config, matchUtilities, theme }) => {
+      theme('opacity')[7] = js('0.07')
+      config('theme').opacity = { 8: '0.08' }
+      matchUtilities({ old: (value) => ({ zIndex: js(value) }) }, { values: theme('zIndex') })
+      theme('zIndex')[1] = '1'
+      config('theme').zIndex = { 2: '2' }
+    },
+    ({ theme }) => {
+      theme('mine').c = js('3px')
+    },
+    ({ matchUtilities, theme }) => {
+      matchUtilities({ mine: (value) => ({ width: js(value) }) }, { values: theme('mine') })
+      matchUtilities({ pad: (value) => ({ width: js(value) }) }, { values: { ...theme('padding'), more: '9px' } })
+      matchUtilities({ size: (value) => ({ width: js(value) }) }, { values: { ...sizes } })
+      sizes.big = '2px'
+    },
+  ],
+}
+-- new --
+module.exports = {
+  content: [{ raw: 'rounded-card p-13 p-x-y shadow shadow-md text-red-500 bg-blue-500/50 font-sans mine-a mine-c mine-[3px] pad-more pad-q z-5 z-6 opacity-7 opacity-8 old-1 old-2 size-small size-big dark:p-1' }],
+  darkMode: ['class', '.dark'],
+  safelist: ['p-1'],
+  blocklist: ['p-2'],
+  theme: { extend: { spacing: { gone: '1px' } } },
+  plugins: [
+    ({ theme }) => {
+      theme('borderRadius').card = '12px'
+    },
+    ({ theme, config }) => {
+      theme('backgroundColor').blue = {
+        500: ({ opacityValue }) => opacityValue === undefined
+          ? 'rgb(0 0 255 / 1)'
+          : `rgb(0 0 255 / ${opacityValue})`,
+      }
+      delete theme('boxShadow').DEFAULT
+      theme('fontFamily').sans.push('x')
+      Object.assign(theme('padding'), { 13: '3.25rem', 'x-y': '1px' })
+      Object.assign(theme('spacing'), { 13: '3.25rem', 'x-y': '1px' })
+      theme('textColor').red[500] = '#f00'
+      config('theme').mine = { a: '1px', 'b.c': '2px' }
+      config('safelist').push('p-3', 'p-4')
+      config('blocklist')[0] = 'p-3'
+      config('darkMode')[1] = '.night'
+    },
+    // The first one is the object that Tailwind has, and the second one only new plugins see.
+    ({ matchUtilities, theme, config }) => {
+      theme('opacity')[7] = '0.07'
+      theme('zIndex')[1] = '1'
+      Object.assign(config('theme'), {
+        opacity: { 8: '0.08' },
+        zIndex: { 2: '2' },
+      })
+      matchUtilities(
+        { old: (value) => ({ zIndex: value }) },
+        {
+          values: {
+            0: '0',
+            1: '1',
+            10: '10',
+            20: '20',
+            30: '30',
+            40: '40',
+            50: '50',
+            auto: 'auto',
+          },
+        },
+      )
+    },
+    ({ theme }) => {
+      theme('mine').c = '3px'
+    },
+    ({ matchUtilities, theme }) => {
+      matchUtilities(
+        { mine: (value) => ({ width: value }) },
+        { values: theme('mine') },
+      )
+      matchUtilities(
+        { pad: (value) => ({ width: value }) },
+        { values: { ...theme('padding'), more: '9px' } },
+      )
+      matchUtilities(
+        { size: (value) => ({ width: value }) },
+        { values: { small: '1px' } },
+      )
+    },
+  ],
+}

@@ -162,13 +162,26 @@ func blankStyleComments(src string) string {
 	}
 	b.WriteString(src)
 	src = b.String()
-	if !strings.Contains(src, "//") {
-		return src // the expression takes far longer to find that out
+	b.Reset()
+	// In Sass and Less a comment can also start with //, but not in https://
+	for i := 0; ; {
+		n := strings.Index(src[i:], "//")
+		if n < 0 {
+			break
+		}
+		if i += n; i > 0 && !isSpace(src[i-1]) {
+			i++
+			continue
+		}
+		b.WriteString(src[:i])
+		if n = strings.IndexByte(src[i:], '\n'); n < 0 {
+			return b.String()
+		}
+		src, i = src[i+n:], 0
 	}
-	return lineCommentRe.ReplaceAllString(src, "$1")
+	b.WriteString(src)
+	return b.String()
 }
-
-var lineCommentRe = lazyregexp.New(`(?m)(^|\s)//.*$`)
 
 func (r *styleReader) selector(s string) {
 	for _, m := range styledRe.FindAllStringSubmatch(s, -1) {
@@ -219,8 +232,6 @@ func Unescape(class string) string {
 	})
 }
 
-var selectorRe = lazyregexp.New(`(?:^|[\s>+~,(\]])[\w-]*((?:\.-?[a-zA-Z_][\w-]*)+)`)
-
 // Selected returns the classes that a script, a template or a test looks up:
 // the ones in strings that hold a selector, such as closest(".menu-item").
 func Selected(src string) []string {
@@ -238,9 +249,35 @@ func Selected(src string) []string {
 		if !strings.Contains(s, ".") {
 			continue
 		}
-		for _, m := range selectorRe.FindAllStringSubmatch(s, -1) {
-			out = append(out, strings.Split(m[1][1:], ".")...)
+		for _, one := range strings.FieldsFunc(s, func(r rune) bool { return r < 0x80 && strings.IndexByte(" \t\n\f\r>+~,(]", byte(r)) >= 0 }) {
+			out = append(out, selected(one)...)
 		}
 	}
 	return out
 }
+
+// selected returns the classes at the start of a selector for one element, such as
+// button.primary.large:hover.
+func selected(selector string) (classes []string) {
+	i := 0
+	for i < len(selector) && isClassByte(selector[i]) {
+		i++
+	}
+	for i < len(selector) && selector[i] == '.' {
+		start := i + 1
+		if i++; i < len(selector) && selector[i] == '-' {
+			i++
+		}
+		if i == len(selector) || !isClassByte(selector[i]) || selector[i] == '-' || selector[i] >= '0' && selector[i] <= '9' {
+			break
+		}
+		for i < len(selector) && isClassByte(selector[i]) {
+			i++
+		}
+		classes = append(classes, selector[start:i])
+	}
+	return classes
+}
+
+// isClassByte reports whether c can be in a class without a backslash before it.
+func isClassByte(c byte) bool { return isNameByte(c) && c < 0x80 && c != '$' || c == '-' }

@@ -41,6 +41,37 @@ func TestConfigFiles(t *testing.T) {
 	}
 }
 
+// TestConfigAgain builds several times with one config whose plugins change its theme. Each build
+// starts with the objects as the config made them.
+func TestConfigAgain(t *testing.T) {
+	const dir = "../testdata/config/changed-theme/"
+	user, err := ReadConfig(dir+"tailwind.config.js", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := tailwind.ResolveConfig(user)
+	if err != nil {
+		t.Fatal(err)
+	}
+	page, err := os.ReadFile(dir + "index.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var first string
+	for i := range 3 {
+		css, err := tailwind.Build(cfg, "@tailwind components;\n@tailwind utilities;", strings.Fields(string(page)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if i == 0 {
+			first = css
+		}
+		if css != first || !strings.Contains(css, ".underline") {
+			t.Errorf("build %d:\n%s\nthe first one:\n%s", i+1, css, first)
+		}
+	}
+}
+
 // TestNodeBuild: a Node build whose config runs code is told to watch the files
 // that the config is made of, and gets the CSS of what they are now.
 func TestNodeBuild(t *testing.T) {
@@ -215,7 +246,7 @@ func checkTheme(t *testing.T, file string, want, defaults *tailwind.Obj) {
 func TestValues(t *testing.T) {
 	t.Setenv("GO4WIND_TEST", "set")
 	t.Setenv("NODE_ENV", "set")
-	for _, file := range []string{"testdata/values/node.js", "testdata/values/language.js", "testdata/values/edits.js", "testdata/values/imports.ts", "../testdata/config-values/values.ts", "../testdata/config-values/library.js", "../testdata/config-values/files.js", "../testdata/config-values/modules.ts"} {
+	for _, file := range []string{"testdata/values/node.js", "testdata/values/language.js", "testdata/values/edits.js", "testdata/values/imports.ts", "../testdata/config-values/values.ts", "../testdata/config-values/library.js", "../testdata/config-values/files.js", "../testdata/config-values/modules.ts", "../testdata/config-values/types.ts"} {
 		name := strings.TrimSuffix(filepath.Base(file), filepath.Ext(file))
 		t.Run(name, func(t *testing.T) {
 			abs, err := filepath.Abs(file)
@@ -359,6 +390,11 @@ func TestErrors(t *testing.T) {
 		{"CSS syntax", map[string]string{config: "const postcss = require('postcss')\nmodule.exports = {\n  content: [{ raw: 'a' }],\n  plugins: [({ addUtilities }) => {\n    addUtilities(postcss.parse('.a { color: red').nodes)\n  }],\n}"}, "tailwind.config.js:5:31: <css input>:1:1: Unclosed block"},
 		{"a plugin in Go", map[string]string{config: "module.exports = { plugins: [require('@tailwindcss/forms')('class')] }"}, "tailwind.config.js:1:59: the options of @tailwindcss/forms are not an object"},
 		{"no plugin", map[string]string{config: "module.exports = { plugins: [false, null] }"}, "tailwind.config.js: config: plugins[1] is not a plugin"},
+		{"a call of a plugin that has no options", map[string]string{config: "module.exports = { plugins: [require('tailwindcss-animate')()] }"}, "tailwind.config.js:1:60: TypeError: Not a function: [object Object]"},
+		{"a plugin that changes the content", map[string]string{config: "module.exports = {\n  content: [{ raw: 'a' }],\n  plugins: [({ config }) => { config('content').files.push('b.html') }],\n}"}, "changing the content of the config while the plugins run can't be done in go4windjs"},
+		{"a plugin that changes the prefix", map[string]string{config: "module.exports = {\n  content: [{ raw: 'a' }],\n  plugins: [({ config }) => { config().prefix = 'tw-' }],\n}"}, "changing the setting prefix of the config while the plugins run can't be done in go4windjs"},
+		{"a plugin that adds one", map[string]string{config: "module.exports = {\n  content: [{ raw: 'a' }],\n  plugins: [({ config }) => { config('plugins').push(() => {}) }],\n}"}, "changing the setting plugins of the config while the plugins run can't be done in go4windjs"},
+		{"a plugin that changes a list in another one", map[string]string{config: "module.exports = {\n  content: [{ raw: 'a' }],\n  theme: { a: { b: [['1']] } },\n  plugins: [({ theme }) => { theme('a').b[0].push('2') }],\n}"}, "changing a list that is in another one can't be done in go4windjs"},
 		{"a plugin of PostCSS that is used", map[string]string{config: "const css = require('tailwindcss')().Once()"}, "tailwind.config.js:1:42: tailwindcss can't run in go4windjs"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -501,7 +537,12 @@ module.exports = {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if !strings.Contains(m.Config, "require('daisyui')") || !strings.Contains(m.Config, "'#123'") || m.Notes != nil {
+			notes := []string{"tailwind.config.js:6: daisyui 5.0.0 gives other CSS than version " + tailwind.FindPort("daisyui").Version +
+				", which go4wind has itself, so it stays, and needs the package daisyui in node_modules"}
+			if c.files == nil {
+				notes = nil
+			}
+			if !strings.Contains(m.Config, "require('daisyui')") || !strings.Contains(m.Config, "'#123'") || !slices.Equal(m.Notes, notes) {
 				t.Errorf("migrated to\n%s\nwith the notes %q", m.Config, m.Notes)
 			}
 			if err := os.WriteFile("tailwind.config.js", []byte(m.Config), 0o644); err != nil {

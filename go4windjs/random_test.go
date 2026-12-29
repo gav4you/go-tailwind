@@ -1,11 +1,15 @@
 package go4windjs
 
 import (
+	"cmp"
 	"compress/gzip"
 	"encoding/json"
+	"fmt"
+	"math/rand/v2"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -15,6 +19,9 @@ import (
 	"github.com/gav4you/go4wind/go4wind"
 	"github.com/gav4you/go4wind/internal/cssdiff"
 	"github.com/gav4you/go4wind/internal/jsmodule"
+	"github.com/gav4you/go4wind/internal/jsread"
+	"github.com/gav4you/go4wind/internal/recorded"
+	"github.com/gav4you/go4wind/tailwind"
 )
 
 // readRandom reads a recording from testdata/random, or the one that a variable
@@ -75,6 +82,139 @@ func TestRandomProjects(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestRandomMigrate has random configs with one to four parts that go4wind can't read without
+// the engine. What Migrate makes of them has to give the same CSS as from Tailwind.
+func TestRandomMigrate(t *testing.T) {
+	var data struct {
+		Cases []struct {
+			Name, Config, CSS, Extension, Content string
+			PostCSS                               *string
+			Error                                 string
+		}
+	}
+	readRandom(t, "tailwind3.json.gz", "TAILWIND3_CASES", &data)
+	var changed, noted atomic.Int64
+	for i, p := range data.Cases {
+		if p.Config == "" || p.PostCSS == nil {
+			continue
+		}
+		t.Run(p.Name, func(t *testing.T) {
+			t.Parallel()
+			dir, page := t.TempDir(), "index."+p.Extension
+			config, _ := hidden(rand.New(rand.NewPCG(uint64(i), 1)), strings.Replace(p.Config, "./index.html", "./"+page, 1))
+			for name, text := range map[string]string{"tailwind.config.js": config, "input.css": p.CSS, page: p.Content} {
+				if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			m, err := Migrate(filepath.Join(dir, "tailwind.config.js"))
+			if err != nil {
+				t.Fatalf("%v\n%s", err, config)
+			}
+			if m.Changed {
+				changed.Add(1)
+			}
+			if m.Notes != nil {
+				noted.Add(1)
+			}
+			res, err := go4wind.Build(go4wind.Options{Dir: dir, Input: filepath.Join(dir, "input.css"), Content: []string{"./" + page}, ReadConfig: m.ReadConfig, Pipeline: go4wind.PostCSS})
+			switch {
+			case err != nil:
+				t.Errorf("%v\n%s\nmigrated:\n%s", err, config, m.Config)
+			case res.CSS != *p.PostCSS && m.Notes == nil:
+				r := cssdiff.Compare(*p.PostCSS, res.CSS)
+				// A function that makes the names of classes itself gets some of them wrong, and
+				// what Migrate writes doesn't
+				isWrong := strings.Contains(p.Config, "modifySelectors(({ className })") || // dark:w-1/2
+					strings.Contains(p.Config, "own = (selector)") && strings.Contains(r.Report(3), `\2c `) // group-hover:[--a:b,c]
+				if !isWrong {
+					t.Errorf("%s\n%s\n%s\nmigrated:\n%s", r.Summary(), r.Report(3), config, m.Config)
+				}
+			}
+		})
+	}
+	t.Cleanup(func() { t.Logf("%d configs changed, %d with notes", changed.Load(), noted.Load()) })
+}
+
+// TestLoadingMigrate does the same with random configs that import other files and packages.
+// None of the packages is there for the new config.
+func TestLoadingMigrate(t *testing.T) {
+	var changed, noted atomic.Int64
+	cases, err := recorded.Loading3("../testdata", func(name string, _ func(string) ([]byte, error)) (*tailwind.Obj, error) {
+		text, err := os.ReadFile(name)
+		if err != nil {
+			return nil, err
+		}
+		old, ok := hidden(rand.New(rand.NewPCG(uint64(len(text)), 1)), string(text))
+		if ok {
+			if err := os.WriteFile(name, []byte(old), 0o644); err != nil {
+				return nil, err
+			}
+		}
+		m, err := Migrate(name)
+		if err != nil {
+			return nil, fmt.Errorf("%w\n%s", err, old)
+		}
+		if m.Changed {
+			changed.Add(1)
+		}
+		if m.Notes != nil {
+			noted.Add(1)
+		}
+		config, err := m.ReadConfig("", nil)
+		if err != nil {
+			err = fmt.Errorf("%w\n%s\nmigrated:\n%s", err, old, m.Config)
+		}
+		return config, err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range cases {
+		t.Run(c.Name, func(t *testing.T) {
+			t.Parallel()
+			spacing, err := c.Build()
+			if err != nil && wrongPlugin.MatchString(err.Error()) {
+				t.Skip(err) // here it runs, in the recording it didn't
+			}
+			if spacing != c.Want || (err != nil) != (c.Error != "") {
+				t.Errorf("got %s %v\nwant %s %s", spacing, err, c.Want, c.Error)
+			}
+		})
+	}
+	t.Cleanup(func() { t.Logf("%d of %d configs changed, %d with notes", changed.Load(), len(cases), noted.Load()) })
+}
+
+var wrongPlugin = regexp.MustCompile(`needs an object with styles|needs functions|something that needs a JavaScript engine|without 'new'|something that is not data`)
+
+// hidden returns a config with some more around some of its expressions, which gives the same
+// value, but which go4wind can't read.
+func hidden(r *rand.Rand, config string) (text string, ok bool) {
+	_, layout, err := jsread.ParseLayout("tailwind.config.js", config)
+	if err != nil {
+		return "", false
+	}
+	var all []jsread.Range
+	for _, e := range layout.Exprs {
+		if e.Key == "" {
+			all = append(all, e)
+		}
+	}
+	slices.SortFunc(all, func(a, b jsread.Range) int { return cmp.Or(b.Start-a.Start, b.End-a.End) })
+	for range 1 + r.IntN(4) {
+		if len(all) == 0 {
+			break
+		}
+		e := all[r.IntN(len(all))]
+		all = slices.DeleteFunc(all, func(o jsread.Range) bool { return o.End > e.Start }) // the rest comes before it
+		text := config[:e.Start] + "Reflect.get([" + config[e.Start:e.End] + ", (0, eval)('')], 0)" + config[e.End:]
+		if _, _, err := jsread.ParseLayout("tailwind.config.js", text); err == nil { // (x.a as string) = 1 needs the name
+			config = text
+		}
+	}
+	return config, true
 }
 
 // TestConfigPrograms runs random programs, and expects what Node makes of them: those with

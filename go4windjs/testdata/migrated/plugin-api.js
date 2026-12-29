@@ -1,4 +1,4 @@
-// tailwind.config.js:30: the plugin gives other CSS for nth-[&>p]/a:space-x-1, nth-[&>p]:space-x-1, nth-[&>p]/a:underline and another one
+// tailwind.config.js:30: the plugin gives other CSS for nth-[&>p]/a:space-x-1, nth-[&>p]:space-x-1, nth-[&>p]/a:p-4 and 3 more
 // What a plugin can call, with functions that need an engine.
 const plugin = require('tailwindcss/plugin')
 

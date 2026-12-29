@@ -267,13 +267,11 @@ func readdirSync(c *jsCall) any {
 // readDir lists a folder in Node's order: that is os.ReadDir's, but on Windows the one
 // of the file system.
 func readDir(dir string) ([]fs.DirEntry, error) {
-	if runtime.GOOS != "windows" {
-		return os.ReadDir(dir)
+	if runtime.GOOS == "windows" {
+		if f, err := os.Open(dir); err == nil {
+			defer f.Close()
+			return f.ReadDir(-1)
+		}
 	}
-	f, err := os.Open(dir)
-	if err != nil {
-		return nil, err
-	}
-	defer f.Close()
-	return f.ReadDir(-1)
+	return jsmodule.ReadDir(dir)
 }

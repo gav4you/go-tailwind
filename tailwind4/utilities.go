@@ -38,6 +38,7 @@ func (u *utility) isFallback() bool { return len(u.types) > 1 && slices.Contains
 type utilities struct {
 	theme  *theme
 	byName [2]map[string][]utility // by kind
+	names  []string                // of the functional ones, in the order in which they were added
 
 	longest int // the length of the longest name
 
@@ -63,6 +64,27 @@ func (u *utilities) has(name string, kind utilityKind) bool {
 		}
 	}
 	return len(u.byName[kind][name]) > 0
+}
+
+// functionalNames lists the utilities with a value in the order in which Tailwind defines
+// its own, and then those of plugins and stylesheets.
+func (u *utilities) functionalNames() []string {
+	own := functionalOrder()
+	names := slices.Clone(u.names)
+	slices.SortStableFunc(names, func(a, z string) int {
+		i, isOwn := own[a]
+		j, isOwnToo := own[z]
+		switch {
+		case isOwn && isOwnToo:
+			return i - j
+		case isOwn:
+			return -1
+		case isOwnToo:
+			return 1
+		}
+		return 0
+	})
+	return names
 }
 
 // compile makes the contents of the rules of a candidate: one for each utility
@@ -108,6 +130,9 @@ func (u *utilities) compile(c *candidate) [][]*node {
 func (u *utilities) add(name string, kind utilityKind, new utility) {
 	if u.byName[kind] == nil {
 		u.byName[kind] = map[string][]utility{}
+	}
+	if kind == functionalUtility && u.byName[kind][name] == nil {
+		u.names = append(u.names, name)
 	}
 	u.byName[kind][name] = append(u.byName[kind][name], new)
 	u.longest = max(u.longest, len(name))
