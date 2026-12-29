@@ -137,6 +137,7 @@ func TestPackagesInNodeBuilds(t *testing.T) {
 		"PostCSS": {Tree: treeOf(t, theme, name)},
 		"Vite":    {CSS: theme, Vite: &viteRequest{File: name, Environment: "client"}},
 		"webpack": {CSS: theme, Webpack: &webpackRequest{File: name}},
+		"Bun":     {CSS: theme, Bundler: &bundlerRequest{}},
 	} {
 		req.From, req.Dir, req.Optimize = name, p.dir, true
 		got := b.askWith(req, func(fileQuestion) string { return "" })

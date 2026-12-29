@@ -1,0 +1,130 @@
+// The Bun plugin of go4wind, which takes the place of bun-plugin-tailwind in Bun's bundler.
+// It works in esbuild too.
+// https://github.com/gav4you/go4wind#in-a-node-build
+//
+//   // build.ts
+//   import tailwind from './go4wind-tailwind.js'
+//
+//   await Bun.build({ entrypoints: ['index.html'], outdir: 'dist', plugins: [tailwind] })
+//
+// For Bun's development server, './go4wind-tailwind.js' goes in the list of plugins in
+// bunfig.toml. That server only builds a stylesheet again after each save if the word
+// tailwind is in the name of a plugin.
+//
+// The CSS is built by go4wind, a program written in Go. This file only takes the
+// stylesheets there and back. `go4wind -bun-plugin` prints it. In a project with
+// TypeScript, call it go4wind-tailwind.ts.
+//
+// Options, as in `plugins: [withOptions({ base: '..' })]`, with
+// `import { withOptions } from './go4wind-tailwind.js'`:
+//   command   the program, or a list of the program and its arguments (default: the one
+//             that wrote this file)
+//   base      the folder of the project (default: `root` of Bun, `absWorkingDir` of
+//             esbuild, or the working directory)
+//   optimize  whether to optimize and minify the CSS, or { minify: false } to only
+//             optimize it (default: only in esbuild, if that minifies. Bun does it itself)
+
+/* eslint-disable */
+// @ts-nocheck
+import { spawn } from 'node:child_process'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+
+export const withOptions = (options = {}) => ({
+  name: 'go4wind-tailwind',
+  setup(build) {
+    // In the first line, TypeScript would allow only values of the same types as these
+    const { command = go4wind, base, optimize } = options
+    const { config, initialOptions } = build
+    const isBun = 'onBeforeParse' in build
+    const isServer = isBun && !initialOptions.entryPoints.length && process.env.NODE_ENV !== 'production'
+    const dir = path.resolve(base ?? initialOptions.absWorkingDir ?? config?.root ?? '.')
+    const optimized = optimize ?? (!isBun && initialOptions.minify && { minify: false })
+    const loaded = new Set() // the other files of the bundle, which only Bun tells
+    const sheets = new Map() // what Bun's development server has of each stylesheet
+    const said = new Set() // the warnings
+    let signal, nextLook
+
+    // This name and that of the result are in pieces because they are class names too. Tailwind
+    // would find them here, and make CSS for them in every project with this file
+    build.onLoad({ ['fil' + 'ter']: isBun ? /.*/ : /\.css$/, namespace: 'file' }, async ({ path: file, loader, defer }) => {
+      if (!file.endsWith('.css')) return void loaded.add(file)
+      if (file === signal) return
+      const css = await fs.promises.readFile(file, 'utf8')
+      await defer?.() // until everything else is loaded
+      const request = () => ask(command, {
+        css,
+        from: file,
+        dir,
+        optimize: Boolean(optimized),
+        minify: Boolean(typeof optimized === 'object' ? optimized.minify : optimized),
+        bundler: { sourceMap: !isBun && Boolean(initialOptions.sourcemap), loaded: [...loaded] },
+      })
+      const answer = await request()
+      if (answer.version !== 4) throw new Error('go4wind: the program is older than this file, which needs version 1.2 or newer')
+      if (answer.unchanged) return // it has nothing of Tailwind
+      if (!isBun) return forEsbuild(answer, dir)
+
+      if (isServer) {
+        signal ??= createSignal(dir)
+        sheets.set(file, { answer, request })
+        lookLater(500)
+      }
+      for (const warning of answer.warnings) if (!said.has(warning)) console.warn(`go4wind: warning: ${warning}`)
+      for (const warning of answer.warnings) said.add(warning)
+      if (answer.error) throw mistake(answer.error)
+      return { ['con' + 'tents']: (signal ? `@import ${JSON.stringify(signal)};\n` : '') + answer.css, loader }
+    })
+
+    // Bun's development server builds a stylesheet again only when a file changes that a page
+    // loads. So this looks for other CSS itself, which can come from a stylesheet that is
+    // imported in it or from the template of a Go program. Then it changes a file that the CSS
+    // imports, and Bun asks again for the stylesheets that are still in use
+    function lookLater(ms) {
+      clearTimeout(nextLook)
+      const look = setTimeout(async () => {
+        const start = Date.now()
+        const isNews = await Promise.all([...sheets.values()].map(async ({ answer, request }) => {
+          const { css, error } = await request().catch(() => answer)
+          return css !== answer.css || error?.reason !== answer.error?.reason
+        }))
+        const time = Date.now() - start
+        if (isNews.includes(true)) await new Promise((resolve) => setTimeout(resolve, 200)) // Bun can have noticed it as well
+        if (nextLook !== look) return
+        if (isNews.includes(true)) change(signal)
+        for (const [i, file] of [...sheets.keys()].entries()) if (isNews[i]) sheets.delete(file)
+        if (sheets.size) lookLater(Math.min(Math.max(500, 100 * time), 10000))
+      }, ms)
+      look.unref()
+      nextLook = look
+    }
+  },
+})
+
+export default withOptions()
+
+const mistake = ({ file, line, column, reason }) => new Error((line ? `${path.relative('', file)}:${line}:${column}: ` : '') + reason)
+
+function forEsbuild({ css, map, files, globs, warnings, error }, folder) {
+  const comment = map && `\n/*# sourceMappingURL=data:application/json;base64,${Buffer.from(map).toString('base64')} */\n`
+  return {
+    ['con' + 'tents']: css + (comment ?? ''),
+    loader: 'default',
+    errors: error && [{ text: error.reason, location: locationOf(error, folder) }],
+    warnings: warnings.map((text) => ({ text })),
+    watchFiles: files,
+    watchDirs: globs.map(({ dir }) => dir),
+  }
+}
+
+// locationOf returns the place of a mistake for esbuild, which counts bytes, and from 0
+function locationOf({ file, line, column }, folder) {
+  if (!line) return null
+  let lineText = ''
+  try {
+    lineText = fs.readFileSync(file, 'utf8').split('\n')[line - 1]
+  } catch {} // it can be in a zip file of Yarn
+  return { file: path.relative(folder, file), line, column: Buffer.byteLength(lineText.slice(0, column - 1)), lineText }
+}
+

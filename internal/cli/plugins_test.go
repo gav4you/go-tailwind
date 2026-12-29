@@ -45,7 +45,7 @@ func TestWithCommand(t *testing.T) {
 	} {
 		t.Chdir(filepath.Join(dir, tt.from))
 		command = tt.command
-		for name, plugin := range map[string]string{"PostCSS": go4wind.PostCSSPlugin, "Vite": go4wind.VitePlugin, "webpack": go4wind.WebpackLoader} {
+		for name, plugin := range map[string]string{"PostCSS": go4wind.PostCSSPlugin, "Vite": go4wind.VitePlugin, "webpack": go4wind.WebpackLoader, "Bun": go4wind.BunPlugin} {
 			got := withCommand(plugin, tt.file)
 			before, rest, _ := strings.Cut(got, "\nconst go4wind = ")
 			run, after, _ := strings.Cut(rest, "\n")
