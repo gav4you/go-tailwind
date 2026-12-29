@@ -161,6 +161,12 @@ func (s *stdio) writeError() error {
 // ask asks the Node build for a file, before the request with the same ID can be
 // answered.
 func (s *stdio) ask(q stdioQuestion) (path string, err error) {
+	found, err := s.askFor(q)
+	return filepath.FromSlash(found.Found), err
+}
+
+// askFor is ask with the whole answer, which can have a stylesheet in it.
+func (s *stdio) askFor(q stdioQuestion) (answer stdioRequest, err error) {
 	found := make(chan stdioRequest, 1)
 	s.mu.Lock()
 	isOver := s.questions == nil
@@ -169,18 +175,18 @@ func (s *stdio) ask(q stdioQuestion) (path string, err error) {
 	}
 	s.mu.Unlock()
 	if isOver {
-		return "", io.ErrUnexpectedEOF
+		return answer, io.ErrUnexpectedEOF
 	}
 	if err := s.write(q); err != nil {
-		return "", err
+		return answer, err
 	}
 	switch req, ok := <-found; {
 	case !ok:
-		return "", io.ErrUnexpectedEOF
+		return answer, io.ErrUnexpectedEOF
 	case req.Error != "":
-		return "", errors.New(req.Error)
+		return answer, errors.New(req.Error)
 	default:
-		return filepath.FromSlash(req.Found), nil
+		return req, nil
 	}
 }
 
@@ -230,15 +236,22 @@ type stdioRequest struct {
 	Vite    *viteRequest    `json:"vite,omitempty"`
 	Webpack *webpackRequest `json:"webpack,omitempty"`
 
+	// Call names a function for a program that runs in Node, such as "build", and Args
+	// has its options. See stdio_calls.go.
+	Call string          `json:"call,omitempty"`
+	Args json.RawMessage `json:"args,omitempty"`
+
 	// Found answers a stdioQuestion with the same ID: the path of the file, or ""
 	// when there is none. Error is why it could not be looked for.
 	Found string `json:"found,omitempty"`
 	Error string `json:"error,omitempty"`
+	// Sheet is the answer when that is a stylesheet, for a Call.
+	Sheet *loadedSheet `json:"sheet,omitempty"`
 }
 
 // canBeForTailwind3 reports whether the version is still to be found out.
 func (req *stdioRequest) canBeForTailwind3() bool {
-	return req.Tree == nil && req.Vite == nil && req.Webpack == nil
+	return req.Tree == nil && req.Vite == nil && req.Webpack == nil && req.Call == ""
 }
 
 // viteRequest is what only Vite says about a stylesheet. From is the id that Vite
@@ -264,7 +277,7 @@ type stdioQuestion struct {
 }
 
 type fileQuestion struct {
-	Kind string `json:"kind"` // "css" or "js"
+	Kind string `json:"kind"` // "css" or "js", and "stylesheet" or "module" for a Call
 	Name string `json:"name"`
 	Base string `json:"base"` // the folder of the stylesheet
 }
@@ -288,6 +301,8 @@ type stdioAnswer struct {
 	// optimized. Its files come after those of the request.
 	Tree *tailwind4.Tree `json:"tree,omitempty"`
 	Map  string          `json:"map,omitempty"` // the source map for Vite and webpack
+
+	Result any `json:"result,omitempty"` // of a Call
 }
 
 type stdioGlob struct {
@@ -322,6 +337,7 @@ type stdio struct {
 	sheets    []sheetBuilder            // for Tailwind 4, those that no build uses, the one that was used last at the end
 	said      map[string]bool           // the warnings about libraries that an answer for Tailwind 4 had
 	modules   sharedModules             // for Tailwind 4
+	objects   nodeObjects               // for calls
 
 	// For Tailwind 3, which builds one stylesheet after the other:
 	last     chan bool // closed after the answer to the last request that can be for it
@@ -425,6 +441,8 @@ func (s *stdio) fill(req stdioRequest, a *stdioAnswer) error {
 	}
 	defer s.folder.leave()
 	switch {
+	case req.Call != "":
+		return s.call(req, a)
 	case req.Tree != nil:
 		return s.buildTree(req, a)
 	case req.Vite != nil, req.Webpack != nil:

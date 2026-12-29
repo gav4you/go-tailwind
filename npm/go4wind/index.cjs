@@ -1,0 +1,116 @@
+// go4wind for programs that run in Node. All of it is done by the program go4wind, which is
+// written in Go: the functions here hand their arguments to it, and hand back the answer.
+'use strict'
+
+const { ask, fail, go4wind } = require('./service.cjs')
+const { call, callSync } = require('./sync.cjs')
+
+exports.build = async (options = {}) => {
+  const { result, error } = await ask(go4wind, { call: 'build', args: options })
+  if (error) throw fail(error)
+  return result
+}
+
+exports.optimize = (css, { minify = false, browsers = [] } = {}) => callSync('optimize', { css, minify, browsers })
+
+// Nothing tells when a program is done with one of these but the memory of Node
+const gone = new FinalizationRegistry((id) => call('release', { id }).catch(() => {}))
+
+exports.compile = async (css, options = {}) => {
+  const { loadStylesheet, loadModule, resolve, base = '', from, polyfills, rebaseUrls } = options
+  const find = async ({ kind, name, base }) => {
+    if (kind === 'stylesheet') return { sheet: await loadStylesheet(name, base) }
+    if (kind === 'module') return (await loadModule(name, base)).path
+    return resolve({ kind, name, base })
+  }
+  const loads = { loadsStylesheets: Boolean(loadStylesheet), loadsModules: Boolean(loadModule), findsFiles: Boolean(resolve) }
+  const args = { css, base, from, polyfills, rebaseUrls, ...loads }
+  const { id, ...made } = await call('compile', args, find)
+  const compiler = {
+    ...made,
+    build: (classes) => callSync('css', { id, classes: [...classes] }),
+    buildSourceMap: () => callSync('sourceMap', { id }),
+  }
+  Object.defineProperty(compiler, 'id', { value: id })
+  gone.register(compiler, id)
+  return compiler
+}
+
+exports.loadDesignSystem = async (css, options) => designSystem(await exports.compile(css, options))
+
+function designSystem(compiler) {
+  const ask = (call, args) => callSync(call, { id: compiler.id, ...args })
+  const { prefix, entries } = ask('theme')
+  // Some programs compare variants by identity, or have them as keys
+  const known = new Map()
+  const same = (variant) => {
+    if (variant?.variant) variant.variant = same(variant.variant)
+    const key = JSON.stringify(variant)
+    if (!known.has(key)) known.set(key, variant)
+    return known.get(key)
+  }
+  const candidates = new Map()
+  return {
+    theme: {
+      prefix: prefix || null,
+      entries: () => entries.map(({ name, value, options }) => [name, { value, options }])[Symbol.iterator](),
+      get: (names) => entries.find(({ name }) => names.includes(name))?.value ?? null,
+      size: entries.length,
+    },
+    getClassOrder: (classes) => ask('classOrder', { classes: [...classes] }).map((at, i) => [classes[i], at < 0 ? null : BigInt(at)]),
+    getClassList: () => ask('classList'),
+    getVariants: () =>
+      ask('variants').map((variant) => ({
+        ...variant,
+        selectors: ({ value, modifier } = {}) => ask('variantSelectors', { name: variant.name, value, modifier }),
+      })),
+    getVariantOrder: () => new Map(ask('variantOrder').map(({ variant, order }) => [same(variant), order])),
+    parseCandidate: (name) => {
+      if (!candidates.has(name)) {
+        const parsed = ask('parseClass', { class: name })
+        for (const candidate of parsed) candidate.variants = candidate.variants.map(same)
+        candidates.set(name, parsed)
+      }
+      return candidates.get(name)
+    },
+    parseVariant: (variant) => same(ask('parseVariant', { variant })),
+    printCandidate: (candidate) => ask('printClass', { candidate }),
+    printVariant: (variant) => ask('printVariant', { variant }),
+    compileAstNodes: (candidate, flags = 1) => ask('compileCandidate', { candidate, respectImportant: Boolean(flags & 1) }),
+    resolveThemeValue: (path, inline = true) => ask('themeValue', { path, inline }) ?? undefined,
+    canonicalizeCandidates: (classes, { rem = 0, collapse = false, logicalToPhysical = false } = {}) =>
+      ask('canonicalize', { classes: [...classes], rem, collapse, logicalToPhysical }),
+    candidatesToCss: (classes) => ask('classCSS', { classes: [...classes] }).map((css) => css || null),
+    candidatesToAst: (classes) => ask('classTree', { classes: [...classes] }),
+    storage: {},
+  }
+}
+
+exports.Scanner = class Scanner {
+  #id
+  constructor({ sources = [] } = {}) {
+    this.#id = callSync('scanner', { sources: sources.map(({ base, pattern, negated = false }) => ({ base, pattern, negated })) })
+    gone.register(this, this.#id)
+  }
+  scan() {
+    return callSync('scan', { id: this.#id })
+  }
+  scanFiles(input) {
+    return callSync('scanTexts', { id: this.#id, input })
+  }
+  getCandidatesWithPositions({ file, content, extension }) {
+    return callSync('positions', { file, content, extension })
+  }
+  get files() {
+    return callSync('scanned', { id: this.#id }).files
+  }
+  get scannedFiles() {
+    return callSync('scanned', { id: this.#id }).scannedFiles
+  }
+  get globs() {
+    return callSync('scanned', { id: this.#id }).globs
+  }
+  get normalizedSources() {
+    return callSync('scanned', { id: this.#id }).normalizedSources
+  }
+}

@@ -66,6 +66,9 @@ type Options struct {
 	// `@property`. They are for all elements, which is an error in a CSS module.
 	NoPropertyFallback bool
 
+	// NoColorMixFallback leaves out the colors for browsers that do not know `color-mix()`.
+	NoColorMixFallback bool
+
 	// MaxCSS is about how many bytes of CSS the stylesheet and the class names can
 	// make before Compile and Build stop with an error, besides 100 times their own
 	// length. 0 means 100 MB. A few lines can make more than any computer can hold,
@@ -184,6 +187,9 @@ func (o Options) compileWith(replaced map[int]*tailwind.PluginDef, ast []*node, 
 	polyfills := atPropertyPolyfill | colorMixPolyfill
 	if o.NoPropertyFallback {
 		polyfills = colorMixPolyfill
+	}
+	if o.NoColorMixFallback {
+		polyfills &^= colorMixPolyfill
 	}
 	var unclosed []*Place
 	c = compile(ast, o.Base, loaders{load, o.LoadModule, budget, replaced, nil, &unclosed}, polyfills)

@@ -161,12 +161,15 @@ func (o Options) versionOfSheet(css, file string) int {
 }
 
 // These match a package.json that asks for Tailwind 3 or older, one that asks for 4,
-// and the version of Tailwind 3 or older itself.
+// and the version of Tailwind 3 or older itself. The name of another package can come
+// before the version, as in "npm:@go4wind/tailwindcss@^3.4.19", and can have digits.
 var (
-	packageWith3   = lazyregexp.New(`"tailwindcss"\s*:\s*"[^"\d]*[0-3]\b`)
-	packageWith4   = lazyregexp.New(`"tailwindcss"\s*:\s*"[^"\d]*([4-9]|\d\d)|"@tailwindcss/(postcss|vite|cli|webpack|turbopack|node)"\s*:`)
+	packageWith3   = lazyregexp.New(tailwindIs + `[0-3]\b`)
+	packageWith4   = lazyregexp.New(tailwindIs + `([4-9]|\d\d)|"@tailwindcss/(postcss|vite|cli|webpack|turbopack|node)"\s*:`)
 	versionBefore4 = lazyregexp.New(`^[0-3]\.`)
 )
+
+const tailwindIs = `"tailwindcss"\s*:\s*"(?:npm:@?[^"@]*@|workspace:)?[^"\d:]*`
 
 // versionFiles are the files that tell the version of Tailwind CSS.
 type versionFiles struct {

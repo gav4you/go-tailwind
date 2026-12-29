@@ -66,7 +66,7 @@ function start([file, ...args], onEnd) {
       const { resolve, find } = waiting.get(id)
       if (answer.find) {
         find(answer.find).then(
-          (found) => send({ id, found }),
+          (found) => send(typeof found === 'object' ? { id, ...found } : { id, found }),
           (error) => send({ id, error: error.message }),
         )
         continue
