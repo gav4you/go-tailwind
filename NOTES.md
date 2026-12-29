@@ -1407,7 +1407,15 @@ It is no browser. Text that a script puts together isn't in it, nor what an elem
 - **Random class names:** 5,446 in the repository, with two themes and a prefix, also in `TestUpgradeClasses`. More with `node upgrade.mjs <checkout> SEED`. The only difference: with a prefix, Tailwind's tool looks for `shadow-sm` in place of `tw-shadow-sm`, so it leaves `tw-shadow-sm`, `tw-rounded` and `tw-ring` as they are.
 - **Tailwind's test projects** (`TestUpgradeProjectsUpstream`): its integration tests write a project, run the tool and look at the files. Before and after are recorded. Of the 62 with version 3, 51 come out the same: in 39 the files are the same but for comments and quotes, and in 12 they build the same CSS, because a layer is in the file and not at its import. `upgradeProjectsDiffer` has the reasons for the others.
 - **Projects of our own** (`TestUpgrade`): `testdata/upgrade/*.txt` has one for each decision, with what comes out. `go test ./go4wind -run TestUpgrade -update` writes them anew, and `git diff` shows what that changes. `reported.txt` is the one with what people have reported about Tailwind's tool, by the numbers of the issues.
-REAL
+- **Real projects** ([`upgrade.sh`](research/bench/upgrade.sh)): the 539 public Go projects with Tailwind 3 that build without a change, on 29 December 2026. 522 go through, and 17 load a plugin that is not installed there. 453 have elements to compare: 400 look as before in every one, 18 have other shades, nearly all from typography, whose grays come from `tailwindcss/colors`, and 35 differ in something else. Of the 330 where Tailwind's tool goes through too, 295 look as before, 15 have other shades and 20 something else; after Tailwind's tool it is 24, 177 and 129. `go4windjs` stops at one more, which wants `crypto.getHashes`.
+- **The tests run 95% of the code** that belongs to it, counted over `go4wind`, `tailwind4`, `internal/upgrade`, `internal/look` and `internal/cli`.
+
+### What is left
+
+- **What looks different in the 35:** classes that contradict each other, where Tailwind 4 sorts them in another way, most often `flex` and `inline-block`; components of daisyUI 5; `peer` and `group` in one element, whose selector says something else in Tailwind 4; rules of a project for elements that `@tailwindcss/forms` styles too; and `max-[359px]`, which was `<=` and is `<`. The command names each place, so they are for the owner of the project to decide.
+- **Classes that a script or Go code puts together** when the program runs are not found, as in any tool that reads files. The theme keeps the old values for those that are found only.
+- **A config that stays, with a section of the theme that a function makes a text,** stops Tailwind 4 and so the upgrade. When the config can move, the section is left out.
+- **It installs nothing.** The result says when `npm install` is needed.
 
 ## Finished stylesheets
 - **What it is:** [`go4wind.Diff`](docs/go.md#publish-the-stylesheet-or-not) (`go4wind/diff.go`) makes the stylesheet, writes nothing, and says how the file that is there is different. `go4wind -diff` prints that. Its exit status is 1 for a difference and 2 when there is no stylesheet to compare with.

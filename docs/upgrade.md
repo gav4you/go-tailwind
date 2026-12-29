@@ -94,3 +94,27 @@ err = res.Write(false) // false: only if git can bring the files back
 ```
 
 ## Compared with Tailwind's own tool
+
+Both were tried on copies of 539 public Go projects with Tailwind 3, and then every element was compared in both versions:
+
+| | `go4wind upgrade` | `@tailwindcss/upgrade` 4.3.5 |
+|---|---:|---:|
+| Went through | 522 | 380 |
+| **Of the 330 with something to compare after both:** | | |
+| Everything looks as before | 295 | 24 |
+| Only other shades of a color, or `hover:` on touch screens | 15 | 177 |
+| Something else looks different | 20 | 129 |
+
+`go4wind` stopped at 17 configs that load a plugin from npm, which was not installed for this test. The 15 have [`@tailwindcss/typography`](https://github.com/tailwindlabs/tailwindcss-typography), whose grays are other ones in Tailwind 4, by a difference that nobody sees. The 20 are mostly pages with two classes that contradict each other. The list at the end of the command has all of them.
+
+What only `go4wind upgrade` does:
+
+- It gets along with daisyUI 4 in the config, which is what stops Tailwind's tool most often.
+- It changes `bg-opacity-50`, `text-opacity-75` and the like. Tailwind's tool leaves them, and a backdrop that you could see through is black then.
+- It keeps the gray borders in projects that have a prefix, or colors from a plugin, and your own variables such as `--color-accent`, which Tailwind's tool can overwrite with themselves.
+- It keeps your own gradients, the background of fields and the width of `columns-3xl`.
+- It changes your Makefile, Dockerfile and scripts too, and PostCSS configs with code in them.
+- It says what looks different afterwards.
+- It needs neither Node nor a clean git tree, only files that git could bring back.
+
+What it does not do: change class names that work as they are, unless you add `-respell`, and install packages. If your project has some from npm, it says so. For a project that has Tailwind 4 already there is nothing to upgrade, and [`go4wind canonicalize`](canonicalize.md) writes its class names in the newest form.

@@ -461,17 +461,17 @@ What people need and Tailwind doesn't give them, and whether go4wind does. Made 
 
 ## From one version to the next
 
-**25%.** Where Tailwind's own upgrade tool stops or goes wrong, and what else people miss. The tool itself is counted under matching Tailwind.
+**87.5%.** Where Tailwind's own upgrade tool stops or goes wrong, and what else people miss. The tool itself is counted under matching Tailwind.
 
-### The step from 3 to 4: 0%
+### The step from 3 to 4: 83.3%
 
 | What people need | Tailwind | go4wind | How | Counts | Work | Source |
 |---|---|---|---|---:|---|---|
-| An upgrade that ends well for every project | Fails for 171 of 551 stylesheets of Go projects | no | In work | 3 | large | [Q9](../questions/009-which-changes-from-version-3-to-4-can-be.md), [issue 20863](https://github.com/tailwindlabs/tailwindcss/issues/20863), 171 of 551 projects |
-| Move daisyUI 4 to 5 along | No | no | In work. The check names the classes that are gone | 3 | medium | [Q46](../questions/046-do-pages-with-daisyui-look-the-same-after-the.md), [Q68](../questions/068-which-mistakes-with-daisyui-does-daisyui-lint.md), 39 of 72 projects |
-| Leave text alone that only looks like a class | Changes it | no | In work | 1 | medium | [issue 20769](https://github.com/tailwindlabs/tailwindcss/issues/20769), [pull 20770](https://github.com/tailwindlabs/tailwindcss/pull/20770) |
-| Keep every setting of the config | Loses some | no | In work | 1 | medium | [pull 20874](https://github.com/tailwindlabs/tailwindcss/pull/20874), [pull 20855](https://github.com/tailwindlabs/tailwindcss/pull/20855), [pull 20856](https://github.com/tailwindlabs/tailwindcss/pull/20856), [issue 20864](https://github.com/tailwindlabs/tailwindcss/issues/20864), [issue 19555](https://github.com/tailwindlabs/tailwindcss/issues/19555) |
-| Say which classes look different afterwards | No | no | In work | 1 | medium | [Q43](../questions/043-do-pages-look-the-same-after-the-step-from-a.md) |
+| An upgrade that ends well for every project | Fails for 171 of 551 stylesheets of Go projects | partly | `go4wind upgrade` goes through 522 of 539, and names what looks different then | 3 | small | [Q9](../questions/009-which-changes-from-version-3-to-4-can-be.md), [issue 20863](https://github.com/tailwindlabs/tailwindcss/issues/20863), 171 of 551 projects |
+| Move daisyUI 4 to 5 along | No | yes | Themes, options and class names. Its components have a new design | 3 |  | [Q46](../questions/046-do-pages-with-daisyui-look-the-same-after-the.md), [Q68](../questions/068-which-mistakes-with-daisyui-does-daisyui-lint.md), 39 of 72 projects |
+| Leave text alone that only looks like a class | Changes it | yes | It changes a word only in a list of classes | 1 |  | [issue 20769](https://github.com/tailwindlabs/tailwindcss/issues/20769), [pull 20770](https://github.com/tailwindlabs/tailwindcss/pull/20770) |
+| Keep every setting of the config | Loses some | yes | They go into the stylesheet, or the config stays | 1 |  | [pull 20874](https://github.com/tailwindlabs/tailwindcss/pull/20874), [pull 20855](https://github.com/tailwindlabs/tailwindcss/pull/20855), [pull 20856](https://github.com/tailwindlabs/tailwindcss/pull/20856), [issue 20864](https://github.com/tailwindlabs/tailwindcss/issues/20864), [issue 19555](https://github.com/tailwindlabs/tailwindcss/issues/19555) |
+| Say which classes look different afterwards | No | yes | `go4wind upgrade` compares each element, in each state, and lists the places | 1 |  | [Q43](../questions/043-do-pages-look-the-same-after-the-step-from-a.md) |
 
 ### Staying where you are: 100%
 

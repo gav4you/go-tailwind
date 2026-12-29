@@ -2567,9 +2567,9 @@
 			"section": "The step from 3 to 4",
 			"need": "An upgrade that ends well for every project",
 			"tailwind": "Fails for 171 of 551 stylesheets of Go projects",
-			"go4wind": "no",
-			"how": "In work",
-			"work": "large",
+			"go4wind": "partly",
+			"how": "`go4wind upgrade` goes through 522 of 539, and names what looks different then",
+			"work": "small",
 			"projects": [171, 551],
 			"sources": ["Q9", "issue 20863"],
 			"checked": "research"
@@ -2579,45 +2579,41 @@
 			"section": "The step from 3 to 4",
 			"need": "Leave text alone that only looks like a class",
 			"tailwind": "Changes it",
-			"go4wind": "no",
-			"how": "In work",
-			"work": "medium",
+			"go4wind": "yes",
+			"how": "It changes a word only in a list of classes",
 			"sources": ["issue 20769", "pull 20770"],
-			"checked": "docs"
+			"checked": "test"
 		},
 		{
 			"area": "moving",
 			"section": "The step from 3 to 4",
 			"need": "Keep every setting of the config",
 			"tailwind": "Loses some",
-			"go4wind": "no",
-			"how": "In work",
-			"work": "medium",
+			"go4wind": "yes",
+			"how": "They go into the stylesheet, or the config stays",
 			"sources": ["pull 20874", "pull 20855", "pull 20856", "issue 20864", "issue 19555"],
-			"checked": "docs"
+			"checked": "test"
 		},
 		{
 			"area": "moving",
 			"section": "The step from 3 to 4",
 			"need": "Say which classes look different afterwards",
 			"tailwind": "No",
-			"go4wind": "no",
-			"how": "In work",
-			"work": "medium",
+			"go4wind": "yes",
+			"how": "`go4wind upgrade` compares each element, in each state, and lists the places",
 			"sources": ["Q43"],
-			"checked": "docs"
+			"checked": "test"
 		},
 		{
 			"area": "moving",
 			"section": "The step from 3 to 4",
 			"need": "Move daisyUI 4 to 5 along",
 			"tailwind": "No",
-			"go4wind": "no",
-			"how": "In work. The check names the classes that are gone",
-			"work": "medium",
+			"go4wind": "yes",
+			"how": "Themes, options and class names. Its components have a new design",
 			"projects": [39, 72],
 			"sources": ["Q46", "Q68"],
-			"checked": "docs"
+			"checked": "test"
 		},
 		{
 			"area": "moving",

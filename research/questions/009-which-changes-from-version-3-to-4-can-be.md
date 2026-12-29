@@ -10,7 +10,7 @@ opened: 2026-12-23
 closed: 2026-12-24
 because: answered
 decision: build
-outcome: Nearly all of it, and better than Tailwind's own tool does it, which fails for 3 in 10 Go projects. Few projects need it, because go4wind builds version 3 without Node, so nobody has to move. Since 27 December 2026 go4wind is to have all that Tailwind has, so it is being built, on top of the tool that shortens class names.
+outcome: Nearly all of it, and better than Tailwind's own tool does it, which fails for 3 in 10 Go projects. Few projects need it, because go4wind builds version 3 without Node, so nobody has to move. Since 27 December 2026 go4wind is to have all that Tailwind has, so [`go4wind upgrade`](../docs/upgrade.md) is there now.
 reopen: It turns out that a change is not safe for real projects, or that the tool can not name the classes that look different afterwards.
 ---
 
@@ -22,6 +22,8 @@ From [`data/upgrade-2026-12-24.md`](../data/upgrade-2026-12-24.md) (S90), Tailwi
 - **84% of the configs** that it could read moved into the stylesheet completely.
 - **Seven renames are needed** for a page to look the same, first `outline-none` and `shadow-sm`. Three quarters of its 9,628 changes in templates are only another spelling.
 - **It misses one.** `bg-opacity-50` and its relatives have no rules in version 4. 15% of the projects use them, and they are still there after the upgrade, without a word.
+
+From [`data/upgrade-looks-2026-12-29.md`](../data/upgrade-looks-2026-12-29.md) (S401), after `go4wind upgrade` was there: 522 of 539 projects go through, 380 with Tailwind's own tool. Where both do, 295 of 330 look as before in every element, and 24 after Tailwind's.
 
 From the survey (S10), templ projects by the year of their last change:
 

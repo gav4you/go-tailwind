@@ -16,7 +16,7 @@ To see where one stylesheet differs, or to build it again after a change:
 
 ## The upgrade from Tailwind 3 to 4
 
-[`upgrade.sh`](upgrade.sh) moves those of the projects that have Tailwind 3 to Tailwind 4 with `go4windjs upgrade`, without changing them, and counts how many come through and how many look as before:
+[`upgrade.sh`](upgrade.sh) moves those of the projects that have Tailwind 3 to Tailwind 4 with `go4wind upgrade`, without changing them, and counts how many come through and how many look as before:
 
     research/bench/upgrade.sh /tmp/bench
 

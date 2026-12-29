@@ -9,7 +9,7 @@ It gets old. Look at [the open pull requests](https://github.com/gav4you/go-tail
 - **The CSS is Tailwind's.** `main` writes the same bytes as Tailwind 4.3.5 and 3.4.19, the newest releases, for all but a few recorded cases, and every check of `main` passes. The random tests of each night find a rare difference now and then, see [below](#2-what-the-random-tests-found).
 - **Nothing is published yet.** Versions 1.0.0 and 1.1.0 are ready and wait for the owner. What `main` has beyond them is for 1.2.0.
 - **The goal since 27 December 2026** is everything that Tailwind has, and more. [The scorecard](research/scorecard/README.md) measures it, with an area for each kind of thing.
-- **In work:** [Tailwind's other tools](#1-tailwinds-other-tools), the area with the largest hole. The first of them, `go4wind canonicalize`, is finished. The second, the upgrade from version 3 to 4, is being built.
+- **In work:** [Tailwind's other tools](#1-tailwinds-other-tools), the area with the largest hole. Two of them are finished: [`go4wind canonicalize`](docs/canonicalize.md), which shortens class names, and [`go4wind upgrade`](docs/upgrade.md), which moves a project from version 3 to 4. Nobody works on the next one yet, which is sorting.
 
 If you start now: look at which pull requests were merged since, and bring [the scorecard](research/scorecard/README.md#how-to-go-on) and this page up to date for each. Then go on with [what comes next](#what-comes-next).
 
@@ -44,12 +44,12 @@ The owner merges, nobody else. All of them come from `main`.
 
 ### 1. Tailwind's other tools
 
-They are at 12.6% on [the scorecard](research/scorecard/matching.md#tailwinds-other-tools). Each needs the ones before it:
+They are at 20.5% on [the scorecard](research/scorecard/matching.md#tailwinds-other-tools). Each needs the ones before it:
 
 | | Tailwind's own | Size of the original | State |
 |---|---|---:|---|
 | **Shorten class names,** as in `mt-2 mb-2` to `my-2` | `canonicalize-candidates.ts` and three helpers | 5,200 lines | Finished. "Shorter class names" in [tailwind4/NOTES.md](tailwind4/NOTES.md) says how it works, how it was compared and where it differs on purpose |
-| **Upgrade a project from version 3 to 4** | `packages/@tailwindcss-upgrade` | 6,000 lines | Begun on 28 December, on a branch that is not pushed yet. So ask the owner before you start with it. [Question 9](research/questions/009-which-changes-from-version-3-to-4-can-be.md) says where Tailwind's fails and what is safe |
+| **Upgrade a project from version 3 to 4** | `packages/@tailwindcss-upgrade` | 6,000 lines | Finished. "From Tailwind 3 to Tailwind 4" in [NOTES.md](NOTES.md#from-tailwind-3-to-tailwind-4) says how it works, how it was compared, where it differs on purpose, and what is left |
 | **Sort class names** in files | prettier-plugin-tailwindcss | small | Open. The order is there (`SortClasses` in `tailwind4`), and so is what writes the files (`internal/edit`) |
 | **A language server for editors** | @tailwindcss/language-server | 10,000 lines | Open. `go4wind check` has a part of it, on the command line. [Question 7](research/questions/007-what-is-missing-in-editors-for-class-names-in.md) says what it has to do better |
 | **Tailwind in the browser** | `packages/@tailwindcss-browser` | 340 lines | Open. go4wind runs there already, but is 3 MB to load, against 270 KB. [Question 67](research/questions/067-could-go4wind-run-in-the-browser-for-a-page-where.md) |
