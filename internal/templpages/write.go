@@ -218,6 +218,9 @@ func (w *writer) node(n node, s *scope) {
 		}
 		switch c, ok := w.code(n.code, s).(*call); {
 		case ok:
+			if children == nil && c.children != nil {
+				children = func() { w.value(c.children) }
+			}
 			w.view(c, children)
 		case strings.HasPrefix(n.code.text, "templ.Fragment(") || strings.HasSuffix(n.code.text, ".Once()"):
 			w.nodes(n.nodes, s)
@@ -549,5 +552,19 @@ func (w *writer) spread(v value, f *file, at int) {
 	}
 	if !o.isWhole {
 		w.others()
+	}
+}
+
+// value writes a component that Go code has given to another one.
+func (w *writer) value(v value) {
+	switch v := v.(type) {
+	case *call:
+		var children func()
+		if v.children != nil {
+			children = func() { w.value(v.children) }
+		}
+		w.view(v, children)
+	case nil:
+		w.buf.WriteString("{{.}}\n")
 	}
 }

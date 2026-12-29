@@ -82,8 +82,9 @@ func copied(v value) value {
 
 // call is a component with what it gets.
 type call struct {
-	view  *view
-	scope *scope
+	view     *view
+	scope    *scope
+	children value // that Go code gives it, or nil
 }
 
 // text is a string in pieces, which can be from different places.
@@ -448,6 +449,7 @@ func (t text) has(is func(piece) bool) bool {
 type evaluator struct {
 	*Project
 	left int
+	made *made // for Go code that makes pages, or nil
 }
 
 const (
@@ -515,7 +517,7 @@ func (e *evaluator) global(f *folder, name string) value {
 	v, isKnown := f.known[name]
 	if !isKnown {
 		f.known[name] = nil // no value of Go needs itself
-		own := &evaluator{e.Project, maxSteps}
+		own := &evaluator{Project: e.Project, left: maxSteps}
 		v = own.eval(d.Expr, &scope{file: d.file, vars: map[string]value{}})
 		f.known[name] = v
 	}
@@ -590,6 +592,10 @@ func (e *evaluator) eval(x ast.Expr, s *scope) value {
 		return binary(x.Op, e.eval(x.X, s), e.eval(x.Y, s))
 	case *ast.CallExpr:
 		return e.call(x, s)
+	case *ast.FuncLit:
+		if e.made != nil {
+			e.literal(x, s)
+		}
 	}
 	return nil
 }
@@ -633,6 +639,11 @@ func (e *evaluator) composite(x *ast.CompositeLit, s *scope) value {
 		}
 	case nil: // in a list, where the type is that of all
 		if len(x.Elts) > 0 && !isPair(x.Elts[0]) {
+			if e.made != nil {
+				for _, one := range x.Elts {
+					e.eval(one, s)
+				}
+			}
 			return nil
 		}
 	}

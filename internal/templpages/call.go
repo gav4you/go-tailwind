@@ -47,7 +47,15 @@ func (e *evaluator) call(x *ast.CallExpr, s *scope) value {
 		if f, ok := x.Fun.(*ast.SelectorExpr); ok && v.recv != "" {
 			recv = e.eval(f.X, s)
 		}
-		return &call{view: v, scope: bound(v.file, v.recv, recv, v.params, e.values(x, s), s)}
+		args := e.values(x, s)
+		c := &call{view: v, scope: bound(v.file, v.recv, recv, v.params, args, s)}
+		if e.made != nil && slices.ContainsFunc(args, hasView) {
+			e.made.add(c)
+		}
+		return c
+	}
+	if e.made != nil {
+		return e.other(x, s)
 	}
 	fun := x.Fun
 	switch f := fun.(type) { // utils.If[string](isOpen, "w-64")
@@ -356,6 +364,7 @@ func (e *evaluator) steps(all []ast.Stmt, s *scope) (value, flow) {
 		case how == chose && canLeave(one): // what comes next is like one more branch
 			s = s.inner()
 			s.choice = e.choice(one, others)
+		case how == isUnknown && e.made != nil:
 		case how != goesOn && how != chose:
 			return v, how
 		}
@@ -408,7 +417,13 @@ func (e *evaluator) step(one ast.Stmt, others []ast.Stmt, s *scope) (value, flow
 		return e.steps(one.List, s.inner())
 	case *ast.ReturnStmt:
 		if len(one.Results) > 0 {
-			return e.eval(one.Results[0], s), returns
+			v := e.eval(one.Results[0], s)
+			if e.made != nil {
+				for _, x := range one.Results[1:] {
+					e.eval(x, s)
+				}
+			}
+			return v, returns
 		}
 		if s.of != nil && len(s.of.fn.results) > 0 {
 			v, _ := s.get(s.of.fn.results[0])
@@ -424,6 +439,9 @@ func (e *evaluator) step(one ast.Stmt, others []ast.Stmt, s *scope) (value, flow
 		}
 		return nil, leaves
 	case *ast.ExprStmt:
+		if e.made != nil {
+			e.eval(one.X, s)
+		}
 		e.write(one.X, s)
 	case *ast.AssignStmt:
 		e.assign(one, s)

@@ -24,6 +24,7 @@ type folder struct {
 	known  map[string]value     // those of them that something has asked for
 	funcs  map[string]*function // a method as "Type.Name" and ".Name"
 	kinds  map[string]typeKind
+	files  []*file
 	isRead bool // the files without components too
 }
 
@@ -34,6 +35,8 @@ type file struct {
 	folder  *folder
 	imports map[string]string // the paths of packages by their names here
 	views   []*view
+	funcs   []*function
+	vars    []ast.Expr // the values of variables
 }
 
 // view is a component.
@@ -66,6 +69,9 @@ type function struct {
 	params  []param
 	results []string // their names, if they have some
 	body    []ast.Stmt
+	start   int // of its body in the file
+	end     int
+	isView  bool // it returns a component
 }
 
 type typeKind int
@@ -97,6 +103,7 @@ func (p *Project) add(name, src string) {
 		return
 	}
 	p.names[f.folder.name] = parsed.Name.Name
+	f.folder.files = append(f.folder.files, f)
 	for _, d := range parsed.Decls {
 		switch d := d.(type) {
 		case *ast.FuncDecl:
@@ -196,9 +203,13 @@ func (f *file) addFunction(d *ast.FuncDecl) {
 	if d.Body == nil {
 		return
 	}
-	fn := &function{name: d.Name.Name, file: f, recv: recvOf(d), params: paramsOf(d), body: d.Body.List}
+	fn := &function{name: d.Name.Name, file: f, recv: recvOf(d), params: paramsOf(d), body: d.Body.List, start: int(d.Body.Pos()) - 1, end: int(d.Body.End()) - 1}
+	f.funcs = append(f.funcs, fn)
 	if d.Type.Results != nil {
 		for _, one := range d.Type.Results.List {
+			if t, ok := one.Type.(*ast.SelectorExpr); ok && t.Sel.Name == "Component" {
+				fn.isView = true
+			}
 			for _, n := range one.Names {
 				fn.results = append(fn.results, n.Name)
 			}
@@ -263,6 +274,9 @@ func (f *file) addValues(d *ast.GenDecl) {
 					x = counted(x, n)
 				}
 				if x != nil {
+					if d.Tok == token.VAR {
+						f.vars = append(f.vars, x)
+					}
 					f.folder.values[name.Name] = declared{x, f}
 				}
 			}

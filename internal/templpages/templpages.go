@@ -42,6 +42,7 @@ type Project struct {
 	parsed   map[string]ast.Expr
 	stmts    map[string][]ast.Stmt
 	choices  map[ast.Stmt]choice
+	about    map[string]bool // the folders whose code has templ.Component in it
 }
 
 // New reads the components in the files of a project. read returns the text of a file.
@@ -49,7 +50,7 @@ func New(files []string, read func(name string) ([]byte, error)) *Project {
 	p := &Project{
 		read:    read,
 		folders: map[string]*folder{}, names: map[string]string{}, searched: map[string]bool{},
-		byPath: map[string]*folder{}, parsed: map[string]ast.Expr{}, stmts: map[string][]ast.Stmt{}, choices: map[ast.Stmt]choice{},
+		byPath: map[string]*folder{}, parsed: map[string]ast.Expr{}, stmts: map[string][]ast.Stmt{}, choices: map[ast.Stmt]choice{}, about: map[string]bool{},
 	}
 	for _, name := range files {
 		if !strings.HasSuffix(name, ".templ") {
@@ -162,8 +163,12 @@ func (p *Project) Pages(visit func(*Page)) {
 	left := maxText
 	seen := map[uint64]bool{}
 	write := func(c *call) {
-		w := &writer{Page: &Page{}, evaluator: evaluator{p, maxSteps}, known: map[*file]int{}, seen: seen, most: left, in: -1}
-		w.view(c, nil)
+		w := &writer{Page: &Page{}, evaluator: evaluator{Project: p, left: maxSteps}, known: map[*file]int{}, seen: seen, most: left, in: -1}
+		var children func()
+		if c.children != nil {
+			children = func() { w.value(c.children) }
+		}
+		w.view(c, children)
 		if w.Text = w.buf.String(); w.Text != "" {
 			left -= len(w.Text)
 			visit(w.Page)
@@ -172,8 +177,11 @@ func (p *Project) Pages(visit func(*Page)) {
 	for _, v := range p.views {
 		p.findCalls(v)
 	}
+	for _, c := range p.inGo() {
+		write(c)
+	}
 	for _, v := range p.views {
-		if !v.isPart {
+		if !v.isPart && !v.isDone {
 			write(p.alone(v))
 		}
 	}
@@ -196,7 +204,7 @@ func (p *Project) alone(v *view) *call {
 
 // findCalls notes which components are a part of this one.
 func (p *Project) findCalls(v *view) {
-	e := &evaluator{p, maxSteps}
+	e := &evaluator{Project: p, left: maxSteps}
 	s := p.alone(v).scope
 	in := func(c code) {
 		x, _ := parser.ParseExpr(c.text)
