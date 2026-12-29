@@ -152,6 +152,7 @@ type upgrader struct {
 	notes                       []UpgradeNote
 	looks                       []LookChange
 	compared                    int
+	zz                          func([]*upgradeSheet)
 }
 
 // upgradeSheet is a stylesheet of the project.
@@ -210,6 +211,9 @@ func (u *upgrader) run() (err error) {
 		if err := u.upgradeTemplates(root); err != nil {
 			return err
 		}
+	}
+	if u.zz != nil {
+		u.zz(roots)
 	}
 	for _, root := range roots {
 		u.prove(root)

@@ -125,7 +125,7 @@ type Import struct {
 
 // LocalImports returns the imports of files that are next to the sheet.
 func (s *Sheet) LocalImports() (all []Import) {
-	last, first := s.Layer, s.firstLayer()
+	last, first := s.layers()
 	for _, n := range s.root.Nodes {
 		if layer := loadedLayer(n); layer != "" {
 			last = layer
@@ -168,6 +168,14 @@ func isWhole(n *tailwind.Node) bool {
 }
 
 var wholeImport = lazyregexp.New(`^["']tailwindcss(/tailwind(\.css)?)?["']`)
+
+// layers returns the layer that the sheet starts in, and the first one that it loads itself.
+func (s *Sheet) layers() (last, first string) {
+	if first = s.firstLayer(); first != "" {
+		return "", first
+	}
+	return s.Layer, ""
+}
 
 func (s *Sheet) firstLayer() string {
 	for _, n := range s.root.Nodes {
@@ -404,8 +412,7 @@ func replaceThemeIn(n *tailwind.Node, names Names) {
 // addLayers is migrateMissingLayers: rules in no layer would win against all that are in one.
 // In Tailwind 3 their place decided, so they go into the layer of the rule before them.
 func (s *Sheet) addLayers() {
-	last := s.Layer
-	first := s.firstLayer()
+	last, first := s.layers()
 	var group []*tailwind.Node
 	finish := func() {
 		nodes := group
@@ -507,7 +514,14 @@ func (s *Sheet) replaceDirectives(r Rules) {
 			}
 			n.Remove()
 		case isWhole(n):
-			n.Params = quoted("tailwindcss") + prefix + important
+			// What it has already, such as `source(none)`, is for version 4
+			rest := strings.TrimRight(wholeImport.ReplaceAllString(n.Params, ""), " ")
+			for _, option := range []string{prefix, important} {
+				if name, _, _ := strings.Cut(strings.TrimSpace(option), "("); !strings.Contains(rest, name) {
+					rest += option
+				}
+			}
+			n.Params = quoted("tailwindcss") + rest
 		case loadedLayer(n) == "base":
 			order, ordered, base = append(order, "base"), append(ordered, n), n
 		case loadedLayer(n) == "utilities":

@@ -35,6 +35,9 @@ func (s *Sheet) makeUtilities(applied map[string]bool) {
 				wrapper.Append(n)
 			}
 		}
+		if len(wrapper.Nodes) == 0 {
+			wrapper.Remove() // it only imports others
+		}
 	}
 	for _, n := range slices.Clone(s.root.Nodes) {
 		switch {
@@ -156,13 +159,11 @@ func removeWithComments(rule *tailwind.Node) {
 	rule.Remove()
 }
 
-// removeEmpty removes at-rules with nothing in them any more.
+// removeEmpty removes at-rules with nothing in them.
 func removeEmpty(n *tailwind.Node) {
 	for _, c := range slices.Clone(n.Nodes) {
 		if c.Type == tailwind.AtRuleNode && c.HasBody {
-			had := len(c.Nodes) > 0
-			removeEmpty(c)
-			if had && isEmpty(c) {
+			if removeEmpty(c); isEmpty(c) {
 				c.Remove()
 			}
 		}

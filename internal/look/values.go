@@ -490,6 +490,12 @@ var (
 	// Part of a compound, in :is() for no reason
 	oneCompound     = lazyregexp.New(`:is\(([.\[:](?:[^\s,()>+~\\]|\\.)+)\)`)
 	tightCombinator = lazyregexp.New(`\s*([>+~])\s*`)
+	// Tailwind 4 has the direction that a browser finds out as well as the attribute for it
+	direction = lazyregexp.New(`:dir\((rtl|ltr)\), (\[dir="(?:rtl|ltr)"\])`)
+	// A name for any element says nothing next to something else
+	anyElement = lazyregexp.New(`([\s>+~(])\*([:.\[#])`)
+	// Something about the whole page, such as dark mode
+	inPage = lazyregexp.New(`:is\(([.\[][^\s:,()]+ \*)\)`)
 
 	oldBetween = ">:not([hidden])~:not([hidden])"
 	newBetween = ">:not(:last-child)"
@@ -499,6 +505,8 @@ var (
 // class. It leaves out what only says how much a selector counts.
 func relation(selector string) string {
 	selector = commas.ReplaceAllString(strings.Join(strings.Fields(selector), " "), ", ")
+	selector = direction.ReplaceAllString(selector, "$2")
+	selector = anyElement.ReplaceAllString(selector, "$1$2")
 	for {
 		m := whereOnly.FindStringIndex(selector)
 		if m == nil {
@@ -540,6 +548,15 @@ func relation(selector string) string {
 	}
 	if m := sibling.FindStringSubmatch(selector); m != nil && !strings.Contains(m[1], "&") {
 		selector = "&" + m[2] + ":is(" + m[1] + "~*)"
+	}
+	if strings.HasPrefix(selector, "&") && strings.ContainsAny(inPage.ReplaceAllString(selector, ""), " >+~") {
+		// It doesn't matter whether the element or something in it is asked for that
+		var pages strings.Builder
+		selector = inPage.ReplaceAllStringFunc(selector, func(page string) string {
+			pages.WriteString(page)
+			return ""
+		})
+		selector = "&" + pages.String() + selector[1:]
 	}
 	if children, ok := strings.CutSuffix(selector, oldBetween); ok {
 		return sortParts(children) + between
@@ -604,14 +621,19 @@ func sortParts(selector string) string {
 }
 
 var (
-	minWidth = lazyregexp.New(`\(\s*min-width\s*:\s*([^()]+?)\s*\)`)
-	maxWidth = lazyregexp.New(`\(\s*max-width\s*:\s*([^()]+?)\s*\)`)
-	remWidth = lazyregexp.New(`([\d.]+)rem\b`)
+	minWidth  = lazyregexp.New(`\(\s*min-width\s*:\s*([^()]+?)\s*\)`)
+	maxWidth  = lazyregexp.New(`\(\s*max-width\s*:\s*([^()]+?)\s*\)`)
+	widthLast = lazyregexp.New(`\(([^()<>=]+?)\s*([<>]=?)\s*width\)`)
+	remWidth  = lazyregexp.New(`([\d.]+)rem\b`)
 )
 
 // condition writes a condition in one way.
 func condition(params string) string {
 	params = strings.Join(strings.Fields(params), " ")
+	params = widthLast.ReplaceAllStringFunc(params, func(text string) string {
+		m := widthLast.FindStringSubmatch(text)
+		return "(width " + map[string]string{"<": ">", "<=": ">=", ">": "<", ">=": "<="}[m[2]] + " " + m[1] + ")"
+	})
 	params = minWidth.ReplaceAllString(params, "(width >= $1)")
 	params = maxWidth.ReplaceAllString(params, "(width <= $1)")
 	if inner, ok := strings.CutPrefix(params, "not all and (width >= "); ok && !strings.Contains(inner, "(") {

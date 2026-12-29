@@ -1,7 +1,7 @@
 // A stand-in for vitest that runs the tests of Tailwind without checking anything, for the
 // scripts that record what the functions in them return.
 export const vitest = `
-    const state = (globalThis.__vitest = { names: [], tests: [], current: null })
+    const state = (globalThis.__vitest = { names: [], tests: [], groups: [], current: null })
     const chain = (value) => {
       const settle = Promise.resolve(value).then(() => {}, () => {})
       const proxy = new Proxy(function () {}, {
@@ -19,6 +19,7 @@ export const vitest = `
         state.current?.pending.push(settled)
         return chain(settled)
       },
+      { getState: () => ({ testPath: globalThis.__testPath }) },
       Object.fromEntries(['objectContaining', 'stringContaining', 'any', 'anything', 'arrayContaining',
         'stringMatching', 'extend', 'addSnapshotSerializer', 'assertions'].map((k) => [k, () => undefined])),
     )
@@ -30,7 +31,7 @@ export const vitest = `
     export const describe = (name, fn) => {
       if (typeof fn !== 'function') return
       state.names.push(name)
-      fn()
+      state.groups.push(fn()) // one that waits for something adds its tests later
       state.names.pop()
     }
     describe.each = each(describe)
