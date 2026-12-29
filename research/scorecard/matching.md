@@ -1,0 +1,208 @@
+<!-- Made from matching.json by go run ./scorecard write. Change it there. -->
+
+# Matching Tailwind
+
+How much of what Tailwind has go4wind has too. [How the scores are made](README.md#how-the-scores-are-made).
+
+## CSS of version 4
+
+**99.8%.** The same input gives the same bytes as Tailwind 4.3.5.
+
+| Section | Score | Counted | What is missing | Work |
+|---|---:|---|---|---|
+| Class names | 100% | 336,085 of 336,085 class names with the same CSS |  |  |
+| Tailwind's own stylesheets | 99.7% | 2,316 of 2,321 stylesheets in its tests | Five with plugins that only a JavaScript engine can run. The add-on builds three of them | medium |
+| Finding class names | 100% | 73,818 of 73,818 texts, folders and patterns with the same class names found |  |  |
+| Source maps | 100% | 6,475 of 6,475 stylesheets with the same map |  |  |
+
+- **Class names** is at 100% when: every class name that was recorded gives the same CSS. Measured on 2026-12-27. How: `go test ./tailwind4`.
+- **Tailwind's own stylesheets** is at 100% when: every stylesheet in its tests gives the same CSS. Measured on 2026-12-27. How: `go test ./tailwind4`.
+- **Finding class names** is at 100% when: the same class names are found in every one. Measured on 2026-12-27. How: `go test ./tailwind4/scanner ./tailwind4`.
+- **Source maps** is at 100% when: every map is the same. Measured on 2026-12-27. How: `go test ./tailwind4`.
+
+## CSS of version 3
+
+**100%.** The same input gives the same bytes as Tailwind 3.4.19.
+
+| Section | Score | Counted | What is missing | Work |
+|---|---:|---|---|---|
+| Class names | 100% | 173,898 of 173,898 class names with the same CSS |  |  |
+| Tailwind's own stylesheets | 100% | 561 of 561 stylesheets in its tests |  |  |
+| Random projects and prefixes | 100% | 1,297 of 1,297 projects and prefix cases |  |  |
+
+- **Class names** is at 100% when: every class name that was recorded gives the same CSS. Measured on 2026-12-27. How: `go test ./tailwind`.
+- **Tailwind's own stylesheets** is at 100% when: every stylesheet in its tests gives the same CSS. Measured on 2026-12-27. How: `go test ./tailwind`.
+- **Random projects and prefixes** is at 100% when: every one gives the same CSS. Measured on 2026-12-27. How: `go test ./tailwind`.
+
+## Small files and older browsers
+
+**100%.** `-minify`, `-optimize` and `-browsers` give the same bytes as the tools that Tailwind uses.
+
+| Section | Score | Counted | What is missing | Work |
+|---|---:|---|---|---|
+| Minified, version 4 | 100% | 85,188 of 85,188 class names and stylesheets |  |  |
+| Minified, version 3 | 100% | 4,702 of 4,702 stylesheets, images and projects |  |  |
+| Older browsers | 100% | 83,815 of 83,815 class names and stylesheets |  |  |
+
+- **Minified, version 4** is at 100% when: every one is the same. Measured on 2026-12-27. How: `go test ./internal/lightningcss ./tailwind4`.
+- **Minified, version 3** is at 100% when: every one is the same. Measured on 2026-12-27. How: `go test ./tailwind`.
+- **Older browsers** is at 100% when: every one is the same. Measured on 2026-12-27. How: `go test ./internal/lightningcss`.
+
+## Configs and plugins
+
+**94.4%.** What a project brings along in JavaScript, read without an engine for it.
+
+| Section | Score | Counted | What is missing | Work |
+|---|---:|---|---|---|
+| Tailwind's own plugins | 100% | 5 of 5 plugins written in Go |  |  |
+| Configs | 100% | 4,324 of 4,324 configs and projects with imports that give the same CSS |  |  |
+| Plugins from npm, version 3 | 91.7% | 100 of 109 plugins that go4wind builds without the add-on | Seven do more than can be read without an engine, and two bring another Tailwind along. The add-on builds them | large |
+
+- **Tailwind's own plugins** is at 100% when: each of them is part of go4wind. Measured on 2026-12-27. How: [docs/config.md](../../docs/config.md#plugins).
+  - There: typography, forms, aspect-ratio, container-queries, line-clamp
+- **Configs** is at 100% when: every one gives the same CSS, or the same error. Measured on 2026-12-27. How: `go test ./tailwind ./tailwind4`.
+- **Plugins from npm, version 3** is at 100% when: each builds without the add-on, with the same CSS. Measured on 2026-12-27. How: [NOTES.md](../../NOTES.md#config-without-node).
+
+## Real projects
+
+**97.8%.** Public projects, built by Tailwind and by go4wind.
+
+| Section | Score | Counted | What is missing | Work |
+|---|---:|---|---|---|
+| The same stylesheet, every night | 100% | 950 of 950 stylesheets of 896 public Go projects |  |  |
+| Without the add-on | 99.3% | 1,335 of 1,344 stylesheets of public Go projects | Nine have a config or a plugin that needs an engine for JavaScript | large |
+| Without a change in the command | 96.8% | 653 of 674 projects whose own build command gives the same with go4wind in it | Fifteen need the add-on, five had a daisyUI of their own that go4wind reads since then, and one was taken for the wrong version | small |
+| Popular projects outside Go | 98.9% | 732 of 740 stylesheets | Three configs ask another program for their folders, one plugin in TypeScript could not be read then, and four are no real cases | small |
+
+- **The same stylesheet, every night** is at 100% when: no difference that nobody can explain. Measured on 2026-12-27. How: `research/bench/run.sh`, each night. Eight more differ on purpose, see [known.txt](../bench/known.txt).
+- **Without the add-on** is at 100% when: every project builds without the add-on. Measured on 2026-12-26. How: [data/progress.md](../data/progress.md).
+- **Without a change in the command** is at 100% when: every command works as it is. Measured on 2026-12-25. How: [Question 20](../questions/020-do-the-commands-that-go-projects-run-today-work.md).
+- **Popular projects outside Go** is at 100% when: every one gives the same CSS. Measured on 2026-12-26. How: [data/front-ends-2026-12-26.md](../data/front-ends-2026-12-26.md#popular-projects-outside-go).
+
+## Command and watch mode
+
+**74.1%.** Everything that Tailwind's command can do.
+
+| Section | Score | Counted | What is missing | Work |
+|---|---:|---|---|---|
+| Options and commands | 65.5% | 19 of 29 options of the commands build, init and canonicalize, and the timings of DEBUG | The command canonicalize with its three options, --postcss and four options of init in version 3, and how long each step takes. 79.3% with [#251](https://github.com/gav4you/go-tailwind/pull/251), not merged yet | medium |
+| Watching | 100% | 9 of 9 situations after which the stylesheet has to be right |  |  |
+
+- **Options and commands** is at 100% when: each does the same as with Tailwind. Measured on 2026-12-28. How: The list below, against its code.
+  - There: `-i`, `-o`, `--watch`, `--poll`, `--minify`, `--optimize`, `--cwd`, `--map`, `--silent`, `--help`, `-i` in version 3, `-o` in version 3, `--watch` in version 3, `--poll` in version 3, `--content`, `--minify` in version 3, `--config`, `--no-autoprefixer`, `--help` in version 3
+  - Missing: `canonicalize`, `canonicalize --css`, `canonicalize --format`, `canonicalize --stream`, `--postcss` in version 3, `init --esm`, `init --ts`, `init --postcss`, `init --full`, the timings of `DEBUG=tailwindcss`
+- **Watching** is at 100% when: right after every one. Measured on 2026-12-28. How: Nine cases with both commands: new, changed and deleted files, an import that was missing, files outside of the folder, a mistake and its repair.
+  - There: a new class in a page, a new file, a deleted file, a class that is gone, an edited stylesheet, an import that was missing, a stylesheet outside of the folder, a config outside of the folder, a mistake and its repair
+
+## Builds with Node
+
+**99.7%.** Vite, webpack, Next.js and PostCSS, with go4wind behind them.
+
+| Section | Score | Counted | What is missing | Work |
+|---|---:|---|---|---|
+| Plugins for Vite, PostCSS and webpack | 100% | 420 of 420 recorded cases with the same answer |  |  |
+| Whole front ends | 99.6% | 315 of 316 front ends of real projects | One reads a compiled program with npm's plugin, which go4wind leaves out on purpose | small |
+| In development | 100% | 277 of 277 front ends without a fault after eleven steps each |  |  |
+
+- **Plugins for Vite, PostCSS and webpack** is at 100% when: every case gives the same. Measured on 2026-12-27. How: `go test ./go4wind`.
+- **Whole front ends** is at 100% when: every one writes the same CSS files. Measured on 2026-12-26. How: [Question 85](../questions/085-do-the-front-ends-of-real-go-projects-build-the.md).
+- **In development** is at 100% when: none shows a fault after a step. Measured on 2026-12-26. How: [Question 85](../questions/085-do-the-front-ends-of-real-go-projects-build-the.md).
+
+## Tailwind's other tools
+
+**1.7%.** What Tailwind has beside the compiler.
+
+| Section | Score | Counted | What is missing | Work |
+|---|---:|---|---|---|
+| Shorten class names | 0% | 0 of 1,909 Tailwind's tests for it | The whole tool, which is built. 100% with [#251](https://github.com/gav4you/go-tailwind/pull/251), not merged yet | large |
+| Upgrade from version 3 to 4 | 0% | 0 of 347 Tailwind's tests for it | The whole tool. In work, on top of the one that shortens | large |
+| Sort class names | 0% | 0 of 6 abilities | Everything that changes files. The order itself is part of the tool that shortens. 16.6% with [#251](https://github.com/gav4you/go-tailwind/pull/251), not merged yet | medium |
+| Editors | 6.2% | 0.5 of 8 abilities of its language server | `go4wind check` finds problems, but not while somebody types | large |
+| In the browser | 0% | 0 of 2 scripts that build in the page | It runs in a browser already, with 3 MB to load. Tailwind has 270 KB for version 4 | medium |
+| For other programs | 14.2% | 2 of 14 functions of the design system | Order, CSS of one class, its parts, and values of the theme. Some come with the tool that shortens. 28.5% with [#251](https://github.com/gav4you/go-tailwind/pull/251), not merged yet | small |
+
+- **Shorten class names** is at 100% when: all of its tests pass. Measured on 2026-12-28. How: Count of `canonicalize-candidates.test.ts` and `canonicalize.test.ts`.
+- **Upgrade from version 3 to 4** is at 100% when: all of its tests pass, and every project that its tool can move moves here too. Measured on 2026-12-28. How: Count of the tests in `@tailwindcss-upgrade`.
+- **Sort class names** is at 100% when: order of the class names; in HTML and templ; in Go and JavaScript; in functions; in `@apply`; spaces and duplicates removed. Measured on 2026-12-28. How: The list below, against its code.
+  - Missing: the order of the class names, in HTML and templ, in Go and JavaScript, in functions such as `cn()`, in `@apply`, without spaces and duplicates
+- **Editors** is at 100% when: suggestions; the CSS of a class; colors; problems; repairs; links to files; sorting; the CSS above a list. Measured on 2026-12-28. How: The list below, against its code.
+  - In part: problems while typing
+  - Missing: suggestions, the CSS of a class under the mouse, colors next to class names, repairs for problems, links to files, sorting, highlighting of `@theme` and the like
+- **In the browser** is at 100% when: a page can load go4wind in place of either script. Measured on 2026-12-28. How: The list below, against its code.
+  - Missing: the script for version 4, the script for version 3
+- **For other programs** is at 100% when: each has its counterpart in Go. Measured on 2026-12-28. How: Count of the functions in `design-system.ts`.
+  - There: `getClassList`, `getVariants`
+  - Missing: `getClassOrder`, `parseCandidate`, `parseVariant`, `compileAstNodes`, `printCandidate`, `printVariant`, `getVariantOrder`, `resolveThemeValue`, `trackUsedVariables`, `canonicalizeCandidates`, `candidatesToCss`, `candidatesToAst`
+
+## Keeping up
+
+**49.4%.** Tailwind's releases and corrections, and those of the packages that are part of go4wind.
+
+| Section | Score | Counted | What is missing | Work |
+|---|---:|---|---|---|
+| Newest releases | 100% | 2 of 2 versions |  |  |
+| Corrections that wait for a release | 30% | 15 of 50 corrections on its main branches | Three belong to the upgrade, which is missing. 94% with [#248](https://github.com/gav4you/go-tailwind/pull/248), [#249](https://github.com/gav4you/go-tailwind/pull/249) and [#251](https://github.com/gav4you/go-tailwind/pull/251), not merged yet | large |
+| Packages that are part of go4wind | 76.4% | 13 of 17 packages at their newest version | PostCSS, tailwind-scrollbar, tailwindcss-rtl and Flowbite. Projects with a newer one get theirs. 82.3% with [#244](https://github.com/gav4you/go-tailwind/pull/244), not merged yet | small |
+
+- **Newest releases** is at 100% when: both follow the newest release. Measured on 2026-12-28. How: `tailwind-releases.yml`, every day.
+  - There: 4.3.5, 3.4.19
+- **Corrections that wait for a release** is at 100% when: each is right in go4wind, or built. Measured on 2026-12-28. How: The unreleased notes of both branches, each tried. Three more need nothing.
+- **Packages that are part of go4wind** is at 100% when: each is at the newest version, or a note says why not. Measured on 2026-12-27. How: [CREDITS.md](../../CREDITS.md).
+  - There: tailwindcss, @tailwindcss/typography, @tailwindcss/forms, @tailwindcss/aspect-ratio, @tailwindcss/container-queries, @tailwindcss/line-clamp, daisyUI, lightningcss, tw-animate-css, shadcn, tailwindcss-animate, tailwind-merge, browserslist
+  - Missing: PostCSS, tailwind-scrollbar, tailwindcss-rtl, Flowbite
+
+## Tests
+
+**71.5%.** How much of the code and of the behavior the tests watch.
+
+| Section | Score | Counted | What is missing | Work |
+|---|---:|---|---|---|
+| go4wind's own code | 94.8% | 63,927 of 67,432 statements that run in the tests | Most of it is in the small tools and the examples. The two engines have 97.8 and 94.5% | medium |
+| Code of the add-on go4windjs | 92.1% | 5,511 of 5,982 statements that run in the tests | 471, spread over all of it. Most stand in for parts of Node, PostCSS and `Intl` that no plugin in the tests asks for, or write rare configs with `migrate` | medium |
+| Tailwind's tests of stylesheets | 96% | 1,517 of 1,579 tests | 62, mostly about the order of class names and the inside of the compiler | small |
+| Tailwind's tests of whole builds | 55.7% | 106 of 190 tests | Those for the command and for PostCSS have not been tried | medium |
+| Planted mistakes | 98% | 51 of 52 small mistakes in the two engines and the minifier that a test notices | One in the estimate of how much memory a plugin takes | small |
+
+- **go4wind's own code** is at 100% when: every statement runs in a test. Measured on 2026-12-28. How: `go test -coverpkg=./... -coverprofile=c.out ./...`, then `go run ./scorecard cover c.out`.
+- **Code of the add-on go4windjs** is at 100% when: every statement runs in a test. Measured on 2026-12-28. How: The same in `go4windjs`, which has modules of its own to download, see [how](README.md#measure-it-again).
+- **Tailwind's tests of stylesheets** is at 100% when: each runs here as well. Measured on 2026-12-28. How: `node count-tests.mjs` for version 4, 983 of 1,034. For version 3, 534 of 545, the names in `testdata/tailwind3/tests.json.gz` against the tests in its repository.
+- **Tailwind's tests of whole builds** is at 100% when: each passes with go4wind in place of its package. Measured on 2026-12-28. How: Those for Vite, webpack and Turbopack pass, see [NOTES.md](../../NOTES.md).
+- **Planted mistakes** is at 100% when: every one that changes something is noticed. Measured on 2026-12-28. How: `research/mutate` with 60 changes and the seed 20261228. Seven did not compile, and one changes nothing.
+
+## Getting and using it
+
+**32.6%.** What stands between somebody and the first build.
+
+| Section | Score | Counted | What is missing | Work |
+|---|---:|---|---|---|
+| Installing | 0% | 0 of 3 ways that work | All three are prepared. The repository has to get its new name first, and then a button is pressed | small |
+| Systems | 100% | 7 of 7 systems that Tailwind's program is made for |  |  |
+| Documentation | 96.1% | 50 of 52 real questions that the pages answer | Two | small |
+
+- **Installing** is at 100% when: `go install`, the programs to download, and the website. Measured on 2026-12-28. How: Tried.
+  - Missing: `go install`, the programs to download, the website
+- **Systems** is at 100% when: a program for each. Measured on 2026-12-28. How: `release.yml`.
+  - There: Linux x64, Linux arm64, Linux x64 with musl, Linux arm64 with musl, macOS x64, macOS arm64, Windows x64
+- **Documentation** is at 100% when: every one has an answer. Measured on 2026-12-25. How: [Question 98](../questions/098-does-go4wind-s-documentation-answer-the-questions.md).
+
+## Speed and memory
+
+**75%.** At least as fast as Tailwind, with no more memory.
+
+| Section | Score | Counted | What is missing | Work |
+|---|---:|---|---|---|
+| Whole builds | 100% | 8 of 8 cases where go4wind is as fast or faster |  |  |
+| In Node builds and with icon sets | 62.5% | 10 of 16 cases where go4wind is as fast or faster | Plugins that run in the add-on, whole icon sets, and edits with version 3, by hundredths of a second | large |
+| Memory | 100% | 8 of 8 cases where go4wind takes as much or less |  |  |
+
+- **Whole builds** is at 100% when: in every case. Measured on 2026-12-28. How: Both commands, small and large projects, versions 3 and 4, with and without minify.
+- **In Node builds and with icon sets** is at 100% when: in every case. Measured on 2026-12-26. How: Tables in [NOTES.md](../../NOTES.md), and [question 83](../questions/083-can-a-first-build-with-icon-sets-be-as-fast-as.md).
+- **Memory** is at 100% when: in every case. Measured on 2026-12-28. How: Both commands, as above.
+
+## Left out
+
+These can't sensibly reach 100%, so they count for nothing:
+
+- **Types for TypeScript:** They belong to a package for Node, which go4wind is not.
+- **Plugins for PostCSS inside the build of version 3 (`--postcss`):** They are JavaScript of any kind. go4wind imports files and adds prefixes itself, which is what most of them are for. The option still counts as missing.
+- **Tests of the inside of its compiler:** About 2,100 tests of functions in JavaScript that have no counterpart here. What they are for shows in the CSS.
