@@ -73,6 +73,8 @@ type compiler struct {
 	edits  []edit
 	froms  []*from
 	places []*place
+	// hasDefault says that the file exports a value without a name, which is $d.
+	hasDefault bool
 }
 
 type edit struct {
@@ -141,10 +143,14 @@ func (c *compiler) modules(statements []jsread.ModuleStatement) {
 				c.export("default", d.X.(*jsread.Ident).Name)
 				continue
 			}
-			// A function without a name gets the name default from this
-			c.edit(s.Start, s.Inner, "const $default = { default: "+lines(c.src[s.Start:s.Inner]))
-			c.edit(s.InnerEnd, s.InnerEnd, " }.default;")
-			c.export("default", "$default")
+			// A function without a name gets the name default from this, which is as long as
+			// `export default ` or shorter
+			const set = "$d={default:"
+			before := c.src[s.Start:s.Inner]
+			c.edit(s.Start, s.Inner, set+strings.Repeat(" ", max(0, len(before)-len(set)-len(lines(before))))+lines(before))
+			c.edit(s.InnerEnd, s.InnerEnd, "}.default;")
+			c.export("default", "$d")
+			c.hasDefault = true
 		default:
 			c.edit(s.Start, s.Inner, blank(c.src[s.Start:s.Inner], false))
 			for _, st := range s.Stmts {
@@ -233,6 +239,9 @@ func (c *compiler) start() string {
 		}
 	}
 	b.WriteString("]);")
+	if c.hasDefault {
+		b.WriteString("let $d;")
+	}
 	for i, f := range c.froms {
 		fmt.Fprintf(&b, "const $%d = $go4wind.require(%s);", i, jsread.Quote(f.name))
 		if len(f.names) == 0 {

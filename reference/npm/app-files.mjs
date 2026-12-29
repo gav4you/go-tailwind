@@ -169,6 +169,39 @@ export const apps = {
     files: { 'index.html': html(page), 'src/index.css': css3, 'tailwind.config.js': config3(['./*.html']) },
     build: 'tailwindcss -i src/index.css -o dist/index.css --minify', out: 'dist',
   },
+  // Rules inside of rules, a config that the PostCSS config holds, and plugins that are programs
+  'nested-3': {
+    needs: { ...TW3, vite: '^7.0.0', postcss: '*', 'postcss-nesting': '*', autoprefixer: '*', '@tailwindcss/forms': '*', '@tailwindcss/typography': '*' },
+    files: {
+      'postcss.config.js': `const plugin = require('tailwindcss/plugin')
+const flatten = require('tailwindcss/lib/util/flattenColorPalette').default
+
+const list = [1, 2, 3].map((n) => ({ [\`.card-\${n}\`]: { padding: \`\${n * 3}px\`, '&:hover': { opacity: String(1 / n) } } }))
+module.exports = {
+  plugins: [
+    require('tailwindcss/nesting'),
+    require('tailwindcss')({
+      content: ['./index.html'],
+      theme: { extend: { colors: { brand: '#123456' }, spacing: ({ theme }) => ({ brand: \`calc(\${theme('fontSize.xl')[0]} * 2)\` }) } },
+      plugins: [
+        require('@tailwindcss/forms'), require('@tailwindcss/typography'),
+        plugin(({ addComponents, matchUtilities, theme }) => {
+          addComponents(Object.assign({}, ...list))
+          matchUtilities({ glow: (value) => ({ boxShadow: \`0 0 9px \${value}\` }) }, { values: flatten(theme('colors')), type: 'color' })
+        }),
+      ],
+    }),
+    require('autoprefixer'),
+  ],
+}
+`,
+      'index.html': html(page + '<p class="card-2 glow-sky-300 md:hover:glow-brand p-brand prose"><input type="text"></p><script type="module" src="/src/main.js"></script>'),
+      'src/main.js': `import './index.css'\nimport './more.css'\n`,
+      'src/index.css': css3 + '.nav { @apply p-2; & a { @apply text-brand; &:hover { @apply underline } } @screen md { .open & { display: flex } } }\n',
+      'src/more.css': '.more { color: red; .less & { color: theme(\'colors.brand\') } @media print { &-er { top: 0 } } }\n',
+    },
+    build: 'vite build', out: 'dist',
+  },
   'react-router': {
     needs: { ...VITE4, ...REACT, 'react-router': '^7.0.0', '@react-router/dev': '^7.0.0', '@react-router/node': '^7.0.0', isbot: '^5.0.0' },
     files: {

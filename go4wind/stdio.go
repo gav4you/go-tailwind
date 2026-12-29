@@ -475,11 +475,21 @@ func (s *stdio) fill(req stdioRequest, a *stdioAnswer) error {
 			a.Error = &stdioError{Reason: needsNewPlugin, Offset: at}
 			return nil
 		}
-	case s.optionsFor(req).versionOfSheet(req.CSS, req.From) == 4:
+	case s.isForTailwind4(req):
 		a.Version, a.Unchanged = 4, !tailwind4.MayHaveTailwind(req.CSS)
 		return nil
 	}
 	return s.build(req, a)
+}
+
+// isForTailwind4 is for the plugin for PostCSS. A config object is for Tailwind 3, but the plugin
+// takes any option that it doesn't know for a part of one.
+func (s *stdio) isForTailwind4(req stdioRequest) bool {
+	if req.Given != nil {
+		best, _ := filekind.FindSign(req.CSS)
+		return best.Kind.Version() == 4
+	}
+	return s.optionsFor(req).versionOfSheet(req.CSS, req.From) == 4
 }
 
 const needsNewPlugin = "This is for Tailwind CSS 4, which this file with the PostCSS plugin is too old for. Write it again with `go4wind -postcss-plugin`: https://github.com/gav4you/go4wind#in-a-node-build\nIf the stylesheet is for Tailwind CSS 3, name its config with the option `config`."

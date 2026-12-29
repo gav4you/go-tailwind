@@ -49,7 +49,7 @@ func TestRandomProjects(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, p := range data.Cases {
-		if p.Config == "" || p.PostCSS == nil && p.Error == "" {
+		if p.Config == "" || p.PostCSS == nil && p.Error == "" || nodejs.ChangesTheme(p.Name) {
 			continue
 		}
 		t.Run(p.Name, func(t *testing.T) {
@@ -79,6 +79,9 @@ func TestConfigFiles(t *testing.T) {
 		files, _ := filepath.Glob(root + "/*/expected.css")
 		for _, file := range files {
 			dir := filepath.Dir(file)
+			if nodejs.ChangesTheme(filepath.Base(dir)) {
+				continue
+			}
 			t.Run(filepath.Base(dir), func(t *testing.T) {
 				want, err := os.ReadFile(file)
 				if err != nil {

@@ -325,9 +325,19 @@ var systemCalls = map[string][]string{
 
 // TestNoOtherWay reads the code of the command, for all systems. It has nothing
 // that could run code of a project: only Go's standard library, without what
-// loads code or uses the network, and one place where it starts a program.
+// loads code or uses the network, and two places where it starts a program: go list, and
+// the Node that the variable GO4WIND_NODE names, which only the package for npm sets.
 func TestNoOtherWay(t *testing.T) {
-	const goList = `exec.Command("go", append([]string{"list", "-e"}, args...)...)`
+	const (
+		goList = `exec.Command("go", append([]string{"list", "-e"}, args...)...)`
+		node   = `exec.Command(n[0], append(n[1:len(n):len(n)], "-e", script)...)`
+		byName = `func FromEnvironment() Node {
+	if path := os.Getenv(Variable); path != "" {
+		return Node{path}
+	}
+	return nil
+}`
+	)
 	for _, system := range []string{"linux", "windows", "darwin"} {
 		cmd := exec.Command("go", "list", "-deps", "-json=ImportPath,Standard,Dir,GoFiles,CgoFiles,SFiles", ".")
 		cmd.Env = append(os.Environ(), "GOOS="+system, "GOARCH=amd64", "CGO_ENABLED=0")
@@ -335,7 +345,7 @@ func TestNoOtherWay(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		starts := 0
+		starts, nodes, named := 0, 0, 0
 		for packages := json.NewDecoder(strings.NewReader(string(out))); ; {
 			var p struct {
 				ImportPath, Dir           string
@@ -352,18 +362,30 @@ func TestNoOtherWay(t *testing.T) {
 				t.Errorf("%s: the command has %s in it", system, p.ImportPath)
 			case own:
 				for _, name := range p.GoFiles {
-					starts += readUses(t, filepath.Join(p.Dir, name), goList)
+					path := filepath.Join(p.Dir, name)
+					if text, err := os.ReadFile(path); err != nil {
+						t.Fatal(err)
+					} else if named += strings.Count(string(text), "nodejs.FromEnvironment()"); strings.Contains(string(text), "nodejs.Node{") {
+						t.Errorf("%s has another Node than that of the variable", path)
+					} else if strings.HasSuffix(p.ImportPath, "/internal/nodejs") && name == "node.go" {
+						nodes += readUses(t, path, node)
+						if strings.Count(string(text), byName) != 1 || strings.Count(string(text), "Node{") != 1 {
+							t.Errorf("%s has another Node than that of the variable", path)
+						}
+						continue
+					}
+					starts += readUses(t, path, goList)
 				}
 			}
 		}
-		if starts != 1 {
-			t.Errorf("%s: go list is started in %d places", system, starts)
+		if starts != 1 || nodes != 1 || named != 1 {
+			t.Errorf("%s: go list is started in %d places and Node in %d, for %d uses of the variable", system, starts, nodes, named)
 		}
 	}
 }
 
 // readUses fails the test if a file has a way to start a program or to get
-// around Go's types, other than the one call. It returns how often that is there.
+// around Go's types, other than the given call. It returns how often that is there.
 func readUses(t *testing.T, path, call string) (calls int) {
 	t.Helper()
 	text, err := os.ReadFile(path)
@@ -402,7 +424,7 @@ func readUses(t *testing.T, path, call string) (calls int) {
 			case use == "exec.Command":
 				commands++
 			case x.Name == "syscall" && slices.Contains(asks, s.Sel.Name):
-			case x.Name == "exec" && use != "exec.ExitError", use == "os.StartProcess",
+			case x.Name == "exec" && use != "exec.ExitError" && use != "exec.Cmd", use == "os.StartProcess",
 				x.Name == "syscall" && s.Sel.Name != strings.ToUpper(s.Sel.Name): // but its constants are fine, such as errors
 				t.Errorf("%s: %s", places.Position(s.Pos()), use)
 			}
@@ -410,7 +432,7 @@ func readUses(t *testing.T, path, call string) (calls int) {
 		return true
 	})
 	if commands != calls {
-		t.Errorf("%s starts something else than go list", path)
+		t.Errorf("%s starts something else than %s", path, call)
 	}
 	return calls
 }

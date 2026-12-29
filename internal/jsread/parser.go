@@ -841,6 +841,7 @@ func (p *parser) forStatement(labels []int) []Stmt {
 	at, before := p.at(), p.closures
 	p.next()
 	await := p.eat("await")
+	p.source.Awaits = p.source.Awaits || await && !p.async
 	p.expect("(")
 	l := &Loop{At: at, Labels: labels}
 	if p.tok.is("const") || p.tok.is("let") || p.tok.is("var") {

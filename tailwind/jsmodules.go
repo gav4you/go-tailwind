@@ -206,7 +206,7 @@ func jsParseShadow(a jsArgs) any {
 		for _, part := range []struct{ name, value string }{
 			{"keyword", s.keyword}, {"x", s.x}, {"y", s.y}, {"blur", s.blur}, {"spread", s.spread}, {"color", s.color},
 		} {
-			if part.value != "" {
+			if part.value != "" || part.name == "color" && s.raw == "" {
 				o.Set(part.name, part.value)
 			}
 		}
