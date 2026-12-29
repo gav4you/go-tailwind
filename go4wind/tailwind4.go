@@ -97,14 +97,15 @@ func (b *Builder) compile() error {
 	if err != nil {
 		return err
 	}
-	b.loaded, b.names, b.scan, b.lost = nil, nil, nil, nil
+	b.loaded, b.names, b.scan = nil, nil, nil
+	type name struct{ id, base string }
+	imported := map[name]tailwind4.Stylesheet{}
+	b.lost = nil
 	b.inGo = b.o.goFiles(options.Base, func(name string) ([]byte, error) {
 		text, err := b.input.read(name)
 		b.uses(name, *b.input[name])
 		return text, err
 	})
-	type name struct{ id, base string }
-	imported := map[name]tailwind4.Stylesheet{}
 	options.LoadStylesheet = func(id, base string) (tailwind4.Stylesheet, error) {
 		sheet, ok := imported[name{id, base}]
 		if ok {

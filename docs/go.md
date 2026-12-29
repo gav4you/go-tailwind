@@ -128,7 +128,7 @@ Import a Go package of components made with [templ](https://templ.guide) or [gom
 
 ### The stylesheet of a library
 
-Some libraries have a stylesheet that their components need. From version 1.2 on, a stylesheet for Tailwind 4 can import it by its path in Go, the way your code imports a package. For [shadcn-templ](https://github.com/axadrn/shadcn-templ), after `go get github.com/axadrn/shadcn-templ/v2`, this is all:
+Some libraries have a stylesheet that their components need. From version 1.2 on, a stylesheet for Tailwind 4 can import it by its path in Go, the way your code imports a package. If you use [shadcn-templ](https://github.com/axadrn/shadcn-templ) as a module, your `globals.css` begins like this, with the theme that `shadcn-templ init` writes below it:
 
 ```css
 @import "tailwindcss";
@@ -137,7 +137,7 @@ Some libraries have a stylesheet that their components need. From version 1.2 on
 @import "github.com/axadrn/shadcn-templ/v2/assets/css/styles/style-nova.css" layer(base);
 ```
 
-You get the files of the version in `go.mod`, wherever the module is. If you don't have it yet, `go4wind` downloads it. The guides of such libraries have a script instead that asks Go for the folder and writes it into a stylesheet, because Tailwind's own command can't find files by such a name.
+You get the files of the version in `go.mod`, wherever the module is. If you don't have it yet, `go4wind` downloads it. The [guide of shadcn-templ](https://github.com/axadrn/shadcn-templ/blob/v2.0.4/internal/service/content/docs/import-workflow.md) has a script instead that asks Go for the folder and writes it into `sources.generated.css`, because Tailwind's own command can't find files by such a name. With `go4wind` you need neither.
 
 `@source "github.com/acme/kit/emails";` adds the classes in other files of a module, in a folder or by a pattern.
 
