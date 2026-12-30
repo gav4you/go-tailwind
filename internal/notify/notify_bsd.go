@@ -95,7 +95,7 @@ func (l *Listener) listen() {
 			return
 		}
 		l.Unlock()
-		l.told()
+		l.told(true)
 	}
 }
 
