@@ -26,9 +26,6 @@ func (s *Sorter) checkApplied(all []*sorting) {
 	if s.b.version != 3 || len(all) == 0 {
 		return
 	}
-	if s.applier == nil {
-		s.applier = tailwind.NewBuilder(s.b.cfg, "", tailwind.Options{})
-	}
 	if err := s.compareApplied(all); err != nil { // which one is it?
 		for i := range all {
 			if err := s.compareApplied(all[i : i+1]); err != nil {
@@ -69,7 +66,7 @@ func (s *Sorter) apply(all []*sorting, names func(*sorting) []string) ([][]*tail
 		}
 		css.WriteString("}\n@list-ends;\n")
 	}
-	out, err := s.applier.Sheet(css.String(), tailwind.Options{}).Build(nil)
+	out, err := s.b.shared().Sheet(css.String(), tailwind.Options{}).Build(nil)
 	if err != nil {
 		return nil, err
 	}

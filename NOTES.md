@@ -64,6 +64,12 @@ Before version 1.2.0 it was also compared with version 1.1.0, on 30 December 202
 - **What it builds:** 1,399 are the same, byte for byte, as they are and with `-minify`. The other 26 import `tw-animate-css`, which 1.1.0 didn't have. There it stops, and now it builds them. (Packages from npm were not installed in most of these projects, so this says nothing about those that have [another version of a plugin](docs/config.md#another-version-of-a-plugin).)
 - **What the check finds:** 1.1.0 can check 813 of these projects, and finds nothing in 320. In 78 of the 320 there is something now, because the check knows more mistakes. So the README says that a test with `go4wind check` can start to fail after an update.
 
+### How long the tests take
+
+Go stops the tests of a package after 10 minutes. On 30 December 2026 those of the package `go4wind` came to that on GitHub's Mac with a processor from Intel, and needed 457 s on its Windows machine. Now the long ones run side by side, one no longer goes through an endless loop until the reader of plugins gives up, and a language server that has ended doesn't stay in memory for a minute. On a machine with four processors they take 116 s in place of 187.
+
+A test with `t.Parallel()` can't change a variable of the package, such as `clock`, and can't use `t.Setenv` or `t.Chdir`. It also has to read what it needs from `../testdata` **before** that line, because `Stdio` changes the folder of the whole program while it builds in another test. If it reads something later, it fails only now and then. To find such a test, let the last one of those that run one after the other change the folder, with `os.Chdir(os.TempDir())`. That showed six such tests on that day.
+
 ## Diff metric (fixed)
 `go run ./cmd/twdiff reference.css output.css` flattens both sheets into leaf blocks (key = at-rule context + selector, body = declarations in order) and reports
 **total = missing + extra + changed + misordered** (misordered = shared blocks outside the longest common subsequence of the two orders), plus a byte-equal flag (a whitespace-only difference counts 1).
@@ -244,6 +250,22 @@ A project is set up and built with Go alone: `go4wind` reads `tailwind.config.js
 | the 14,001 Material Design Icons as selectors | 1.33 s | 0.79 s | 0.74 s |
 | all of them as classes, and used | 3.22 s | 2.15 s | 2.09 s |
 
+Plugins with whole sets of icons do the same for each icon: they look for 19 things in its drawing, most of which aren't there, put a text together from pieces, and copy small objects. So these came later:
+- A text is replaced, and so is what a simple expression finds, such as `/</g` or `/\s+/g`, without a list of units and without the machine for all expressions (`jsquick.go`). For an expression that isn't simple, the reader looks first whether the text has the letters that each match needs, such as the `url(` of `/url\((.*?)\)/`.
+- A text that gets longer piece by piece has room for more after the second one, so it isn't copied each time (`jsSum`).
+- A small object is one piece of memory with its lists. `{ ...a, b: 1 }` gets as many places as it needs at once.
+- What an object doesn't have is known at once if it inherits only what all objects have (`isBare`).
+
+| Build with (30 December 2026, 4 shared cores) | Version 1.1 | Before | Now | Tailwind in Node |
+|---|---|---|---|---|
+| the 14,001 icons as selectors | 2.29 s | 1.34 s | 0.86 s | 1.12 s |
+| all of them as classes, and used | 5.67 s | 3.41 s | 2.79 s | 3.21 s |
+| all of them as classes, and one used | 3.64 s | 2.46 s | 1.79 s | 0.96 s |
+| a public project with two sets as classes, `ppp3ppj/wywy` | 4.13 s | 2.66 s | 1.90 s | 1.44 s |
+| one with two larger ones, `grindlemire/gothem-stack` | 6.59 s | 4.12 s | 3.00 s | 1.44 s |
+
+What is left has no place that stands out. Node makes machine code of what runs often, and the reader goes through the syntax tree. With the other function of the same plugins, which draws only the icons in use, such a build takes 0.07 s (`dynamicIconsPlugin()`, `addDynamicIconSelectors()`).
+
 **Compiled plugins.** Most plugins on npm were written as ES modules or in TypeScript, and a compiler made CommonJS of them, often for old browsers. The compilers do that in many ways, and the reader knows what they need for it:
 - Exports are getters, or properties that the compiler defines with `Object.defineProperty`. Helpers copy them from one object to another by their own names. So an object has the flags of its properties, the names that are not listed, a tag and a prototype, in the order in which V8 lists them (`jsobject.go`). `{ ...a, get x() {}, y: 1 }` has `x` last.
 - A bundle for browsers asks what there is around it: `typeof globalThis`, `this`, `typeof define`, or a `Symbol`. A helper looks if a function exists, and brings its own when not. So the reader knows the names of all functions that JavaScript has, also of those that it can't call. Where Node's versions differ, it is an error to ask.
@@ -369,7 +391,7 @@ A project is set up and built with Go alone: `go4wind` reads `tailwind.config.js
 - `testdata/config-values/`: some 3,400 values of expressions, statements, classes, imports and exports, of `JSON`, of Node's functions for files and paths, and of the nodes and plugins of PostCSS, as Tailwind's loader gives them (`TestConfigValues`).
 - `internal/jslang/testdata/numbers.jsonl`: random numbers with random options, as `Intl.NumberFormat` writes them (`node reference/make-language-cases.cjs`).
 - `TestWatchIcons`: in watch mode, an icon that is new, changed or gone, for both versions of Tailwind.
-- `testdata/random/programs.json.gz`: 3,000 random programs, among them 166 with generators, 292 others with classes, 547 with JavaScript's own functions, `Proxy` and `JSON`, 271 with lodash, 17 of them with its own code in place of the port, 411 that change a stylesheet or have plugins for PostCSS and 211 that change selectors, and what Node makes of them (`TestConfigPrograms`, and new ones [every night](#random-input-every-night)). In front of them are 700 programs written by hand, for each rule about classes, names, generators and the order of steps that is easy to get wrong (`reference/fuzz/programs.txt`). None of these may be refused.
+- `testdata/random/programs.json.gz`: 3,000 random programs, among them 166 with generators, 292 others with classes, 547 with JavaScript's own functions, `Proxy` and `JSON`, 271 with lodash, 17 of them with its own code in place of the port, 411 that change a stylesheet or have plugins for PostCSS and 211 that change selectors, and what Node makes of them (`TestConfigPrograms`, and new ones [every night](#random-input-every-night)). In front of them are 733 programs written by hand, for each rule about classes, names, generators and the order of steps that is easy to get wrong (`reference/fuzz/programs.txt`). None of these may be refused.
 - **What is refused is counted.** Where this reader can't read a config, there is nothing to compare. So a test fails when it refuses more of its recording than today: 18 of the 1,303 random projects with imports (`TestLoadingRandom`), one of the 392 other random projects (`TestRandomProjects`), and none of the configs and plugins for Tailwind 4 and in Tailwind's own tests. Until 30 December 2026 these tests passed over it without a word. New random ones may have more of it.
 - `TestConfigErrors` and `TestNodeErrors`: the message and the place for some 200 mistakes and unsupported things.
 - `TestPostCSSChanges`: what 13 versions of PostCSS do in different ways.
@@ -894,6 +916,11 @@ Whole runs of `go4wind` on published Go projects, with their modules in the modu
   - 40 sections of the theme take all colours or spacings from another one, and each time the function of that was called again. Now it is called once, unless a function of the config ran since (`themeResolver.section`), because that can give something else each time. `testdata/config/theme-calls` has such functions.
   - An object with up to 12 keys has no map, only a list of its values (`Obj`). Tailwind's data files are read by the reader for JSON in configs, which is quicker than `encoding/json` for these.
   - Selectors that are only names, classes and pseudo-classes, which is most of them, are not parsed (`plainClass`, `mergePlain`), and most regular expressions wait for a character without which they can't match. `TestPlainSelectors` and `TestShorterWays` compare both ways.
+- **The plugins of a config run once** with Tailwind 3 (v1.2.0), whatever needs them. Tailwind makes a new `Context` for each stylesheet, and `go4wind check`, `sort` and the servers for editors and assistants have more of these: for the theme, for the names that they suggest, and for each stylesheet of the project. Each ran all plugins again. With two sets of icons that is 1.5 s each time, so a check took 5.3 s, and the first question about a class 8.4 s. It is 1.9 and 1.7 s now. Now the Builder keeps what the plugins registered (`pluginRuns` in `tailwind/builder.go`), and each `Context` is a copy of that, as in watch mode. What to know about it:
+  - There are two such runs, one for the command and one for PostCSS, because a plugin can ask which of them it is (`isCommand`).
+  - What a plugin writes while it makes a rule goes to the stylesheet that needs the rule, which is the `Context` that asked last (`asking`).
+  - `Check` takes over the config of a Builder that has loaded it (`shareConfig`). The language server looks for problems in another goroutine, where the objects of a config can't be used at the same time. So the plugins run there once more.
+  - `TestPluginsRunOnce` has a plugin whose class has the number of runs in its name. Before, `go4wind check` said that this class is unknown, while the stylesheet had it.
 - **`go4wind.Build` does not get ready for another build,** as a `go4wind.Builder` does for watch mode.
 - **`Node.Index` starts at the child that it found last** (`tailwind/css.go`). The autoprefixer asks for one rule after the other, and each time all rules before it were looked through.
 - **Memory:** 65 to 106 MB in the large projects, where it was 47 to 95 before. With the minified scripts it is still about 0.4 GB.
@@ -1643,13 +1670,20 @@ Whole runs of `go4wind` on published Go projects, with their modules in the modu
 - **Only the project's files.** An assistant can be told to do something by a text that it reads. So a file counts as one of the project only if it is in the folder also after all links are followed, no question writes a file or runs something from the project, and the home folder and the root of the computer are not taken for a project.
 - **Tried on public projects** (30 December 2026): the same 16 questions in 896 folders of public Go projects, three servers at a time on 4 processors. None crashed. One project can't be loaded, because its config needs a file that its own build writes. These are the times in the middle:
   - 0.13 s until the server is ready, 0.05 s for the theme, 0.08 s to check the files of a page, and 0.11 s for all of a project.
-  - 0.3 s for the first search with Tailwind 3 and 1.2 s with Tailwind 4, because it takes all classes apart. Any other one takes 0.02 s.
-  - The longest took 11 s, for the check of a project with 4,700 files and 370,000 words that could be a class. In five projects the theme took 3 to 7 s, because the code of a plugin makes the classes for 10,000 icons.
+  - 0.3 s for the first search with Tailwind 3 and 0.7 s with Tailwind 4, because it takes all classes apart. Any other one takes 0.01 s.
+  - The longest took 11 s, for the check of a project with 4,700 files and 370,000 words that could be a class. In four projects the theme took 5 to 9 s, because the code of a plugin makes the classes for 10,000 icons or more. Since [the plugins run only once](#how-long-a-build-takes) it takes 1.4 to 4 s there.
 - **Decided:**
   - Four questions. More would cost each conversation something, and make it harder to pick the right one. So `find_classes` takes CSS and words, and `show_theme` all parts of a theme.
   - The answers are text, as somebody would write it, and not JSON: class names with their CSS need no other form.
   - `check_files` says about a page all that `go4wind check` does with its name, which goes through all pages of the project each time. An editor looks at the page alone, which is quicker, but doesn't know what a component gets from other files. An assistant asks only once in a while.
   - `my-0` stays in the answer for `margin: 0 auto`, although Tailwind's base styles have taken margins away already, because the element can be in a page without them.
+- **In a terminal** [`go4wind explain`, `find` and `theme`](docs/explain.md) ask the same questions. `internal/cli/ask.go` gives one request to `go4wind.MCPServer` in memory and prints the answer, so the two never say different things. What a command does in another way:
+  - A long rule, such as that of `prose`, is there to its end, with a line for each declaration. An assistant gets the start of it, because it pays for each word.
+  - Standard input is read only with `-` in place of the words. Many programs that start a command leave it open, and then reading it would never end.
+  - `-tailwind 3` and `-tailwind 4` ask in an empty folder, where nothing changes Tailwind's own theme.
+  - Words such as `-mt-4` and `--color-brand` are no options, although they start with a dash. A misspelled option still gets its message.
+  - The exit status says whether there is an answer, not whether the class exists. For that there is `go4wind check`.
+  - Tried in 921 folders of public Go projects (30 December 2026): `theme`, `explain -` with a page of the project, and `find` with three declarations. None crashed, and 916 folders have an answer. In three a package isn't installed, one config needs a file that its own build writes, and one stylesheet is in a hidden folder. With four commands at a time on 4 processors, the theme and a page take 0.2 s in the middle, and a search 0.5 s. With Tailwind 4 it is up to 2 s, because the answer goes through all classes that there are.
 - **Not done:** the newest addition to the protocol, for skills.
 
 ## Finished stylesheets

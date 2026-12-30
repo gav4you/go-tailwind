@@ -54,6 +54,7 @@ Math.max(...list)
 Math.max.apply(null, list)
 for (const x of list) ;
 for (const x in object) ;
+for (const x in object) break
 text.concat("c")
 text.endsWith(same)
 text.includes("c")
@@ -211,6 +212,15 @@ func TestSteps(t *testing.T) {
 	a, b := run(calls)
 	for i, call := range calls {
 		if !counts(a[i], b[i]) {
+			t.Errorf("%s takes %d steps for %d and %d for %d", call, a[i], few, b[i], many)
+		}
+	}
+
+	// Each match counts
+	calls = []string{"text.match(/a/g)", "text.replace(/a/g, 'c')", "text.replace(/[ab]/g, 'c')", "text.replace(/./g, no)"}
+	a, b = run(calls)
+	for i, call := range calls {
+		if b[i]-a[i] < many-few {
 			t.Errorf("%s takes %d steps for %d and %d for %d", call, a[i], few, b[i], many)
 		}
 	}

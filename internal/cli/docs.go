@@ -31,7 +31,7 @@ Prints the documentation of this version, in Markdown. Without a page it lists t
 `
 
 // docPages are the pages of the documentation, in the order of the README.
-var docPages = []string{"moving", "command", "config", "extra-classes", "go", "front-ends", "editors", "assistants", "check", "canonicalize", "sort", "limits"}
+var docPages = []string{"moving", "command", "config", "themes", "extra-classes", "go", "front-ends", "editors", "assistants", "explain", "check", "canonicalize", "sort", "limits"}
 
 const repository = "https://github.com/gav4you/go4wind"
 

@@ -133,7 +133,10 @@ For the project with templ files in `testdata/tailwind4/projects`, `go4wind` tak
 `Compiler.Canonicalizer` is a port of `canonicalize-candidates.ts`, which is behind `tailwindcss canonicalize`, the suggestions of Tailwind's extension for editors and a part of `@tailwindcss/upgrade`. [docs/canonicalize.md](../docs/canonicalize.md) says what it is for, and "Shorter class names in files" in the main `NOTES.md` what `go4wind` adds to it.
 
 - **How it works:** two class names mean the same when the CSS of both is the same in a form of its own, their *signature* (`canonicalize_signatures.go`): with the values of the theme in place of its variables, shorthands written out, what can be calculated calculated, and sorted. For each name `canonicalize_candidates.go` tries steps such as `mt-[0.5rem]` to `mt-2`, and keeps what has the same signature. `canonicalize_collapse.go` looks for one name with the signature of several.
-- **All names that it can suggest** (`allKnown`) are those that editors show, 20,000 with the default theme. Their signatures are made when the first list needs them, which takes about 0.8 of the 1.1 seconds that the command needs. Tailwind's command needs 3.1 on the same computer.
+- **All names that it can suggest** (`allKnown`) are those that editors show, 23,815 with the default theme. Their signatures are made when the first list needs them, which takes most of the 0.4 seconds that the command needs. Tailwind's command needs 2.7 on the same computer. Three things make this quick:
+  - Those names have only 3,132 different values in their CSS, so each is worked out once (`normalizeValue`).
+  - What one of these names is made of is only needed once, so `designSystem.once` forgets it soon, which saves 100 MB. The search of `go4wind mcp` does the same.
+  - A name that Tailwind suggests itself, such as `px-4`, has no shorter form with the same CSS. So a list of such names needs none of the signatures (`isSuggested`), unless two of them could be one, such as `px-4 py-4`.
 - **It has seven changes that Tailwind made after 4.3.5:** #20697, #20698, #20715, #20719, #20720, #20737 and #20756. They were ported before the release that has them, so for now there is no npm package to compare with, only a checkout: `canonicalize.mjs` in `reference/tailwind4` says how to make it. After that release both scripts below take the release, and they belong into `engines.go` in `tools/releases` (`otherScripts` has them until then), so that each new version of Tailwind records them again.
 - **Recordings:**
 
@@ -192,6 +195,15 @@ This is left:
 - `::first-letter`, `::first-line`, `::marker`, `::file-selector-button` and `::details-content` get the values of their element and not the first ones. In `leading-5 marker:text-xs`, the marker has the line height of the element. Of the 827 class lists with a variant for one of these in the sources of 931 public projects, that changes 4. A rule for `::file-selector-button` would be there twice after `-minify`, because Lightning CSS doesn't leave it in a list with others, and one for `::first-letter` would give every paragraph such a part.
 - When one component is in another, the outer stylesheet has a rule for `*` that wins against `:host` in the inner one, in any layer. So `:host { @apply shadow-lg; }` has no shadow there. The base styles of a page with Tailwind take the border away in the same way.
 - A gradient doesn't fade, because the browser doesn't know that its variables are colors.
+
+## A theme that can do more
+
+Tailwind 4 has nothing for some things that people ask of a theme ([the scorecard](../research/scorecard/gaps.md#themes-and-design) has the list). After `@import "go4wind/theme.css"` a `@theme` can do them, and [their page](../docs/themes.md) says how. Without the import all of these forms mean what they mean in Tailwind, which is mostly nothing.
+
+- **Why an import,** when each of these forms could be one that Tailwind stops at. That was the first idea, as in `@utility not float-*;`. But then Tailwind's language server, which most people have in Visual Studio Code, stops at it too: version 0.16.0 offers 19,227 classes for a stylesheet with `@import "tailwindcss"`, and none at all with such a line in it. It goes on without a stylesheet that it doesn't find, though, and passes over a form that is no mistake in Tailwind. So each form is one that Tailwind takes, and the import says that it means more. With `@theme dark { … }`, `--utility-float-*: initial` and the import, the server offers all classes, with the colors of the theme.
+- **How it is checked:** `TestThemeSwitchAlone` builds the stylesheets of Tailwind's own tests and ours with the import, and all classes that Tailwind has. These 4,267 builds are the same as npm's. `TestSwitchedOff` compares each form without the import with what npm's Tailwind makes of it (`reference/tailwind4/switched-off.mjs`).
+
+**Leaving utilities out** (`left_out.go`), as with `--utility-float-*: initial`. In [discussion 16132](https://github.com/tailwindlabs/tailwindcss/discussions/16132) people miss the `corePlugins` of version 3, mostly to have a `container` or a `ring` of their own. `@source not inline("container")` takes the name away for good, also from a `@utility container` of the project. Here the order counts, as for `--color-*: initial`: what is there already goes, and what comes after it stays. The line for a name is looked up when a class is built, so a stylesheet without one takes no more time than before.
 
 ## Next to another stylesheet
 

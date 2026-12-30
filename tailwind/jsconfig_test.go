@@ -352,6 +352,7 @@ func TestConfigErrors(t *testing.T) {
 		{"class A { x }\nObject§.getOwnPropertyNames(new A())\nexport default {}", "asking for the properties of an object whose class has fields without a value" + engine},
 		{"class A { x; y = 1; constructor() { this.x = 1 } }\nconst o = { ...§new A() }\nexport default {}", "asking for the properties of an object whose class has fields without a value" + engine},
 		{"class A { x }\n'x' §in new A()\nexport default {}", "asking for the properties of an object whose class has fields without a value" + engine},
+		{"class A { constructor() { return {} } }\nclass B extends A { x }\n'x' §in new B()\nexport default {}", "asking for the properties of an object whose class has fields without a value" + engine},
 		{"class A { x() {} }\nclass B extends A { §x }\nnew B()\nexport default {}", "a field of a class in place of what is there" + engine},
 		{"class A { §toString }\nnew A()\nexport default {}", "a field of a class in place of what is there" + engine},
 		{"class A { §['x'] = 1 }\nnew A()\nexport default {}", "such a field of a class" + engine},
@@ -396,6 +397,7 @@ func TestConfigErrors(t *testing.T) {
 		{"module.exports = { x: require('debug')§.humanize(1000) }", "debug.humanize()" + engine},
 		{"module.exports = { x: 1n §+ 1n }", "computing with a BigInt" + engine},
 		{"module.exports = { '__proto__': §{ x: 1 } }", "a value that inherits from another one" + engine},
+		{"const o = JSON.parse('{\"__proto__\": 1}')\nmodule.exports = { ...§o }", "the prototype of an object (__proto__)" + engine},
 		{"module.exports = { x: ['b', 'a'].sort((a, b) => a§.localeCompare(b, 'da')) }", `.localeCompare() for the language "da"` + engine},
 		{"module.exports = { x: 'a'§.localeCompare('é', 'en') }", ".localeCompare() of a text with other letters than a to z" + engine},
 		{"module.exports = { x: (0.5)§.toLocaleString('en', { style: 'currency', currency: 'USD' }) }", ".toLocaleString() with this style" + engine},
@@ -467,6 +469,8 @@ func TestConfigErrors(t *testing.T) {
 		{"let s = 'x'; while (true) §s += s", "a text or list of that length" + engine},
 		{"const l = [1]; while (true) l§.push(...l)", "a text or list of that length" + engine},
 		{"module.exports = { x: Array§.from({ length: 1e9 }) }", "a text or list of that length" + engine},
+		{"const s = 'a'.repeat(4e6)\ns§.replaceAll('a', s)", "a text or list of that length" + engine},
+		{"const s = 'a '.repeat(3000)\ns§.replace(/ +/g, s)", "a text or list of that length" + engine},
 
 		// Tailwind's own objects, which others have too
 		{"const colors = require('tailwindcss/colors')\ncolors§.gray = colors.zinc", "changing a color that Tailwind's own theme uses" + engine},

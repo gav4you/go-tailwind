@@ -91,6 +91,34 @@ func TestParse(t *testing.T) {
 	}
 }
 
+// The words can be names with a dash at their start.
+func TestParseNames(t *testing.T) {
+	for _, test := range []struct{ args, want string }{
+		{"-mt-4 -i in.css p-4 -translate-x-1/2", "-mt-4 p-4 -translate-x-1/2"},
+		{"-inset-0.5 -my-[calc(1px-2px)]", "-inset-0.5 -my-[calc(1px-2px)]"}, // no -i with a file
+		{"--color-brand -i=a-b.css -wrap-x=2", "--color-brand -wrap-x=2"},
+		{"-stdin-file x", "x"},
+		{"-stdin-fil x", "there is no option -stdin-fil; did you mean -stdin-file?"},
+		{"--spacing", "there is no option --spacing"},
+		{"-mt", "there is no option -mt"},
+		{"-i -mt-4", "the option -i needs a value"},
+		{"-mt-4 --help", "flag: help requested"},
+	} {
+		f := NewFlags()
+		f.String("i, input", "", "`file`")
+		f.Bool("stdin-file", "read")
+		f.IsWord = isName
+		words, err := f.Parse(strings.Fields(test.args))
+		got := strings.Join(words, " ")
+		if err != nil {
+			got = err.Error()
+		}
+		if got != test.want {
+			t.Errorf("%s\ngot  %s\nwant %s", test.args, got, test.want)
+		}
+	}
+}
+
 func TestList(t *testing.T) {
 	f := NewFlags()
 	f.String("o, output", "", "output `file` with a text about it that is too long for just one line of the help")

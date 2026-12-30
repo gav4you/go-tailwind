@@ -24,6 +24,7 @@ type Checker struct {
 	classValue func(class string) string                      // the theme's value for a class, "1rem" for p-4, or ""
 	ambiguous  func(class string) (instead []string, ok bool) // has it no CSS because several utilities have this name?
 	known      func(class string) bool                        // is it one of the project's own?
+	leftOut    func(class string) (variable string, ok bool)  // does the theme leave it out?
 	variants   []string                                       // all there are
 
 	// The classes in all of these are without the lead
@@ -48,12 +49,12 @@ type value struct {
 	n    float64
 }
 
-// Tailwind3 returns a Checker for a config of Tailwind 3. known reports whether
-// a class is one of the project's own.
-func Tailwind3(cfg *tailwind.Config, known func(class string) bool) *Checker {
-	ctx := tailwind.NewContext(cfg)
+// Tailwind3 returns a Checker for a config of Tailwind 3 and its Context, which nobody else can
+// use then. known reports whether a class is one of the project's own.
+func Tailwind3(cfg *tailwind.Config, ctx *tailwind.Context, known func(class string) bool) *Checker {
 	c := &Checker{version: 3, prefix: cfg.Prefix, separator: cfg.Separator, made: map[string]bool{},
-		hasClass: ctx.HasClass, classValue: ctx.ClassValue, ambiguous: ctx.Ambiguous, known: known, list: ctx.ClassList}
+		hasClass: ctx.HasClass, classValue: ctx.ClassValue, ambiguous: ctx.Ambiguous, known: known, list: ctx.ClassList,
+		leftOut: func(string) (string, bool) { return "", false }}
 	for _, v := range ctx.Variants() {
 		c.variants = append(c.variants, v.Name)
 	}
@@ -63,7 +64,7 @@ func Tailwind3(cfg *tailwind.Config, known func(class string) bool) *Checker {
 // Tailwind4 returns a Checker for a stylesheet of Tailwind 4.
 func Tailwind4(compiled *tailwind4.Compiler, known func(class string) bool) *Checker {
 	c := &Checker{version: 4, separator: ":", made: map[string]bool{},
-		hasClass: compiled.HasClass, classValue: func(string) string { return "" }, known: known, list: compiled.ClassList, variants: compiled.Variants(),
+		hasClass: compiled.HasClass, classValue: func(string) string { return "" }, known: known, list: compiled.ClassList, variants: compiled.Variants(), leftOut: compiled.LeftOut,
 		ambiguous: func(string) ([]string, bool) { return nil, false }} // a class has the CSS of all plugins there
 	if prefix := compiled.Prefix(); prefix != "" {
 		c.lead = prefix + c.separator
@@ -238,6 +239,10 @@ const Row = "<tr>"
 // Judge says what is wrong with a class that does not exist. others are the
 // classes that it is written with, and Row.
 func (c *Checker) Judge(class string, others ...string) Finding {
+	if variable, ok := c.leftOut(class); ok {
+		line := variable + ": initial"
+		return Finding{Likely: true, Reason: `has no CSS, because "` + line + `" in the theme leaves it out`, Cause: Cause{Kind: LeftOut, Name: line}}
+	}
 	c.prepare()
 	if f, ok := c.opacity(class, others); ok {
 		return c.withCause(class, f)

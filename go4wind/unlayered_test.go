@@ -9,6 +9,7 @@ import (
 
 // TestCheckUnlayered checks a project with rules that are in no layer.
 func TestCheckUnlayered(t *testing.T) {
+	t.Parallel()
 	o := writeProject(t, `
 -- css/app.css --
 @import "tailwindcss" source("..");

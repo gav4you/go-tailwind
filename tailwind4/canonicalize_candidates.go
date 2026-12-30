@@ -42,6 +42,7 @@ type Canonicalizer struct {
 
 	utilities         map[string]*utilitySignature
 	properties        map[string]int // their numbers
+	values            map[string]normalValue
 	variantSignatures map[string]string
 
 	known         *knownUtilities
@@ -63,6 +64,7 @@ func (c *Compiler) Canonicalizer(o CanonicalizeOptions) *Canonicalizer {
 		canonicalVariants: map[string][]*variant{},
 		utilities:         map[string]*utilitySignature{},
 		properties:        map[string]int{},
+		values:            map[string]normalValue{},
 		variantSignatures: map[string]string{},
 		siblings:          map[string][]string{},
 	}
@@ -526,7 +528,7 @@ func (z *Canonicalizer) replaceArbitrary(c *candidate) *candidate {
 // replaceBare is bareValueUtilities: it finds a name in the theme for a value without
 // brackets, `rounded-full` for a `rounded-…` that means the same.
 func (z *Canonicalizer) replaceBare(c *candidate) *candidate {
-	if c.kind != functionalCandidate || c.value == nil || c.value.arbitrary || !z.signature(c).valid {
+	if c.kind != functionalCandidate || c.value == nil || c.value.arbitrary || z.known == nil && z.isSuggested(c) || !z.signature(c).valid {
 		return c
 	}
 	found := c
@@ -538,6 +540,21 @@ func (z *Canonicalizer) replaceBare(c *candidate) *candidate {
 		return true
 	})
 	return found
+}
+
+// isSuggested reports whether a name is one of those that Tailwind suggests in editors, but not
+// for a negative value. No other name that means the same can take its place, so nobody has to
+// find out what all the others mean, which takes long.
+func (z *Canonicalizer) isSuggested(c *candidate) bool {
+	name := z.unprefixed(z.ds.printCandidate(c))
+	return name[0] != '-' && slices.ContainsFunc(z.parse(name), func(c *candidate) bool {
+		if c.kind == staticCandidate {
+			return !slices.Contains(suggestions()["deprecated"], name)
+		}
+		return c.kind == functionalCandidate && slices.ContainsFunc(z.ds.utilities.suggested(c.root), func(s suggestion) bool {
+			return s.class(c.root) == name
+		})
+	})
 }
 
 // tryUtilities calls try for each candidate that can mean the same as another one, the
@@ -817,18 +834,7 @@ func (z *Canonicalizer) allKnown() *knownUtilities {
 	k := &knownUtilities{bySignature: map[string][]string{}, byProperty: map[int][]int{}}
 	z.known = k
 
-	// There are more than 20,000 of them. What they are made of takes 100 MB, and nobody
-	// asks for most of it again
-	parsed, compiled := z.ds.parsed, z.ds.compiled
-	z.ds.parsed, z.ds.compiled = map[string][]*candidate{}, map[compiledKey][]compiledRule{}
-	defer func() { z.ds.parsed, z.ds.compiled = parsed, compiled }()
-	const most = 1000
-
 	add := func(name string) {
-		if len(z.ds.parsed) > most {
-			clear(z.ds.parsed)
-			clear(z.ds.compiled)
-		}
 		s := z.utility(name)
 		if !s.valid {
 			return
@@ -844,15 +850,17 @@ func (z *Canonicalizer) allKnown() *knownUtilities {
 		k.signatures = append(k.signatures, s)
 		k.bySignature[s.css] = append(k.bySignature[s.css], name)
 	}
-	for _, class := range z.compiler.suggestedClasses() {
-		add(class.name)
-		for _, m := range class.modifiers {
-			// Numbers can be calculated, and with them it would be 10 times as many
-			if !isValidSpacingMultiplier(m) {
-				add(class.name + "/" + m)
+	z.ds.once(func() {
+		for _, class := range z.compiler.suggestedClasses() {
+			add(class.name)
+			for _, m := range class.modifiers {
+				// Numbers can be calculated, and with them it would be 10 times as many
+				if !isValidSpacingMultiplier(m) {
+					add(class.name + "/" + m)
+				}
 			}
 		}
-	}
+	})
 	return k
 }
 

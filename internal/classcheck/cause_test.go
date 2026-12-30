@@ -37,7 +37,7 @@ func TestCause(t *testing.T) {
 		{three, "hovr:flex", "Wrong variant hovr"},
 		{three, "animate-in", "NotLoaded  tailwindcss-animate"},
 		{three, "prose-headings:mt-2", "NotLoaded  @tailwindcss/typography"},
-		{Tailwind3(alpha, noOwn), "hover:bg-primary/90", "NoAlpha  var(--primary)"},
+		{Tailwind3(alpha, tailwind.NewContext(alpha), noOwn), "hover:bg-primary/90", "NoAlpha  var(--primary)"},
 		{four, "bg-muted", "ThemeLacks color muted"},
 		{four, "md:text-brand-500!", "ThemeLacks color brand-500"},
 		{four, "md:bg-opacity-50", "Outdated Tailwind bg-opacity-50"},

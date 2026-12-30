@@ -73,7 +73,7 @@ func (s *mcpServer) checkedOf(p *editorProject, isCheck bool) *askedProject {
 		return c
 	}
 	c.state, c.isSettled = state, isSettled
-	c.load(s.co)
+	c.load(s.co, p.b)
 	if c.c != nil && p.system != nil {
 		p.own = c.c.missing.own.ruled
 		p.system.SetOwn(p.own)

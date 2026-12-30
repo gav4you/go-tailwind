@@ -266,6 +266,12 @@ func (ds *designSystem) throwCannotApply(class string) {
 		throw("Cannot apply utility class `%s` because it has been explicitly disabled: https://tailwindcss.com/docs/detecting-classes-in-source-files#explicitly-excluding-classes", class)
 	}
 
+	if _, name, ok := ds.readVariants(class); ok {
+		if i := ds.utilities.leavesOut(strings.Trim(name, "!")); i > 0 {
+			throw("Cannot apply utility class `%s` because `%s: initial` in the theme leaves it out.", class, utilityNamespace+ds.utilities.leftOut[i-1])
+		}
+	}
+
 	if parts := segment(class, ':'); len(parts) > 1 && ds.isValidClass(parts[len(parts)-1]) {
 		var unknown []string
 		for _, variant := range parts[:len(parts)-1] {

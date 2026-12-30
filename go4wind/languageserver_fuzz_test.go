@@ -144,6 +144,7 @@ func FuzzEditor(f *testing.F) {
 // TestEditorAfterChanges has what FuzzEditor found, in as few steps as it takes. The project is
 // one for Tailwind 4, with the first text of each file.
 func TestEditorAfterChanges(t *testing.T) {
+	t.Parallel()
 	const reference = "@reference '../app.css';\n.part { @apply p-4 text-brand own; }\n"
 	const admin = "@import \"tailwindcss\";\n@theme { --color-admin: red }\n"
 	for name, steps := range map[string]func(*editorSession){

@@ -43,6 +43,7 @@ func TestSortNames(t *testing.T) {
 	}{
 		{name: "arguments", args: []string{"-names", "-i", css, "hover:p-4 my-card p-2", "tall  flex "}, stdout: "my-card p-2 hover:p-4\nflex tall\n"},
 		{name: "the default theme", args: []string{"-names", "-cwd", t.TempDir(), "sm:p-2 flex"}, stdout: "flex sm:p-2\n"},
+		{name: "a dash at the start", args: []string{"-names", "-i", css, "-mt-4 -inset-1", "-mt-4"}, stdout: "-inset-1 -mt-4\n-mt-4\n"},
 		{name: "a config", args: []string{"-names", "-cwd", dir, "-tailwind", "3", "p-big flex p-4 p-none"}, stdout: "p-none flex p-4 p-big\n"},
 		{name: "a plugin", args: []string{"-names", "-cwd", dir, "-i", "3.css", "-c", "tailwind.config.js", "-plugins", "@tailwindcss/typography", "flex prose a"}, stdout: "a prose flex\n"},
 		{name: "lines", stdin: "p-4 flex\n\r\n  sm:p-2 p-1\r\n", args: []string{"-names", "-i", css}, stdout: "flex p-4\np-1 sm:p-2\n"},
@@ -65,6 +66,7 @@ func TestSortNames(t *testing.T) {
 		{name: "names in files", args: []string{"-names", "-write", "flex"}, status: 2, stderr: "can't be together"},
 		{name: "a file by name and from standard input", args: []string{"-stdin-filepath", "a.html", "b.html"}, status: 2, stderr: "can't be together"},
 		{name: "an unknown option", args: []string{"-wirte"}, status: 2, stderr: "there is no option -wirte"},
+		{name: "one that looks like a class", args: []string{"-dry-run"}, status: 2, stderr: "there is no option -dry-run"},
 		{name: "help", args: []string{"-h"}, stdout: "Usage: go4wind sort"},
 	} {
 		t.Run(c.name, func(t *testing.T) {

@@ -155,6 +155,8 @@ func (f *problemFinder) save(name, text string) {
 	f.saved = append(f.saved, savedPage{name, text})
 }
 
+var freeMemory = debug.FreeOSMemory // tests don't: they have many servers at once
+
 // run works until the server ends.
 func (f *problemFinder) run() {
 	const rest = time.Minute // without anything to do
@@ -174,7 +176,7 @@ func (f *problemFinder) run() {
 		}
 		if f.hasLoaded { // which leaves much to clean up
 			f.hasLoaded = false
-			debug.FreeOSMemory()
+			freeMemory()
 		}
 		isLast := hasNews && wait > rest
 		if isLast {
@@ -189,7 +191,7 @@ func (f *problemFinder) run() {
 				for _, p := range f.projects {
 					p.rest()
 				}
-				debug.FreeOSMemory()
+				freeMemory()
 			}
 		case <-f.server.stop:
 			return
@@ -248,7 +250,7 @@ func (f *problemFinder) look(j *toLook) {
 	f.mu.Unlock()
 	const longest = 5 * time.Minute // others can change files too, as with git, and not all editors say so
 	if p.b == nil || isOld || j.isFirst && time.Since(p.loaded) > longest {
-		p.load(f.server.eo.Check)
+		p.load(f.server.eo.Check, nil) // the server has another goroutine
 		f.hasLoaded = true
 		var own map[string]string
 		if p.c != nil {
@@ -300,7 +302,7 @@ type checkedProject struct {
 
 // load reads the files of the project. What is made of the stylesheet and the config stays if
 // these are as they were.
-func (p *checkedProject) load(co CheckOptions) {
+func (p *checkedProject) load(co CheckOptions, from *Builder) {
 	p.asked, p.loaded = time.Time{}, time.Now()
 	b, names := p.b, p.names
 	if b == nil || p.err != nil || b.isOld() {
@@ -319,11 +321,7 @@ func (p *checkedProject) load(co CheckOptions) {
 		if err := b.loadVersion(); err != nil {
 			return err
 		}
-		load := b.checker3
-		if b.version == 4 {
-			load = b.checker4
-		}
-		c, files, err := load(co)
+		c, files, err := b.checker(co, from)
 		if err != nil {
 			return err
 		}

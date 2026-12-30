@@ -75,7 +75,11 @@ These are newer than many examples, and save you CSS of your own:
 
 ## Look it up
 
-If you have the tools `find_classes`, `explain_classes`, `show_theme` and `check_files`, ask them about the classes of this project. They come from `go4wind mcp`.
+If you have the tools `find_classes`, `explain_classes`, `show_theme` and `check_files`, ask them about the classes of this project. They come from `go4wind mcp`. These commands give the same answers as the first three:
+
+    go tool go4wind find "padding: 18px"  # the class for some CSS, or for words
+    go tool go4wind explain NAMES         # what classes do here, and which of them don't exist
+    go tool go4wind theme                 # the colors, sizes and classes that only this project has
 
 The documentation is in the command, for the version that the project has:
 

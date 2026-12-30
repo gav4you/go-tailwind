@@ -5,6 +5,7 @@ import (
 	"compress/gzip"
 	"io"
 	"os"
+	"path/filepath"
 	"regexp"
 	"sort"
 	"strconv"
@@ -50,6 +51,11 @@ func unescape(s string) string {
 func TestEngineFullSet(t *testing.T) {
 	ref := gz(t, "../testdata/lightningcss/twfull.css.gz")
 	refNext := gz(t, "../testdata/lightningcss/twfull.next.css.gz")
+	config, err := filepath.Abs("../testdata/default-resolved-config.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Parallel()
 	set := map[string]bool{}
 	// selectors only: text before each '{'
 	for _, part := range strings.Split(ref, "{") {
@@ -69,7 +75,7 @@ func TestEngineFullSet(t *testing.T) {
 	sort.Strings(cands)
 	t.Logf("%d candidates", len(cands))
 	for _, pl := range []Pipeline{PostCSS, Next} {
-		res, err := Build(Options{ConfigPath: "../testdata/default-resolved-config.json", Candidates: cands, Pipeline: pl})
+		res, err := Build(Options{ConfigPath: config, Candidates: cands, Pipeline: pl})
 		if err != nil {
 			t.Fatal(err)
 		}
