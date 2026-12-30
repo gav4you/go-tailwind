@@ -71,6 +71,13 @@ if (localStorage.dark) root.add("dark")
 const themes = ["light", "dark"], theme = localStorage.theme
 root.classList.add(theme)
 `, `theme.js:2:20: ` + class + addClass},
+		{"script with a condition", four + `-- theme.js --
+root.classList.add(localStorage.dark ? 'dark' : 'light')
+`, `theme.js:1:41: ` + class + addClass},
+		{"script with a condition the other way round", four + `-- theme.js --
+const saved = localStorage.getItem("theme")
+root.classList.add(saved === 'light' || (!saved && isDay) ? "light" : "dark")
+`, `theme.js:2:72: ` + class + addClass},
 		{"hyperscript", four + `-- page.html --
 <button _="on click add .dark to <html/>">x</button>
 `, `page.html:1:26: ` + class + addClass},
@@ -96,6 +103,28 @@ document.documentElement.dataset.theme = localStorage.theme
 -- b.html --
 <html class="dark">
 `, `b.html:1:14: ` + class + addClass},
+		{"go4windhttp's switch", four + `-- main.go --
+package main
+
+func main() {
+	styles.ThemeSwitch = true
+}
+-- page.html --
+<button data-set-theme="light,dark">x</button>
+`, `main.go:4:9: ` + strings.Replace(class, `"dark"`, `"ThemeSwitch"`, 1) + addClass},
+		{"button for a switch", four + `-- page.html --
+<button data-set-theme="light">x</button>
+<button data-set-theme="dark">x</button>
+`, `page.html:2:9: ` + strings.Replace(attribute, "data-theme", "data-set-theme", 1) + addTheme},
+		{"button for theme-change", three + `-- page.html --
+<button data-toggle-theme="dark,light">x</button>
+`, `page.html:1:9: ` + strings.Replace(attribute, "data-theme", "data-toggle-theme", 1) + setTheme},
+		{"list for a switch", four + `-- page.html --
+<select data-set-theme>
+	<option value="">As the system</option>
+	<option value="dark">Dark</option>
+</select>
+`, `page.html:1:9: ` + strings.Replace(attribute, "data-theme", "data-set-theme", 1) + addTheme},
 		// Without a class with dark:, but with colors for it
 		{"theme", `
 -- in.css --
@@ -181,6 +210,20 @@ root.classList.add(localStorage.theme || theme); body.classList.add(theme)
 		{"other themes", four + `-- page.html --
 <html data-theme="cupcake"><button onclick="document.documentElement.dataset.theme = 'dracula'">x</button>
 `, ""},
+		{"a condition for something else", four + `-- theme.js --
+root.classList.add(localStorage.big ? 'big' : 'small'); show(isDark ? 'dark' : 'light')
+`, ""},
+		{"a switch for other themes", four + `-- page.html --
+<button data-set-theme="cupcake">x</button><select data-set-theme><option>dracula</option></select>
+`, ""},
+		{"a switch that is off", four + `-- main.go --
+package main
+
+func main() {
+	// styles.ThemeSwitch = true
+	styles.ThemeSwitch = false
+}
+`, ""},
 		{"comments", four + `-- page.html --
 <!-- <html class="dark" data-theme="dark"> --><p class="dark">x</p>
 `, ""},
@@ -212,7 +255,7 @@ module.exports = { darkMode: "class", content: ["./*.html"] }
 			if got := strings.TrimSpace(strings.ReplaceAll(problems(t, o, CheckOptions{}), o.Dir+string(filepath.Separator), "")); got != test.want {
 				t.Errorf("got  %s\nwant %s", got, test.want)
 			}
-			if got := problems(t, o, CheckOptions{Ignore: []string{"dark", "data-theme"}}); got != "" {
+			if got := problems(t, o, CheckOptions{Ignore: []string{"dark", "data-*theme", "ThemeSwitch"}}); got != "" {
 				t.Errorf("ignored, but got %s", got)
 			}
 		})

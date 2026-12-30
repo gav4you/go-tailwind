@@ -58,11 +58,23 @@ import (
 	"time"
 
 	"github.com/gav4you/go4wind/go4windmerge"
+	"github.com/gav4you/go4wind/internal/themeswitch"
 )
 
 // Styles is a stylesheet served over HTTP: the handler for its address, and
 // the tags that link a page to it.
 type Styles struct {
+	// ThemeSwitch adds a script to the tags with which people choose a light or a dark page,
+	// or another theme. It remembers the choice, and sets it before the page shows. A button
+	// for it is <button data-set-theme="light,dark">. Set this before the first page.
+	//
+	// The handler has the script as theme.js under its prefix too, for a page that writes its
+	// own tag, such as one with a nonce.
+	//
+	// https://github.com/gav4you/go4wind/blob/main/docs/themes.md#a-switch-for-the-theme
+	// has more.
+	ThemeSwitch bool
+
 	prefix string
 	fixed  sheet
 	live   *live                       // nil when the stylesheet is fixed
@@ -107,11 +119,15 @@ func (s *Styles) Href() string {
 	return s.prefix + s.fixed.file
 }
 
-// Tags returns the HTML that links a page to the stylesheet, for its head.
-// In development that includes the script that keeps the page up to date, so
-// call Tags for each page rather than once.
+// Tags returns the HTML that links a page to the stylesheet, for its head,
+// and the script for [Styles.ThemeSwitch]. In development that includes the
+// script that keeps the page up to date, so call Tags for each page rather
+// than once.
 func (s *Styles) Tags() template.HTML {
 	tags := `<link rel="stylesheet" href="` + html.EscapeString(s.Href()) + `">`
+	if s.ThemeSwitch {
+		tags = `<script src="` + html.EscapeString(s.prefix+themeSwitch().file) + `"></script>` + tags
+	}
 	if s.live != nil {
 		tags += s.live.script(s.prefix)
 	}
@@ -151,6 +167,8 @@ func (s *Styles) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	name := path.Base(r.URL.Path)
 	switch {
+	case strings.HasPrefix(name, "theme.") && strings.HasSuffix(name, ".js"):
+		themeSwitch().serve(w, r, name)
 	case s.live != nil && s.live.serve(w, r, name):
 	case isSheet(name):
 		s.fixed.serve(w, r, name)
@@ -159,11 +177,12 @@ func (s *Styles) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// sheet is one version of the stylesheet, ready to serve.
+// sheet is one version of the stylesheet, ready to serve, or the script for themes.
 type sheet struct {
 	file string // app.<hash>.css
+	kind string // its Content-Type
 	hash string
-	css  []byte
+	text []byte
 	gzip []byte // nil when not compressed
 }
 
@@ -171,18 +190,27 @@ type sheet struct {
 // the one that the app's pages link to.
 func isSheet(name string) bool { return strings.HasSuffix(name, ".css") }
 
-func newSheet(css string) sheet {
-	sum := sha256.Sum256([]byte(css))
+func newSheet(css string) sheet { return newFile("app", ".css", "text/css", css) }
+
+func newFile(name, ext, kind, text string) sheet {
+	sum := sha256.Sum256([]byte(text))
 	hash := hex.EncodeToString(sum[:6])
-	return sheet{file: "app." + hash + ".css", hash: hash, css: []byte(css)}
+	return sheet{file: name + "." + hash + ext, kind: kind + "; charset=utf-8", hash: hash, text: []byte(text)}
 }
+
+// themeSwitch is the script for [Styles.ThemeSwitch].
+var themeSwitch = sync.OnceValue(func() *sheet {
+	s := newFile("theme", ".js", "text/javascript", themeswitch.Short())
+	s.compress()
+	return &s
+})
 
 func (s *sheet) compress() {
 	var b bytes.Buffer
 	zw, _ := gzip.NewWriterLevel(&b, gzip.BestCompression) // fails only for an unknown level
-	zw.Write(s.css)                                        // a bytes.Buffer takes every write
+	zw.Write(s.text)                                       // a bytes.Buffer takes every write
 	zw.Close()
-	if b.Len() < len(s.css) {
+	if b.Len() < len(s.text) {
 		s.gzip = b.Bytes()
 	}
 }
@@ -197,9 +225,9 @@ func (s *sheet) serve(w http.ResponseWriter, r *http.Request, name string) {
 		// are, but nobody may keep them under that name.
 		h.Set("Cache-Control", "no-cache")
 	}
-	h.Set("Content-Type", "text/css; charset=utf-8")
+	h.Set("Content-Type", s.kind)
 	h.Set("X-Content-Type-Options", "nosniff")
-	body, etag := s.css, s.hash
+	body, etag := s.text, s.hash
 	if s.gzip != nil && !compresses(h) {
 		h.Add("Vary", "Accept-Encoding")
 		if acceptsGzip(r.Header.Get("Accept-Encoding")) {

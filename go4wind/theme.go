@@ -49,9 +49,11 @@ type choice struct {
 var (
 	darkRe = lazyregexp.New(`(?:^|:)dark:`)
 	// themeRe matches whatever the next ones do.
-	themeRe = lazyregexp.New(`data-theme|\.\s*theme\s*=|(?:add|toggle)(?:Class)?(?:\(\s*["'` + "`" + `]|\s+\.)dark|\badd\(\s*\w*[tT]heme|[{,\s:-]dark\s*[:=]`)
-	// setClassRe matches classList.add("dark"), toggleClass("dark"), classList.add(theme), and "add .dark to <html/>" of hyperscript.
-	setClassRe  = lazyregexp.New(`\.\s*(?:add|toggle)(?:Class)?\(\s*["'` + "`" + `](dark)["'` + "`" + `]|\bclassList\s*\.\s*add\(\s*(\w*[tT]heme)\s*\)|\b(?:add|toggle)\s+\.(dark)\s+(?:to|on)\b`)
+	themeRe = lazyregexp.New(`data-(?:set-|toggle-|choose-)?theme|\.\s*theme\s*=|(?:add|toggle)(?:Class)?(?:\(\s*["'` + "`" + `]|\s+\.)dark|\badd\(\s*\w*[tT]heme|[{,\s:-]dark\s*[:=]|[?:]\s*["'` + "`" + `]dark["'` + "`" + `]`)
+	// setClassRe matches classList.add("dark"), toggleClass("dark"), classList.add(theme), classList.add(isDark ? "dark" : "light"),
+	// and "add .dark to <html/>" of hyperscript.
+	setClassRe = lazyregexp.New(`\.\s*(?:add|toggle)(?:Class)?\(\s*["'` + "`" + `](dark)["'` + "`" + `]|\bclassList\s*\.\s*add\(\s*(\w*[tT]heme)\s*\)|\b(?:add|toggle)\s+\.(dark)\s+(?:to|on)\b` +
+		`|\bclassList\s*\.\s*add\((?:[^()\n]|\([^()\n]*\))*\?\s*(?:["'` + "`" + `]\w+["'` + "`" + `]\s*:\s*)?["'` + "`" + `](dark)["'` + "`" + `]`)
 	bindClassRe = lazyregexp.New(`<(?:html|body)\s(?:[^<>]*[\s:-])?class(?:\s*=\s*["'][^"'<>]*[{,]\s*(dark)\s*:|[-:](dark)\s*=)`) // :class="{ dark: isDark }"
 	pageThemeRe = lazyregexp.New(`<(?:html|body)\s(?:[^<>]*\s)?(data-theme)\s*=\s*["'](?:dark|light)["']`)
 	setThemeRe  = lazyregexp.New(`\bsetAttribute\(\s*["'` + "`" + `](data-theme)["'` + "`" + `]|\bdataset\s*\.\s*(theme)\s*=[^=]`)
@@ -59,6 +61,13 @@ var (
 	darkRuleRe  = lazyregexp.New(`\[data-theme=["']?dark["']?\]`)
 	setDarkRe   = lazyregexp.New(`@custom-variant\s+dark\b|\bdarkMode\b`)
 	systemRe    = lazyregexp.New(`@custom-variant\s+dark\b|\bdarkMode["']?\s*:\s*["']media["']`)
+	// turnOnRe matches styles.ThemeSwitch = true, of package go4windhttp.
+	turnOnRe = lazyregexp.New(`(?m)^[^/\n]*\.(ThemeSwitch)\s*=\s*true\b`)
+	// darkButtonRe matches a button for the script behind it, or for theme-change, and darkBoxRe
+	// a list or a box for it if the page has darkValueRe.
+	darkButtonRe = lazyregexp.New(`\s(data-(?:set|toggle)-theme)\s*=\s*["'][^"'<>]*\bdark\b`)
+	darkBoxRe    = lazyregexp.New(`\s(data-(?:set|choose)-theme)\b`)
+	darkValueRe  = lazyregexp.New(`\bvalue\s*=\s*["'](?:\* )?dark["']|<option[^<>]*>\s*dark\b`)
 	// chooseRe matches what a script has that asks somebody, or remembers what they chose.
 	// Others only do what the system says.
 	chooseRe = lazyregexp.New(`(?i)localStorage|sessionStorage|cookie|\bon[\s:]?click|@click|["']click["']`)
@@ -73,10 +82,17 @@ func (t *themes) look(c *checker, d *doc, lists []list) {
 			return darkRe.MatchString(w.Text) && c.Exists(w.Text) && !c.isIgnored(w.Text)
 		})
 	})
-	if t.class != nil || !hasDark && !strings.Contains(src, "theme") || d.isApart {
+	if t.class != nil || d.isApart {
 		return
 	}
 	isPage := filepath.Ext(d.file) != ".go"
+	if at := turnOnRe.FindStringSubmatchIndex(src); at != nil && !isPage {
+		t.class = &choice{d, at[2], "ThemeSwitch"}
+		return
+	}
+	if !hasDark && !strings.Contains(src, "theme") {
+		return
+	}
 	if isPage {
 		for _, l := range lists {
 			for _, w := range l.Words {
@@ -93,12 +109,16 @@ func (t *themes) look(c *checker, d *doc, lists []list) {
 	src, _ = c.boxes(d)
 	isChosen := func() bool { return chooseRe.MatchString(src) }
 	if at := setClassRe.FindStringSubmatchIndex(src); at != nil && isChosen() && (at[4] < 0 || darkTextRe.MatchString(src)) {
-		t.class = &choice{d, max(at[2], at[4], at[6]), "dark"}
+		t.class = &choice{d, max(at[2], at[4], at[6], at[8]), "dark"}
 	} else if at := bindClassRe.FindStringSubmatchIndex(src); at != nil {
 		t.class = &choice{d, max(at[2], at[4]), "dark"}
 	} else if t.attribute != nil {
 	} else if at := pageThemeRe.FindStringSubmatchIndex(src); at != nil {
 		t.attribute = &choice{d, at[2], "data-theme"}
+	} else if at := darkButtonRe.FindStringSubmatchIndex(src); at != nil {
+		t.attribute = &choice{d, at[2], src[at[2]:at[3]]}
+	} else if at := darkBoxRe.FindStringSubmatchIndex(src); at != nil && darkValueRe.MatchString(src) {
+		t.attribute = &choice{d, at[2], src[at[2]:at[3]]}
 	} else if at := setThemeRe.FindStringSubmatchIndex(src); at != nil && isChosen() && (darkTextRe.MatchString(src) || darkRuleRe.MatchString(c.sheet)) {
 		t.attribute = &choice{d, max(at[2], at[4]), "data-theme"}
 	}
