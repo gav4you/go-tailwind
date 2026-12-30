@@ -19,7 +19,6 @@ import (
 // of the same stylesheets, with the places that the rules come from and the files
 // to watch (reference/tailwind4/make-postcss-fixtures.mjs).
 func TestStdioTailwind4(t *testing.T) {
-	t.Parallel()
 	var recorded struct {
 		Version string
 		Cases   []struct {
@@ -40,6 +39,7 @@ func TestStdioTailwind4(t *testing.T) {
 	if recorded.Version != tailwind4.Version || len(recorded.Cases) == 0 {
 		t.Fatalf("%d cases of Tailwind %s", len(recorded.Cases), recorded.Version)
 	}
+	t.Parallel()
 
 	b := startStdio(t, Options{})
 	for _, c := range recorded.Cases {
@@ -252,7 +252,7 @@ func TestStdioOldPlugin(t *testing.T) {
 // TestStdioTailwind4Options: the options of a program that runs a Node build with
 // Stdio count for Tailwind 4 too.
 func TestStdioTailwind4Options(t *testing.T) {
-	p := newProject(t, map[string]string{"a.html": "p-[1px]", "plugin.js": "module.exports = ({ addUtilities }) => { for (;;) addUtilities({}) }"})
+	p := newProject(t, map[string]string{"a.html": "p-[1px]", "plugin.js": "module.exports = ({ addUtilities }) => addUtilities(eval('({})'))"})
 	ask := func(o Options, css string) stdioAnswer {
 		t.Helper()
 		return startStdio(t, o).ask(stdioRequest{Tree: treeOf(t, css, p.path("app.css")), From: p.path("app.css"), Dir: p.dir})
@@ -401,6 +401,9 @@ func TestStdioAwaited(t *testing.T) {
 		if isLate := slices.Contains(got.Missing, filepath.Join(dir, tt.want)); isLate != (tt.want != "") || (got.Error != nil) != (tt.folder == "") {
 			t.Errorf("%s: webpack waits for %q, error %v", tt.css, got.Missing, got.Error)
 		}
+		if there := filepath.Join(dir, "web/plugin.js"); slices.Contains(got.Missing, there) {
+			t.Errorf("%s: webpack waits for %s to come, which is there", tt.css, there)
+		}
 		req.Webpack, req.Bundler = nil, &bundlerRequest{}
 		got = b.ask(req)
 		if tt.folder == "" {
@@ -493,5 +496,20 @@ func TestStdioTailwind4Libraries(t *testing.T) {
 	}
 	if got := startStdio(t, Options{NoLibraries: true}).ask(req); got.Error != nil || strings.Contains(asJSON(got.Tree), `".p-7"`) {
 		t.Errorf("without libraries: answered %s", asJSON(got))
+	}
+
+	// What is wrong with the libraries is said once for all stylesheets, and what is wrong
+	// with a stylesheet each time
+	p.write("app/views/more.templ", "package views\n\nimport \"example.com/app/db\"\n\ntempl More(u db.User) {}\n")
+	const noEffect = "\n* { padding: 0 }"
+	for _, c := range []struct {
+		file, css string
+		warnings  int
+	}{{"app.css", css, 1}, {"app.css", css, 0}, {"more.css", css + noEffect, 1}, {"more.css", css + noEffect + " ", 1}} {
+		from := p.path("web/" + c.file)
+		got := b.ask(stdioRequest{Tree: treeOf(t, strings.Replace(c.css, "@tailwind utilities;", "@layer utilities { @tailwind utilities; }", 1), from), From: from, Dir: p.path("web")})
+		if got.Error != nil || len(got.Warnings) != c.warnings {
+			t.Errorf("%s: error %v, warnings %q, want %d", c.file, got.Error, got.Warnings, c.warnings)
+		}
 	}
 }

@@ -281,8 +281,10 @@ templ A() {
 -- more.css --
 .from-import { color: red }
 -- node_modules/ui/theme.css --
+@import "./more.css";
 .from-package { color: red }
 -- node_modules/ui/more.css --
+@import "./theme.css";
 .from-tilde { color: red }
 -- node_modules/ui/parts/_part.scss --
 .from-partial { color: red }
@@ -808,6 +810,7 @@ a.html:1:71: unknown class "shadow": only Tailwind's default theme has it`+curre
 
 // TestCheckParts has classes that are only in the rule of another class.
 func TestCheckParts(t *testing.T) {
+	t.Parallel()
 	o := writeProject(t, `
 -- a.html --
 <ul class="steps"><li class="step step-primary"></li></ul><p class="p-4 gap-2 mt-2 step stat stp"></p>
@@ -874,6 +877,7 @@ module.exports = { content: ["./*.html"], plugins: [({ addBase, addUtilities }) 
 
 // TestCheckDaisyUI has classes that only an older daisyUI has.
 func TestCheckDaisyUI(t *testing.T) {
+	t.Parallel()
 	const page = `
 -- a.templ --
 package a
@@ -1023,6 +1027,7 @@ a.html:2:67: unknown class "a-box-2"
 // TestCheckLanguages: the classes in the <style> of a page are known, whatever it is
 // written in.
 func TestCheckLanguages(t *testing.T) {
+	t.Parallel()
 	for _, ending := range strings.Fields("templ html tmpl gohtml template jet qtpl django pongo2 gsx vugu goht got ego ace amber pug haml slim") {
 		p := newProject(t, map[string]string{"input.css": "@import 'tailwindcss';", "a." + ending: `<style>.gp-4 { gap: 1px }</style>
 <p class="gp-4 flx p-4 gap-2"></p>`})
@@ -1036,6 +1041,7 @@ func TestCheckLanguages(t *testing.T) {
 // TestCheckEveryClass has each class of Tailwind on the elements that the rules look for, and
 // around them. Of those with numbers it has one of a kind, and of the colors one.
 func TestCheckEveryClass(t *testing.T) {
+	t.Parallel()
 	numberRe := regexp.MustCompile(`\d+`)
 	for _, version := range []int{3, 4} {
 		r := randomPages{version: version}
@@ -1062,6 +1068,7 @@ func TestCheckEveryClass(t *testing.T) {
 // TestCheckStops: Check has the error of a stylesheet that does not build, unless a
 // bundler could build it.
 func TestCheckStops(t *testing.T) {
+	t.Parallel()
 	for name, input := range map[string]string{
 		"Tailwind 3":                   "@tailwind utilities; .a { @apply bg-blu-500 }",
 		"Tailwind 3, in another file":  "@import './b.css'; @tailwind utilities;",
@@ -1098,6 +1105,28 @@ func TestCheckStops(t *testing.T) {
 		res, err := Check(tt.o, CheckOptions{})
 		if tt.want == "" && (err != nil || len(res.Problems) != 1) || tt.want != "" && !strings.Contains(fmt.Sprint(err), tt.want) {
 			t.Errorf("%s: %d problems, error %v, want %q", tt.input, len(res.Problems), err, tt.want)
+		}
+	}
+}
+
+// TestCheckUnreadable has classes for which Tailwind writes CSS that nothing can read. The
+// others of the page get checked as without them.
+func TestCheckUnreadable(t *testing.T) {
+	for input, class := range map[string]string{"@import 'tailwindcss';": "[a(b:c]", "@tailwind utilities;": "[@media_)x]:flex"} {
+		check := func(class string) string {
+			p := newProject(t, map[string]string{"input.css": input, "a.html": `<button class="outline-none flx ` + class + `">x</button><p class="mt-2 mt-1">x</p>`})
+			res, err := Check(Options{Dir: p.dir, Input: p.path("input.css")}, CheckOptions{})
+			if err != nil {
+				t.Fatalf("%s: %v", class, err)
+			}
+			var found []string
+			for _, p := range res.Problems {
+				found = append(found, p.Class+": "+p.Message)
+			}
+			return strings.Join(found, "\n")
+		}
+		if got, want := check(class), check("underline"); got != want || strings.Count(want, "\n") < 2 {
+			t.Errorf("%s: got\n%s\nwant\n%s", class, got, want)
 		}
 	}
 }

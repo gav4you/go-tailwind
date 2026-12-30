@@ -155,6 +155,8 @@ func (f *problemFinder) save(name, text string) {
 	f.saved = append(f.saved, savedPage{name, text})
 }
 
+var freeMemory = debug.FreeOSMemory // tests don't: they have many servers at once
+
 // run works until the server ends.
 func (f *problemFinder) run() {
 	const rest = time.Minute // without anything to do
@@ -174,7 +176,7 @@ func (f *problemFinder) run() {
 		}
 		if f.hasLoaded { // which leaves much to clean up
 			f.hasLoaded = false
-			debug.FreeOSMemory()
+			freeMemory()
 		}
 		isLast := hasNews && wait > rest
 		if isLast {
@@ -189,7 +191,7 @@ func (f *problemFinder) run() {
 				for _, p := range f.projects {
 					p.rest()
 				}
-				debug.FreeOSMemory()
+				freeMemory()
 			}
 		case <-f.server.stop:
 			return
@@ -225,8 +227,8 @@ func (f *problemFinder) next() (job *toLook, project *editorProject, wait time.D
 			delete(f.old, p) // it reads the files anyway once it needs them
 		case left > 0:
 			wait = min(wait, left)
-		case !known.isAsked:
-			known.isAsked = true
+		case !at.Equal(known.asked):
+			known.asked = at
 			return nil, p, 0
 		}
 	}
@@ -248,7 +250,7 @@ func (f *problemFinder) look(j *toLook) {
 	f.mu.Unlock()
 	const longest = 5 * time.Minute // others can change files too, as with git, and not all editors say so
 	if p.b == nil || isOld || j.isFirst && time.Since(p.loaded) > longest {
-		p.load(f.server.co)
+		p.load(f.server.eo.Check, nil) // the server has another goroutine
 		f.hasLoaded = true
 		var own map[string]string
 		if p.c != nil {
@@ -264,7 +266,12 @@ func (f *problemFinder) look(j *toLook) {
 		some = slices.Clone(some)
 		f.server.do(func() { f.server.foundSome(j, some) })
 	})
+	var unnamed deps
+	if p.c != nil {
+		unnamed = maps.Clone(p.c.others.madeFrom)
+	}
 	f.server.do(func() {
+		j.project.unnamed = unnamed
 		for _, err := range errs {
 			f.server.reportOnce(err)
 		}
@@ -288,13 +295,15 @@ type checkedProject struct {
 	names   *tailwind4.Canonicalizer // that it has, which takes long to get to know all names
 	root    float64                  // the font size that they go by
 	unseen  map[string]*Problem      // what unscanned has found out
-	isAsked bool                     // for a new look at all of its documents
+	// asked is the time in problemFinder.old for which all of its documents got a new look. It
+	// can have had none then, so that its files are still to be read.
+	asked time.Time
 }
 
 // load reads the files of the project. What is made of the stylesheet and the config stays if
 // these are as they were.
-func (p *checkedProject) load(co CheckOptions) {
-	p.isAsked, p.loaded = false, time.Now()
+func (p *checkedProject) load(co CheckOptions, from *Builder) {
+	p.asked, p.loaded = time.Time{}, time.Now()
 	b, names := p.b, p.names
 	if b == nil || p.err != nil || b.isOld() {
 		b, names = NewBuilder(p.o), nil
@@ -312,11 +321,7 @@ func (p *checkedProject) load(co CheckOptions) {
 		if err := b.loadVersion(); err != nil {
 			return err
 		}
-		load := b.checker3
-		if b.version == 4 {
-			load = b.checker4
-		}
-		c, files, err := load(co)
+		c, files, err := b.checker(co, from)
 		if err != nil {
 			return err
 		}
@@ -445,6 +450,7 @@ const (
 	needsMouse     = "needsMouse"
 	noFocus        = "noFocusOutline"
 	neverSticks    = "neverSticks"
+	smallOnPhones  = "smallOnPhones"
 	darkBySystem   = "darkMode"
 	unseenPage     = "pageNotScanned"
 	unknownApplied = "invalidApply"
@@ -486,6 +492,7 @@ func (p *checkedProject) problems(j *toLook, d *doc) (all []intellisense.Problem
 		find func(*checker) (findings, error)
 	}{
 		{needsPlugin, c.fields.problems}, {textNotCut, c.cuts.problems}, {needsMouse, c.hovers.problems}, {noFocus, c.tabs.problems}, {neverSticks, c.sticks.problems},
+		{smallOnPhones, c.smalls.problems},
 		{darkBySystem, func(c *checker) (findings, error) { f, err := c.themes.problems(c); return f, err }},
 	} {
 		if j.isOff(rule.code) {
@@ -500,6 +507,9 @@ func (p *checkedProject) problems(j *toLook, d *doc) (all []intellisense.Problem
 			q := intellisense.Problem{Start: start, End: endOf(d.src, start, one.Class), Code: rule.code, Message: one.Message}
 			for _, class := range one.Suggestions {
 				q.Repairs = append(q.Repairs, intellisense.ReplaceWith(q.Start, q.End, class))
+			}
+			if rule.code == smallOnPhones {
+				q.Repairs = append(q.Repairs, addViewport(d, start))
 			}
 			all = append(all, q)
 		}

@@ -43,7 +43,11 @@ func TestRandomImages(t *testing.T) {
 	}
 	refused, all := testImages(t, z)
 	t.Logf("%d of %d images refused", refused, all)
-	if refused > all/20 {
+	most := all / 20
+	if os.Getenv("IMAGE_CASES") == "" {
+		most = 2
+	}
+	if refused > most {
 		t.Error("the package refuses too many of these images")
 	}
 }

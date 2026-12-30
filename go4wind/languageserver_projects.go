@@ -26,16 +26,17 @@ import (
 
 // projectSearch finds the projects and keeps them.
 type projectSearch struct {
-	o           Options
-	settings    editorSettings
-	folders     []string
-	projects    []*editorProject
-	searched    time.Time                 // when the projects were last looked for
-	searchPause time.Duration             // how long to wait before that is done again for a document without one
-	longest     time.Duration             // that it can take in one folder
-	wasCut      bool                      // it took longer than that
-	files       projectFiles              // that they were found by
-	own         map[string]*editorProject // of single stylesheets, by their real paths
+	o        Options
+	settings editorSettings
+	folders  []string
+	projects []*editorProject
+	searched time.Time                 // when the projects were last looked for
+	searches int                       // counts what can put a document into another project
+	took     time.Duration             // and how long that took
+	longest  time.Duration             // that it can take in one folder
+	wasCut   bool                      // it took longer than that
+	files    projectFiles              // that they were found by
+	own      map[string]*editorProject // of single stylesheets, by their real paths
 
 	report   func(what any)  // tells people what went wrong
 	reported map[string]bool // once
@@ -91,16 +92,32 @@ type editorProject struct {
 	err    error                // of the last time
 	looked time.Time            // when it was last compared with its files
 
-	sources *projectSources        // of the last time that it loaded without an error, or nil if nobody asked
+	// good is the Builder of the last time that it loaded without an error, or nil. from is what
+	// says there where the class names are, and sources are these files, or nil if nobody asked.
+	// isGuess says that somebody asked before it had loaded for the first time.
+	good    *Builder
+	from    string
+	sources *projectSources
+	isGuess bool
+
 	takes   func(file string) bool // the files that a setting gives it, or nil
 	wrong   string                 // the URI of a file that isn't open and has a mistake, or ""
+	unnamed deps                   // that problems were found with, and that its stylesheet doesn't name
 }
 
 // projectSources says where the class names of a project are.
 type projectSources struct {
 	named map[string]bool // the files that the stylesheet or the config names
+	found time.Time       // when these were looked for
 	root  string          // the folder that the stylesheet names, or ""
 	isAll bool            // all of the project's folder is searched
+}
+
+// canLack reports whether a file has come since the others were looked for, so that the project
+// can name it too.
+func (is *projectSources) canLack(file string) bool {
+	info, err := os.Stat(file)
+	return err == nil && !is.named[file] && info.ModTime().After(is.found.Add(-2*time.Second)) // a clock can go in steps of 2 s
 }
 
 // isFor reports whether two projects are the same.
@@ -121,11 +138,12 @@ func (o Options) isPinned() bool {
 // projectOf returns the project that a document belongs to, as its files are now. It is nil
 // if there is none.
 func (s *projectSearch) projectOf(d *editorDoc) *editorProject {
-	if s.searched.IsZero() || d.project == nil && time.Since(s.searched) > s.searchPause {
+	if s.searched.IsZero() || d.project == nil && time.Since(s.searched) > max(5*time.Second, 20*s.took) {
 		s.findProjects()
 	}
-	if d.searched != s.searched {
-		d.project, d.searched = s.findProjectOf(d), s.searched
+	if d.searches != s.searches {
+		d.project = s.findProjectOf(d)
+		d.searches = s.searches // that can have looked for them again
 	}
 	if d.project != nil {
 		s.load(d.project)
@@ -144,6 +162,7 @@ func (s *projectSearch) findProjectOf(d *editorDoc) *editorProject {
 		return nil
 	}
 	file := realFile(d.file)
+	d.isNew = isNew(file)
 	// The editor can have only this file open, or a folder of the project without a stylesheet
 	isIn := slices.ContainsFunc(s.folders, func(folder string) bool { return isInFolder(file, realFile(folder)) })
 	for _, names := range [][]string{rootNames, rootNames[:1]} {
@@ -234,19 +253,22 @@ func (p *editorProject) main() string { return cmp.Or(p.o.Input, p.o.ConfigPath,
 // covers says how well the sources of a project fit a file: 2 if the stylesheet or the config
 // names it or a folder that it is in, and 1 if all of the project is searched and it is there.
 //
-// With a mistake in a project nobody knows its sources. They are those from before it then, or
-// what is next to its stylesheet: classes of another project would not be right.
+// With a mistake in a project nobody knows its sources. They are those from before it then. If
+// there are none, they are what is next to its stylesheet, unless that names no sources: classes
+// of another project would not be right.
 func (s *projectSearch) covers(p *editorProject, file string) int {
 	s.load(p)
-	if p.err == nil && p.sources == nil {
+	if p.isGuess = p.good == nil; !p.isGuess && (p.sources == nil || p.sources.canLack(file)) {
 		p.sources = p.findSources()
 	}
 	is := p.sources
+	if is == nil {
+		is = &projectSources{isAll: !p.canName()}
+		if !is.isAll {
+			is.root = filepath.Dir(realFile(p.main()))
+		}
+	}
 	switch {
-	case is == nil && isInFolder(file, filepath.Dir(realFile(p.main()))):
-		return 2
-	case is == nil:
-		return 0
 	case is.named[file] || is.named[alike(file)] && isNew(file) || is.root != "" && isInFolder(file, is.root):
 		return 2
 	case is.isAll && isInFolder(file, p.dir):
@@ -256,17 +278,17 @@ func (s *projectSearch) covers(p *editorProject, file string) int {
 }
 
 func (p *editorProject) findSources() *projectSources {
-	is := &projectSources{named: map[string]bool{}}
+	is := &projectSources{named: map[string]bool{}, found: time.Now()}
 	var files []string
-	if p.b.version == 4 {
-		files, _ = scanner.Files(p.b.compiled().Sources())
-		root := p.b.compiled().Root()
+	if p.good.version == 4 {
+		files, _ = scanner.Files(p.good.compiled().Sources())
+		root := p.good.compiled().Root()
 		is.isAll = root == nil
 		if folder, err := findRoot(root); err == nil && folder != "" {
 			is.root = realFile(folder)
 		}
-	} else if p.b.cfg != nil {
-		files, _ = tailwind.GlobFiles(p.b.o.Dir, p.b.cfg.Content)
+	} else if p.good.cfg != nil {
+		files, _ = tailwind.GlobFiles(p.good.o.Dir, p.good.cfg.Content)
 	}
 	for _, file := range files {
 		file = realFile(file)
@@ -294,13 +316,14 @@ func (s *projectSearch) ownProject(d *editorDoc, file string) *editorProject {
 	if !filekind.IsStylesheet(file) || !referenceRe.MatchString(d.text.Content) {
 		return nil
 	}
+	if text, err := jsmodule.FromDisk(d.file); err != nil || !referenceRe.Match(text) {
+		delete(s.own, file)
+		return nil // it isn't saved yet
+	}
 	p := s.own[file]
 	if p == nil {
 		o := s.o
 		o.Input, o.Version, o.Dir = d.file, 4, s.folderOf(d.file)
-		if text, err := jsmodule.FromDisk(d.file); err != nil || !referenceRe.Match(text) {
-			return nil // it isn't saved yet
-		}
 		p = &editorProject{o: o, isOwn: true, dir: realFile(o.Dir), sheets: map[string]bool{file: true}}
 		s.own[file] = p
 	}
@@ -320,6 +343,10 @@ func (s *projectSearch) load(p *editorProject) {
 		}
 		p.looked = time.Now()
 		if !p.b.isOld() {
+			if p.unnamed.isOld() {
+				p.unnamed = nil
+				s.onLoad(p)
+			}
 			return
 		}
 	}
@@ -331,11 +358,28 @@ func (s *projectSearch) load(p *editorProject) {
 	})
 	p.b, p.err, p.looked = b, err, time.Now()
 	if err == nil {
-		p.system, p.sorter, p.sources = system, b.sorter(), nil
+		from := b.sourcesNamed()
+		if p.isGuess || p.good != nil && from != p.from {
+			s.searches++
+		}
+		p.system, p.sorter, p.good, p.from, p.sources, p.isGuess = system, b.sorter(), b, from, nil, false
 		system.SetOwn(p.own)
 		s.settings.applyTo(system)
 	}
 	s.onLoad(p)
+}
+
+// sourcesNamed returns what says where the class names are.
+func (b *Builder) sourcesNamed() string {
+	if b.version == 4 {
+		c := b.compiled()
+		root := c.Root()
+		if root != nil {
+			root.Place = nil
+		}
+		return fmt.Sprintf("%+v %+v", c.Sources(), root)
+	}
+	return fmt.Sprintf("%q", b.cfg.Content)
 }
 
 // isOld reports whether the files that a stylesheet and its config come from are not as they
@@ -377,7 +421,7 @@ func (b *Builder) loadSystem() (*intellisense.System, error) {
 	}
 	options := b.o.engineOptions()
 	options.ReadFile = b.input.read
-	e, err := tailwind.NewEditor(b.cfg, b.css, options)
+	e, err := b.shared().Editor(b.css, options)
 	if err != nil {
 		return nil, b.explain3(err)
 	}
@@ -503,7 +547,7 @@ func (s *projectSearch) findProjects() {
 	for i, p := range s.projects {
 		for _, q := range old {
 			if q.isFor(p.o) {
-				q.sheets, q.takes = p.sheets, p.takes
+				q.sheets, q.takes, q.sources = p.sheets, p.takes, nil
 				s.projects[i] = q
 			}
 		}
@@ -514,7 +558,8 @@ func (s *projectSearch) findProjects() {
 		}
 	}
 	s.searched = time.Now()
-	s.searchPause = max(5*time.Second, 20*s.searched.Sub(start))
+	s.searches++
+	s.took = s.searched.Sub(start)
 	s.onSearch()
 }
 
@@ -870,6 +915,7 @@ func (s *editorServer) filesChanged(files []string) {
 		for _, p := range s.allProjects() {
 			p.looked = time.Time{}
 		}
+		s.searches++ // one that has no open documents can say now that some of them are its own
 		s.lookAtAll()
 	}
 	for _, p := range s.allProjects() {

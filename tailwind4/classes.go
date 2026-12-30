@@ -74,8 +74,15 @@ type suggestedClass struct {
 	modifiers     []string // those that it takes
 }
 
-// suggestedClasses is getClassList.
+// suggestedClasses is getClassList. Nobody may change what it returns.
 func (c *Compiler) suggestedClasses() []*suggestedClass {
+	if c.suggested == nil {
+		c.suggested = c.classesToSuggest()
+	}
+	return c.suggested
+}
+
+func (c *Compiler) classesToSuggest() []*suggestedClass {
 	classes := map[string]*suggestedClass{}
 	add := func(name, utility string, fraction bool, modifiers []string) {
 		if c.ds.utilities.leavesOut(name) > 0 && !c.HasClass(c.ds.withPrefix(name)) {
@@ -104,10 +111,7 @@ func (c *Compiler) suggestedClasses() []*suggestedClass {
 	}
 	for _, name := range slices.Sorted(maps.Keys(u.byName[functionalUtility])) {
 		for _, s := range u.suggested(name) {
-			class, fraction := name, suggestedFraction.MatchString(s.value)
-			if s.value != "" {
-				class += "-" + s.value
-			}
+			class, fraction := s.class(name), suggestedFraction.MatchString(s.value)
 			add(class, name, fraction, s.modifiers)
 			if s.negative {
 				add("-"+class, "-"+name, fraction, s.modifiers)

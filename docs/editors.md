@@ -9,6 +9,7 @@ From version 1.2 on, `go4wind lsp` helps you write class names in your editor: i
 - **Colors** next to the classes that have one.
 - **Problems** where they are, many with a repair: what [`go4wind check`](check.md) finds, mistakes in your stylesheet, and classes that have a [shorter name](canonicalize.md).
 - **Class names in order.** An action sorts a list, or all of a file, as [`go4wind sort`](sort.md) does.
+- **Easier to read.** If you want, the editor can [hide long lists](#hide-long-lists), and show [the parts of a name](#colors-for-the-parts-of-a-name) in different colors.
 - **In stylesheets** it does all this for `@apply`. It knows your theme in `var(--…)` and `theme(…)`, and leads from a name in `@import` or `@source` to the file.
 
 It is a language server: your editor starts it, talks to it and shows its answers. It works with [Neovim](#neovim), [Vim](#vim), [Emacs](#emacs), [Helix](#helix), [Zed](#zed), [Sublime Text](#sublime-text), [GoLand](#goland-and-other-editors-of-jetbrains) and others. [Visual Studio Code](#visual-studio-code) has no extension for it yet.
@@ -179,6 +180,52 @@ To choose yourself, name the stylesheet or the config in the [settings](#setting
 ```
 
 If a config needs [`go4windjs`](config.md#configs-that-run-code), start `go4windjs lsp`.
+
+## Hide long lists
+
+From version 1.2 on, `go4wind lsp -fold 60` tells your editor where a list of class names has 60 characters or more, and the editor can hide it like the body of a function: `class="…"`. That goes for attributes, for strings in Go and JavaScript, and for `@apply`. Put the option after `lsp` in the lines [above](#set-it-up).
+
+- **Sublime Text** hides the lists when it opens a file, with `"initially_folded": ["region"]` in the settings of LSP.
+- **Zed** needs `"document_folding_ranges": "on"`.
+- **Emacs** needs lsp-mode and [lsp-origami](https://github.com/emacs-lsp/lsp-origami).
+- **GoLand** can hide them, through LSP4IJ, in files that are only text to it, such as templ files without a plugin for them.
+- **Neovim** can from version 0.11 on. It hides whole lines, so a list has to be on several, as after [`go4wind sort -wrap`](sort.md#long-lists-on-several-lines):
+
+  ```lua
+  vim.api.nvim_create_autocmd("LspAttach", {
+    callback = function(args)
+      if vim.lsp.get_client_by_id(args.data.client_id).name == "go4wind" then
+        vim.wo.foldmethod = "expr"
+        vim.wo.foldexpr = "v:lua.vim.lsp.foldexpr()"
+      end
+    end,
+  })
+  ```
+
+These settings follow the documentation of the editors. We only tried that Emacs gets the lists.
+
+It is off without the option, because some editors no longer offer to hide anything else, such as an element of the page, once a server names lists.
+
+## Colors for the parts of a name
+
+From version 1.2 on, with `go4wind lsp -colors` the parts of `md:hover:bg-brand/50` have colors of their own. A name that doesn't exist has none, so you see it at once.
+
+| Part | Example | Color, as in code |
+|---|---|---|
+| Variants | `md:hover:` | `keyword` |
+| The name | `bg-brand` | `property` |
+| A value | `/50`, `[200px_1fr]` | `number` |
+| The exclamation mark | `!` | `operator` |
+| A class of your own, `group` or `peer` | `card` | `class` |
+
+- **Neovim,** Eglot from version 1.20 on, and GoLand with LSP4IJ show them without a setting.
+- **Emacs** with lsp-mode needs `(setq lsp-semantic-tokens-enable t)`.
+- **Zed** needs `"semantic_tokens": "combined"`.
+- **Sublime Text** needs `"semantic_highlighting": true` in the settings of LSP, and one of the color schemes that it comes with.
+
+To choose a color yourself in Neovim, for templ files: `vim.api.nvim_set_hl(0, "@lsp.type.keyword.templ", { fg = "#a78bfa" })`. Neovim 0.9 needs such a line for `keyword`, `number` and `operator`, which have no color there.
+
+We tried this in Neovim 0.9 and in Emacs with lsp-mode. The rest follows the documentation of the editors.
 
 ## Settings
 

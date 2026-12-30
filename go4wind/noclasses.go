@@ -241,7 +241,7 @@ func (b *Builder) firstPage(dir string, files []string) string {
 	c := &checker{}
 	none := func(string) bool { return false }
 	if b.version == 3 {
-		c.Checker = classcheck.Tailwind3(b.cfg, none)
+		c.Checker = classcheck.Tailwind3(b.cfg, b.shared().Context(), none)
 	} else {
 		c.Checker = classcheck.Tailwind4(b.compiled(), none)
 	}

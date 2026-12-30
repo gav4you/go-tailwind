@@ -29,12 +29,14 @@ func folderWith(t *testing.T, files map[string]string) string {
 
 // TestCanonicalizeFiles shortens the class names in pages, each with what is around them.
 func TestCanonicalizeFiles(t *testing.T) {
+	t.Parallel()
 	const loads = `@import "tailwindcss";`
 	pages := []struct{ name, file, before, after string }{
 		{"an attribute", "a.html", `<p class="mt-2 mb-2 flex-shrink-0">`, `<p class="my-2 shrink-0">`},
 		{"space around the names", "a.html", "<p class=' mt-2\n\t mb-2 '>", "<p class=' my-2 '>"},
 		{"more than one line", "a.html", "<p class=\"\n  mt-2 a\n  mb-2\n  flex  flex\n  b\n\">", "<p class=\"\n  my-2 a\n  flex\n  b\n\">"},
 		{"the first one goes", "a.html", `<p class="border-1 border a">`, `<p class="border a">`},
+		{"one that is written with an escape", "a.html", `<p class="mt-2 mb-2 [&amp;_p]:flex-grow flex-shrink">`, `<p class="my-2 [&amp;_p]:flex-grow shrink">`},
 		{"with variants", "a.html", `<p class="mt-2 hover:w-4 mb-2 hover:h-4 w-4">`, `<p class="my-2 hover:size-4 w-4">`},
 		{"nothing to do", "a.html", `<p class="my-2 card">`, `<p class="my-2 card">`},
 
@@ -46,8 +48,11 @@ func TestCanonicalizeFiles(t *testing.T) {
 		{"Go", "a.go", `var buttonClass = "w-4 h-4 flex-grow"`, `var buttonClass = "w-4 h-4 grow"`},
 		{"a text that has only class names", "a.go", `f("flex-grow p-1")`, `f("grow p-1")`},
 		{"a text that has others too", "a.go", `f("flex-grow or not")`, `f("flex-grow or not")`},
+		{"a text that has one name", "a.go", `f("flex-grow")`, `f("flex-grow")`},
+		{"texts before it", "a.go", `f("some words", "flex-grow or not"); var buttonClass = "flex-grow p-1"`, `f("some words", "flex-grow or not"); var buttonClass = "grow p-1"`},
 
 		{"a condition in between", "a.html", `<p class="mt-2 {{ if .A }}mb-2{{ end }}">`, `<p class="mt-2 {{ if .A }}mb-2{{ end }}">`},
+		{"a condition after a name that stays", "a.html", `<p class="mt-2 {{ if .A }}flex-grow{{ end }}">`, `<p class="mt-2 {{ if .A }}grow{{ end }}">`},
 		{"a condition around both", "a.html", `<p class="{{ if .A }}flex-grow flex-shrink{{ end }}">`, `<p class="{{ if .A }}grow shrink{{ end }}">`},
 		{"a condition in Laravel", "a.html", `<p class="mt-2 h-4 @if($on !== null) mb-2 @endif">`, `<p class="mt-2 h-4 @if($on !== null) mb-2 @endif">`},
 		{"a name that is known at run time", "a.html", `<p class="w-4 h-4 bg-{{ .Color }}">`, `<p class="w-4 h-4 bg-{{ .Color }}">`},
@@ -107,12 +112,14 @@ func TestCanonicalizeFiles(t *testing.T) {
 
 // What the rest of the project says about a class can keep it as it is.
 func TestCanonicalizeKeeps(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct{ name, css, page, want string }{
 		{"a selector for the end", `[class$="-shrink"] { color: red }`, `<p class="flex-shrink flex-grow">`, "flex-grow grow"},
 		{"one for the start", `[class^="flex-s"] { color: red }`, `<p class="flex-shrink flex-grow">`, "flex-grow grow"},
 		{"one for a whole name", `[class~=flex-shrink] { color: red }`, `<p class="flex-shrink flex-grow">`, "flex-grow grow"},
 		{"one that finds both", `[class*="shrink"] { color: red }`, `<p class="flex-shrink">`, "flex-shrink shrink"},
 		{"a rule for the shorter name", `p .shrink { color: red }`, `<p class="flex-shrink flex-grow">`, "flex-grow grow"},
+		{"a rule for one after a name that stays", `p .shrink { color: red }`, `<p class="flex flex-shrink">`, ""},
 		{"a character that needs an escape", ``, `<p class="[&>*]:flex-grow [&amp;>*]:flex">`, "[&>*]:flex-grow *:grow"},
 		{"a utility of the project", `@utility tall { height: 1rem; } @utility tall-* { height: --value([length]); }`, `<p class="[height:1rem] tall-[1rem]">`, "[height:1rem] "},
 	} {
@@ -136,6 +143,7 @@ func TestCanonicalizeKeeps(t *testing.T) {
 
 // With other classes on the same element it matters where a rule is in the stylesheet.
 func TestCanonicalizeBesides(t *testing.T) {
+	t.Parallel()
 	dir := folderWith(t, map[string]string{"app.css": `@import "tailwindcss";`, "a.templ": `
 <p class={ "mt-[0.5rem]", templ.KV("mt-4", on) }>
 <p class={ "[margin-top:0.5rem]", templ.KV("mt-1", on) }>
@@ -158,6 +166,7 @@ func TestCanonicalizeBesides(t *testing.T) {
 }
 
 func TestCanonicalizeRem(t *testing.T) {
+	t.Parallel()
 	dir := folderWith(t, map[string]string{"app.css": `@import "tailwindcss" prefix(tw);`, "a.html": `<p class="tw:mt-[16px] mt-[16px]">`})
 	for rem, want := range map[float64]int{0: 0, 16: 1} {
 		res, err := Canonicalize(Options{Dir: dir}, CanonicalizeOptions{Rem: rem})
@@ -196,6 +205,7 @@ func TestCanonicalizeErrors(t *testing.T) {
 
 // Files that git could not bring back stay as they are.
 func TestCanonicalizeWrite(t *testing.T) {
+	t.Parallel()
 	files := map[string]string{"app.css": `@import "tailwindcss";`}
 	for i := range 12 {
 		files[fmt.Sprintf("%02d.html", i)] = `<p class="flex-grow">`

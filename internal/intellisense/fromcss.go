@@ -35,7 +35,7 @@ func (s *System) setBy(set setting) []*entry { return s.setIn(pagePart{}, set) }
 
 // setIn returns the classes that do something in a part of the page.
 func (s *System) setIn(part pagePart, set setting) []*entry {
-	all := s.everything()
+	all := s.withSets()
 	known := s.settings[part]
 	if known == nil {
 		known = map[setting][]*entry{}
@@ -564,7 +564,7 @@ func (c *chooser) useNames() {
 // transition-colors for background-color.
 func (c *chooser) useTransition(properties string) {
 	wanted, best, fewest := strings.Split(properties, ","), "", math.MaxInt
-	for _, k := range c.everything() {
+	for _, k := range c.withSets() {
 		if len(k.sets) != 1 || k.sets[0].property != "transition-property" || k.isExtra {
 			continue
 		}
@@ -765,7 +765,7 @@ func (s *System) rootsFor(property string) []string {
 	if s.roots == nil {
 		s.roots = map[string][]string{}
 		scores := map[string]map[string]float32{}
-		for _, k := range s.everything() {
+		for _, k := range s.withSets() {
 			root := rootOf(k.Name)
 			if root == "" || k.kind != AClass {
 				continue
@@ -876,7 +876,7 @@ func (c *chooser) near(sets settings, isAlone bool) (near []Found) {
 		far float64
 	}
 	var more, nearest []other
-	all := c.everything()
+	all := c.withSets()
 	for i := range all {
 		k := &all[i]
 		does := c.doneIn(c.part, k)

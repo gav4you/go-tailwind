@@ -27,6 +27,7 @@ func TestLSPOptions(t *testing.T) {
 		{args: []string{"-nope"}, status: 2, stderr: "-nope"},
 		{args: []string{"a.css"}, status: 2, stderr: "go4wind lsp: it takes no arguments besides options, but there is a.css"},
 		{args: []string{"-wrap=-1"}, status: 2, stderr: "go4wind lsp: the option -wrap can't be -1: it is how many characters a line can have"},
+		{args: []string{"-fold=-1"}, status: 2, stderr: "go4wind lsp: the option -fold can't be -1: it is how many characters a list needs to be hidden"},
 		{args: []string{"-stdio"}, isTerminal: true, status: 2, stderr: "go4wind lsp: it is for an editor to start, not for a terminal"},
 		{stdin: ""}, // the editor has gone
 		{stdin: "What?\r\n\r\n", status: 1, stderr: "a message without its Content-Length"},
@@ -53,7 +54,7 @@ func TestLSP(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	args := []string{"-cwd", dir, "-i", "a.css", "-css", "more.css", "-ignore", "flx,js-*", "-forbid", "p-4", "-strict", "-wrap", "20"}
+	args := []string{"-cwd", dir, "-i", "a.css", "-css", "more.css", "-ignore", "flx,js-*", "-forbid", "p-4", "-strict", "-wrap", "20", "-fold", "30", "-colors"}
 
 	in, toServer := io.Pipe()
 	fromServer, out := io.Pipe()
@@ -111,8 +112,19 @@ func TestLSP(t *testing.T) {
 	if want := `"newText":"\n  flx js-a from-more\n  mine p-4 text-own\n"`; !strings.Contains(string(m.Result), want) {
 		t.Errorf("got %s, want %s in it", m.Result, want)
 	}
-	send("3", "shutdown", `null`)
-	until(func(m *lsp.Message) bool { return string(m.ID) == "3" })
+	for i, x := range []struct{ method, want string }{
+		{"textDocument/foldingRange", `[{"startLine":0,"startCharacter":10,"endLine":0,"endCharacter":46,"kind":"region"}]`},
+		{"textDocument/semanticTokens/full", `"data":[`},
+	} {
+		id := fmt.Sprint(3 + i)
+		send(id, x.method, fmt.Sprintf(`{"textDocument": {"uri": %q}}`, page))
+		m = until(func(m *lsp.Message) bool { return string(m.ID) == id })
+		if !strings.Contains(string(m.Result), x.want) {
+			t.Errorf("%s: got %s, want %s", x.method, m.Result, x.want)
+		}
+	}
+	send("5", "shutdown", `null`)
+	until(func(m *lsp.Message) bool { return string(m.ID) == "5" })
 	send("", "exit", `null`)
 	for { // what it still says
 		if _, err := c.Read(); err != nil {

@@ -35,7 +35,6 @@ func TestStdioBun(t *testing.T) { testRecordedTexts(t, "bun") }
 
 // testRecordedTexts asks for the stylesheets in the record of a tool that has their text.
 func testRecordedTexts(t *testing.T, tool string) {
-	t.Parallel()
 	var recorded struct {
 		Version string
 		Cases   []struct {
@@ -57,6 +56,7 @@ func testRecordedTexts(t *testing.T, tool string) {
 	if recorded.Version != tailwind4.Version || len(recorded.Cases) == 0 {
 		t.Fatalf("%d cases of Tailwind %s", len(recorded.Cases), recorded.Version)
 	}
+	t.Parallel()
 
 	b := startStdio(t, Options{})
 	for _, c := range recorded.Cases {

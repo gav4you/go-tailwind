@@ -106,6 +106,21 @@ func (f *finder) words(ps []piece, kind Kind) []Word {
 	return words
 }
 
+// AreTogether reports whether two words of a list are in the same string, from what is between
+// them: src[start:end] is only space, and what is filled in at run time. The two of
+// clsx("flex", isOpen && "p-4") are not.
+func AreTogether(src string, start, end int) bool {
+	left := maxExpression
+	f := &finder{src: src, left: &left}
+	for _, p := range f.pieces(nil, start, end) {
+		text := strings.TrimPrefix(src[p.start:p.end], `\`)
+		if p.kind == word && strings.ContainsAny(text, "\"'`") || text != "" && isQuote(text[0]) {
+			return false
+		}
+	}
+	return true
+}
+
 // pieces adds the pieces of src[start:end] to ps.
 func (f *finder) pieces(ps []piece, start, end int) []piece {
 	first := len(ps)

@@ -171,6 +171,11 @@ type CheckResult struct {
 // button, a link or a field that nothing else brings out is reported, as in
 // <button class="opacity-0 group-hover:opacity-100">, because nobody sees it on a phone.
 //
+// A page is reported if a phone shows it 980 pixels wide and very small, because its <head>
+// lacks <meta name="viewport" content="width=device-width, initial-scale=1">. It has to have
+// classes for some screens, such as md:flex, or a stylesheet that other pages use with such
+// classes. Class is viewport.
+//
 // A button, a link or a field without a caret is reported too when nothing shows that the
 // keyboard is at it, because a class takes away the outline that browsers draw for that:
 // focus:outline-none, or with Tailwind 4 outline-none next to focus-visible:outline-2.
@@ -186,7 +191,11 @@ type CheckResult struct {
 // first place that does is reported, with the line that is missing. Class is dark or
 // data-theme then. And className is reported in templ and HTML, because only React makes
 // classes of it.
-func Check(o Options, co CheckOptions) (res CheckResult, err error) {
+func Check(o Options, co CheckOptions) (CheckResult, error) { return checkLike(nil, o, co) }
+
+// checkLike is Check with what another Builder with the same options may know already, see
+// shareConfig.
+func checkLike(from *Builder, o Options, co CheckOptions) (res CheckResult, err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			err = fmt.Errorf("go4wind: %v", r)
@@ -211,11 +220,7 @@ func Check(o Options, co CheckOptions) (res CheckResult, err error) {
 		}
 	}
 	res.Version, res.VersionReason = b.res.Version, b.res.VersionReason
-	load := b.checker3
-	if b.version == 4 {
-		load = b.checker4
-	}
-	c, files, err := load(co)
+	c, files, err := b.checker(co, from)
 	if err != nil {
 		return res, err
 	}
@@ -279,12 +284,16 @@ func Check(o Options, co CheckOptions) (res CheckResult, err error) {
 	if err != nil {
 		return res, err
 	}
+	small, err := c.smalls.problems(c)
+	if err != nil {
+		return res, err
+	}
 	unswitched, err := c.themes.problems(c)
 	if err != nil {
 		return res, err
 	}
 	more := findings{}
-	for _, of := range []findings{lost, bare, uncut, unseen, unmarked, unstuck, unswitched} {
+	for _, of := range []findings{lost, bare, uncut, unseen, unmarked, unstuck, small, unswitched} {
 		for file, problems := range of {
 			more[file] = append(more[file], problems...)
 		}
@@ -355,6 +364,7 @@ func (c *checker) startAnew() {
 	c.hovers = hovers{names: map[string]bool{}, seen: map[placed]bool{}, inFiles: inFiles{}}
 	c.tabs = tabs{names: map[string]bool{}, seen: map[placed]bool{}, inFiles: inFiles{}}
 	c.sticks = sticks{names: map[string]bool{}, seen: map[placed]bool{}, inFiles: inFiles{}}
+	c.smalls = smallPages{seen: map[spot]*smallPage{}, names: map[string]map[string]bool{}}
 	c.themes = themes{}
 	c.sources, c.causes = map[string]string{}, nil
 }
@@ -397,8 +407,18 @@ func (o Options) findInput(version int) (string, error) {
 	return "", nil
 }
 
-// checker3 returns the files to check for Tailwind 3, and what to check them
-// with.
+// checker returns the files to check, and what to check them with. It can take the config of
+// another Builder with the same options, see shareConfig.
+func (b *Builder) checker(co CheckOptions, from *Builder) (c *checker, files []string, err error) {
+	if b.version == 4 {
+		return b.checker4(co)
+	}
+	if b.config == nil {
+		b.shareConfig(from)
+	}
+	return b.checker3(co)
+}
+
 func (b *Builder) checker3(co CheckOptions) (c *checker, files []string, err error) {
 	if err := b.loadInput(); err != nil {
 		return nil, nil, err
@@ -430,9 +450,9 @@ func (b *Builder) checker3(co CheckOptions) (c *checker, files []string, err err
 		return nil, nil, err
 	}
 	own.add(classfind.Styles{Classes: append(slices.Clone(b.cfg.Safelist), b.cfg.Blocklist...)})
-	engine := tailwind.NewBuilder(b.cfg, "@tailwind components; @tailwind utilities;", tailwind.Options{})
+	engine := b.shared().Sheet("@tailwind components; @tailwind utilities;", tailwind.Options{})
 	c = &checker{
-		Checker: classcheck.Tailwind3(b.cfg, own.has), strict: co.Strict, separator: b.cfg.Separator, build: engine.Build, buildOnly: engine.Build, plugins: b.cfgPath,
+		Checker: classcheck.Tailwind3(b.cfg, b.shared().Context(), own.has), strict: co.Strict, separator: b.cfg.Separator, build: engine.Build, buildOnly: engine.Build, plugins: b.cfgPath,
 		missing: b.newMissing(3, own, scanned, b.input, b.config), sheet: sheet,
 	}
 	c.missing.content = b.cfg.Content
@@ -462,10 +482,10 @@ func (b *Builder) inputWith(classes []string) (css string, err error) {
 	if b.unsaved != nil {
 		opts.ReadFile = b.readSheet
 	}
-	css, err = tailwind.BuildWith(b.cfg, b.css, classes, opts)
+	css, err = b.shared().Sheet(b.css, opts).Build(classes)
 	if err != nil && notFoundRe.MatchString(err.Error()) {
 		opts.PostCSS = true // it leaves the imports alone
-		css, err = tailwind.BuildWith(b.cfg, b.css, classes, opts)
+		css, err = b.shared().Sheet(b.css, opts).Build(classes)
 	}
 	return css, b.explain3(err)
 }
@@ -501,9 +521,11 @@ func (b *Builder) checker4(co CheckOptions) (c *checker, files []string, err err
 	if prefix != "" {
 		prefix += ":"
 	}
-	var sheets []string
-	for file := range b.input {
-		if file == b.o.Input || filekind.IsStylesheet(file) { // not the configs that it looked for
+	var sheets []string // in order, because the first with rules for a class is the one to name
+	for _, file := range slices.Sorted(maps.Keys(b.input)) {
+		if file == b.o.Input {
+			sheets = slices.Insert(sheets, 0, file)
+		} else if filekind.IsStylesheet(file) { // not the configs that it looked for
 			sheets = append(sheets, file)
 		}
 	}
@@ -568,6 +590,7 @@ type checker struct {
 	hovers    hovers
 	tabs      tabs
 	sticks    sticks
+	smalls    smallPages
 	themes    themes
 	merger    func() *go4windmerge.Merger // for the classes of the whole project
 	boxed     struct {                    // the last file that a rule asked for
@@ -720,6 +743,7 @@ func (c *checker) look(d *doc) (all []atPlace, classes int) {
 	c.hovers.look(c, d)
 	c.tabs.look(c, d)
 	c.sticks.look(c, d)
+	c.smalls.look(c, d)
 	c.themes.look(c, d, lists)
 	exist, utilities := 0, 0
 	for _, l := range lists {

@@ -29,6 +29,7 @@ func TestOptimize(t *testing.T) {
 	}
 	if file := os.Getenv("TAILWIND4_OPTIMIZE"); file != "" {
 		files = []string{file}
+		room = 10 // upstream has no limits
 	}
 	var classes struct {
 		Lists []struct{ Name, CSS string }

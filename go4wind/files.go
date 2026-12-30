@@ -145,6 +145,16 @@ func (d deps) read(path string) ([]byte, error) {
 	return data, err
 }
 
+// clone returns a copy, which can find out about other changes.
+func (d deps) clone() deps {
+	c := make(deps, len(d))
+	for path, s := range d {
+		own := *s
+		c[path] = &own
+	}
+	return c
+}
+
 // has reports whether a file is one of these, also when they have it by another
 // path: Tailwind 4 finds files by their real paths.
 func (d deps) has(path string) bool {

@@ -57,6 +57,7 @@ templ Row(name string, isOpen bool) {
 <p>{{if .X}}<i>1</i>{{else}}<b class="truncate">{{.Name}}</b>{{end}}</p>
 <p>By <b class="truncate">{{.Name}}</b></p>
 <p><b class="truncate">{{.Name}}</b> and others</p>
+<p><b class="truncate">{{.Name}}</b><i class="block">1</i></p>
 -- Grid.tsx --
 export const Grid = ({ users }) => <>
 	<ul className="grid gap-2">
@@ -83,6 +84,7 @@ export const Grid = ({ users }) => <>
 <table class="block w-full"><tr><td><i><b class="truncate">{{.Name}}</b></i></td></tr></table>
 <div class="table"><p class="truncate">{{.Name}}</p></div>
 <div class="flex flex-col items-start md:items-stretch lg:items-end"><p class="truncate">{{.Name}}</p></div>
+<p class="truncate"><span class="absolute"><b class="truncate">{{.Name}}</b></span></p>
 -- two.html --
 <div class="flex"><div class="flex-1"><p class="truncate">{{.Name}}</p>
 	<p class="truncate md:w-40">{{.Name}}</p></div></div>
@@ -155,6 +157,7 @@ line.html:6:38: "truncate" cuts nothing off, because this <b> is a part of a lin
 line.html:7:29: "truncate" cuts nothing off, because this <b> is a part of a line of text; add "block"
 line.html:8:7: "truncate" cuts nothing off, because this <b> is a part of a line of text; add "flex" to the <p> around it
 line.html:9:4: "truncate" cuts nothing off, because this <b> is a part of a line of text; add "flex" to the <p> around it
+line.html:10:4: "truncate" cuts nothing off, because this <b> is a part of a line of text; add "block"
 more.html:1:23: "truncate" cuts nothing off, because this <p> gets as wide as its text; add "max-w-full"
 more.html:2:38: "truncate" cuts nothing off, because this <p> gets as wide as its text; add "max-w-full"
 more.html:3:40: "truncate" cuts nothing off on screens narrower than 1024px, because this <p> gets as wide as its text; add "max-w-full"
@@ -173,6 +176,8 @@ more.html:12:40: "truncate" cuts nothing off, because this <b> is a part of a li
 more.html:12:40: "truncate" cuts nothing off, because the columns of a table are never narrower than the text in them; add "max-w-xs" or another width
 more.html:13:20: "truncate" cuts nothing off, because the columns of a table are never narrower than the text in them; add "max-w-xs" or another width
 more.html:14:70: "truncate" cuts nothing off on screens narrower than 768px and from 1024px on, because this <p> gets as wide as its text; add "max-w-full"
+more.html:15:21: "truncate" in line 15 cuts nothing off, because this <span> gets as wide as the text in it; add "max-w-full"
+more.html:15:44: "truncate" cuts nothing off, because this <b> is a part of a line of text; add "block"
 row.templ:5:3: "truncate" in lines 6 and 7 cuts nothing off, because this <div> is never narrower than the text in it; add "min-w-0"
 row.templ:10:3: "truncate" cuts nothing off, because "shrink-0" keeps this <span> as wide as its text; leave it out
 row.templ:11:3: "truncate" in line 11 cuts nothing off, because "flex-none" keeps this <div> as wide as the text in it; write "min-w-0" in its place
@@ -288,6 +293,7 @@ func TestCheckTruncateShared(t *testing.T) {
 // TestCheckTruncateOwn has CSS of the project's own, which can lay the elements out in
 // another way.
 func TestCheckTruncateOwn(t *testing.T) {
+	t.Parallel()
 	const page = `<div class="row flex" id="top"><section class="cell" data-cell="1"><p class="name truncate">{{.Name}}</p></section></div>`
 	for name, tt := range map[string]struct {
 		css, files string
@@ -324,8 +330,10 @@ func TestCheckTruncateOwn(t *testing.T) {
 		"a color there":          {files: "-- b.css --\n.cell { @apply text-red-500; }"},
 		"in a page":              {files: "-- b.html --\n<style>.cell { min-width: 0 }</style>", isSilent: true},
 		"for that page":          {files: "-- b.html --\n<style>section { min-width: 0 }</style>"},
+		"in this page":           {files: "-- a.html --\n<style>section { min-width: 0 }</style>\n" + page, isSilent: true},
 		"by an attribute there":  {files: "-- b.css --\n.page [data-cell=\"1\"] { min-width: 0 } .page [data-row] { min-width: 0 }", isSilent: true},
 		"a built stylesheet":     {files: "-- dist/b.css --\n.flex { display: flex } .truncate { overflow: hidden }"},
+		"by a class around it":   {files: "-- b.html --\n<div class=\"[&_.cell]:min-w-0\">{{template \"a\"}}</div>", isSilent: true},
 	} {
 		o := writeProject(t, "\n-- a.html --\n"+page+"\n-- in.css --\n@import \"tailwindcss\";\n"+tt.css+"\n"+tt.files)
 		res, err := Check(Options{Dir: o.Dir, Input: filepath.Join(o.Dir, "in.css")}, CheckOptions{})

@@ -20,6 +20,10 @@ type Values struct {
 	// It is nil if the reader has that at hand.
 	inUse func(value string) string
 
+	// plains is what plain returned for each value. It is nil where nobody asks for the same
+	// again and again.
+	plains map[string]string
+
 	Pixels bool    // whether sizes in rem get their pixels
 	Root   float64 // how many pixels a rem has, usually 16
 }
@@ -365,6 +369,9 @@ const maxGrowth = 20_000
 // replaceVariables replaces each var() for which replace gives something else. With
 // again, it looks at that too.
 func replaceVariables(s string, again bool, replace func(reference) (string, bool)) string {
+	if !strings.Contains(s, "var(") {
+		return s
+	}
 	type replaced struct {
 		at int
 		by string

@@ -154,6 +154,10 @@ This is what to change in %s:
 `, config)
 		}
 	}
+	if other := b.Idle; other != nil {
+		fmt.Fprintf(text, "\n%s names %s too. Vite gives that the finished stylesheet, so it has nothing to do. Take it out there, unless another tool needs it.\n",
+			filepath.ToSlash(other.Config), cmp.Or(other.Package, filepath.ToSlash(other.Plugin)))
+	}
 	if len(r.More) > 0 {
 		fmt.Fprintf(text, "\nThe same goes for %s. With -cwd and the folder, this command says what to change there.\n", filepath.ToSlash(setup.InWords(r.More)))
 	}

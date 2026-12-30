@@ -6,15 +6,17 @@
 //   {cases: [{config, lists: [[names, order], …]}]}
 //   Order has a number for each name: its place among the others in the list, or -1 for a name
 //   that Tailwind doesn't know.
-// With a seed and a number of lists it writes tailwind3-SEED.json.gz, for
-// GO4WIND_CLASS_ORDER=tailwind3-SEED.json.gz go test ./tailwind -run TestClassOrder
+// For other lists, as many for each config as the first number says:
+//   node make-order-fixtures.cjs 1000 7 /tmp/lists.json.gz
+//   GO4WIND_CLASS_ORDER=/tmp/lists.json.gz go test ./tailwind -run TestClassOrder
 const fs = require('fs'), path = require('path'), zlib = require('zlib');
 const resolveConfig = require('tailwindcss/resolveConfig');
 const { createContext } = require('tailwindcss/lib/lib/setupContextUtils');
 const { version } = require('tailwindcss/package.json');
 if (version !== require('./package.json').dependencies.tailwindcss) throw new Error('run npm ci first');
 
-const [seed = 1, count = 40] = process.argv.slice(2).map(Number);
+const [count = 40, seed = 1] = process.argv.slice(2, 4).map(Number);
+const to = process.argv[4] ?? path.join(__dirname, '../testdata/class-order/tailwind3.json.gz');
 
 const PLUGIN = `({ addBase, addComponents, addUtilities, addVariant, matchComponents, matchUtilities, matchVariant, theme }) => {
     addBase({ h1: { margin: 0 } });
@@ -100,7 +102,6 @@ const cases = CONFIGS.map((text) => {
 
 const packed = zlib.gzipSync(JSON.stringify({ version, cases }), { level: 9 });
 packed[9] = 0xff; // the system it was made on, which is not part of the data
-const to = path.join(__dirname, '../testdata/class-order', process.argv[2] ? `tailwind3-${seed}.json.gz` : 'tailwind3.json.gz');
 fs.mkdirSync(path.dirname(to), { recursive: true });
 fs.writeFileSync(to, packed);
 console.log(cases.length, 'configs,', cases.reduce((sum, c) => sum + c.lists.length, 0), 'lists,', packed.length, 'bytes');

@@ -48,7 +48,7 @@ Tailwind imports a plugin or a config with Node, and if that throws, once more w
 | | Node | jiti |
 |---|---|---|
 | `import "./a"` finds | only a file with that name | also `a.js`, `a.mjs`, `a.ts` and others, and the same in a folder `a` |
-| an import of JSON | needs `with { type: "json" }` | works, and what the file has gets itself as its `default` if it has none. A number, a text or `true` alone is an error |
+| an import of JSON | needs `with { type: "json" }`, and has only a default export then | works, and what the file has gets itself as its `default` if it has none. A number, a text or `true` alone is an error |
 | a name that the module does not export | an error, also for a type that TypeScript imports without `type` | `undefined` |
 | the default of an ES module without one | an error | all of its exports |
 | the default of a CommonJS module | all of `module.exports` | the same, but its `default` if jiti had to compile it, or if that is a function and the text of the file has `__esModule` |
@@ -57,6 +57,10 @@ Tailwind imports a plugin or a config with Node, and if that throws, once more w
 | TypeScript in `node_modules`, or with an `enum` | an error | works |
 
 jiti leaves to Node what it can: a file in CommonJS, with everything that this one requires, and an ES module that an `import` asks for. So most packages give what they give in Node, also in a config in TypeScript. What is left for jiti to compile is TypeScript, files with `import` or `export` that Node takes for CommonJS, ES modules that `require()` asks for, and files that Node stops at. In a file that jiti has compiled, `require()` gives a proxy for the exports: it always has `__esModule`, its `default` is all of the exports if there is none, and it looks for other names in the default export too. An `import` gives the default without this proxy.
+
+**When Node stops,** it can have run some of the files. Before it runs any, it looks for all that import statements name, also in the files that these import. So when it stops at such a statement, nothing has run, and jiti begins anew. A mistake that comes later, such as a `require()` in an ES module, leaves the files that ran before it. Those in CommonJS and JSON stay as they are, and jiti gives the same ones to the files that it compiles. ES modules run once more, because Tailwind has names of its own for them the first time (`?id=`). Both readers go by this: `linked` in `go4windjs/modules4.go`, and `unlink` in `tailwind/jsreader.go`.
+
+In a `try` statement Node goes on without a file that it can't run, and then jiti never gets to it. So `LoadModule` returns an `UnsupportedError` when only jiti could run a file that a `try` statement is around.
 
 `go4windjs/modules4.go` goes the same two ways. `internal/jsmodule` finds the files, for all three.
 
@@ -71,7 +75,7 @@ The Go tests compare the output with recorded output of the npm packages, byte f
 | `TestUpstream` | 2,316 of the 2,321 stylesheets in Tailwind's own unit tests, with their errors. 297 of them have plugins and configs. `go4windjs` builds three of the other five (`TestRecorded4`). Two need the functions of the test. |
 | `TestPlugins` | the CSS of the four official plugins and `tailwindcss-animate`, with their options, a prefix, `important` and other themes |
 | `TestPackages` in `go4windjs` | those with `tailwindcss-animate` or `@tailwindcss/container-queries` alone once more, with the npm packages, which the engine runs |
-| `TestLoading`, here and in `go4windjs` | the CSS for 2,648 projects whose plugin or config imports other files: it shows what each import gives. 200 of them are random, and most of the others are a table of what a file can export and what is done with it. In 110 the presets, the plugins or the content are of a wrong kind. Without an engine 2,077 of them are read, and the others are an `UnsupportedError`. |
+| `TestLoading`, here and in `go4windjs` | the CSS for 2,693 projects whose plugin or config imports other files: it shows what each import gives. 200 of them are random, and most of the others are a table of what a file can export and what is done with it. In 110 the presets, the plugins or the content are of a wrong kind. Without an engine 2,124 of them are read, and the others are an `UnsupportedError`. |
 | `TestConfigs`, here and in `go4windjs` | the CSS for 1,401 projects, each with one of 22 values, such as `null`, a list or a number, in one of 88 places of a config for Tailwind 3 or of a plugin; and for 273 random ones with configs and plugins of their own, 28 of which change the theme, their values or the settings |
 | `TestDaisyUI` | every class of daisyUI 5, with and without a prefix, and 70 stylesheets with its options, themes and variants |
 | `TestShadowRoot` | all recorded stylesheets once more with [the import for a shadow root](#in-a-shadow-root): npm's CSS but for one block. `TestShadowRootInBrowser` in `go4wind` has Chrome compare the classes there with those on a page, if `CHROME` names it |
@@ -129,7 +133,10 @@ For the project with templ files in `testdata/tailwind4/projects`, `go4wind` tak
 `Compiler.Canonicalizer` is a port of `canonicalize-candidates.ts`, which is behind `tailwindcss canonicalize`, the suggestions of Tailwind's extension for editors and a part of `@tailwindcss/upgrade`. [docs/canonicalize.md](../docs/canonicalize.md) says what it is for, and "Shorter class names in files" in the main `NOTES.md` what `go4wind` adds to it.
 
 - **How it works:** two class names mean the same when the CSS of both is the same in a form of its own, their *signature* (`canonicalize_signatures.go`): with the values of the theme in place of its variables, shorthands written out, what can be calculated calculated, and sorted. For each name `canonicalize_candidates.go` tries steps such as `mt-[0.5rem]` to `mt-2`, and keeps what has the same signature. `canonicalize_collapse.go` looks for one name with the signature of several.
-- **All names that it can suggest** (`allKnown`) are those that editors show, 20,000 with the default theme. Their signatures are made when the first list needs them, which takes about 0.8 of the 1.1 seconds that the command needs. Tailwind's command needs 3.1 on the same computer.
+- **All names that it can suggest** (`allKnown`) are those that editors show, 23,815 with the default theme. Their signatures are made when the first list needs them, which takes most of the 0.4 seconds that the command needs. Tailwind's command needs 2.7 on the same computer. Three things make this quick:
+  - Those names have only 3,132 different values in their CSS, so each is worked out once (`normalizeValue`).
+  - What one of these names is made of is only needed once, so `designSystem.once` forgets it soon, which saves 100 MB. The search of `go4wind mcp` does the same.
+  - A name that Tailwind suggests itself, such as `px-4`, has no shorter form with the same CSS. So a list of such names needs none of the signatures (`isSuggested`), unless two of them could be one, such as `px-4 py-4`.
 - **It has seven changes that Tailwind made after 4.3.5:** #20697, #20698, #20715, #20719, #20720, #20737 and #20756. They were ported before the release that has them, so for now there is no npm package to compare with, only a checkout: `canonicalize.mjs` in `reference/tailwind4` says how to make it. After that release both scripts below take the release, and they belong into `engines.go` in `tools/releases` (`otherScripts` has them until then), so that each new version of Tailwind records them again.
 - **Recordings:**
 
@@ -228,6 +235,7 @@ Compared in Chrome 159: two classes of each kind, 762 in all, on a paragraph, a 
 - A plugin that changes something inside of Tailwind's own theme, as in `theme('keyframes').spin.to = {}`, changes it in Node for all stylesheets that the same process builds afterwards. Here it is for the one stylesheet. And `__CSS_VALUES__`, which Tailwind puts into the colors for itself, is one object for all sections that are made of the colors.
 - Tailwind crashes at some of the objects that stand for a module or a JSON file, when a config passes one on as a whole: "Cannot convert a Symbol value to a string", or "Maximum call stack size exceeded". Here they are like other objects.
 - An `await` outside of a function is an error in `go4windjs`.
+- A file runs once here, or once for Node and once for jiti. In Tailwind a CommonJS file runs again for each file that jiti compiles and that imports it. And the engine runs what the first import statements of a file name before it finds a mistake at a later one. Both only show when a file changes what another one exports, as in `require("./list.cjs").push("a")`, and Node can't run the config.
 - A plugin or a config that was compiled to CommonJS, such as `daisyui.js`, is in `exports.default`. npm's Tailwind stops at such a plugin and finds no setting in such a config, because Node has all exports as the default. Tailwind's standalone program takes them, and so do `go4wind` and `go4windjs`. With `daisyui.js` of five releases (5.0.35 to 5.8.3) it gives the same styles as the program.
 - `import { a }` from a CommonJS file is an error in Node if it does not see in the text of the file that `a` is exported, as in `module.exports = Object.assign({}, a)`. Tailwind goes on with jiti then. `go4windjs` finds `a`, and stays with Node's rules for the other imports.
 - `export * from` two modules that have the same name is an error in jiti, and with Node 23 or newer always for two CommonJS modules. `go4windjs` takes what the first one has.
