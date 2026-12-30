@@ -216,6 +216,8 @@ button.onclick = () => document.documentElement.classList.toggle("dark")
 
     web/theme.js:1:67: "dark" doesn't switch the classes with dark:, because these go by the setting of the system; add "@custom-variant dark (&:where(.dark, .dark *));" to input.css
 
+From version 1.2 on it says the same about the values in [a theme for `dark`](themes.md#light-dark-and-other-themes).
+
 With Tailwind 3 it is `darkMode` in the config, which Tailwind 4 only reads if the stylesheet names it with `@config`. The check finds such scripts, and pages with `class="dark"` or `data-theme="light"`. It says nothing about scripts that only do what the system says, nor when your config or your stylesheet has a line that asks for the system: `darkMode: "media"`, or `@custom-variant dark (@media (prefers-color-scheme: dark));`.
 
 It also reports `className="…"` in templ and HTML, which stays when you copy a component from React. Browsers know only `class`, so the element has none of these classes.

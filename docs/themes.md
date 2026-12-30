@@ -4,6 +4,7 @@
 
 With Tailwind 4 the colors, sizes and fonts of a project are in its stylesheet, in `@theme { --color-brand: #0a7; }`. From version 1.2 on, go4wind can do more with such a theme:
 
+- [Give a color one value for light and one for dark](#light-dark-and-other-themes), and more for other themes
 - [Leave out classes that nobody should use](#leave-out-classes)
 
 Tailwind has nothing for this, so it is off until your stylesheet asks for it:
@@ -16,6 +17,51 @@ Tailwind has nothing for this, so it is off until your stylesheet asks for it:
 There is no file of that name. `go4wind` knows what the second line means, also in [a Node build](front-ends.md#in-a-node-build) and for [a stylesheet that your app makes](go.md#build-it-inside-your-app). By itself it changes nothing: the CSS stays the same until you use something on this page. If Vite runs the plugin for PostCSS, write `@reference` in place of this `@import`, because Vite looks for the file before the plugin does.
 
 **Other tools:** npm's Tailwind stops at the line, and so does its plugin for Prettier. Give that one a stylesheet without the line, or sort with [`go4wind sort`](sort.md), from version 1.2 on. Tailwind's [extension for Visual Studio Code](editors.md#tailwinds-own-language-server) goes on without the file. It knows all names of your theme, and offers classes that you leave out as well.
+
+## Light, dark and other themes
+
+With Tailwind, dark mode is a second class at each place: `bg-white dark:bg-zinc-900`. Or you change the variables in rules of your own, and write into these once more what `dark:` goes by. After `@import "go4wind/theme.css"` the theme itself has both values:
+
+```css
+@theme {
+  --color-surface: white;
+  --color-ink: #1c1917;
+}
+@theme dark {
+  --color-surface: #0b0b0f;
+  --color-ink: #e7e5e4;
+}
+```
+
+`bg-surface text-ink` is now right in light and dark, and so is everything else with these colors, such as `border-ink/20`. The variables get their other values where the classes with `dark:` count:
+
+```css
+:root, :host {
+  --color-surface: white;
+}
+@media (prefers-color-scheme: dark) {
+  :root, :host {
+    --color-surface: #0b0b0f;
+  }
+}
+```
+
+- **What `dark` goes by** you say only once, as always with Tailwind. After `@custom-variant dark (&:where(.dark, .dark *));` the values are for `<html class="dark">`, and for a part of a page with that class. This also goes for a `@theme dark` in a stylesheet that you import, so a library can bring its colors, and your page decides when they are dark.
+- **Other themes** work in the same way, as many as you like, and also in the dark:
+
+  ```css
+  @custom-variant ocean (&:where([data-theme=ocean], [data-theme=ocean] *));
+  @theme ocean { --color-surface: #e0f2fe; }
+  @theme ocean:dark { --color-surface: #082f49; }
+  ```
+
+  Any variant that is about the page or a part of it can be there: `@theme contrast-more` for people who ask for more contrast, `@theme md` for wide windows, `@theme data-[theme=ocean]` without a name for it. With `hover` or `first` there is an error.
+- **All that a theme has** can change: sizes, fonts, `--radius-card`. Shadows too, which rules of your own can't change, because Tailwind writes the shadow itself into `shadow-card` and not the name of its variable. Breakpoints can't, because browsers read no variables there.
+- **A file for each theme:** `@import "./dark.css" theme(dark);` makes `@theme { … }` in that file a `@theme dark { … }`.
+- **A light part in a dark page** needs a variant of its own, `@custom-variant light (&:where(.light, .light *));`, and a `@theme light` with the light values. If they are in a file, import it twice: `@import "./light.css"; @import "./light.css" theme(light);`.
+- **Scroll bars and fields** are the browser's. `<html class="scheme-light dark:scheme-dark">` tells it which ones to draw.
+- **Mistakes:** a value for `dark` needs one without it, or there is a warning. And [`go4wind check`](check.md) says so when a script or a page switches to `dark`, but your theme goes by the setting of the system.
+- **Your editor** shows both colors with [`go4wind lsp`](editors.md), from version 1.2 on. Tailwind's extension for Visual Studio Code shows one of them, the one that is last in your stylesheet.
 
 ## Leave out classes
 
