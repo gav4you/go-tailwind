@@ -97,6 +97,7 @@ const LOOK = `({
 
 const FAILED = 'Bun - Build Failed' // the title of the page that comes in place of another one
 const LOST = 'the page has lost its styles with the mistake'
+const QUIET = 'the page shows no mistake'
 
 /** Bun tells a page nothing before the page is connected. This module says when it is. */
 const CONNECT = `import.meta.hot.on('bun:ws:connect', () => (window.connectedAt = Date.now()))
@@ -108,7 +109,7 @@ import.meta.hot.accept()
 class Walk extends FrontEnd {
   constructor(browser, printer, number) {
     super(seed, number)
-    Object.assign(this, { browser, printer, steps: 0, pages: [], changes: [], opened: 0, slowest: 0, repaired: 0, missed: 0 })
+    Object.assign(this, { browser, printer, steps: 0, pages: [], changes: [], saidAt: 0, opened: 0, slowest: 0, repaired: 0, missed: 0 })
   }
 
   /** The text of a file. */
@@ -178,7 +179,7 @@ console.log(String(Bun.serve({ port, hostname: '127.0.0.1', development: true, r
     this.address = String(url).trim()
     for (const stream of [this.server.stdout, this.server.stderr]) {
       stream.on('data', (text) => {
-        this.changes.push(Date.now())
+        this.changes.push((this.saidAt = Date.now()))
         this.note(`    Bun says: ${String(text).trim().slice(0, 300)}`)
       })
     }
@@ -190,8 +191,9 @@ console.log(String(Bun.serve({ port, hostname: '127.0.0.1', development: true, r
   }
 
   async open() {
-    this.note('open a page')
-    this.pages.push(await this.browser.open(this.address + (this.r.chance(0.7) ? '' : 'second') + `?${++this.opened}`))
+    const name = this.r.chance(0.7) ? '' : 'second'
+    this.note(`open ${name || 'a'} page`)
+    this.pages.push(await this.browser.open(this.address + name + `?${++this.opened}`))
   }
 
   async load() {
@@ -213,6 +215,7 @@ console.log(String(Bun.serve({ port, hostname: '127.0.0.1', development: true, r
       }],
       [1, async () => {
         this.note('restart the server')
+        this.changes.push(Date.now()) // a page that is loading now gets no more
         await this.stop()
         await this.start()
       }],
@@ -260,6 +263,9 @@ console.log(String(Bun.serve({ port, hostname: '127.0.0.1', development: true, r
           if (!want.mistake) page.had = want.sheets.length
           break
         }
+        // A page that comes later and loads the same script as another one, Bun 1.4.3 to 1.4.5 tells nothing about a mistake
+        // that it knows already. That is so without a plugin too
+        if (why === QUIET && /^1\.4\.[345]$/.test(version) && Date.now() - start > 1000 && this.saidAt < is.from) break
         if (Date.now() - start < 10000) {
           await sleep(20)
           // Before Bun 1.5.0, the page that comes in place of one with a mistake stays after the repair
@@ -289,7 +295,7 @@ console.log(String(Bun.serve({ port, hostname: '127.0.0.1', development: true, r
 
   isWrong({ to, sheets, title, message }, want, had) {
     if (!to && title !== FAILED) return 'the page is still loading'
-    if (want.mistake && !isMessage(message)) return 'the page shows no mistake'
+    if (want.mistake && !isMessage(message)) return QUIET
     if (want.mistake) return had && title !== FAILED && !sheets.length && !/^1\.4\.[45]$/.test(version) ? LOST : '' // see isForgetful in bun.js
     if (title === FAILED) return 'the page shows that a build failed'
     if (isMessage(message)) return 'the page shows a mistake'
