@@ -131,28 +131,31 @@ function designSystem(compiler) {
   }
   const candidates = new Map()
   const values = new Map()
-  let places // of the classes in the list
+  let names, places // the list in which a program goes through the classes
+  const inOrder = (list) => {
+    names = list
+    places = new Map(list.map((name, i) => [name, i]))
+  }
   const list = () => {
     const all = ask('classList')
-    places ??= new Map(all.map(([name], i) => [name, i]))
+    if (!places) inOrder(all.map(([name]) => name))
     return all
   }
-  // Editors ask for one class after the other, in the order of the list. Then the answers for the
-  // next ones come along
-  const ahead = (call) => {
+  // Editors and linters ask for one class after the other, in the order of the list. Then the answers
+  // for the next ones come along
+  const ahead = (call, args) => {
     const ready = new Map()
-    let names, last, count
+    let last, count
     return (classes) => {
       const [name] = classes
       const at = places?.get(name)
-      if (classes.length !== 1 || at === undefined) return ask(call, { classes: [...classes] })
+      if (classes.length !== 1 || at === undefined) return ask(call, { classes: [...classes], ...args })
       count = at === last + 1 ? Math.min(count * 4, 256) : 1
       last = at
       if (!ready.has(name)) {
-        names ??= [...places.keys()]
         const next = names.slice(at, at + count)
         ready.clear()
-        ask(call, { classes: next }).forEach((found, i) => ready.set(next[i], found))
+        ask(call, { classes: next, ...args }).forEach((found, i) => ready.set(next[i], found))
       }
       const found = ready.get(name)
       ready.delete(name)
@@ -160,6 +163,15 @@ function designSystem(compiler) {
     }
   }
   const classCSS = ahead('classCSS')
+  // Linters ask for the same class in each file, so what one class becomes is kept, for each way to ask
+  const canonical = new Map()
+  const canonicalOf = (name, options) => {
+    const key = JSON.stringify(options)
+    if (!canonical.has(key)) canonical.set(key, { found: new Map(), ask: ahead('canonicalize', { ...options, each: true }) })
+    const { found, ask } = canonical.get(key)
+    if (!found.has(name)) found.set(name, ask([name])[0])
+    return [...found.get(name)]
+  }
   return {
     theme: new Theme(ask),
     getClassOrder: (classes) => ask('classOrder', { classes: [...classes] }).map((at, i) => [classes[i], at < 0 ? null : BigInt(at)]),
@@ -187,9 +199,15 @@ function designSystem(compiler) {
       if (!values.has(key)) values.set(key, ask('themeValue', { path, inline }) ?? undefined)
       return values.get(key)
     },
-    canonicalizeCandidates: (classes, { rem = 0, collapse = false, logicalToPhysical = false } = {}) =>
-      ask('canonicalize', { classes: [...classes], rem, collapse, logicalToPhysical }),
-    candidatesToCss: (classes) => classCSS(classes).map((css) => css || null),
+    canonicalizeCandidates: (classes, { rem = 0, collapse = false, logicalToPhysical = false } = {}) => {
+      const options = { rem, collapse, logicalToPhysical }
+      return classes.length === 1 ? canonicalOf(classes[0], options) : ask('canonicalize', { classes: [...classes], ...options })
+    },
+    candidatesToCss: (classes) => {
+      // With a prefix, programs put it before each name in the list themselves
+      if (classes.length > 1000 && !places?.has(classes[0])) inOrder([...classes])
+      return classCSS(classes).map((css) => css || null)
+    },
     candidatesToAst: ahead('classTree'),
     storage: {},
   }

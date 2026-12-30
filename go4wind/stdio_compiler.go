@@ -415,6 +415,7 @@ func callCanonicalize(c *nodeCompiler, args struct {
 	Rem               float64 `json:"rem"`
 	Collapse          bool    `json:"collapse"`
 	LogicalToPhysical bool    `json:"logicalToPhysical"`
+	Each              bool    `json:"each"` // each class alone, with a list for each
 }) (any, error) {
 	options := tailwind4.CanonicalizeOptions{Rem: args.Rem, Collapse: args.Collapse, LogicalToPhysical: args.LogicalToPhysical}
 	z := c.canonicalizers[options]
@@ -424,6 +425,13 @@ func callCanonicalize(c *nodeCompiler, args struct {
 			c.canonicalizers = map[tailwind4.CanonicalizeOptions]*tailwind4.Canonicalizer{}
 		}
 		c.canonicalizers[options] = z
+	}
+	if args.Each {
+		found := make([][]string, len(args.Classes))
+		for i := range args.Classes {
+			found[i] = z.Classes(args.Classes[i : i+1])
+		}
+		return found, nil
 	}
 	return z.Classes(args.Classes), nil
 }
