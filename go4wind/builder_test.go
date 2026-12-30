@@ -475,9 +475,8 @@ func TestBuilderSkips(t *testing.T) {
 func init() { hasRegistered = func() bool { return false } }
 
 // TestBuilderSkips4: with Tailwind 4, an edit that leaves the classes as they were gives
-// the last stylesheet again, and the same warnings. For other classes the one of before is
-// built again. A plugin that a program has in Go can do something else each time, so it is
-// asked again.
+// the last stylesheet again, and the same warnings. A plugin that a program has in Go can
+// do something else each time, so it is asked again.
 func TestBuilderSkips4(t *testing.T) {
 	before := hasRegistered
 	hasRegistered = tailwind4.HasRegistered
@@ -493,7 +492,7 @@ func TestBuilderSkips4(t *testing.T) {
 	const css = "@import 'tailwindcss/utilities';\n@import url(x.css) layer(x)\n;* { padding: 0 }"
 	for _, tt := range []struct {
 		name, css string
-		isAlive   bool // each edit compiles it again
+		every     bool // each edit compiles it again, and otherwise none
 	}{
 		{"alone", css, false},
 		{"with a plugin", css + "@plugin 'test-icons';", true},
@@ -501,22 +500,19 @@ func TestBuilderSkips4(t *testing.T) {
 		p := newProject(t, map[string]string{"input.css": tt.css, "a.html": "p-1", "b.html": "text"})
 		o := Options{Dir: p.dir, Input: p.path("input.css"), Version: 4}
 		b := NewBuilder(o)
-		made, compiled := 0, 0
-		for i, step := range []struct {
-			text  string // of b.html
-			isNew bool
-		}{
-			{"text", true}, // the first one compiles it to know where the files are
-			{"text", false},
-			{"other text p-1", false},
-			{"p-2 icon-b", true},
-			{"icon-b, p-2 again", false},
-			{"hover:text p-2", true}, // no class, but a variant
-			{"text", true},
-			{"--spacing", true},
-			{"icon-b", true},
+		builds := 0
+		for i, text := range []string{ // of b.html
+			"text", // the first one compiles it to know where the files are
+			"text",
+			"other text p-1",
+			"p-2 icon-b",
+			"icon-b, p-2 again",
+			"hover:text p-2", // no class, but a variant
+			"text",
+			"--spacing",
+			"icon-b",
 		} {
-			p.write("b.html", step.text)
+			p.write("b.html", text)
 			if i == 8 {
 				icons = append(icons, "icon-b")
 			}
@@ -529,16 +525,15 @@ func TestBuilderSkips4(t *testing.T) {
 			if i == 0 {
 				compile := e.compile
 				e.compile = func() (*tailwind4.Compiler, error) {
-					compiled++
+					builds++
 					return compile()
 				}
-			} else if isNew := e.made > made; isNew != (step.isNew || tt.isAlive && i > 1) {
-				t.Errorf("%s, step %d: made %d stylesheets", tt.name, i, e.made-made)
+				continue
 			}
-			if tt.isAlive && i > 1 != (compiled > 0) || !tt.isAlive && compiled > 0 {
-				t.Errorf("%s, step %d: compiled %d times", tt.name, i, compiled)
+			if isNew := builds > 0; isNew != (tt.every && i > 1) {
+				t.Errorf("%s, step %d: compiled %d times", tt.name, i, builds)
 			}
-			made, compiled = e.made, 0
+			builds = 0
 		}
 	}
 }

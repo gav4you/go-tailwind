@@ -230,8 +230,7 @@ func TestFind(t *testing.T) {
 	}
 	slices.Sort(read)
 	if want := []string{
-		".git/info/exclude", ".gitignore", ".ignore", "app/.git/info/exclude", "app/.gitignore", "app/.ignore",
-		"app/c/.gitignore", "app/lib/.gitignore",
+		".git/info/exclude", ".gitignore", ".ignore", "app/.gitignore", "app/c/.gitignore", "app/lib/.gitignore",
 	}; !slices.Equal(read, want) {
 		t.Errorf("read %q, want %q", read, want)
 	}
@@ -328,6 +327,23 @@ func TestLinks(t *testing.T) {
 		s := open(t, folder, `@source ".";`)
 		expect(t, s, "b z")
 		expectFiles(t, s, folder, "a/index.html b/index.html c/index.html z/index.html")
+
+		// For a source in there, fewer links lead in a circle
+		s = open(t, folder, `@source "."; @source "./b"; @source "./z";`)
+		expect(t, s, "b z")
+		expectFiles(t, s, folder, "a/index.html b/index.html b/root/b/index.html b/root/z/index.html c/index.html z/index.html")
+	})
+
+	t.Run("in the folder of another source", func(t *testing.T) {
+		// The ignore files above the folder count, and not those above the link
+		folder := t.TempDir()
+		write(t, folder, ".gitignore", "*.html")
+		write(t, folder, "a/.gitignore", "!*.html")
+		write(t, folder, "a/b/index.html", "b")
+		link("a/b", filepath.Join(folder, "link"))
+		s := open(t, folder, `@source "."; @source "./link";`)
+		expect(t, s, "b")
+		expectFiles(t, s, folder, "a/b/index.html link/index.html")
 	})
 
 	t.Run("ignored", func(t *testing.T) {

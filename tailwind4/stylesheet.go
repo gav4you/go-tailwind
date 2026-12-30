@@ -93,7 +93,7 @@ func readStylesheet(ast []*node, base string, load loaders, polyfills polyfills)
 	for _, class := range s.excluded {
 		s.ds.invalid[class] = true
 	}
-	s.loadModules(load.module)
+	s.loadModules(load)
 	s.registerVariants()
 	for _, n := range s.customUtilities {
 		s.ds.addCSSUtility(n)

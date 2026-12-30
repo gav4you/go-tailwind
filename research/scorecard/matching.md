@@ -203,18 +203,18 @@ How much of what Tailwind has go4wind has too. [How the scores are made](README.
 
 ## Speed and memory
 
-**77%.** At least as fast as Tailwind, with no more memory.
+**92.4%.** At least as fast as Tailwind, with no more memory.
 
 | Section | Score | Counted | What is missing | Work |
 |---|---:|---|---|---|
 | Whole builds | 100% | 8 of 8 cases where go4wind is as fast or faster |  |  |
-| In Node builds and with icon sets | 62.5% | 10 of 16 cases where go4wind is as fast or faster | Plugins that run in the add-on, whole icon sets, and edits with version 3, by hundredths of a second | large |
+| In Node builds and with icon sets | 88.2% | 15 of 17 cases where go4wind is as fast or faster | The first build with a plugin that draws two whole icon sets, 1.8 s against 1.7 in the add-on, and all icons of a set in go4wind itself | large |
 | With go4wind from npm | 95.4% | 21 of 22 small apps that build as fast or faster | Next.js with resolveConfig in its pages, 1% to 4% slower, because each process starts the program for it | small |
 | In real Node projects | 100% | 24 of 24 first builds and edits of a main stylesheet that are as fast or faster |  |  |
 | Memory | 100% | 8 of 8 cases where go4wind takes as much or less |  |  |
 
 - **Whole builds** is at 100% when: in every case. Measured on 2026-12-28. How: Both commands, small and large projects, versions 3 and 4, with and without minify.
-- **In Node builds and with icon sets** is at 100% when: in every case. Measured on 2026-12-26. How: Tables in [NOTES.md](../../NOTES.md), and [question 83](../questions/083-can-a-first-build-with-icon-sets-be-as-fast-as.md).
+- **In Node builds and with icon sets** is at 100% when: in every case. Measured on 2026-12-30. How: Two tables in [NOTES.md](../../NOTES.md) with 15 cases, and two in [question 83](../questions/083-can-a-first-build-with-icon-sets-be-as-fast-as.md).
 - **With go4wind from npm** is at 100% when: in every one. Measured on 2026-12-30. How: `RUNS=5 node reference/npm/apps.mjs`.
 - **In real Node projects** is at 100% when: in every one. Measured on 2026-12-30. How: `RUNS=5 node reference/npm/projects-css.mjs`, with [these results](../data/real-node-projects-2026-12-30.md#tailwinds-own-part).
 - **Memory** is at 100% when: in every case. Measured on 2026-12-28. How: Both commands, as above.

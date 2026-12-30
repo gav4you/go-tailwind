@@ -25,13 +25,19 @@ import (
 // the folder of the project, unless the stylesheet says otherwise with
 // `source(…)`, and in the places that its `@source` rules name.
 func Sources(c *tailwind4.Compiler, folder string) []tailwind4.Source {
+	return SourcesOf(c.Root(), c.Sources(), folder)
+}
+
+// SourcesOf is Sources for a stylesheet that is still being compiled, with what
+// [tailwind4.Options.BeforeModules] was called with.
+func SourcesOf(root *tailwind4.Root, rules []tailwind4.Source, folder string) []tailwind4.Source {
 	var sources []tailwind4.Source
-	if root := c.Root(); root == nil {
+	if root == nil {
 		sources = append(sources, tailwind4.Source{Base: folder, Pattern: "**/*"})
 	} else if !root.None {
 		sources = append(sources, tailwind4.Source{Base: root.Base, Pattern: root.Pattern})
 	}
-	return append(sources, c.Sources()...)
+	return append(sources, rules...)
 }
 
 // Files returns the files that sources name, sorted. It fails when a pattern is
@@ -54,7 +60,7 @@ type Search struct {
 // Find is Files with a function that reads the ignore files, such as .gitignore.
 // It is called once for each of them, so what it returned is what the files were
 // found with, even if one is saved meanwhile. It is called too for those that are
-// not there, but would count, in the folders above a source.
+// not there, but would count, in the folders above those that are searched.
 func Find(sources []tailwind4.Source, read func(name string) ([]byte, error)) (*Search, error) {
 	w, err := newWalk(sources, once(read))
 	if err != nil {

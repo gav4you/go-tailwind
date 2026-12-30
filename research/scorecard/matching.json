@@ -666,13 +666,13 @@
 				{
 					"name": "In Node builds and with icon sets",
 					"counts": "cases where go4wind is as fast or faster",
-					"have": 10,
-					"of": 16,
+					"have": 15,
+					"of": 17,
 					"full": "In every case",
-					"missing": "Plugins that run in the add-on, whole icon sets, and edits with version 3, by hundredths of a second",
+					"missing": "The first build with a plugin that draws two whole icon sets, 1.8 s against 1.7 in the add-on, and all icons of a set in go4wind itself",
 					"work": "large",
-					"how": "Tables in [NOTES.md](../../NOTES.md), and [question 83](../questions/083-can-a-first-build-with-icon-sets-be-as-fast-as.md)",
-					"measured": "2026-12-26"
+					"how": "Two tables in [NOTES.md](../../NOTES.md) with 15 cases, and two in [question 83](../questions/083-can-a-first-build-with-icon-sets-be-as-fast-as.md)",
+					"measured": "2026-12-30"
 				},
 				{
 					"name": "With go4wind from npm",

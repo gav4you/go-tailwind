@@ -13,7 +13,7 @@ An area is something to work on for a while and then leave behind at 100%, or as
 
 <!-- scores -->
 
-### Matching Tailwind: 79.6%
+### Matching Tailwind: 80.9%
 
 | Area | Score | Before | With what waits | Weakest section |
 |---|---:|---:|---:|---|
@@ -28,7 +28,7 @@ An area is something to work on for a while and then leave behind at 100%, or as
 | [Keeping up](matching.md#keeping-up) | 60% | 60% | 87.2% | Corrections that wait for a release, 46% |
 | [Tests](matching.md#tests) | 94.1% | 71.5% |  | Code of the add-on go4windjs, 92.1% |
 | [Getting and using it](matching.md#getting-and-using-it) | 32.6% | 32.6% |  | Installing, 0% |
-| [Speed and memory](matching.md#speed-and-memory) | 77% | 75% |  | In Node builds and with icon sets, 62.5% |
+| [Speed and memory](matching.md#speed-and-memory) | 92.4% | 75% |  | In Node builds and with icon sets, 88.2% |
 
 ### Beating Tailwind: 33.7%
 

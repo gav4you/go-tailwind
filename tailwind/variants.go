@@ -225,6 +225,7 @@ func (c *Context) applyVariant(variant string, matches []*match) []*match {
 		}
 	}
 	if _, ok := c.variantMap[variant]; isArbitraryValue(variant) && !ok {
+		c.ownVariants()
 		sort := c.offs.recordVariant(variant, 1)
 		selector := normalize(variant[1:len(variant)-1], "")
 		sels := splitAtTopLevelOnly(selector, ",")

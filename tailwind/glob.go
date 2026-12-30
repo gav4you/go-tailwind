@@ -27,13 +27,13 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
-	"sort"
 	"strings"
 	"time"
 
 	"github.com/gav4you/go4wind/internal/filekind"
 	"github.com/gav4you/go4wind/internal/jsmodule"
 	"github.com/gav4you/go4wind/internal/lazyregexp"
+	"github.com/gav4you/go4wind/internal/workers"
 )
 
 // expandBraces expands {a,b} alternatives (nested allowed).
@@ -177,7 +177,7 @@ func (g *glob) open(states uint64) bool    { return states&(1<<len(g.segs)-1) !=
 // GlobFiles resolves content globs relative to dir and returns absolute,
 // slash-separated, sorted file paths.
 func GlobFiles(dir string, patterns []string) ([]string, error) {
-	infos, err := GlobInfo(dir, patterns)
+	infos, err := globInfo(dir, patterns, false)
 	files := make([]string, len(infos))
 	for i, f := range infos {
 		files[i] = f.Path
@@ -196,6 +196,10 @@ type FileInfo struct {
 // GlobInfo is [GlobFiles] with each file's size and modification time, which on
 // Windows come with the folder listing at no extra cost.
 func GlobInfo(dir string, patterns []string) ([]FileInfo, error) {
+	return globInfo(dir, patterns, true)
+}
+
+func globInfo(dir string, patterns []string, sizes bool) ([]FileInfo, error) {
 	dir, err := filepath.Abs(dir)
 	if err != nil {
 		return nil, err
@@ -255,16 +259,23 @@ func GlobInfo(dir string, patterns []string) ([]FileInfo, error) {
 			}
 		}
 	}
-	files := map[string]FileInfo{}
-	walkGlobs(want, skip, prune, files)
+	files := walkGlobs(want, skip, prune, sizes)
 	if len(skip) > 0 {
-		walkGlobs(linked, skip, prune, files)
+		files = append(files, walkGlobs(linked, skip, prune, sizes)...)
 	}
-	out := make([]FileInfo, 0, len(files))
-	for _, f := range files {
-		out = append(out, f)
+	// A file that links give several paths has the first of them.
+	if len(linked) > 0 || slices.ContainsFunc(files, func(f globFound) bool { return f.real != f.file.Path }) {
+		seen := map[string]bool{}
+		files = slices.DeleteFunc(files, func(f globFound) bool {
+			defer func() { seen[f.real] = true }()
+			return seen[f.real]
+		})
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].Path < out[j].Path })
+	slices.SortFunc(files, func(a, b globFound) int { return strings.Compare(a.file.Path, b.file.Path) })
+	out := make([]FileInfo, len(files))
+	for i, f := range files {
+		out[i] = f.file
+	}
 	return out, nil
 }
 
@@ -381,14 +392,30 @@ func prunes(base string, rest []string) bool {
 type globWalk struct {
 	want, globs []*glob
 	pruneFrom   int
-	files       map[string]FileInfo // by real path
-	visited     map[string]bool     // linked folders, with the states they were walked in
+	sizes       bool            // whether to ask for those of the files
+	visited     map[string]bool // linked folders, with the states they were walked in
 	skips       func(folder string) bool
 }
 
-// walkGlobs adds the files that a glob in want matches and none in skip does.
-func walkGlobs(want, skip, prune []*glob, files map[string]FileInfo) {
-	w := &globWalk{want: want, files: files, visited: map[string]bool{}, pruneFrom: len(want) + len(skip), skips: filekind.FoldersToSkip()}
+// globFolder is a folder in a walk.
+type globFolder struct {
+	path, real string
+	depth      int // how many names it is below the root
+	states     []uint64
+	link       string // what visited has for it, if a link leads to it
+	found      []globFound
+}
+
+// globFound is a file, or a folder to walk.
+type globFound struct {
+	real   string
+	file   FileInfo
+	folder *globFolder
+}
+
+// walkGlobs returns the files that a glob in want matches and none in skip does.
+func walkGlobs(want, skip, prune []*glob, sizes bool) (files []globFound) {
+	w := &globWalk{want: want, sizes: sizes, visited: map[string]bool{}, pruneFrom: len(want) + len(skip), skips: filekind.FoldersToSkip()}
 	w.globs = append(append(append(w.globs, want...), skip...), prune...)
 	done := map[string]bool{}
 	for _, g := range want {
@@ -402,34 +429,60 @@ func walkGlobs(want, skip, prune []*glob, files map[string]FileInfo) {
 				states[i] = h.skipAny(1)
 			}
 		}
-		w.dir(filepath.ToSlash(g.root), filepath.ToSlash(g.root), 0, states)
+		root := filepath.ToSlash(g.root)
+		files = w.from(&globFolder{path: root, real: root, states: states}, files)
 	}
+	return files
 }
 
-// dir walks a folder that is depth names below the root.
-func (w *globWalk) dir(path, real string, depth int, states []uint64) {
+// from walks a folder and adds its files, in the order of a walk that goes through one folder
+// after the other. It follows links to folders only then, since many can lead to the same one.
+func (w *globWalk) from(f *globFolder, files []globFound) []globFound {
+	workers.Tree(f, w.list)
+	return w.add(f, files)
+}
+
+func (w *globWalk) add(f *globFolder, files []globFound) []globFound {
+	for _, found := range f.found {
+		switch folder := found.folder; {
+		case folder == nil:
+			files = append(files, found)
+		case folder.link == "":
+			files = w.add(folder, files)
+		case !w.visited[folder.link]:
+			w.visited[folder.link] = true
+			files = w.from(folder, files)
+		}
+	}
+	return files
+}
+
+// list finds what is in a folder. It returns the folders to go on with.
+func (w *globWalk) list(f *globFolder) (folders []*globFolder) {
 	// what patterns name outright on the way to the folder they start in
 	type part struct{ name, real string }
 	var named []part
 	read := false
 	for i, g := range w.want {
 		switch {
-		case !g.open(states[i]):
-		case depth < g.base-1:
-			n := g.segs[depth].lit
-			named = append(named, part{n, real + "/" + n})
-		case depth < g.base:
-			named = append([]part{{g.segs[depth].lit, g.real}}, named...)
+		case !g.open(f.states[i]):
+		case f.depth < g.base-1:
+			n := g.segs[f.depth].lit
+			named = append(named, part{n, f.real + "/" + n})
+		case f.depth < g.base:
+			named = append([]part{{g.segs[f.depth].lit, g.real}}, named...)
 		default:
 			read = true
 		}
 	}
 	seen := map[string]bool{}
 	if read {
-		entries, _ := jsmodule.ReadDir(path + "/") // a folder that can't be read has no content
+		entries, _ := jsmodule.ReadDir(f.path + "/") // a folder that can't be read has no content
 		for _, e := range entries {
-			seen[e.Name()] = true
-			w.entry(path+"/"+e.Name(), real+"/"+e.Name(), e, depth, states)
+			if len(named) > 0 {
+				seen[e.Name()] = true
+			}
+			w.entry(f, f.path+"/"+e.Name(), f.real+"/"+e.Name(), e)
 		}
 	}
 	for _, n := range named {
@@ -437,25 +490,33 @@ func (w *globWalk) dir(path, real string, depth int, states []uint64) {
 			continue
 		}
 		seen[n.name] = true
-		fi, err := os.Lstat(path + "/" + n.name)
+		path := f.path + "/" + n.name
+		fi, err := os.Lstat(path)
 		if err != nil {
-			fi, err = jsmodule.Stat(path + "/" + n.name)
+			fi, err = jsmodule.Stat(path)
 		}
 		if err == nil {
-			w.entry(path+"/"+n.name, n.real, fs.FileInfoToDirEntry(fi), depth, states)
+			w.entry(f, path, n.real, fs.FileInfoToDirEntry(fi))
 		}
 	}
+	for _, found := range f.found {
+		if found.folder != nil && found.folder.link == "" {
+			folders = append(folders, found.folder)
+		}
+	}
+	return folders
 }
 
-func (w *globWalk) entry(path, real string, e fs.DirEntry, depth int, states []uint64) {
-	next := make([]uint64, len(states))
+// entry looks at something in a folder.
+func (w *globWalk) entry(f *globFolder, path, real string, e fs.DirEntry) {
+	next := make([]uint64, len(f.states))
 	for i, g := range w.want {
-		next[i] = g.step(states[i], e.Name())
+		next[i] = g.step(f.states[i], e.Name())
 	}
 	matched, open := false, false
 	for i, g := range w.want {
 		matched = matched || g.matched(next[i])
-		if g.findsOnly && !w.opens(g.dir, depth, next) {
+		if g.findsOnly && !w.opens(g.dir, f.depth, next) {
 			next[i] = 0
 		}
 		open = open || g.open(next[i])
@@ -464,7 +525,7 @@ func (w *globWalk) entry(path, real string, e fs.DirEntry, depth int, states []u
 		return
 	}
 	for i := len(w.want); i < len(w.globs); i++ {
-		next[i] = w.globs[i].step(states[i], e.Name())
+		next[i] = w.globs[i].step(f.states[i], e.Name())
 	}
 	// The junctions that package managers make on Windows are ModeIrregular.
 	link := e.Type()&(fs.ModeSymlink|fs.ModeIrregular) != 0
@@ -477,19 +538,25 @@ func (w *globWalk) entry(path, real string, e fs.DirEntry, depth int, states []u
 	}
 	switch {
 	case e.Type().IsRegular() && matched:
-		if _, ok := w.files[real]; ok || w.leftOut(next, len(w.want), w.pruneFrom) {
+		if w.leftOut(next, len(w.want), w.pruneFrom) {
 			return
 		}
-		if fi, err := e.Info(); err == nil {
-			w.files[real] = FileInfo{path, fi.Size(), fi.ModTime()}
+		file := FileInfo{Path: path}
+		if w.sizes {
+			fi, err := e.Info()
+			if err != nil {
+				return
+			}
+			file.Size, file.ModTime = fi.Size(), fi.ModTime()
 		}
+		f.found = append(f.found, globFound{real: real, file: file})
 	case e.IsDir() && open:
 		if w.skips(path) || w.leftOut(next, w.pruneFrom, len(w.globs)) {
 			// Only patterns that started above this folder lose it: one that
 			// names it, or a folder in it, still gets there.
 			open = false
 			for i, g := range w.want {
-				if g.base <= depth {
+				if g.base <= f.depth {
 					next[i] = 0
 				}
 				open = open || g.open(next[i])
@@ -498,14 +565,11 @@ func (w *globWalk) entry(path, real string, e fs.DirEntry, depth int, states []u
 				return
 			}
 		}
+		folder := &globFolder{path: path, real: real, depth: f.depth + 1, states: next}
 		if link {
-			key := fmt.Sprint(real, next)
-			if w.visited[key] {
-				return
-			}
-			w.visited[key] = true
+			folder.link = fmt.Sprint(real, next)
 		}
-		w.dir(path, real, depth+1, next)
+		f.found = append(f.found, globFound{folder: folder})
 	}
 }
 

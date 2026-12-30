@@ -59,6 +59,12 @@ type Options struct {
 	// that need no JavaScript engine. The one in package go4windjs has an engine.
 	LoadModule func(ModuleRequest) (Module, error)
 
+	// BeforeModules, if it is set, is called before the first plugin or config is loaded,
+	// which can take seconds, with where to look for class names: what the Root and Sources
+	// of the Compiler will be, but for what a config adds. A program can begin to read the
+	// files then. It is not called for a stylesheet that has no use for class names.
+	BeforeModules func(root *Root, sources []Source)
+
 	// RebaseURLs makes the relative addresses in url(…) start from Base also in
 	// the stylesheets that this one imports, for programs that look there for the
 	// images and fonts. npm @tailwindcss/postcss and @tailwindcss/vite do so, but
@@ -81,12 +87,13 @@ type Options struct {
 
 // loaders are what a stylesheet is read with.
 type loaders struct {
-	stylesheet loadStylesheet
-	module     func(ModuleRequest) (Module, error)
-	budget     *budget
-	replaced   map[int]*tailwind.PluginDef // see usePort
-	open       *[]*Place                   // see Compiler.OpenImports
-	unclosed   *[]*Place                   // see Compiler.Unclosed
+	stylesheet    loadStylesheet
+	module        func(ModuleRequest) (Module, error)
+	beforeModules func(*Root, []Source)
+	budget        *budget
+	replaced      map[int]*tailwind.PluginDef // see usePort
+	open          *[]*Place                   // see Compiler.OpenImports
+	unclosed      *[]*Place                   // see Compiler.Unclosed
 }
 
 // Compiler makes the CSS for class names. It must not be used by more than one
@@ -98,14 +105,27 @@ type Compiler struct {
 	*stylesheet
 	unclosed []*Place
 
+	start      startOfBuilds
+	known      int                          // how many class names it had seen after the first build
 	candidates orderedMap[string, struct{}] // the class names so far
 	changed    bool                         // there are class names from the stylesheet
 	rules      int                          // how many rules the last build had for them
 	built      bool
 	tree       []*node // what the last build made, and its CSS
 	css        string
-	start      *start // nil before the first build
 }
+
+// startOfBuilds is what a stylesheet has before the first build.
+type startOfBuilds struct {
+	variants int             // how many were read
+	invalid  map[string]bool // the class names that make nothing
+	budget   budget
+	rules    []*node // in place of those for class names
+}
+
+// maxRemembered is how many class names a Compiler remembers besides twice those of the
+// first build: while files are edited, there are others all the time.
+const maxRemembered = 10_000
 
 // Compile reads a stylesheet.
 func Compile(css string, options Options) (c *Compiler, err error) {
@@ -196,7 +216,7 @@ func (o Options) compileWith(replaced map[int]*tailwind.PluginDef, ast []*node, 
 		polyfills &^= colorMixPolyfill
 	}
 	var unclosed []*Place
-	c = compile(ast, o.Base, loaders{load, o.LoadModule, budget, replaced, nil, &unclosed}, polyfills)
+	c = compile(ast, o.Base, loaders{load, o.LoadModule, o.BeforeModules, budget, replaced, nil, &unclosed}, polyfills)
 	c.unclosed = unclosed
 	return c, use
 }
@@ -266,11 +286,13 @@ func (c *Compiler) OpenImports() []*Place { return slices.Clone(c.open) }
 
 // Root returns the folder that the stylesheet names to find class names in, or
 // nil when it names none.
-func (c *Compiler) Root() *Root {
-	if c.root == nil {
+func (c *Compiler) Root() *Root { return c.root.clone() }
+
+func (r *Root) clone() *Root {
+	if r == nil {
 		return nil
 	}
-	root := *c.root
+	root := *r
 	return &root
 }
 
@@ -328,71 +350,22 @@ func PackageStylesheet(id string) (sheet Stylesheet, ok bool) {
 
 func compile(ast []*node, base string, load loaders, polyfills polyfills) *Compiler {
 	c := &Compiler{stylesheet: readStylesheet(ast, base, load, polyfills)}
+	c.start = startOfBuilds{variants: len(c.ds.parsedVariants.entries), invalid: maps.Clone(c.ds.invalid), budget: *c.ds.budget}
+	if c.utilities != nil {
+		c.start.rules = c.utilities.nodes
+	}
+	c.addInline()
+	return c
+}
+
+// addInline adds the class names from the stylesheet.
+func (c *Compiler) addInline() {
 	for _, class := range c.inline {
 		if !c.ds.invalid[class] {
 			c.candidates.set(class, struct{}{})
 			c.changed = true
 		}
 	}
-	return c
-}
-
-// start is what a Compiler has before its first build, except for what builds don't change.
-type start struct {
-	candidates     orderedMap[string, struct{}]
-	parsed         map[string][]*candidate
-	parsedVariants orderedMap[string, *variant]
-	compiled       map[compiledKey][]compiledRule
-	invalid        map[string]bool
-	tracked        map[string]bool
-	unused         []*themeValue
-	budget         budget
-	warnings       int
-	inside         []*node // what `@tailwind utilities` has in it, which it only keeps when there are no classes
-}
-
-func (c *Compiler) newStart() *start {
-	s := &start{
-		candidates:     c.candidates.clone(),
-		parsed:         maps.Clone(c.ds.parsed),
-		parsedVariants: c.ds.parsedVariants.clone(),
-		compiled:       maps.Clone(c.ds.compiled),
-		invalid:        maps.Clone(c.ds.invalid),
-		tracked:        maps.Clone(c.ds.tracked),
-		budget:         *c.ds.budget,
-		warnings:       len(c.warnings),
-	}
-	if c.utilities != nil {
-		s.inside = c.utilities.nodes
-	}
-	for _, v := range c.theme.values.all() {
-		if v.options&themeUsed == 0 {
-			s.unused = append(s.unused, v)
-		}
-	}
-	return s
-}
-
-// Reset makes the next build one for its class names alone, as if the stylesheet was
-// compiled again. It takes no time, while a plugin can need a second to set itself up. It
-// must not be called after a build that failed.
-func (c *Compiler) Reset() {
-	s := c.start
-	if s == nil {
-		return
-	}
-	c.start = nil // the next build makes one, because it writes to these
-	c.candidates, c.changed, c.rules, c.built = s.candidates, s.candidates.len() > 0, 0, false
-	if c.utilities != nil {
-		c.utilities.nodes = s.inside
-	}
-	ds := c.ds
-	ds.parsed, ds.parsedVariants, ds.compiled, ds.order = s.parsed, s.parsedVariants, s.compiled, nil
-	ds.invalid, ds.tracked, *ds.budget = s.invalid, s.tracked, s.budget
-	for _, v := range s.unused {
-		v.options &^= themeUsed
-	}
-	c.warnings = slices.Clip(c.warnings[:s.warnings])
 }
 
 // Build returns the CSS for all class names that it was given so far. Names
@@ -407,10 +380,6 @@ func (c *Compiler) Build(classes []string) (css string, err error) {
 	if c.features == 0 {
 		return c.input, nil
 	}
-	if c.start == nil {
-		c.start = c.newStart()
-	}
-
 	if c.utilities != nil {
 		c.update(classes)
 	}
@@ -423,6 +392,26 @@ func (c *Compiler) Build(classes []string) (css string, err error) {
 		c.built = true
 	}
 	return c.css, nil
+}
+
+// BuildOnly is like Build, but for these class names only: it forgets the ones that it was
+// given before. It returns what a new Compiler for the same stylesheet would, in less time.
+// Warnings still has those of earlier builds.
+func (c *Compiler) BuildOnly(classes []string) (css string, err error) {
+	if c.utilities != nil {
+		if c.known == 0 {
+			c.known = len(c.ds.parsed)
+		}
+		if len(c.ds.parsed) > 2*c.known+maxRemembered || c.ds.budget.made > c.ds.budget.max/2 {
+			c.ds.dropClasses()
+			*c.ds.budget, c.known = c.start.budget, 0
+		}
+		c.ds.forget(c.start.variants, maps.Clone(c.start.invalid))
+		c.candidates.clear()
+		c.utilities.nodes, c.rules, c.changed, c.built = c.start.rules, 0, false, false
+		c.addInline()
+	}
+	return c.Build(classes)
 }
 
 // update makes the rules for new class names, if there are any.

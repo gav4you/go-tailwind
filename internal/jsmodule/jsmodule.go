@@ -520,20 +520,61 @@ func (r ReadFile) HasOtherTailwind(file, name, major string) bool {
 	return v != "" && !strings.HasPrefix(v, major+".")
 }
 
+// words are regular expressions that each begin with a word. Files can have megabytes, and
+// looking for the word first is many times as fast.
+type words []struct {
+	word   string
+	after  func(byte) bool // whether the word can come after this. The start of the text is fine too
+	regexp *lazyregexp.Regexp
+}
+
+func (w words) isIn(src []byte) bool {
+	for _, w := range w {
+		for at := 0; ; at++ {
+			i := bytes.Index(src[at:], []byte(w.word))
+			if i < 0 {
+				break
+			}
+			at += i
+			if (at == 0 || w.after(src[at-1])) && w.regexp.Match(src[at:]) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func afterAll(byte) bool { return true }
+
+// afterOther is \b in front of a letter.
+func afterOther(c byte) bool {
+	return c != '_' && (c < '0' || c > '9') && (c < 'a' || c > 'z') && (c < 'A' || c > 'Z')
+}
+
+func afterStatement(c byte) bool { return strings.IndexByte("; \t\n\f\r", c) >= 0 }
+
 // moduleSyntax is what the loader of Tailwind 3 takes for the syntax of an ES module.
-var moduleSyntax = lazyregexp.New(`(?m)([\s;]|^)(import[\s\w*,{}]*from|import\s*["'*{]|export\b\s*(?:[*{]|default|class|type|function|const|var|let|async function)|import\.meta\b)`)
+var moduleSyntax = words{
+	{"import", afterStatement, lazyregexp.New(`^import(?:[\s\w*,{}]*from|\s*["'*{]|\.meta\b)`)},
+	{"export", afterStatement, lazyregexp.New(`^export\b\s*(?:[*{]|default|class|type|function|const|var|let|async function)`)},
+}
 
 // HasModuleSyntax reports whether a file looks like an ES module to the loader of
 // Tailwind 3.
-func HasModuleSyntax(src []byte) bool { return moduleSyntax.Match(src) }
+func HasModuleSyntax(src []byte) bool { return moduleSyntax.isIn(src) }
 
 // saysES is what Node looks for in the text of a CommonJS file to find the export __esModule,
 // or those of another file that this one passes on.
-var saysES = lazyregexp.New(`\bexports\s*(?:\.\s*|\[\s*["']|,\s*["'])__esModule|\bmodule\.exports\s*=\s*(?:require\b|\{[^{}]*__esModule)|__export(?:Star)?\(\s*require\b|\.\.\.\s*require\b`)
+var saysES = words{
+	{"exports", afterOther, lazyregexp.New(`^exports\s*(?:\.\s*|\[\s*["']|,\s*["'])__esModule`)},
+	{"module.exports", afterOther, lazyregexp.New(`^module\.exports\s*=\s*(?:require\b|\{[^{}]*__esModule)`)},
+	{"__export", afterAll, lazyregexp.New(`^__export(?:Star)?\(\s*require\b`)},
+	{"...", afterAll, lazyregexp.New(`^\.\.\.\s*require\b`)},
+}
 
 // SaysES reports whether an import of a CommonJS file can have the name __esModule in Node. It
 // does not if the file only gets that export when it runs, such as one that esbuild has made.
-func SaysES(src []byte) bool { return saysES.Match(src) }
+func SaysES(src []byte) bool { return saysES.isIn(src) }
 
 // IsForNode reports whether the loader of Tailwind 3 lets Node run a file, and
 // compiles it only if that fails.

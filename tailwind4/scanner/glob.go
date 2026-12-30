@@ -49,16 +49,24 @@ func compileGlob(glob string) (matches func(path string) bool, err error) {
 	if err != nil {
 		return nil, err
 	}
-	needs, text := "", "" // the longest text that each of its paths has
+	text := longestText(tokens)
+	return func(path string) bool {
+		// Nearly no path has the text, and looking for it takes a hundredth of the time
+		return strings.Contains(path, text) && re.MatchString(bytesAsRunes(path))
+	}, nil
+}
+
+// longestText returns the longest text that every path has that matches.
+func longestText(tokens []token) string {
+	longest, text := "", ""
 	for _, t := range tokens {
-		if text += t.text; t.text == "" {
+		if t.text == "" {
 			text = ""
-		}
-		if len(text) > len(needs) {
-			needs = text
+		} else if text += t.text; len(text) > len(longest) {
+			longest = text
 		}
 	}
-	return func(path string) bool { return strings.Contains(path, needs) && re.MatchString(bytesAsRunes(path)) }, nil
+	return longest
 }
 
 // simpleGlob does without a regular expression for a name, for a path, and for
@@ -96,14 +104,13 @@ func simpleGlob(tokens []token) func(path string) bool {
 		return nil
 	}
 	return func(path string) bool {
-		rest, ok := strings.CutSuffix(path, end) // most paths don't have it
-		if !ok {
-			return false
-		}
 		if anywhere {
-			rest = rest[strings.LastIndexByte(rest, '/')+1:]
+			path = path[strings.LastIndexByte(path, '/')+1:]
 		}
-		rest, ok = strings.CutPrefix(rest, start)
+		rest, ok := strings.CutPrefix(path, start)
+		if ok {
+			rest, ok = strings.CutSuffix(rest, end)
+		}
 		return ok && !strings.Contains(rest, "/")
 	}
 }

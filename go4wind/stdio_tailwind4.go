@@ -47,8 +47,7 @@ type nodeSheet struct {
 	findFile func(kind, name, base string) (string, error)
 
 	shared  *sharedModules
-	hasLock bool                         // of these, during a build
-	modules map[moduleFile]*loadedModule // those of this stylesheet
+	hasLock bool // of these, during a build
 }
 
 func (s *nodeSheet) compile(o tailwind4.Options) (*tailwind4.Compiler, error) {
@@ -116,7 +115,7 @@ func (s *stdio) builderFor(req stdioRequest) (b *Builder, done func()) {
 		// Vite only makes use of one in development, where nothing is optimized
 		o.SourceMap = key.webpack.SourceMap || key.bundler.sourceMap || key.vite.SourceMap && !o.isOptimized()
 		b = NewBuilder(o)
-		b.sheet = &nodeSheet{from: req.From, file: req.From, rebaseURLs: req.RebaseURLs, shared: &s.modules, modules: map[moduleFile]*loadedModule{}}
+		b.sheet = &nodeSheet{from: req.From, file: req.From, rebaseURLs: req.RebaseURLs, shared: &s.modules}
 		switch {
 		case req.Vite != nil:
 			b.sheet.tool, b.sheet.file, b.sheet.rebaseURLs = vite, filepath.FromSlash(req.Vite.File), true
@@ -126,7 +125,7 @@ func (s *stdio) builderFor(req stdioRequest) (b *Builder, done func()) {
 			b.sheet.tool, b.sheet.rebaseURLs = bundler, true
 		}
 	}
-	if len(b.sheet.modules) > 0 {
+	if len(b.modules) > 0 {
 		b.sheet.lockModules()
 	}
 	return b, func() {
@@ -145,7 +144,7 @@ func (s *stdio) builderFor(req stdioRequest) (b *Builder, done func()) {
 // thing after the other.
 type sharedModules struct {
 	sync.Mutex
-	loaded map[moduleFile]*loadedModule
+	loaded loadedModules
 }
 
 func (s *nodeSheet) lockModules() {

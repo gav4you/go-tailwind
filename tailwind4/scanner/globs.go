@@ -141,7 +141,7 @@ func (w *walk) whole(base, folder string, partial map[string]bool) (whole []stri
 // that has all of its files. It is normalizedSources.
 func Normalized(sources []tailwind4.Source, read func(name string) ([]byte, error)) []Glob {
 	var globs []Glob
-	for _, e := range readSources(sources, read) {
+	for _, e := range readSources(sources, rulesOnce(read)) {
 		switch e.kind {
 		case automatic, external:
 			globs = append(globs, Glob{e.base, "**/*"})
