@@ -16,7 +16,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { pathToFileURL } from 'node:url'
-import { FrontEnd } from './front-ends.mjs'
+import { FrontEnd, findVue } from './front-ends.mjs'
 import { buildProgram, remove, talk } from './node-builds.mjs'
 
 const [minutes = 1, seed = 1, only] = process.argv.slice(2).map(Number)
@@ -37,17 +37,19 @@ const LONGEST = NPM ? 5000 : 20000
 async function viteTool() {
   const vite = await import(process.env.VITE ? pathToFileURL(path.join(process.env.VITE, 'dist/node/index.js')) : 'vite')
   const { default: tailwindcss } = await import(NPM ? '@tailwindcss/vite' : pathToFileURL(written('', 'go4wind.mjs')))
-  const config = ({ root, kind }, build) => ({
+  const vue = await findVue(vite)
+  const config = ({ root, kind, hasVue, isVueFirst }, build, plugin) => ({
     root,
     configFile: false,
     envFile: false,
     logLevel: 'silent',
     css: { postcss: {}, modules: { generateScopedName: '[local]' } },
-    plugins: [tailwindcss({ command: program })],
+    plugins: [isVueFirst && hasVue && plugin(), tailwindcss({ command: program }), !isVueFirst && hasVue && plugin()],
     build: {
       minify: false,
       rollupOptions: {
         input: path.join(root, kind === 'link' ? 'index.html' : 'src/main.js'),
+        external: ['vue'],
         output: { entryFileNames: '[name].js', chunkFileNames: '[name].js', assetFileNames: '[name][extname]' },
       },
       ...build,
@@ -56,12 +58,13 @@ async function viteTool() {
   return {
     name: `Vite ${vite.version}`,
     kinds: NPM ? ['script', 'link'] : ['script', 'script', 'text', 'link'],
+    vue,
     async build(walk) {
-      const { output } = await vite.build(config(walk, { write: false }))
+      const { output } = await vite.build(config(walk, { write: false }, vue?.another)) // it must not know what the first one has read
       return Object.fromEntries(output.map(({ fileName, code, source }) => [fileName, code ?? source.toString()]))
     },
     async watch(walk) {
-      const watcher = await vite.build(config(walk, { watch: {} }))
+      const watcher = await vite.build(config(walk, { watch: {} }, vue?.plugin))
       watcher.on('event', ({ code, error }) => {
         if (code === 'START') walk.starts()
         if (code === 'ERROR') walk.fails(error.message)
@@ -110,6 +113,7 @@ function webpackTool(name, isPostCSS) {
     name: `${pack.rspackVersion ? `Rspack ${pack.rspackVersion}` : `webpack ${pack.version}`}${isPostCSS ? ' with PostCSS' : ''}`,
     kinds: ['script'],
     isWebpack: true,
+    isRspack: Boolean(pack.rspackVersion),
     isPostCSS,
     async build(walk) {
       const out = `${walk.folder}-new`
@@ -191,7 +195,8 @@ class Walk extends FrontEnd {
 
   async run() {
     const { r } = this
-    await this.create(this.tool.kinds, ['web/index.html'])
+    this.isVueFirst = r.chance(0.5)
+    await this.create(this.tool.kinds, ['web/index.html'], this.tool.vue)
     if (NPM) {
       const [from, to] = [path.join(import.meta.dirname, 'node_modules/tailwindcss'), path.join(this.root, 'node_modules/tailwindcss')]
       fs.mkdirSync(path.dirname(to))
@@ -229,6 +234,7 @@ class Walk extends FrontEnd {
     const time = Date.now() - start
     this.slowest = Math.max(this.slowest, time)
     this.note(`  after ${time} ms: ${want.mistake ? `a mistake: ${want.mistake.slice(0, 200)}` : 'the right files'}`)
+    if (this.tool.isRspack) await sleep(30) // it misses a file that is new in the build and gone right after it
   }
 
   isWrong(want) {

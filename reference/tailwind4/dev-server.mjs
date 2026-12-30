@@ -11,15 +11,17 @@
 import { execFile, spawn } from 'node:child_process'
 import { once } from 'node:events'
 import fs from 'node:fs'
+import net from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { pathToFileURL } from 'node:url'
-import { FrontEnd, sheetOf } from './front-ends.mjs'
+import { FrontEnd, findVue, sheetOf } from './front-ends.mjs'
 import { buildProgram, remove, talk } from './node-builds.mjs'
 
 const [minutes = 1, seed = 1, only] = process.argv.slice(2).map(Number)
 const vite = await import(process.env.VITE ? pathToFileURL(path.join(process.env.VITE, 'dist/node/index.js')) : 'vite')
+const vue = await findVue(vite)
 const program = buildProgram('-vite-plugin', 'go4wind.mjs')
 const plugin = fs.readFileSync(path.join(path.dirname(program), 'go4wind.mjs'))
 
@@ -87,10 +89,17 @@ async function startBrowser() {
   return { open, close }
 }
 
-/** What a page has: the text of a stylesheet that a script imports, and the rules of one that the page links to. */
+/**
+ * What a page has: the text of a stylesheet that a script imports, and the rules of one that the page links to. Also the rules
+ * of a style block, because Vue writes it in its own way, and for one that is scoped adds an attribute to each selector.
+ */
 const LOOK = `({
   styles: Object.fromEntries([
-    ...[...document.querySelectorAll('style[data-vite-dev-id]')].map((s) => [s.dataset.viteDevId.replace(/.*\\//, ''), s.textContent.trim()]),
+    ...[...document.querySelectorAll('style[data-vite-dev-id]')].map((s) => {
+      const [name, index] = s.dataset.viteDevId.replace(/.*\\//, '').split(/\\?vue&type=style&index=/)
+      if (!index) return [name, s.textContent.trim()]
+      return [name + (parseInt(index) ? ' ' + parseInt(index) : ''), [...s.sheet.cssRules].map((r) => r.cssText).join('\\n').replace(/\\[data-v-\\w+\\]/g, '')]
+    }),
     ...[...document.querySelectorAll('link[rel=stylesheet]')].map((l) => [l.href.replace(/.*\\/|\\?.*/g, ''), l.sheet && [...l.sheet.cssRules].map((r) => r.cssText).join('\\n')]),
     ...Object.entries(window.texts ?? {}),
   ]),
@@ -115,6 +124,16 @@ import.meta.hot.accept()
 addEventListener('load', () => import.meta.hot.send('loaded', location.search))
 `
 
+/** A port that is free. Vite would count up from 5173, and then another walk could take the port of a server that starts again. */
+async function freePort() {
+  const server = net.createServer().listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  const { port } = server.address()
+  server.close()
+  await once(server, 'close')
+  return port
+}
+
 // ---- a walk ----
 
 /** The part of Vite's config that the walks need, by number of the walk. */
@@ -138,8 +157,12 @@ class Walk extends FrontEnd {
         const link = this.kind === 'link' ? '<link rel="stylesheet" href="/src/app.css">' : ''
         return `<!doctype html><html><head><script type="module" src="/connect.js"></script>${link}<script type="module" src="/src/main.js"></script></head><body class="${this.classes()}"></body></html>\n`
       }
-      case 'vite.config.js':
-        return `import tailwindcss from './go4wind.mjs'\nexport default {\n  css: { postcss: {}, modules: { generateScopedName: '[local]' } },\n  plugins: [tailwindcss({ command: ${JSON.stringify(program)} }), go4windTests[${this.number}]],\n}\n// ${this.r.upTo(999)}\n`
+      case 'vite.config.js': {
+        const plugins = [`tailwindcss({ command: ${JSON.stringify(program)} })`, `go4windTests[${this.number}]()`]
+        if (this.isVueFirst) plugins.reverse()
+        const alias = this.hasVue ? `  resolve: { alias: { vue: ${JSON.stringify(vue.file)} } },\n` : ''
+        return `import tailwindcss from './go4wind.mjs'\nexport default {\n${alias}  css: { postcss: {}, modules: { generateScopedName: '[local]' } },\n  plugins: [${plugins.join(', ')}],\n}\n// ${this.r.upTo(999)}\n`
+      }
     }
     return super.text(name)
   }
@@ -152,7 +175,8 @@ class Walk extends FrontEnd {
   async beforeSave(name) {
     // Vite does not notice a file that is saved again within 50 ms after it noticed the last time. And
     // that can take 100 ms, when a new file got the name of the old one
-    await sleep(Math.max(0, (this.savedAt.get(name) ?? 0) + 170 - Date.now()))
+    const ms = (this.savedAt.get(name) ?? 0) + 170 - Date.now()
+    if (ms > 0) await sleep(ms) // without any, files are saved as fast as Git does that
     this.savedAt.set(name, Date.now())
     this.changes()
     if (this.server && this.isWatched(name)) this.unseen.set(name, Date.now())
@@ -183,14 +207,15 @@ class Walk extends FrontEnd {
 
   async run() {
     const { r } = this
-    tests[this.number] = { name: 'test', configureServer: (server) => this.watch(server) }
-    await this.create(['script', 'script', 'script', 'link', 'text'], ['web/go4wind.mjs', 'web/connect.js', 'web/vite.config.js', 'web/index.html', 'web/second.html'])
+    tests[this.number] = () => [this.hasVue && vue.plugin(), { name: 'test', configureServer: (server) => this.watch(server) }]
+    this.isVueFirst = r.chance(0.5)
+    await this.create(['script', 'script', 'script', 'link', 'text'], ['web/go4wind.mjs', 'web/connect.js', 'web/vite.config.js', 'web/index.html', 'web/second.html'], vue)
     this.server = await vite.createServer({
       root: this.root,
       configFile: path.join(this.root, 'vite.config.js'),
       envFile: false,
       logLevel: 'silent',
-      server: { host: '127.0.0.1', port: 0 },
+      server: { host: '127.0.0.1', port: await freePort(), fs: { strict: false } }, // Vue is in another folder
       optimizeDeps: { noDiscovery: true },
     })
     try {
@@ -283,17 +308,29 @@ class Walk extends FrontEnd {
     ])
   }
 
-  /** What a new build gives. */
+  /** What a new build gives. The rules are those of style blocks. */
   async build() {
-    const want = { styles: {}, texts: {} }
-    await Promise.all(
-      this.sheets.map(async (name) => {
-        const args = ['-input', `src/${name}`]
-        const [error, css, messages] = await new Promise((resolve) => execFile(program, args, { cwd: this.root, maxBuffer: 1e9 }, (...all) => resolve(all)))
+    const want = { styles: {}, texts: {}, rules: {} }
+    const run = (args, input) =>
+      new Promise((resolve) => {
+        const child = execFile(program, args, { cwd: this.root, maxBuffer: 1e9 }, (error, out, messages) => resolve({ error, out, messages }))
+        child.stdin.end(input)
+      })
+    const isUsed = (name) => name !== 'app.css' || !this.kind.endsWith('App.vue') || this.texts.some((text) => sheetOf(text) === name)
+    await Promise.all([
+      ...this.sheets.filter(isUsed).map(async (name) => {
+        const { error, out, messages } = await run(['-input', `src/${name}`])
         if (error) want.mistake = messages.trim()
-        else want.styles[name] = want.texts[name] = css.trim()
+        else want.styles[name] = want.texts[name] = out.trim()
       }),
-    )
+      ...this.blocks().map(async ({ name, css, file }) => {
+        const from = path.join(this.folder, file)
+        const { out } = await run(['-stdio'], JSON.stringify({ id: 1, css, from, dir: this.root, webpack: { file: from } }))
+        const answer = JSON.parse(out)
+        if (answer.error) want.mistake = answer.error.reason
+        else want.rules[name] = answer.unchanged ? css : answer.css
+      }),
+    ])
     return want
   }
 
@@ -303,6 +340,7 @@ class Walk extends FrontEnd {
     const want = await this.build()
     this.isMistaken = Boolean(want.mistake)
     if (this.kind === 'link' && !want.mistake) want.styles['app.css'] = await this.rules(want.styles['app.css'])
+    for (const name in want.mistake ? {} : want.rules) want.styles[name] = await this.rules(want.rules[name])
     for (const [i, page] of this.pages.entries()) {
       for (;;) {
         const is = (await page.run(LOOK).catch(() => {})) ?? {}
@@ -364,11 +402,13 @@ class Walk extends FrontEnd {
     }
   }
 
-  isWrong({ styles, mistake, isConnected }, want) {
+  isWrong({ styles, mistake, isConnected, parts }, want) {
     if (!isConnected) return 'the page is still loading'
     if (want.mistake) return mistake ? '' : 'the page shows no mistake'
     if (mistake) return 'the page shows a mistake'
-    for (const name of [...this.sheets.slice(this.kind === 'text' ? 1 : 0), ...this.texts]) {
+    // The page has a component that lazy.js imports as soon as someone needs that
+    const blocks = this.host !== 'lazy.js' || parts?.['lazy.js'] ? Object.keys(want.rules) : []
+    for (const name of [...this.sheets.slice(this.kind === 'text' || this.kind.endsWith('App.vue') ? 1 : 0), ...this.texts, ...blocks]) {
       if (styles[name] == null) return `the page has no ${name}`
       if (styles[name] !== (want.styles[name] ?? want.texts[sheetOf(name)])) return `the page has another ${name}`
     }

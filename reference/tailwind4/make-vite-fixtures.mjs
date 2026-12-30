@@ -240,6 +240,90 @@ async function mendFiles(plugin, kind) {
   return out
 }
 
+/**
+ * A plugin that makes modules of components as the one for Vue does: the styles are modules of their own, an update has only
+ * the parts that are new, and it stops if a page asks for styles that are gone. Both can take a while.
+ */
+function components(waits) {
+  const texts = new Map(), last = new Map()
+  const textOf = (file) => texts.get(file) ?? texts.set(file, fs.readFileSync(file, 'utf8')).get(file)
+  const split = (id) => id?.match(/^(.*\.vue)\?vue&type=style&index=(\d)/)?.slice(1) ?? []
+  return {
+    name: 'components',
+    resolveId: (id) => (split(id).length ? id : undefined),
+    async load(id) {
+      const [file, index] = split(id)
+      if (!file) return
+      const css = textOf(file).split('<style>')[Number(index) + 1]
+      if (!css) throw new Error('these styles are gone')
+      await sleep(waits.load)
+      return css
+    },
+    transform(text, id) {
+      if (!id.endsWith('.vue')) return
+      for (const map of [texts, last]) map.set(id, text)
+      const names = text.split('<style>').slice(1).map((_, i) => `${id}?vue&type=style&index=${i}&lang.css`)
+      return names.map((name) => `import ${JSON.stringify(name)}\n`).join('') + 'import.meta.hot.accept()'
+    },
+    async handleHotUpdate({ file, modules, read }) {
+      if (!file.endsWith('.vue')) return
+      const text = await read()
+      await sleep(waits.update)
+      const [[template, ...before], [newTemplate, ...after]] = [last.get(file), text].map((text) => text.split('<style>'))
+      last.set(file, text)
+      texts.delete(file)
+      const isNew = (index) => (index ? after[index] && after[index] !== before[index] : newTemplate !== template || after.length < before.length)
+      return modules.filter(({ id }) => !id || isNew(split(id)[1])) // those without an id are for stylesheets with classes from the file
+    },
+  }
+}
+
+/** Saves components while a page has them open. Returns what Vite tells the page after each save, and what it has then. */
+async function saveComponents(plugin) {
+  const main = '<style>@import "tailwindcss" source(none); @source "./App.vue"; @source "./*.html";'
+  const styles = (css) => `<style>@reference "tailwindcss"; .x { ${css} }`
+  const slow = '<style>@import "tailwindcss/utilities" source(none); @source inline("m-[{1..30000}px]"); .x { top: 2px }'
+  const folder = write({ 'main.js': 'import "./App.vue"\nimport "./Part.vue"', 'App.vue': main, 'Part.vue': styles('top: 1px') })
+  const waits = {}, told = [], has = new Map(), out = []
+  const server = await vite.createServer(settings(folder, {}, { plugins: [components(waits), plugin], server: { middlewareMode: true, watch: null, ws: false }, optimizeDeps: { noDiscovery: true }, appType: 'custom' }))
+  const { client } = server.environments
+  const [app, part] = ['App', 'Part'].map((name) => `/${name}.vue?vue&type=style&index=0&lang.css`)
+  const load = async (url) => {
+    const code = await client.transformRequest(url).then(({ code }) => code, (e) => (e.message.includes('gone') ? e.message : 'a mistake'))
+    has.set(url, code.match(/^these.*|^a mistake$|(?<=\.)m-\d|(?<=top: )\dpx/g)) // a page has what comes last
+  }
+  for (const url of ['/main.js', '/App.vue', '/Part.vue', app, part]) await load(url)
+  client.hot.send = ({ updates }) => {
+    told.push(updates.map(({ path }) => path.replace(/\?.*/, ' has styles')).join(', '))
+    for (const { path } of updates) load(path)
+  }
+  const steps = [
+    ['App.vue', `m-1${main}`],
+    ['Part.vue', slow, { rest: 50 }],
+    ['Part.vue', styles('top: 3px')], // the answer for this one comes first
+    ['Part.vue', styles('top: 4px'), { load: 100, update: 50 }], // the page asks before the new ones are read, because of another file
+    ['Part.vue', styles('top: 5px'), { isSameTime: true }], // up to version 6, that of another file can have the same address
+    ['Part.vue', styles('@apply nothing-here')],
+    ['new.html', 'm-2'],
+    ['App.vue', `m-3${main}`],
+    ['Part.vue', `new ${styles('@apply nothing-here')}`],
+    ['Part.vue', '', { isSameTime: true }],
+  ]
+  for (const [name, text, { rest = 1000, isSameTime, ...wait } = {}] of steps) {
+    const file = path.join(folder, name), event = fs.existsSync(file) ? 'change' : 'add'
+    Object.assign(waits, { load: 0, update: 0 }, wait)
+    if (isSameTime) (await client.moduleGraph.getModuleByUrl(part)).lastHMRTimestamp = Date.now() + 1000
+    fs.writeFileSync(file, text)
+    server.watcher.emit(event, vite.normalizePath(file))
+    if (wait.update) sleep(20).then(() => load(part))
+    await sleep(rest)
+    if (rest === 1000) out.push(`${name}: ${told.splice(0).join('; ')}. The page has ${has.get(app)} and ${has.get(part)}`)
+  }
+  await server.close()
+  fs.rmSync(folder, { recursive: true })
+  return out
+}
+
 /** Saves a file in one step. A watcher can hear twice of a file that is emptied and then written. */
 function save(file, text) {
   const { size } = fs.statSync(file, { throwIfNoEntry: false }) ?? {}
@@ -482,14 +566,28 @@ if (parts) {
     'no folder: 1 build, a mistake',
     'nothing: 0 build, a mistake',
   ]
-  const [added, watched, watchedMore, ...watchedBoth] = await Promise.all([
+  const styles = ['App', 'Part'].map((name) => `/${name}.vue has styles`)
+  const saved = [
+    `App.vue: ${styles[0]}, /App.vue. The page has m-1 and 1px`,
+    `Part.vue: ${styles[1]}; ${styles[1]}. The page has m-1 and 3px`,
+    `Part.vue: ${styles[1]}. The page has m-1 and 4px`,
+    `Part.vue: ${styles[1]}; ${styles[1]}. The page has m-1 and 5px`,
+    `Part.vue: ${styles[1]}. The page has m-1 and a mistake`,
+    `new.html: ${styles[0]}; ${styles[1]}. The page has m-1,m-2 and a mistake`,
+    `App.vue: ${styles[0]}, ${styles[1]}, /App.vue. The page has m-2,m-3 and a mistake`,
+    `Part.vue: ${styles[1]}, /Part.vue. The page has m-2,m-3 and a mistake`,
+    'Part.vue: /Part.vue. The page has m-2,m-3 and a mistake',
+  ]
+  const [added, components, watched, watchedMore, ...watchedBoth] = await Promise.all([
     addFiles(go4wind()),
+    saveComponents(go4wind()),
     buildAndWatch(go4wind()),
     buildAndMiss(go4wind()),
     buildBothAndWatch(go4wind(), false),
     buildBothAndWatch(go4wind(), true),
   ])
   check('new files in the dev server', wanted, added)
+  check('components in the dev server', saved, components)
   check('vite build --watch', built, watched)
   check('vite build --watch, and what Vite does not hear of', missed, watchedMore)
   check('vite build --watch with two builds', [builtBoth, builtBoth], watchedBoth)

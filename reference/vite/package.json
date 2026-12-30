@@ -1,10 +1,14 @@
 {
   "name": "go4wind-reference-vite",
   "private": true,
-  "description": "Older versions of Vite, which many front ends still have",
+  "description": "Older versions of Vite, which many front ends still have, and Vue with its plugin. The newest one stops with an error in Vite 5",
   "dependencies": {
+    "@vitejs/plugin-vue": "6.1.2",
+    "plugin-vue5": "npm:@vitejs/plugin-vue@6.1.0",
+    "vite": "8.4.6",
     "vite5": "npm:vite@5.4.21",
     "vite6": "npm:vite@6.4.6",
-    "vite7": "npm:vite@7.3.8"
+    "vite7": "npm:vite@7.3.8",
+    "vue": "3.5.48"
   }
 }
