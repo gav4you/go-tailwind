@@ -69,6 +69,7 @@ func TestExportsTogether(t *testing.T) {
 		{"import * as m from './list.cjs'\nlet x\ntry { x = [...m] } catch { x = 'none' }\nexport default { x }", `everything that "./list.cjs" exports, together,`},
 		{"const m = require('./function.cjs')\nmodule.exports = { x: m + '' }", "the text of a function"},
 		{"import m from './function.cjs'\nexport default { x: Object.getOwnPropertyNames(m).join() }", "length,name,arguments,caller,prototype"},
+		{"const m = require('./object.cjs')\nmodule.exports = { x: [m.a, m.default.a, m.__esModule, m.b].join() }", "1,1,true,"},
 	} {
 		name := "/p/tailwind.config.mjs"
 		first := "import './empty'\n" // which Node has no file for, so jiti runs this one
@@ -81,6 +82,7 @@ func TestExportsTogether(t *testing.T) {
 			"/p/both.cjs":     "module.exports = { a: 1, default: { a: 2 } }",
 			"/p/list.cjs":     "module.exports = [1, 2]",
 			"/p/function.cjs": "module.exports = function (a) { return a }",
+			"/p/object.cjs":   "module.exports = { a: 1 }",
 			"/p/names.mjs":    "export const a = 1",
 		})}
 		got := ""

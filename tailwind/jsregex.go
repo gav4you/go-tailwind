@@ -38,6 +38,8 @@ type jsRegex struct {
 	start   bool      // it can only match at the start: `^` or the y flag
 	names   []string  // of the groups by number, nil when none has one
 	inexact bool      // a group is in a lookbehind, which JavaScript goes through from its end
+	quick   *jsQuick  // another way to look for it in a text of ASCII, or nil
+	text    string    // that every match has in it, or ""
 	free    sync.Pool // states that matchAllUnits can use again
 	last    *reState  // the one of a config's last search, see jsSearch
 }
@@ -185,7 +187,10 @@ func compileJSRegexFlags(src, flags string) (*jsRegex, error) {
 	}
 	c := &reCompiler{size: reSize{groups: p.groups + 1}}
 	m := c.guard(n, anything, func(s *reState, i int) bool { s.end = i; return true })
-	re := &jsRegex{m: m, size: c.size, src: src, flags: f, start: f.sticky || startsAtBOL(n), inexact: p.behind}
+	re := &jsRegex{m: m, size: c.size, src: src, flags: f, start: f.sticky || startsAtBOL(n), inexact: p.behind, text: sureText(n)}
+	if !re.start {
+		re.quick = quickOf(n)
+	}
 	if len(p.names) > 0 {
 		re.names = make([]string, p.groups+1)
 		for name, group := range p.names {
