@@ -119,15 +119,20 @@ func (d *driver) eval(script string) {
 	}
 }
 
+// tap puts a finger on an element and lifts it again. The command for a click is not enough in
+// Safari on an iPhone: a script gives the focus then, and for that Safari never zooms in.
 func (d *driver) tap(selector string) error {
 	var element map[string]string
 	if err := d.do("POST", "/element", map[string]any{"using": "css selector", "value": selector}, &element); err != nil {
 		return err
 	}
-	for _, id := range element {
-		return d.do("POST", "/element/"+id+"/click", map[string]any{}, nil)
-	}
-	return nil
+	finger := map[string]any{"type": "pointer", "id": "finger", "parameters": map[string]any{"pointerType": "touch"}, "actions": []any{
+		map[string]any{"type": "pointerMove", "duration": 0, "origin": element, "x": 0, "y": 0},
+		map[string]any{"type": "pointerDown", "button": 0},
+		map[string]any{"type": "pause", "duration": 60},
+		map[string]any{"type": "pointerUp", "button": 0},
+	}}
+	return d.do("POST", "/actions", map[string]any{"actions": []any{finger}}, nil)
 }
 
 func main() {
