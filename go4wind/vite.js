@@ -50,7 +50,7 @@ export default (options = {}) => {
   let lookTime = 10 // about how long one look for other classes takes
   const missed = new Map() // the date of each file that was saved while it was not watched
   const isWatched = ({ meta }) => config.command === 'build' && meta?.watchMode
-  return plugin({
+  const stylesheets = plugin({
     name: 'go4wind',
     enforce: 'pre',
     configResolved(resolved) {
@@ -156,6 +156,24 @@ export default (options = {}) => {
       lookLater(1000) // in SvelteKit it is the one for the browser, and that for the server stays open
     },
   })
+  // Svelte's plugin has the styles of a component from the last time that it read that. If several files are
+  // saved at once, a page can ask for them before it does that again, and Vite would keep the old ones
+  const components = plugin({
+    name: 'go4wind:components',
+    enforce: 'post',
+    apply: 'serve',
+    ['trans' + 'form']: {
+      ['fil' + 'ter']: { id: /\.svelte$/ },
+      async handler(_, id) {
+        const { name, moduleGraph, pluginContainer } = this.environment ?? {}
+        for (const module of (id.endsWith('.svelte') && moduleGraph?.getModulesByFile(id)) || []) {
+          const styles = isStylesheet(module.id) && (await pluginContainer.load(module.id))
+          if (styles && styles.code !== runs.get(`${name} ${module.id}`)?.text) moduleGraph.invalidateModule(module)
+        }
+      },
+    },
+  })
+  return [stylesheets, components]
 
   // lastRun returns the last build of a stylesheet with its answer. When several files are saved at the
   // same moment, a page asks for one more than once. The older answer can come last, and would stay
@@ -248,6 +266,14 @@ export default (options = {}) => {
     for (const module of new Set([...modules, ...mistaken(environment)].flatMap(knownTo))) environment.reloadModule(module)
   }
 
+  // reloadLater has the open pages load stylesheets again after Vite has told them of the other modules.
+  // That can take a while, because some plugins build the modules before
+  async function reloadLater(environment, modules, others, timestamp) {
+    const isTold = ({ lastHMRTimestamp }) => lastHMRTimestamp >= timestamp
+    for (let ms = 0; ms < 1000 && others.length && !others.some(isTold); ms += 5) await sleep(5)
+    reload(environment, modules)
+  }
+
   // watchOthers has Vite watch the new files that are not in its folder. It does so itself only
   // when it builds a stylesheet
   function watchOthers(files, before) {
@@ -310,8 +336,14 @@ export default (options = {}) => {
     // For HTML, Vite loads the pages at that address again, but not if a stylesheet is named with it
     if (file.endsWith('.html')) return reload(environment, found)
     found.push(...mistaken(environment))
-    if (found.length) {
-      const all = [...found.flatMap(knownTo), ...modules]
+    // If there are styles of a component among them, Svelte's plugin takes the changed file for that component.
+    // So these come later, if Vite does not find them itself
+    const isOther = (module) => isSvelte(module) && !module.id.startsWith(`${file}?`)
+    const isKnown = (module) => modules.some(({ importers, isSelfAccepting }) => importers.has(module) && isSelfAccepting !== undefined)
+    const later = found.filter((module) => isOther(module) && !isKnown(module))
+    const all = [...found.filter((module) => !isOther(module)).flatMap(knownTo), ...modules]
+    if (later.length) reloadLater(environment, later, all, timestamp)
+    if (all.length > modules.length) {
       // Up to version 6 it can miss that a page has to load again, if it doesn't start at the module where that is clear
       const end = all.map((module) => endOf(module)).find(Boolean)
       return [...new Set([end ?? all[0], ...all])]
@@ -341,6 +373,8 @@ const knownTo = (module) => (module.isSelfAccepting === undefined ? [...module.i
 // imports one that the page links to, but its type is css
 const isUsed = (module) => Boolean(isBuilt(module) ?? (module?.importers.size || module?.type === 'css')) && isThere(module.id)
 const isBuilt = (module) => module?.transformResult ?? module?.ssrTransformResult // in Vite 5, the latter is the server's
+
+const isSvelte = ({ id }) => /[?&]svelte\b/.test(id)
 
 const fileOf = (id) => path.resolve(id.replace(/\?.*$/, ''))
 

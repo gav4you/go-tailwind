@@ -16,7 +16,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { pathToFileURL } from 'node:url'
-import { FrontEnd, findVue } from './front-ends.mjs'
+import { FrontEnd, findFrameworks } from './front-ends.mjs'
 import { buildProgram, remove, talk } from './node-builds.mjs'
 
 const [minutes = 1, seed = 1, only] = process.argv.slice(2).map(Number)
@@ -37,19 +37,19 @@ const LONGEST = NPM ? 5000 : 20000
 async function viteTool() {
   const vite = await import(process.env.VITE ? pathToFileURL(path.join(process.env.VITE, 'dist/node/index.js')) : 'vite')
   const { default: tailwindcss } = await import(NPM ? '@tailwindcss/vite' : pathToFileURL(written('', 'go4wind.mjs')))
-  const vue = await findVue(vite)
-  const config = ({ root, kind, hasVue, isVueFirst }, build, plugin) => ({
+  const frameworks = await findFrameworks(vite)
+  const config = ({ root, kind, isLast }, build, plugin) => ({
     root,
     configFile: false,
     envFile: false,
     logLevel: 'silent',
     css: { postcss: {}, modules: { generateScopedName: '[local]' } },
-    plugins: [isVueFirst && hasVue && plugin(), tailwindcss({ command: program }), !isVueFirst && hasVue && plugin()],
+    plugins: [isLast && plugin?.(), tailwindcss({ command: program }), !isLast && plugin?.()],
     build: {
       minify: false,
       rollupOptions: {
         input: path.join(root, kind === 'link' ? 'index.html' : 'src/main.js'),
-        external: ['vue'],
+        external: /^(vue|svelte)(\/|$)/,
         output: { entryFileNames: '[name].js', chunkFileNames: '[name].js', assetFileNames: '[name][extname]' },
       },
       ...build,
@@ -58,13 +58,13 @@ async function viteTool() {
   return {
     name: `Vite ${vite.version}`,
     kinds: NPM ? ['script', 'link'] : ['script', 'script', 'text', 'link'],
-    vue,
+    frameworks,
     async build(walk) {
-      const { output } = await vite.build(config(walk, { write: false }, vue?.another)) // it must not know what the first one has read
+      const { output } = await vite.build(config(walk, { write: false }, frameworks[walk.framework]?.another)) // it must not know what the first one has read
       return Object.fromEntries(output.map(({ fileName, code, source }) => [fileName, code ?? source.toString()]))
     },
     async watch(walk) {
-      const watcher = await vite.build(config(walk, { watch: {} }, vue?.plugin))
+      const watcher = await vite.build(config(walk, { watch: {} }, frameworks[walk.framework]?.plugin))
       watcher.on('event', ({ code, error }) => {
         if (code === 'START') walk.starts()
         if (code === 'ERROR') walk.fails(error.message)
@@ -195,8 +195,8 @@ class Walk extends FrontEnd {
 
   async run() {
     const { r } = this
-    this.isVueFirst = r.chance(0.5)
-    await this.create(this.tool.kinds, ['web/index.html'], this.tool.vue)
+    this.isLast = r.chance(0.5) // the plugin that is tested
+    await this.create(this.tool.kinds, ['web/index.html'], this.tool.frameworks ?? {})
     if (NPM) {
       const [from, to] = [path.join(import.meta.dirname, 'node_modules/tailwindcss'), path.join(this.root, 'node_modules/tailwindcss')]
       fs.mkdirSync(path.dirname(to))

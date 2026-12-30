@@ -13,6 +13,9 @@ import { random } from '../fuzz/random.mjs'
 const PARTS = ['parts/base.css', 'parts/new.css', 'b.css']
 const SCRIPTS = ['plugin.js', 'config.js', 'values.js']
 
+/** How a component can have the main stylesheet: its text, its import, or the name of its file. */
+const KINDS = { vue: ['in App', 'imported by App', 'src of App'], svelte: ['in App', 'imported by App'] }
+
 const NAMES = ['b.html', 'c.html', 'c.vue', 'd.vue', 'b.js', 'd.js', 'e.templ', 'c.templ', 'f.md', 'a b.html', '[id].vue', 'é.html', '(g)/g.vue', '$r.js']
 
 /**
@@ -36,20 +39,53 @@ async function attempt(change) {
 export const sheetOf = (name) => name.split(' ')[0]
 
 /**
- * Vue and its plugin for a version of Vite, if `npm ci` in reference/vite has installed them: the module of the
- * plugin, a second one with a memory of its own, and the file with Vue for a page.
+ * What components can be written in, by the extension of their files, if `npm ci` in reference/vite has installed it:
+ * functions for the plugin and for one with a memory of its own, and the files with what a page needs of it.
  */
-export async function findVue({ version }) {
-  const require = createRequire(new URL('../vite/package.json', import.meta.url))
-  let file
-  try {
-    file = path.join(path.dirname(require.resolve('vue/package.json')), 'dist/vue.runtime.esm-bundler.js')
-  } catch {
-    return
+export async function findFrameworks(vite) {
+  const found = {}
+  for (const [name, find] of Object.entries({ vue: findVue, svelte: findSvelte })) {
+    try {
+      const framework = await find(vite)
+      if (framework) found[name] = framework
+    } catch (error) {
+      if (error.code !== 'MODULE_NOT_FOUND') throw error
+    }
   }
+  return found
+}
+
+async function findVue({ version, normalizePath }) {
+  const require = createRequire(new URL('../vite/package.json', import.meta.url))
+  const file = path.join(path.dirname(require.resolve('vue/package.json')), 'dist/vue.runtime.esm-bundler.js')
   const url = pathToFileURL(require.resolve(version.startsWith('5.') ? 'plugin-vue5' : '@vitejs/plugin-vue')).href
   const [{ default: plugin }, { default: another }] = await Promise.all([import(url), import(`${url}?another`)])
-  return { plugin, another, file: file.replaceAll('\\', '/') }
+  return { plugin, another, files: { vue: normalizePath(file) } }
+}
+
+/** Each version of Svelte's plugin is for one version of Vite. What a page needs of Svelte is in some hundred files, so they are put together before. */
+async function findSvelte({ version, build, normalizePath }) {
+  const require = createRequire(new URL('../vite/package.json', import.meta.url))
+  const from = path.dirname(require.resolve('svelte/package.json'))
+  const at = path.join(from, '../@sveltejs/vite-plugin-svelte')
+  const [{ exports }, { peerDependencies }] = [from, at].map((folder) => JSON.parse(fs.readFileSync(path.join(folder, 'package.json'), 'utf8')))
+  if (!peerDependencies.vite.includes(`^${parseInt(version)}.`)) return
+  const { svelte } = await import(pathToFileURL(path.join(at, 'src/index.js')).href)
+  const { compile } = await import(pathToFileURL(path.join(from, 'src/compiler/index.js')).href)
+
+  const names = ['svelte', ...['client', 'disclose-version', 'flags/legacy', 'init-operations'].map((name) => `svelte/internal/${name}`)] // what components import
+  const outDir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'svelte-')))
+  process.on('exit', () => fs.rmSync(outDir, { recursive: true, force: true }))
+  const entry = {}, files = {}
+  for (const name of names) {
+    const { browser, default: file } = exports[name.replace('svelte', '.')]
+    entry[name.replaceAll('/', '-')] = path.join(from, browser ?? file)
+    files[name] = normalizePath(path.join(outDir, `${name.replaceAll('/', '-')}.js`))
+  }
+  process.env.NODE_ENV ??= 'development' // or the build leaves another one behind, with which Svelte's plugin updates no page
+  await build({ root: from, configFile: false, envFile: false, logLevel: 'silent', build: { outDir, minify: false, lib: { entry, formats: ['es'], fileName: (_, name) => `${name}.js` } } })
+  const plugin = () => svelte({ configFile: false, prebundleSvelteLibraries: false })
+  return { plugin, another: plugin, files, compile }
 }
 
 export class FrontEnd {
@@ -58,22 +94,24 @@ export class FrontEnd {
   }
 
   /** Creates it in a new folder, with more files and with a page that has the stylesheet in one of some ways. */
-  async create(kinds, more, hasVue) {
+  async create(kinds, more, frameworks) {
     const { r } = this
     this.folder = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'front-end-')))
     this.root = path.join(this.folder, 'web')
     this.isOutside = r.chance(0.5)
-    this.hasVue = Boolean(hasVue && r.chance(0.35))
-    // Some components have the main stylesheet: its text, or the name of the file
-    this.kind = this.hasVue && r.chance(0.4) ? r.pick(['in App.vue', 'imported by App.vue', 'src of App.vue']) : r.pick(kinds)
-    this.host = this.kind.endsWith('App.vue') ? 'main.js' : r.pick(['main.js', 'one.js', 'lazy.js']) // which script has App.vue
+    this.framework = (r.chance(0.35) && r.pick(Object.keys(frameworks))) || ''
+    this.compile = frameworks[this.framework]?.compile
+    this.app = `App.${this.framework}`
+    this.part = `Part.${this.framework}`
+    this.kind = this.framework && r.chance(0.4) ? r.pick(KINDS[this.framework]) : r.pick(kinds)
+    this.host = this.kind.endsWith('App') ? 'main.js' : r.pick(['main.js', 'one.js', 'lazy.js']) // which script has the components
     this.owner = r.pick(['', '', '', 'main.js', 'one.js']) // which script has the CSS module
     this.sheets = ['app.css', ...(r.chance(0.3) ? ['other.css'] : []), ...(this.owner ? ['tile.module.css'] : [])]
     this.texts = ['app.css in one.js', 'other.css in main.js', 'other.css in one.js'].filter((name) => r.chance(0.15) && kinds.includes('text') && this.sheets.includes(sheetOf(name)))
     if (this.kind === 'text') this.texts.push('app.css in main.js')
     const files = ['.gitignore', ...more, 'web/src/main.js', 'web/src/one.js', 'web/src/lazy.js']
     for (const name of [...PARTS, ...SCRIPTS]) if (r.chance(0.4)) files.push(`web/src/${name}`)
-    if (this.hasVue) files.push(...(r.chance(0.5) ? ['web/src/Part.vue'] : []), 'web/src/App.vue')
+    if (this.framework) files.push(...(r.chance(0.5) ? [`web/src/${this.part}`] : []), `web/src/${this.app}`)
     if (r.chance(0.5)) files.push('web/src/a.html')
     if (this.isOutside && r.chance(0.8)) files.push('views/home.templ')
     for (const name of [...files, ...this.sheets.map((name) => `web/src/${name}`)]) await this.save(name)
@@ -147,8 +185,8 @@ export class FrontEnd {
         return this.mistake(0.1) ? 'module.exports = nothing()\n' : `module.exports = { theme: { extend: { colors: { config: '#${this.color()}' } } } }\n`
       case 'values.js':
         return `exports.size = '${r.upTo(99)}px'\n`
-      case 'App.vue':
-      case 'Part.vue':
+      case this.app:
+      case this.part:
         return this.component(base)
       case 'main.js': {
         const lines = ["import './one.js'", "window.lazy = () => import('./lazy.js')"]
@@ -191,16 +229,22 @@ export class FrontEnd {
 
   /** The lines of a script for the component that it shows. */
   appIn(script) {
-    if (!this.hasVue || script !== this.host) return []
-    return ["import { createApp } from 'vue'", "import App from './App.vue'", "createApp(App).mount(document.createElement('div'))"]
+    if (!this.framework || script !== this.host) return []
+    const lines = {
+      vue: ["import { createApp } from 'vue'", "createApp(App).mount(document.createElement('div'))"],
+      svelte: ["import { mount } from 'svelte'", "mount(App, { target: document.createElement('div') })"],
+    }
+    return [`import App from './${this.app}'`, ...lines[this.framework]]
   }
 
-  /** The text of a component of Vue with styles of its own. Now and then only one part of it is new. */
+  /** The text of a component with styles of its own. Now and then only one part of it is new. */
   component(name) {
     const { r } = this
-    const isApp = name === 'App.vue'
+    const isApp = name === this.app
+    const isMain = isApp && this.kind.endsWith('App')
+    const isSvelte = this.framework === 'svelte' // it has one style block at most, and takes out rules that its template does not use
     const last = this.components.get(name)
-    const it = { ...(last ?? { isScoped: r.chance(0.5), n: r.upTo(2), hasPart: isApp && this.files.has('web/src/Part.vue') }) }
+    const it = { ...(last ?? { isScoped: r.chance(0.5) && !isSvelte, n: isSvelte ? r.upTo(1) : r.upTo(2), hasPart: isApp && this.files.has(`web/src/${this.part}`) }) }
     const what = last?.styles ? r.pick(['template', 'styles', 'all']) : 'all'
     if (what !== 'styles') it.classes = this.classes()
     if (what !== 'template') {
@@ -209,24 +253,38 @@ export class FrontEnd {
       const one = () => {
         const more = r.chance(0.3) && !isScoped ? ` hover:m-${r.upTo(9)}` : '' // Vue writes nested rules in another way if they are scoped
         const mistake = this.host !== 'lazy.js' && this.mistake(0.05) ? ' nothing-1' : ''
-        return `<style${isScoped ? ' scoped' : ''}>\n@reference "./app.css";\n.${name.slice(0, -4).toLowerCase()} { @apply ${r.pick(['p', 'm', 'w'])}-${r.upTo(99)}${more}${mistake};${color} }\n</style>\n`
+        return `<style${isScoped ? ' scoped' : ''}>\n@reference "./app.css";\n.own { @apply ${r.pick(['p', 'm', 'w'])}-${r.upTo(99)}${more}${mistake};${color} }\n</style>\n`
       }
-      it.styles = Array.from({ length: it.n }, one)
-      if (isApp && this.kind === 'in App.vue') it.styles.unshift(`<style>\n${this.stylesheet()}</style>\n`)
-      if (isApp && this.kind === 'imported by App.vue') it.styles.unshift(`<style>\n@import "./app.css";\n</style>\n`)
-      if (isApp && this.kind === 'src of App.vue') it.styles.unshift(`<style src="./app.css"></style>\n`)
+      it.styles = isSvelte && isMain ? [] : Array.from({ length: it.n }, one)
+      if (isMain && this.kind.startsWith('in ')) it.styles.unshift(`<style>\n${this.global(this.stylesheet())}</style>\n`)
+      if (isMain && this.kind.startsWith('imported ')) it.styles.unshift(`<style>\n@import "./app.css";\n</style>\n`)
+      if (isMain && this.kind.startsWith('src ')) it.styles.unshift(`<style src="./app.css"></style>\n`)
     }
     this.components.set(name, it)
-    const script = it.hasPart ? "<script setup>\nimport Part from './Part.vue'\n</script>\n" : ''
-    return `${script}<template>\n<p class="${it.classes}">x</p>${it.hasPart ? '<Part />' : ''}\n</template>\n${it.styles.join('')}`
+    const script = it.hasPart ? `<script${isSvelte ? '' : ' setup'}>\nimport Part from './${this.part}'\n</script>\n` : ''
+    const template = `<p class="own ${it.classes}">x</p>${it.hasPart ? '<Part />' : ''}\n`
+    return script + (isSvelte ? template : `<template>\n${template}</template>\n`) + it.styles.join('')
   }
 
-  /** The style blocks of the components that the page can have: a name, the text and the file. */
+  /** Rules for the whole page in a style block. */
+  global(css) {
+    return this.framework === 'svelte' ? css.replace(/^(\.\w+) \{/gm, ':global($1) {') : css
+  }
+
+  /** The style blocks of the components that the page can have: a name, the file, and the text or a mistake in it. */
   blocks() {
-    if (!this.hasVue) return []
-    const names = ['App.vue', ...(this.files.get('web/src/App.vue').includes('<Part />') ? ['Part.vue'] : [])]
+    if (!this.framework) return []
+    const names = [this.app, ...(this.files.get(`web/src/${this.app}`).includes('<Part />') ? [this.part] : [])]
     return names.flatMap((name) => {
-      const styles = [...this.files.get(`web/src/${name}`).matchAll(/<style([^>]*)>(.*?)<\/style>/gs)]
+      const text = this.files.get(`web/src/${name}`)
+      const styles = [...text.matchAll(/<style([^>]*)>(.*?)<\/style>/gs)]
+      if (this.compile && styles.length) {
+        try {
+          return { name, css: this.compile(text, { css: 'external', filename: name }).css.code, file: `web/src/${name}` }
+        } catch (error) {
+          return { name, mistake: error.message }
+        }
+      }
       return styles.map(([, attributes, css], i) => {
         if (attributes.includes('src=')) return { name: 'app.css', css: this.files.get('web/src/app.css') ?? '', file: 'web/src/app.css' }
         return { name: i ? `${name} ${i}` : name, css, file: `web/src/${name}` }
@@ -236,7 +294,7 @@ export class FrontEnd {
 
   /** The file with the main stylesheet. */
   get main() {
-    return this.kind === 'in App.vue' ? 'web/src/App.vue' : 'web/src/app.css'
+    return this.kind === 'in App' ? `web/src/${this.app}` : 'web/src/app.css'
   }
 
   stylesheet() {
@@ -318,7 +376,7 @@ export class FrontEnd {
 
   /** The files that only have classes. */
   others() {
-    return [...this.files.keys()].filter((name) => /\.(html|templ|js|vue|md)$/.test(name) && !/\/(main|connect|plugin|config|values|vite\.config)\.js$|\/(index|second)\.html$/.test(name))
+    return [...this.files.keys()].filter((name) => /\.(html|templ|js|vue|svelte|md)$/.test(name) && !/\/(main|connect|plugin|config|values|vite\.config)\.js$|\/(index|second)\.html$/.test(name))
   }
 
   /** What can happen to the files, each with a weight. */
@@ -326,7 +384,7 @@ export class FrontEnd {
     const { r } = this
     const folders = ['web/src', 'web/src', 'web/src/sub', 'web/src/sub/deep', 'web', 'web/pages']
     if (this.isOutside) folders.push('views', 'views/parts')
-    const isNeeded = (name) => /\/(one|lazy)\.js$|\/(App|Part)\.vue$/.test(name)
+    const isNeeded = (name) => /\/(one|lazy)\.js$|\/(App|Part)\.\w+$/.test(name)
     const add = async () => {
       const name = `${r.pick(folders)}/${r.pick(NAMES)}`
       const isNew = !this.files.has(name)
@@ -374,7 +432,7 @@ export class FrontEnd {
         this.isMistaken = true
         const text = this.files.get(this.main)
         const mistake = r.pick(['.x { @apply nothing-1; }\n', '.x { color: red;\n'])
-        return this.save(this.main, this.main.endsWith('.vue') ? text.replace('</style>', `${mistake}</style>`) : text + mistake)
+        return this.save(this.main, text.includes('</style>') ? text.replace('</style>', `${this.global(mistake)}</style>`) : text + mistake)
       }],
       [1, () => this.save('web/src/main.js')],
       [2, () => {
@@ -392,8 +450,8 @@ export class FrontEnd {
         const name = r.pick(['main.js', 'one.js', 'lazy.js', ...this.components.keys(), ...this.components.keys()])
         const it = this.components.get(name)
         if (!it) this.accepting.set(name, !this.accepting.get(name))
-        else if (name === 'App.vue' && !it.hasPart && this.files.has('web/src/Part.vue')) it.hasPart = true
-        else if (!it.isLess && it.n < 3) Object.assign(it, { n: it.n + 1, styles: undefined }) // Vue's plugin tells no page of styles that come back
+        else if (name === this.app && !it.hasPart && this.files.has(`web/src/${this.part}`)) it.hasPart = true
+        else if (!it.isLess && it.n < (this.framework === 'svelte' ? 1 : 3)) Object.assign(it, { n: it.n + 1, styles: undefined }) // Vue's plugin tells no page of styles that come back
         this.isSafe = true
         await this.save(`web/src/${name}`)
         this.isSafe = false

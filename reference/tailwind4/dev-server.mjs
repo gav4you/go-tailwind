@@ -16,12 +16,12 @@ import os from 'node:os'
 import path from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { pathToFileURL } from 'node:url'
-import { FrontEnd, findVue, sheetOf } from './front-ends.mjs'
+import { FrontEnd, findFrameworks, sheetOf } from './front-ends.mjs'
 import { buildProgram, remove, talk } from './node-builds.mjs'
 
 const [minutes = 1, seed = 1, only] = process.argv.slice(2).map(Number)
 const vite = await import(process.env.VITE ? pathToFileURL(path.join(process.env.VITE, 'dist/node/index.js')) : 'vite')
-const vue = await findVue(vite)
+const frameworks = await findFrameworks(vite)
 const program = buildProgram('-vite-plugin', 'go4wind.mjs')
 const plugin = fs.readFileSync(path.join(path.dirname(program), 'go4wind.mjs'))
 
@@ -91,14 +91,15 @@ async function startBrowser() {
 
 /**
  * What a page has: the text of a stylesheet that a script imports, and the rules of one that the page links to. Also the rules
- * of a style block, because Vue writes it in its own way, and for one that is scoped adds an attribute to each selector.
+ * of a style block, because Vue writes it in its own way. If it is scoped, Vue adds an attribute to each selector, and Svelte a class.
  */
 const LOOK = `({
   styles: Object.fromEntries([
     ...[...document.querySelectorAll('style[data-vite-dev-id]')].map((s) => {
-      const [name, index] = s.dataset.viteDevId.replace(/.*\\//, '').split(/\\?vue&type=style&index=/)
-      if (!index) return [name, s.textContent.trim()]
-      return [name + (parseInt(index) ? ' ' + parseInt(index) : ''), [...s.sheet.cssRules].map((r) => r.cssText).join('\\n').replace(/\\[data-v-\\w+\\]/g, '')]
+      const [name, query] = s.dataset.viteDevId.replace(/.*\\//, '').split('?')
+      if (!query?.includes('type=style')) return [name, s.textContent.trim()]
+      const index = Number(query.match(/index=(\\d+)/)?.[1] ?? 0)
+      return [name + (index ? ' ' + index : ''), [...s.sheet.cssRules].map((r) => r.cssText).join('\\n').replace(/\\[data-v-\\w+\\]|\\.svelte-\\w+/g, '')]
     }),
     ...[...document.querySelectorAll('link[rel=stylesheet]')].map((l) => [l.href.replace(/.*\\/|\\?.*/g, ''), l.sheet && [...l.sheet.cssRules].map((r) => r.cssText).join('\\n')]),
     ...Object.entries(window.texts ?? {}),
@@ -111,7 +112,7 @@ const LOOK = `({
 const rulesOf = (css) => `(() => {
   const sheet = new CSSStyleSheet()
   sheet.replaceSync(${JSON.stringify(css)})
-  return [...sheet.cssRules].map((r) => r.cssText).join('\\n')
+  return [...sheet.cssRules].map((r) => r.cssText).join('\\n').replace(/\\.svelte-\\w+/g, '')
 })()`
 
 /**
@@ -159,9 +160,8 @@ class Walk extends FrontEnd {
       }
       case 'vite.config.js': {
         const plugins = [`tailwindcss({ command: ${JSON.stringify(program)} })`, `go4windTests[${this.number}]()`]
-        if (this.isVueFirst) plugins.reverse()
-        const alias = this.hasVue ? `  resolve: { alias: { vue: ${JSON.stringify(vue.file)} } },\n` : ''
-        return `import tailwindcss from './go4wind.mjs'\nexport default {\n${alias}  css: { postcss: {}, modules: { generateScopedName: '[local]' } },\n  plugins: [${plugins.join(', ')}],\n}\n// ${this.r.upTo(999)}\n`
+        if (this.isLast) plugins.reverse()
+        return `import tailwindcss from './go4wind.mjs'\nexport default {\n  css: { postcss: {}, modules: { generateScopedName: '[local]' } },\n  plugins: [${plugins.join(', ')}],\n}\n// ${this.r.upTo(999)}\n`
       }
     }
     return super.text(name)
@@ -207,15 +207,18 @@ class Walk extends FrontEnd {
 
   async run() {
     const { r } = this
-    tests[this.number] = () => [this.hasVue && vue.plugin(), { name: 'test', configureServer: (server) => this.watch(server) }]
-    this.isVueFirst = r.chance(0.5)
-    await this.create(['script', 'script', 'script', 'link', 'text'], ['web/go4wind.mjs', 'web/connect.js', 'web/vite.config.js', 'web/index.html', 'web/second.html'], vue)
+    tests[this.number] = () => [
+      frameworks[this.framework]?.plugin(),
+      { name: 'test', enforce: 'pre', resolveId: (id) => frameworks[this.framework]?.files[id], configureServer: (server) => this.watch(server) },
+    ]
+    this.isLast = r.chance(0.5) // the plugin that is tested
+    await this.create(['script', 'script', 'script', 'link', 'text'], ['web/go4wind.mjs', 'web/connect.js', 'web/vite.config.js', 'web/index.html', 'web/second.html'], frameworks)
     this.server = await vite.createServer({
       root: this.root,
       configFile: path.join(this.root, 'vite.config.js'),
       envFile: false,
       logLevel: 'silent',
-      server: { host: '127.0.0.1', port: await freePort(), fs: { strict: false } }, // Vue is in another folder
+      server: { host: '127.0.0.1', port: await freePort(), fs: { strict: false } }, // Vue and Svelte are in another folder
       optimizeDeps: { noDiscovery: true },
     })
     try {
@@ -316,14 +319,15 @@ class Walk extends FrontEnd {
         const child = execFile(program, args, { cwd: this.root, maxBuffer: 1e9 }, (error, out, messages) => resolve({ error, out, messages }))
         child.stdin.end(input)
       })
-    const isUsed = (name) => name !== 'app.css' || !this.kind.endsWith('App.vue') || this.texts.some((text) => sheetOf(text) === name)
+    const isUsed = (name) => name !== 'app.css' || !this.kind.endsWith('App') || this.texts.some((text) => sheetOf(text) === name)
     await Promise.all([
       ...this.sheets.filter(isUsed).map(async (name) => {
         const { error, out, messages } = await run(['-input', `src/${name}`])
         if (error) want.mistake = messages.trim()
         else want.styles[name] = want.texts[name] = out.trim()
       }),
-      ...this.blocks().map(async ({ name, css, file }) => {
+      ...this.blocks().map(async ({ name, css, file, mistake }) => {
+        if (mistake) return (want.mistake = mistake)
         const from = path.join(this.folder, file)
         const { out } = await run(['-stdio'], JSON.stringify({ id: 1, css, from, dir: this.root, webpack: { file: from } }))
         const answer = JSON.parse(out)
@@ -408,7 +412,7 @@ class Walk extends FrontEnd {
     if (mistake) return 'the page shows a mistake'
     // The page has a component that lazy.js imports as soon as someone needs that
     const blocks = this.host !== 'lazy.js' || parts?.['lazy.js'] ? Object.keys(want.rules) : []
-    for (const name of [...this.sheets.slice(this.kind === 'text' || this.kind.endsWith('App.vue') ? 1 : 0), ...this.texts, ...blocks]) {
+    for (const name of [...this.sheets.slice(this.kind === 'text' || this.kind.endsWith('App') ? 1 : 0), ...this.texts, ...blocks]) {
       if (styles[name] == null) return `the page has no ${name}`
       if (styles[name] !== (want.styles[name] ?? want.texts[sheetOf(name)])) return `the page has another ${name}`
     }
