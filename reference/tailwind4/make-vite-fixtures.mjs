@@ -256,6 +256,7 @@ function vue(waits) {
       if (!file) return
       const css = textOf(file).split('<style>')[Number(index) + 1]
       if (!css) throw new Error('these styles are gone')
+      waits.isRead = true
       await sleep(waits.load)
       return css
     },
@@ -317,6 +318,7 @@ function svelte(waits) {
 /**
  * Saves components while a page has them open. Returns what Vite tells the page after each save, and what it has then. The styles
  * of App are the main stylesheet. In the steps, load and update are how long the plugin for components takes for that.
+ * After a step with isFollowed the next save comes as soon as the styles of this one are read.
  */
 async function saveComponents(plugin, components, query, steps) {
   const ext = components.name
@@ -327,8 +329,11 @@ async function saveComponents(plugin, components, query, steps) {
   const server = await vite.createServer(settings(folder, {}, { plugins: [components(waits), plugin], server: { middlewareMode: true, watch: null, ws: false }, optimizeDeps: { noDiscovery: true }, appType: 'custom' }))
   const { client } = server.environments
   const [app, part] = ['App', 'Part'].map((name) => `/${name}.${ext}?${query}`)
+  let loading = 0
   const load = async (url) => {
+    loading++
     const code = await client.transformRequest(url).then(({ code }) => code, (e) => (e.message.includes('gone') ? e.message : 'a mistake'))
+    loading--
     has.set(url, code.match(/^these.*|^a mistake$|(?<=\.)m-\d|(?<=top: )\dpx/g)) // a page has what comes last
   }
   for (const url of ['/main.js', `/App.${ext}`, `/Part.${ext}`, app, part]) await load(url)
@@ -336,9 +341,9 @@ async function saveComponents(plugin, components, query, steps) {
     if (err || updates[0]) told.push(err?.message ?? updates.map(({ path }) => path.replace(/\?.*/, ' has styles')).join(', '))
     for (const { path } of updates) load(path)
   }
-  for (const [name, text, { rest = 1000, isSameTime, isUnread, ...wait } = {}] of steps(main, styles)) {
+  for (const [name, text, { isFollowed, isSameTime, isUnread, ...wait } = {}] of steps(main, styles)) {
     const file = path.join(folder, name), event = fs.existsSync(file) ? 'change' : 'add'
-    Object.assign(waits, { load: 0, update: 0 }, wait)
+    Object.assign(waits, { load: 0, update: 0, isRead: false }, wait)
     if (isSameTime) (await client.moduleGraph.getModuleByUrl(part)).lastHMRTimestamp = Date.now() + 1000
     if (isUnread) {
       const module = await client.moduleGraph.ensureEntryFromUrl(`/${name}`, false)
@@ -348,8 +353,13 @@ async function saveComponents(plugin, components, query, steps) {
     fs.writeFileSync(file, text)
     server.watcher.emit(event, vite.normalizePath(file))
     if (wait.update) sleep(20).then(() => load(part))
-    await sleep(rest)
-    if (rest === 1000) out.push(`${name}: ${told.splice(0).join('; ')}. The page has ${has.get(app)} and ${has.get(part)}`)
+    if (isFollowed) {
+      for (const end = Date.now() + LONGEST; !waits.isRead && Date.now() < end; ) await sleep(5)
+      continue
+    }
+    await sleep(1000)
+    while (loading) await sleep(20)
+    out.push(`${name}: ${told.splice(0).join('; ')}. The page has ${has.get(app)} and ${has.get(part)}`)
   }
   await server.close()
   fs.rmSync(folder, { recursive: true })
@@ -359,7 +369,7 @@ async function saveComponents(plugin, components, query, steps) {
 const saveVue = (plugin) =>
   saveComponents(plugin, vue, 'vue&type=style&index=0&lang.css', (main, styles) => [
     ['App.vue', `m-1${main}`],
-    ['Part.vue', '<style>@import "tailwindcss/utilities" source(none); @source inline("m-[{1..30000}px]"); .x { top: 2px }', { rest: 50 }],
+    ['Part.vue', '<style>@import "tailwindcss/utilities" source(none); @source inline("m-[{1..30000}px]"); .x { top: 2px }', { isFollowed: true }],
     ['Part.vue', styles('top: 3px')], // the answer for this one comes first
     ['Part.vue', styles('top: 4px'), { load: 100, update: 50 }], // the page asks before the new ones are read, because of another file
     ['Part.vue', styles('top: 5px'), { isSameTime: true }], // up to version 6, that of another file can have the same address
