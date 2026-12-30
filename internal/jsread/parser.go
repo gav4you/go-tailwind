@@ -33,6 +33,7 @@ type parser struct {
 	depth  int              // of what is around the current token
 	height int              // of the tree that was read last, in this place of its parent
 	failed map[attempt]bool // what try gave up
+	isOver bool             // the file is too deep, so try gives up as well
 }
 
 // attempt is something that try may find at a place.
@@ -81,7 +82,8 @@ func (p *parser) link() {
 const tooDeep = "this is nested too deeply"
 
 func (p *parser) tooDeep() {
-	panic(&failure{offset: p.tok.start, msg: tooDeep, final: true})
+	p.isOver = true
+	panic(&failure{offset: p.tok.start, msg: tooDeep})
 }
 
 // TooDeep returns the error that Parse has for a file whose brackets, blocks or
@@ -246,8 +248,11 @@ func (p *parser) try(what string, fn func()) (ok bool) {
 	}
 	saved := *p
 	defer func() {
+		if p.isOver {
+			return // To stop a panic and start it anew at each level takes minutes with Go 1.24
+		}
 		if r := recover(); r != nil {
-			if f, isFailure := r.(*failure); !isFailure || f.final {
+			if _, isFailure := r.(*failure); !isFailure {
 				panic(r)
 			}
 			for _, x := range p.placed[len(saved.placed):] {
