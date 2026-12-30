@@ -1,8 +1,6 @@
 package go4wind
 
 import (
-	"compress/gzip"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -42,22 +40,8 @@ func TestRandomProjects(t *testing.T) {
 			}
 		})
 	}
-	f, err := os.Open(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer f.Close()
-	z, err := gzip.NewReader(f)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var data struct {
-		Version string
-		Cases   []randomProject
-	}
-	if err := json.NewDecoder(z).Decode(&data); err != nil {
-		t.Fatal(err)
-	}
+	var data struct{ Cases []randomProject }
+	readRecording(t, path, &data)
 	t.Parallel()
 	for _, p := range data.Cases {
 		t.Run(p.Name, func(t *testing.T) {
@@ -67,14 +51,19 @@ func TestRandomProjects(t *testing.T) {
 	}
 }
 
-// check builds the project. If its config can't be read, it counts that in refused.
-func (p *randomProject) check(t *testing.T, refused *atomic.Int32) {
-	dir := t.TempDir()
+// files returns the files of the project by their names.
+func (p *randomProject) files() map[string]string {
 	files := map[string]string{"input.css": p.CSS, "index." + p.Extension: p.Content}
 	if p.Config != "" {
 		files["tailwind.config.js"] = strings.Replace(p.Config, "./index.html", "./index."+p.Extension, 1)
 	}
-	for name, text := range files {
+	return files
+}
+
+// check builds the project. If its config can't be read, it counts that in refused.
+func (p *randomProject) check(t *testing.T, refused *atomic.Int32) {
+	dir := t.TempDir()
+	for name, text := range p.files() {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o644); err != nil {
 			t.Fatal(err)
 		}

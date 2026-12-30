@@ -164,6 +164,7 @@
 - In place of `border-1`, which doesn't exist, `go4wind check` named `rounded-1` and not `border`, if a theme for Tailwind 3 has a radius called `1`.
 - `go4wind check` said nothing about Go code for the browser in a folder that the stylesheet leaves out, if only a line for `go generate` names it, as with [Go Web](https://github.com/gav4you/go-web): `//go:generate go tool goweb build --out static ./page`. Now it says that the classes in there are not in the CSS.
 - With Tailwind 4, `go4wind check` kept quiet about classes that do nothing any more, such as `w-[--width]` and `grid-cols-[1fr,auto]`, in a project that has its finished stylesheet in the repository.
+- `go4wind check` stopped with "slice bounds out of range" at a class in code that has quotes in it and lacks its `]`, as in `{ open: "data-[state='is-open':flex" }`. Now it names the class. A random test found it.
 - With Tailwind 3, `go4wind check` stopped with "invalid memory address" at a property in brackets with a `/` after it, such as `[color:red]/50`, and so did a build with such a class in `@apply`. Only Tailwind 4 has CSS for it, and now the check and the error say so. A random test found it.
 
 ## v1.1.0 (2026-12-25)

@@ -133,7 +133,12 @@ func TestStdioTailwind4(t *testing.T) {
 // ReadRecorded reads what a script in reference/tailwind4 has written.
 func ReadRecorded(t *testing.T, name string, to any) {
 	t.Helper()
-	f, err := os.Open("../testdata/tailwind4/" + name + ".json.gz")
+	readRecording(t, "../testdata/tailwind4/"+name+".json.gz", to)
+}
+
+func readRecording(t *testing.T, path string, to any) {
+	t.Helper()
+	f, err := os.Open(path)
 	if err != nil {
 		t.Fatal(err)
 	}

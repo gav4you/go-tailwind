@@ -298,7 +298,7 @@ func (k *entry) fits(word string) (fit int) {
 		isStart := start == 0 || !isLetterOrDigit(k.text[start-1])
 		isEnd := end == len(k.text) || !isLetterOrDigit(k.text[end])
 		switch {
-		case isStart && isEnd && start > 0 && k.text[start-1] == ' ' && k.text[end] == ':':
+		case isStart && isEnd && start > 0 && k.text[start-1] == ' ' && strings.HasPrefix(k.text[end:], ":"):
 			return max(fit, 7) // all of a property
 		case isStart && isEnd:
 			fit = max(fit, 6)
