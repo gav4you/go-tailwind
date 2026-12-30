@@ -143,6 +143,7 @@ For the project with templ files in `testdata/tailwind4/projects`, `go4wind` tak
   - *`[&[aria-foo~="true"]]` is `aria-[foo~="true"]`.* Tailwind writes `aria-[aria-foo~="true"]`, which looks for `aria-aria-foo`.
   - *`theme()` without anything in it* is an error in Tailwind, and ends the command.
   - *Many utilities of the project's own with the same properties* take time in Tailwind, which tries all combinations. Here only those are tried that can be one name together, and at most 12 names at once (`combinations`).
+  - *Lists with more than 12 names* first lose each name that a later one in the CSS hides, such as `p-1` in `p-1 p-2 p-3` (`withoutHidden`), and stay as they are when the shorter list would look different. For `p-4 p-3 px-3 px-2` Tailwind gives `p-4`, although the element has `px-3`, and here such short lists give the same as there. Long ones are those with all names that a script uses. With 200 colors the command took 9.6 seconds, and with 3,000 names no end was in sight. Both take less than one now. Of 3,000 random long lists 5 look different afterwards, each with 12 names or less that belong together.
 
 ## Mistakes of Tailwind that are kept
 
