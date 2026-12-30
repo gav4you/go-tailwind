@@ -7,6 +7,7 @@ import (
 )
 
 func TestCheckDark(t *testing.T) {
+	t.Parallel()
 	const (
 		three = `
 -- in.css --

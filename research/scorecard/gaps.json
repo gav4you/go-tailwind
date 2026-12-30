@@ -1549,6 +1549,17 @@
 		{
 			"area": "check",
 			"section": "Pages that some people cannot use",
+			"need": "A page that a phone shows very small",
+			"tailwind": "No",
+			"go4wind": "yes",
+			"how": "With the line to add, which an editor can write. The live preview says so on a phone too",
+			"projects": [45, 948],
+			"sources": ["Q134"],
+			"checked": "research"
+		},
+		{
+			"area": "check",
+			"section": "Pages that some people cannot use",
 			"need": "A button without a name on a phone",
 			"tailwind": "No",
 			"go4wind": "no",
@@ -2084,10 +2095,8 @@
 			"section": "Themes",
 			"need": "Leave out utilities that nobody should use",
 			"tailwind": "Version 3 could, version 4 can not",
-			"go4wind": "partly",
-			"how": "The check can forbid them, the build still writes them",
-			"work": "small",
-			"switch": true,
+			"go4wind": "yes",
+			"how": "With `@import \"go4wind/theme.css\"` in the stylesheet, `--utility-float-*: initial` in the theme leaves them out. The check and the language server know it",
 			"votes": 29,
 			"sources": ["discussion 16132"],
 			"checked": "docs"

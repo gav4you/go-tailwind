@@ -946,7 +946,9 @@ func (m *jsModule) evalObject(s *jsScope, x *jsread.Object) any {
 			accessors(late)
 		}
 		if p.Spread {
-			m.copyEach(p.Value, m.eval(s, p.Value), func(name string, v any) { m.assign(p.Value, o, name, v, 0) })
+			if from := m.eval(s, p.Value); !m.spread(p.Value, o, from, len(x.Props)-1-i) {
+				m.copyEach(p.Value, from, func(name string, v any) { m.assign(p.Value, o, name, v, 0) })
+			}
 			continue
 		}
 		name := p.Name
@@ -988,6 +990,30 @@ func (m *jsModule) evalObject(s *jsScope, x *jsread.Object) any {
 		accessors(late)
 	}
 	return o
+}
+
+// spread is { ...v } for an object that has names and values and nothing else. o is still being
+// made, and gets about so many more properties afterwards. If it returns false, copyEach has to
+// do it.
+func (m *jsModule) spread(at jsread.Node, o *Obj, v any, more int) bool {
+	from, ok := v.(*Obj)
+	if !ok || from.js != nil && from.js.hidden.Len() > 0 {
+		return false
+	}
+	m.sure(at, from, "")
+	m.lists(at, from)
+	m.run.steps += (1 + entrySize/64) * from.Len() // as assign does
+	if n := from.Len() + more; o.Len() == 0 && n > cap(o.few) && n <= maxFew {
+		o.names, o.few = make([]string, 0, n), make([]any, 0, n)
+	}
+	for name, value := range from.All() {
+		if _, ok := value.(*jsGetter); ok || name == "__proto__" {
+			return false
+		}
+		o.put(name, value, 0)
+	}
+	m.grow(at, o.Len(), 0)
+	return true
 }
 
 // fixedName is the name of a property if it is written as it is, and not worked out.
@@ -1571,6 +1597,9 @@ func (m *jsModule) property(v any, name string, at jsread.Stmt) any {
 	if e, ok := m.run.props(v).prop(name); ok {
 		return m.read(at, v, e)
 	}
+	if _, ok := isBare(v); ok && !inAll(name) {
+		return nil
+	}
 	if v, ok := m.ofProxy(at, v, name); ok {
 		return v
 	}
@@ -2050,7 +2079,7 @@ func (m *jsModule) operate(at jsread.Node, op string, l, r any) any {
 		if a, ok := l.(string); ok {
 			if b, ok := r.(string); ok {
 				m.grow(at, len(a)+len(b), len(a)+len(b))
-				return a + b
+				return m.run.sum.add(a, b)
 			}
 		}
 		l, r = m.primitive(at, l), m.primitive(at, r)
@@ -2383,7 +2412,8 @@ func (m *jsModule) set(at jsread.Node, obj any, name string, v, receiver any) (r
 		}
 	case *jsNative:
 		if o.library && o.name == "Error" && name == prepareStack {
-			m.run.prepareStack = &v
+			kept := v // v itself would move to the heap in each call
+			m.run.prepareStack = &kept
 			return ""
 		}
 		if o.bound != nil && m.keeps(o, name) {
@@ -2572,6 +2602,9 @@ func jsToString(v any) string {
 
 // str converts a value to a string as JavaScript does.
 func (m *jsModule) str(at jsread.Node, v any) string {
+	if text, ok := v.(string); ok {
+		return text
+	}
 	if m.customized(v) {
 		v = simpleValue(m, at, v, "string")
 	}

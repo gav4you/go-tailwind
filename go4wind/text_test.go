@@ -289,6 +289,7 @@ func TestBuildTextErrors(t *testing.T) {
 // has to know what the result of a test depends on, says what the program opened or
 // looked at.
 func TestBuildTextReadsNoFiles(t *testing.T) {
+	t.Parallel()
 	if folder := os.Getenv("GO4WIND_TEST_FOLDER"); folder != "" {
 		for _, name := range []string{"./a.css", "a.css", "./a", folder + "/a.css", "ui", "./daisyui.mjs", "./a.js", folder + "/a.js", "./a.json"} {
 			for _, rule := range []string{"@import %q;", "@reference %q;", "@plugin %q;", "@config %q;", "@import 'tailwindcss' source(%q);", "@source %q;"} {

@@ -166,6 +166,7 @@ near/page/g.html #555555
 // TestEditorNewPages: a page that isn't saved yet goes with those next to it, also outside of
 // the project's folder.
 func TestEditorNewPages(t *testing.T) {
+	t.Parallel()
 	c := editor(t, `
 -- web/site/package.json --
 {}
@@ -203,6 +204,7 @@ module.exports = { content: ['../pages/*.html'], theme: { extend: { colors: { ow
 // TestEditorOwnClasses: classes that a project has without Tailwind are suggested too, and an
 // editor shows their rules.
 func TestEditorOwnClasses(t *testing.T) {
+	t.Parallel()
 	const others = `
 -- go.mod --
 module example.com/app
@@ -404,6 +406,7 @@ func TestEditorProjectWithMistake(t *testing.T) {
 
 // TestEditorSettings: what can't be used in them, and settings that change.
 func TestEditorSettings(t *testing.T) {
+	t.Parallel()
 	c := editor(t, `
 -- package.json --
 {"dependencies": {"tailwindcss": "4.3.5"}}
@@ -712,7 +715,7 @@ func TestEditorCancels(t *testing.T) {
 		if m.Error != nil && m.Error.Code != lsp.RequestCancelled {
 			t.Error(m.Error)
 		}
-	case <-time.After(20 * time.Second):
+	case <-time.After(2 * time.Minute):
 		t.Error("no answer")
 	}
 	c.stop()

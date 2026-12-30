@@ -38,6 +38,7 @@ func TestEmptyInput(t *testing.T) {
 // TestNoClasses: a build that finds no classes says why, and so does Check. Where
 // they say what to do, the stylesheet has classes once that is done.
 func TestNoClasses(t *testing.T) {
+	t.Parallel()
 	const (
 		page   = `<p class="flex p-4 mt-2 w-[32rem]"></p>`
 		for3   = "@tailwind components; @tailwind utilities; @layer components { .btn { color: red } }"

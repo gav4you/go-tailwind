@@ -58,6 +58,7 @@ func TestRandomProjects(t *testing.T) {
 	if err := json.NewDecoder(z).Decode(&data); err != nil {
 		t.Fatal(err)
 	}
+	t.Parallel()
 	for _, p := range data.Cases {
 		t.Run(p.Name, func(t *testing.T) {
 			t.Parallel()

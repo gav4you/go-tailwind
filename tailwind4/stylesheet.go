@@ -58,12 +58,19 @@ type stylesheet struct {
 	excluded        []string // class names of `@source not inline("…")`
 	important       bool
 	scope           string // the selector of `important: '#app'` in a config
-	customUtilities []*node
+	customUtilities []customUtility
 	customVariants  orderedMap[string, *customVariant]
 	warnings        []string
 	open            []*Place // see OpenImports
 	budget          *budget
 	replaced        map[int]*tailwind.PluginDef // see usePort
+	on              switches
+}
+
+// customUtility is a `@utility`, or a variable of the theme that leaves some out.
+type customUtility struct {
+	*node
+	leftOut string // the pattern, see left_out.go
 }
 
 type customVariant struct {
@@ -86,6 +93,9 @@ func readStylesheet(ast []*node, base string, load loaders, polyfills polyfills)
 
 	load.open = &s.open
 	use(usesImport, substituteImports(&s.ast, base, load))
+	if load.on != nil {
+		s.on = *load.on
+	}
 	walk(&s.ast, s.readAtRule, nil)
 
 	s.ds = newDesignSystem(s.theme, s.budget)
@@ -98,8 +108,12 @@ func readStylesheet(ast []*node, base string, load loaders, polyfills polyfills)
 	}
 	s.loadModules(load)
 	s.registerVariants()
-	for _, n := range s.customUtilities {
-		s.ds.addCSSUtility(n)
+	for _, u := range s.customUtilities {
+		if u.leftOut == "" {
+			s.ds.addCSSUtility(u.node)
+		} else if !s.ds.leaveOut(u.leftOut) {
+			s.warnings = append(s.warnings, "`"+u.property+": initial` leaves nothing out, because no utility above it has such a name")
+		}
 	}
 	s.addTheme()
 
@@ -250,7 +264,7 @@ func (s *stylesheet) readUtility(n *node) {
 		}
 		throw("`@utility %s` defines an invalid utility name. %s", n.params, problem)
 	}
-	s.customUtilities = append(s.customUtilities, n)
+	s.customUtilities = append(s.customUtilities, customUtility{node: n})
 }
 
 func (s *stylesheet) readSource(path, base string) {
@@ -442,6 +456,9 @@ func (s *stylesheet) readTheme(n *node, reference bool) {
 		case child.kind == commentNode:
 		case child.kind == declarationNode && strings.HasPrefix(child.property, "--"):
 			defer locate(child.src)
+			if s.readLeftOut(child) {
+				return nodeAction{}
+			}
 			if strings.HasSuffix(child.property, "*") { // it goes through the whole theme
 				s.budget.spend(int64(s.theme.values.len()))
 			}

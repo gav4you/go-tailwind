@@ -88,6 +88,7 @@ type loaders struct {
 	replaced      map[int]*tailwind.PluginDef // see usePort
 	open          *[]*Place                   // see Compiler.OpenImports
 	unclosed      *[]*Place                   // see Compiler.Unclosed
+	on            *switches
 	fixes
 }
 
@@ -237,21 +238,22 @@ func (o Options) compileWith(f fixes, replaced map[int]*tailwind.PluginDef, pars
 	for _, text := range texts {
 		budget.allow(text)
 	}
-	known, isForShadowRoot := map[string]bool{}, false
+	known, on := map[string]bool{}, &switches{}
 	load := func(id, base string) (sheet Stylesheet, err error) {
-		flag := strings.TrimSuffix(id, ".css")
 		if css, name, ok := f.builtIn(id); ok {
 			sheet = Stylesheet{Content: css, Base: "tailwindcss", Path: name, isBuiltIn: true}
-		} else if flag == shadowRoot {
-			isForShadowRoot = true
-		} else if flag == corrections {
+		} else if on.turn(id) {
+			// There is no such file
+		} else if strings.TrimSuffix(id, ".css") == corrections {
 			if *isImported = true; !f.corrected {
 				panic(importsFixes{})
 			}
 		} else if o.LoadStylesheet == nil {
 			throw("No `LoadStylesheet` option to import `%s` with", id)
 		} else {
-			sheet, err = o.LoadStylesheet(id, base)
+			if sheet, err = o.LoadStylesheet(id, base); err != nil && strings.HasPrefix(id, "go4wind/") {
+				throw("There is no stylesheet `%s`. This version of go4wind has %s", id, ownStylesheets())
+			}
 			if o.RebaseURLs && !sheet.isBuiltIn {
 				sheet.rebaseTo = o.Base
 			}
@@ -270,9 +272,9 @@ func (o Options) compileWith(f fixes, replaced map[int]*tailwind.PluginDef, pars
 		polyfills = colorMixPolyfill
 	}
 	var unclosed []*Place
-	c = compile(parse(f), o.Base, loaders{load, o.LoadModule, o.BeforeModules, budget, replaced, nil, &unclosed, f}, polyfills)
+	c = compile(parse(f), o.Base, loaders{load, o.LoadModule, o.BeforeModules, budget, replaced, nil, &unclosed, on, f}, polyfills)
 	c.unclosed = unclosed
-	if isForShadowRoot {
+	if on.shadowRoot {
 		c.polyfills |= forShadowRoot
 	}
 	return c, use
@@ -353,9 +355,27 @@ func (r *Root) clone() *Root {
 	return &root
 }
 
-// shadowRoot is what a stylesheet imports to say that it goes into a shadow root, with or
-// without ".css". There is no such file. It only sets forShadowRoot.
-const shadowRoot = "go4wind/shadow-root"
+// switches are what a stylesheet turns on with an `@import` of a file that there is not, with
+// or without ".css". npm's Tailwind stops at such an import, so no stylesheet that it builds
+// comes out in another way here. Tailwind's extension for editors goes on without the file.
+// Another one is corrections, which has to be known before the first line is read.
+type switches struct {
+	shadowRoot bool // "go4wind/shadow-root": it goes into a shadow root, see forShadowRoot
+	theme      bool // "go4wind/theme": a theme can do more, see readTheme
+}
+
+// turn turns on what an import is for. It returns false if it is for none of them.
+func (s *switches) turn(id string) bool {
+	switch strings.TrimSuffix(id, ".css") {
+	case "go4wind/shadow-root":
+		s.shadowRoot = true
+	case "go4wind/theme":
+		s.theme = true
+	default:
+		return false
+	}
+	return true
+}
 
 //go:embed css
 var packageCSS embed.FS
@@ -382,6 +402,18 @@ var otherPackages = map[string]string{
 	"shadcn/tailwind.css":   "shadcn/tailwind.css",
 	"tw-animate-css":        "tw-animate-css/tw-animate.css",
 	"tw-animate-css/prefix": "tw-animate-css/tw-animate-prefix.css",
+}
+
+// ownStylesheets lists what can be imported from go4wind itself.
+func ownStylesheets() string {
+	names := []string{"`" + corrections + ".css`", "`go4wind/shadow-root.css`", "`go4wind/theme.css`"}
+	for name := range otherPackages {
+		if strings.HasPrefix(name, "go4wind/") && strings.HasSuffix(name, ".css") {
+			names = append(names, "`"+name+"`")
+		}
+	}
+	slices.Sort(names)
+	return strings.Join(names[:len(names)-1], ", ") + " and " + names[len(names)-1]
 }
 
 // PackageNames returns the npm packages with a stylesheet that is built in, besides

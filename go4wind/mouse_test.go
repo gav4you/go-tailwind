@@ -150,6 +150,7 @@ module.exports = { content: ["./*.html"], prefix: "tw-"`
 // TestCheckMouseOwn has CSS of the project's own, which can bring the element out in another
 // way.
 func TestCheckMouseOwn(t *testing.T) {
+	t.Parallel()
 	const page = `<ul class="rows overflow-hidden" aria-hidden="false"><li class="row group" data-row="1"><button class="more opacity-0 group-hover:opacity-100" disabled>Delete</button></li></ul>`
 	for name, tt := range map[string]struct {
 		css, files string

@@ -340,7 +340,8 @@ var (
 func (c *jsCall) pathNames(of, path any) []string {
 	items, ok := listOf(path)
 	if text, isText := path.(string); isText {
-		if c.m.search(c.at, &lodashWord, text).from(0) == nil && c.m.search(c.at, &lodashDeepPath, text).from(0) != nil {
+		word, deep := c.m.search(c.at, &lodashWord, text), c.m.search(c.at, &lodashDeepPath, text)
+		if word.from(0) == nil && deep.from(0) != nil {
 			has := false
 			if h, ok := of.(*jsHost); isAnyObject(of) && !(ok && h.node != nil) {
 				_, _, has = c.m.own(c.at, of, text)

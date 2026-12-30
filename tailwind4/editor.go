@@ -84,7 +84,12 @@ func (e *Editor) Classes() []ClassInfo {
 // Roots returns the names of the utilities that take a value, such as p for p-4 and tab for
 // @utility tab-*, sorted.
 func (e *Editor) Roots() []string {
-	return slices.Sorted(maps.Keys(e.ds.utilities.byName[functionalUtility]))
+	u := e.ds.utilities
+	roots := slices.Sorted(maps.Keys(u.byName[functionalUtility]))
+	return slices.DeleteFunc(roots, func(name string) bool {
+		i := u.leavesOut(name + "-")
+		return i > 0 && !slices.ContainsFunc(u.byName[functionalUtility][name], func(u utility) bool { return u.after >= i })
+	})
 }
 
 // VariantInfo is a variant to suggest.
