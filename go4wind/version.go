@@ -7,7 +7,6 @@ import (
 	"github.com/gav4you/go4wind/internal/filekind"
 	"github.com/gav4you/go4wind/internal/jsmodule"
 	"github.com/gav4you/go4wind/internal/lazyregexp"
-	"github.com/gav4you/go4wind/tailwind4"
 )
 
 // This file finds out which version of Tailwind CSS a project is written for.
@@ -47,7 +46,7 @@ func (b *Builder) loadVersion() error {
 	if err == nil {
 		// Nothing of the other version is of use
 		b.version, b.missing, b.stale = version, missing, true
-		b.config, b.cfg, b.cfgPath, b.input, b.names, b.engine, b.unused = nil, nil, "", nil, nil, nil, ""
+		b.config, b.cfg, b.cfgPath, b.input, b.names, b.engine, b.unused, b.lost = nil, nil, "", nil, nil, nil, "", nil
 		b.find, b.found, b.all, b.files, b.content = nil, nil, false, nil, nil
 		b.addNames(files.names...)
 	}
@@ -68,6 +67,7 @@ func (o Options) version(files *versionFiles) (version int, reason string, missi
 		if err != nil {
 			return 0, "", false, err
 		}
+		files.inGo = o.goFiles(o.inputDir(), files.read)
 		s, missing := files.findSign(css, o.inputName(), o.inputDir())
 		if version := s.Kind.Version(); version != 0 {
 			return version, s.String(), false, nil
@@ -165,6 +165,7 @@ func (o Options) versionOfSheet(css, file string) int {
 	if file != "" {
 		folder = filepath.Dir(file)
 	}
+	files.inGo = o.goFiles(folder, files.read)
 	s, _ := files.findSign(css, file, folder)
 	if version := s.Kind.Version(); version != 0 {
 		return version
@@ -195,7 +196,8 @@ var (
 // versionFiles are the files that tell the version of Tailwind CSS.
 type versionFiles struct {
 	deps
-	names []named // which the stylesheets among them import
+	names []named  // which the stylesheets among them import
+	inGo  *goFiles // finds those that are named by their path in Go
 }
 
 // findSign returns the sign that counts in a stylesheet and in those that it
@@ -211,9 +213,9 @@ func (d *versionFiles) findSign(css, file, base string) (best filekind.Sign, mis
 		if strings.HasPrefix(name+"/", "tailwindcss/") || filekind.IsOnWeb(name) {
 			continue
 		}
-		sheet, err := tailwind4.LoadFile(name, base)
+		sheet, n, err := d.inGo.load(name, base)
 		if err == nil {
-			d.names = append(d.names, importOf(sheet, name, base))
+			d.names = append(d.names, n)
 			if d.deps[sheet.Path] != nil {
 				continue
 			}

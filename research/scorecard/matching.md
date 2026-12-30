@@ -110,13 +110,13 @@ How much of what Tailwind has go4wind has too. [How the scores are made](README.
 
 ## Tailwind's other tools
 
-**12.6%.** What Tailwind has beside the compiler.
+**19.5%.** What Tailwind has beside the compiler.
 
 | Section | Score | Counted | What is missing | Work |
 |---|---:|---|---|---|
 | Shorten class names | 100% | 1,909 of 1,909 Tailwind's tests for it |  |  |
 | Upgrade from version 3 to 4 | 0% | 0 of 347 Tailwind's tests for it | The whole tool. In work, on top of the one that shortens | large |
-| Sort class names | 16.6% | 1 of 6 abilities | Everything that changes files. The order itself is there, as part of the tool that shortens. 100% with [#261](https://github.com/gav4you/go-tailwind/pull/261), not merged yet | medium |
+| Sort class names | 100% | 6 of 6 abilities |  |  |
 | Editors | 6.2% | 0.5 of 8 abilities of its language server | `go4wind check` finds problems, but not while somebody types | large |
 | In the browser | 0% | 0 of 2 scripts that build in the page | It runs in a browser already, with 3 MB to load. Tailwind has 270 KB for version 4 | medium |
 | For other programs | 28.5% | 4 of 14 functions of the design system | CSS of one class, its parts, and values of the theme | small |
@@ -124,8 +124,7 @@ How much of what Tailwind has go4wind has too. [How the scores are made](README.
 - **Shorten class names** is at 100% when: all of its tests pass. Measured on 2026-12-29. How: Count of `canonicalize-candidates.test.ts` and `canonicalize.test.ts`.
 - **Upgrade from version 3 to 4** is at 100% when: all of its tests pass, and every project that its tool can move moves here too. Measured on 2026-12-28. How: Count of the tests in `@tailwindcss-upgrade`.
 - **Sort class names** is at 100% when: order of the class names; in HTML and templ; in Go and JavaScript; in functions; in `@apply`; spaces and duplicates removed. Measured on 2026-12-29. How: The list below, against its code.
-  - There: the order of the class names
-  - Missing: in HTML and templ, in Go and JavaScript, in functions such as `cn()`, in `@apply`, without spaces and duplicates
+  - There: the order of the class names, in HTML and templ, in Go and JavaScript, in functions such as `cn()`, in `@apply`, without spaces and duplicates
 - **Editors** is at 100% when: suggestions; the CSS of a class; colors; problems; repairs; links to files; sorting; the CSS above a list. Measured on 2026-12-28. How: The list below, against its code.
   - In part: problems while typing
   - Missing: suggestions, the CSS of a class under the mouse, colors next to class names, repairs for problems, links to files, sorting, highlighting of `@theme` and the like

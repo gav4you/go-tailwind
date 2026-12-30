@@ -21,7 +21,7 @@ It builds once and exits, unless you add `-watch`. If `go4wind` is [in your `go.
 | `-cwd` | The folder to work in, if it is not the current one. The paths in the other options start there. |
 | `-tailwind` | The version of Tailwind, 3 or 4. Default: the one that the project [is written for](config.md#tailwind-3-or-4). |
 | `-frontend` | Folders of Node front ends, separated by commas, to scan together with the Go files and templates, see [Node front ends](front-ends.md#a-go-back-end-with-a-node-front-end). |
-| `-no-libraries` | Leave out the [component libraries](go.md#component-libraries) that your files import. |
+| `-no-libraries` | Leave out the [component libraries](go.md#component-libraries) that your files import, and never start the `go` command. |
 | `-plugins` | Plugins to turn on besides the config's, separated by commas: those [that are part of go4wind](config.md#plugins). |
 | `-no-autoprefixer` | Leave out the vendor prefixes that Tailwind 3's command adds. |
 | `-pipeline` | `cli` (default), `postcss` or `next`, see below. |

@@ -53,6 +53,8 @@ type Builder struct {
 	sheet   *nodeSheet         // the stylesheet for Tailwind 4 when a Node build has it, or nil
 	loaded  []string           // the files that the stylesheet for Tailwind 4 names, but none of an installed plugin
 	names   []named            // what is in it instead of their paths
+	inGo    *goFiles           // finds what the stylesheet for Tailwind 4 names by its path in Go
+	lost    []string           // warnings about sources that it doesn't find
 	scan    *scanner.Search    // the last search of Tailwind 4's scanner, or nil
 	libs    libraryTracker     // the component libraries that content files import
 	files   map[string]*source // the content files, libraries included
@@ -460,6 +462,7 @@ func (b *Builder) build(content []entry) error {
 	if b.sheet == nil && b.o.hasInput() && strings.TrimSpace(b.css) == "" {
 		b.warnings = append(b.warnings, b.o.inputName()+` is empty, so the stylesheet is too. For Tailwind 4, write @import "tailwindcss"; in it`)
 	}
+	b.warnings = append(b.warnings, b.lost...)
 	var libs []string
 	if b.libs.last != nil {
 		libs = b.libs.last.modules

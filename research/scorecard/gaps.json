@@ -2503,11 +2503,10 @@
 			"section": "Building with Go",
 			"need": "Import the stylesheet of a Go module by its name",
 			"tailwind": "No",
-			"go4wind": "no",
-			"how": "Copy it, or find its folder first",
-			"work": "small",
+			"go4wind": "yes",
+			"how": "By its path in Go. `@source` takes one too",
 			"sources": ["Q28"],
-			"checked": "research"
+			"checked": "test"
 		},
 		{
 			"area": "go",

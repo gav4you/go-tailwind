@@ -69,15 +69,6 @@ type named struct {
 	find func() (path string, err error)
 }
 
-// importOf is the name of a stylesheet that one in the folder base imports as id.
-func importOf(sheet tailwind4.Stylesheet, id, base string) named {
-	n := named{find: func() (string, error) { return tailwind4.FindStylesheet(id, base) }}
-	if !sheet.IsBuiltIn() {
-		n.path = sheet.Path
-	}
-	return n
-}
-
 func (b *Builder) addNames(names ...named) {
 	if !b.once {
 		b.names = append(b.names, names...)
@@ -109,6 +100,12 @@ func (b *Builder) compile() error {
 	b.loaded, b.names, b.scan = nil, nil, nil
 	type name struct{ id, base string }
 	imported := map[name]tailwind4.Stylesheet{}
+	b.lost = nil
+	b.inGo = b.o.goFiles(options.Base, func(name string) ([]byte, error) {
+		text, err := b.input.read(name)
+		b.uses(name, *b.input[name])
+		return text, err
+	})
 	options.LoadStylesheet = func(id, base string) (tailwind4.Stylesheet, error) {
 		sheet, ok := imported[name{id, base}]
 		if ok {
@@ -186,7 +183,8 @@ func (b *Builder) compile() error {
 	if b.sheet != nil && !c.HasUtilities() {
 		return nil // there is no use for class names
 	}
-	sources := b.sources(c)
+	sources, lost := b.inGo.sources(b.sources(c))
+	b.lost = lost
 	if b.o.Input != "" && b.o.InputCSS == "" && b.o.scansInput() {
 		sources = append(sources, tailwind4.Source{Base: options.Base, Pattern: filepath.Base(b.o.Input)})
 	}
@@ -335,13 +333,11 @@ func (b *Builder) findStylesheet(id, base string) (sheet tailwind4.Stylesheet, e
 	if path != "" {
 		sheet = tailwind4.Stylesheet{Base: filepath.Dir(path), Path: path}
 	} else {
-		if sheet, err = tailwind4.LoadFile(id, base); err != nil {
-			if b.sheet == nil {
-				err = howToImport(err, id, base)
-			}
-			return sheet, err
+		var n named
+		if sheet, n, err = b.inGo.load(id, base); err != nil {
+			return sheet, b.howToImport(err, id, base)
 		}
-		b.addNames(importOf(sheet, id, base))
+		b.addNames(n)
 	}
 	if b.isForVite() && !sheet.IsBuiltIn() {
 		sheet.Path = filepath.ToSlash(sheet.Path)
@@ -372,17 +368,24 @@ func installed(read jsmodule.ReadFile, name, base string) bool {
 	return ok
 }
 
-// howToImport adds to the error for an import without a file what to write in place of
-// it. A name that doesn't start with ./ or ../ is that of a package.
-func howToImport(err error, id, base string) error {
+// howToImport adds to the error for an import without a file what is wrong, or what to
+// write in place of it. A name that doesn't start with ./ or ../ is that of a package, or
+// a path in Go. In a Node build the errors are in Tailwind's own words, but for such a
+// path.
+func (b *Builder) howToImport(err error, id, base string) error {
 	var e *tailwind4.Error
-	if !errors.As(err, &e) || !e.NotFound || jsmodule.IsLocal(id) || strings.HasPrefix(id, "#") {
+	if !errors.As(err, &e) || !e.NotFound || !canHaveSheet(id) {
 		return err
 	}
 	why := ""
-	if _, err := tailwind4.LoadFile("./"+id, base); err == nil {
+	_, notBeside := tailwind4.FindStylesheet("./"+id, base)
+	_, _, notInGo := b.inGo.sheet(id)
+	switch {
+	case notBeside == nil && b.sheet == nil:
 		why = fmt.Sprintf(": without ./ this is the name of a package. For the file, write @import %q", "./"+id)
-	} else if !installed(jsmodule.FromDisk, id, base) {
+	case notInGo != nil:
+		why = ": " + notInGo.Error()
+	case b.sheet == nil && !installed(jsmodule.FromDisk, id, base):
 		file := strings.TrimSuffix(path.Base(strings.TrimSuffix(id, "/css")), ".css") + ".css"
 		why = fmt.Sprintf("%s. Without Node, put the stylesheet of the package next to this one and write @import %q", notInstalled, "./"+file)
 	}

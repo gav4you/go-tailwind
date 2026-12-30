@@ -334,18 +334,15 @@
 					"counts": "abilities",
 					"list": [
 						{"name": "the order of the class names", "has": "yes"},
-						{"name": "in HTML and templ", "has": "no"},
-						{"name": "in Go and JavaScript", "has": "no"},
-						{"name": "in functions such as `cn()`", "has": "no"},
-						{"name": "in `@apply`", "has": "no"},
-						{"name": "without spaces and duplicates", "has": "no"}
+						{"name": "in HTML and templ", "has": "yes"},
+						{"name": "in Go and JavaScript", "has": "yes"},
+						{"name": "in functions such as `cn()`", "has": "yes"},
+						{"name": "in `@apply`", "has": "yes"},
+						{"name": "without spaces and duplicates", "has": "yes"}
 					],
 					"full": "Order of the class names; in HTML and templ; in Go and JavaScript; in functions; in `@apply`; spaces and duplicates removed",
-					"missing": "Everything that changes files. The order itself is there, as part of the tool that shortens",
-					"work": "medium",
 					"how": "The list below, against its code",
-					"measured": "2026-12-29",
-					"waiting": {"have": 6, "pulls": [261]}
+					"measured": "2026-12-29"
 				},
 				{
 					"name": "Editors",

@@ -13,6 +13,7 @@ import (
 	"github.com/gav4you/go4wind/internal/classcheck"
 	"github.com/gav4you/go4wind/internal/classfind"
 	"github.com/gav4you/go4wind/internal/filekind"
+	"github.com/gav4you/go4wind/internal/jsmodule"
 	"github.com/gav4you/go4wind/internal/lazyregexp"
 	"github.com/gav4you/go4wind/tailwind"
 	"github.com/gav4you/go4wind/tailwind4"
@@ -179,10 +180,11 @@ func (ot *others) checker4(css, dir string) (*classcheck.Checker, error) {
 	if load == nil {
 		load = tailwind4.LoadModule
 	}
+	inGo := &goFiles{folders: []string{dir, ot.o.Dir}, read: jsmodule.FromDisk, noGo: true}
 	compiled, err := tailwind4.Compile(css, tailwind4.Options{
 		Base: dir,
 		LoadStylesheet: func(id, base string) (tailwind4.Stylesheet, error) {
-			sheet, err := tailwind4.LoadFile(id, base)
+			sheet, _, err := inGo.load(id, base)
 			if err != nil {
 				return tailwind4.Stylesheet{Base: base}, nil
 			}

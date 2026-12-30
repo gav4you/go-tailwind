@@ -192,7 +192,9 @@ type Options struct {
 	// are: in the module cache, vendor, a go.work workspace or the directory of
 	// a replace directive. The theme applies to them as to the app. For vendor
 	// and workspaces, and to download a library that is not in the module cache
-	// yet, this needs the go command.
+	// yet, this needs the go command. With NoLibraries it is never started, so the
+	// stylesheet can then name files of a module by their path in Go only where
+	// go.mod says enough.
 	NoLibraries bool
 	// Candidates, when not nil, are used instead of scanning content.
 	Candidates []string
