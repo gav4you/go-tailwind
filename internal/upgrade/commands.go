@@ -29,6 +29,9 @@ type Commands struct {
 // HasCommands reports whether people write commands into a file of this name.
 func HasCommands(file string) bool {
 	name := strings.ToLower(filepath.Base(file))
+	if name == "pnpm-lock.yaml" {
+		return false // it has a checksum for each version
+	}
 	switch filepath.Ext(name) {
 	case ".mk", ".toml", ".yml", ".yaml", ".sh", ".bash", ".zsh", ".fish", ".bat", ".cmd", ".ps1", ".nix", ".just", ".go", ".md", ".dockerfile", ".tiltfile":
 		return true

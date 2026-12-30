@@ -13,7 +13,7 @@ An area is something to work on for a while and then leave behind at 100%, or as
 
 <!-- scores -->
 
-### Matching Tailwind: 81.9%
+### Matching Tailwind: 82.9%
 
 | Area | Score | Before | With what waits | Weakest section |
 |---|---:|---:|---:|---|
@@ -24,15 +24,15 @@ An area is something to work on for a while and then leave behind at 100%, or as
 | [Real projects](matching.md#real-projects) | 97.8% | 97.8% |  | Without a change in the command, 96.8% |
 | [Command and watch mode](matching.md#command-and-watch-mode) | 84.4% | 84.4% |  | Options and commands, 79.3% |
 | [Builds with Node](matching.md#builds-with-node) | 99.7% | 99.7% |  | Whole front ends, 99.6% |
-| [Tailwind's other tools](matching.md#tailwinds-other-tools) | 27.5% | 12.6% |  | Upgrade from version 3 to 4, 0% |
-| [Keeping up](matching.md#keeping-up) | 60% | 60% | 87.2% | Corrections that wait for a release, 46% |
+| [Tailwind's other tools](matching.md#tailwinds-other-tools) | 35.4% | 12.6% |  | In the browser, 0% |
+| [Keeping up](matching.md#keeping-up) | 64% | 60% | 88.2% | Corrections that wait for a release, 52% |
 | [Tests](matching.md#tests) | 94.1% | 71.5% |  | Code of the add-on go4windjs, 92.1% |
 | [Getting and using it](matching.md#getting-and-using-it) | 32.6% | 32.6% |  | Installing, 0% |
 | [Speed and memory](matching.md#speed-and-memory) | 92.1% | 75% |  | In Node builds and with icon sets, 88.2% |
 
-### Beating Tailwind: 59.8%
+### Beating Tailwind: 65%
 
-228 gaps are on the list, made on 2026-12-28. go4wind fills 165 of them. The list can never be complete.
+228 gaps are on the list, made on 2026-12-28. go4wind fills 169 of them. The list can never be complete.
 
 | Area | Score | Before | With what waits | Weakest section |
 |---|---:|---:|---:|---|
@@ -47,7 +47,7 @@ An area is something to work on for a while and then leave behind at 100%, or as
 | [Safe and everywhere](gaps.md#safe-and-everywhere) | 38.8% | 38.8% |  | Getting it, 12.5% |
 | [Editors and AI assistants](gaps.md#editors-and-ai-assistants) | 100% | 17.3% |  | none |
 | [Go apps](gaps.md#go-apps) | 89.2% | 83.9% |  | Serving and working, 85.7% |
-| [From one version to the next](gaps.md#from-one-version-to-the-next) | 25% | 25% |  | The step from 3 to 4, 0% |
+| [From one version to the next](gaps.md#from-one-version-to-the-next) | 87.5% | 25% |  | The step from 3 to 4, 83.3% |
 <!-- /scores -->
 
 [history.csv](history.csv) has all scores since the first ones, of 28 December 2026.

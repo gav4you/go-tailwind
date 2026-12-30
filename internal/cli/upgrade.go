@@ -31,7 +31,7 @@ func runUpgrade(o go4wind.Options, args []string, stdout, stderr io.Writer) int 
 	config := f.String("c, config", "", "config `file` for Tailwind 3 (default: the one that the stylesheet or a command names, or the nearest tailwind.config.js above the stylesheet)")
 	content := f.String("content", "", "comma-separated `globs` of the files with class names, in place of the config's")
 	writes := f.Bool("write", "change the files")
-	force := f.Bool("force", "with -write: change files too that git could not bring back")
+	force := f.Bool("force", "with -write: change files too that git could not bring back, and also when the new stylesheet does not build")
 	newLook := f.Bool("new-look", "take what Tailwind 4 draws in another way on purpose, such as its colors and shadows, and don't keep the old ones in the stylesheet")
 	respell := f.Bool("respell", "also change class names that work as they are to the way that Tailwind 4 recommends, as Tailwind's own upgrade tool does: rounded to rounded-sm, and h-[18rem] to h-72")
 	format := f.String("format", "diff", "`format` of the output: diff, list for only the names of the files, or json")

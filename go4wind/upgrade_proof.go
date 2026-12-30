@@ -445,6 +445,8 @@ func (p *proof) withTag(element upgrade.TagClasses, olds, news []look.Class, kno
 		if state, property, ok := strings.Cut(d.Property, " | "); ok && isClass(before, d.Old.By) {
 			at, selector, decls := p.old.Element(d.Old.By, property)
 			isOwn := p.theirs == nil || !slices.ContainsFunc(p.theirs.OfTag(element.Tag, element.Type), func(c look.Class) bool { return nameOf(c.Name) == nameOf(d.Old.By) })
+			// It has to count less than a class for the same state, which came later in Tailwind 3
+			selector = leadingType.ReplaceAllString(selector, strings.ToLower(element.Tag)+":where($0)")
 			for _, decl := range decls {
 				if !isOwn && state != "&" {
 					p.u.losing.states[fmt.Sprintf("%06d\x00%s\x00%s", at, selector, decl)] = true
@@ -463,6 +465,8 @@ func (p *proof) withTag(element upgrade.TagClasses, olds, news []look.Class, kno
 	}
 	return more
 }
+
+var leadingType = lazyregexp.New(`^\[type=[^\]]*\]`)
 
 var borderSide = lazyregexp.New(`border-(?:top|right|bottom|left)-(color|width|style)$`)
 
@@ -496,22 +500,16 @@ func (p *proof) spaces(file string, element upgrade.TagClasses) {
 			lead, trail = "border-", "-width"
 		}
 		sets := func(class, side string) string {
-			if v := p.c.old.sets(class, lead+side+trail); v != "" || side == "left" || side == "right" {
-				return v
-			}
-			return ""
-		}
-		all := func(class string) string {
-			return cmp.Or(p.c.old.sets(class, strings.TrimSuffix(lead, "-")+trail), "")
+			return cmp.Or(p.c.old.gives(class, lead+side+trail), p.c.old.gives(class, strings.TrimSuffix(lead, "-")+trail))
 		}
 		last := len(element.Children) - 1
 		for i, child := range element.Children {
 			why := ""
 			for _, class := range child.Classes {
-				before, after := cmp.Or(sets(class, sides[0]), all(class)), cmp.Or(sets(class, sides[1]), all(class))
+				before, after := sets(class, sides[0]), sets(class, sides[1])
 				isZero := func(v string) bool { return v == "" || strings.Trim(v, "0px") == "" }
 				switch {
-				case p.c.old.sets(class, "display") == "none" && !strings.Contains(class, p.c.cfg.Separator) && (i == 0 || i == last):
+				case p.c.old.gives(class, "display") == "none" && !strings.Contains(class, p.c.cfg.Separator) && (i == 0 || i == last):
 					why = class
 				case !isZero(before) && i > 0, !isZero(after), after != "" && i < last:
 					why = class

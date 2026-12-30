@@ -30,3 +30,7 @@ All 453 that have something to compare after `go4wind upgrade`: 400, 18 and 35.
 ## What this can't see
 
 It compares stylesheets, and no browser. Classes that a program puts together when it runs are not in it, nor what an element inherits.
+
+**So the 295 are too many.** On 30 December the Go Tailwind Project reviewed the tool in Chromium, with pages made from the templates. Of 334 projects that both tools could upgrade, 172 looked exactly as before after `go4wind upgrade`, and 3 after Tailwind's own tool. In 68 more only places on the page changed. `go4wind upgrade` was nearer to the old look in 244, as near in the other 90, and never further away. The comparison of 29 December did not see spaces between elements, rules for elements by their names against classes, inherited line heights and the order of layers.
+
+After the corrections it compares these too, but for what is inherited. On 31 December, 262 of the 330 look as before by this measure, 1 has other shades, and 67 have something else. 76 of all 539 have spaces between elements that change because one of them has a margin of its own or no place on the page. The command names each place.

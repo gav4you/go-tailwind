@@ -64,8 +64,8 @@ module.exports = { prefix: 'tw-', darkMode: 'class', content: ['./*.html'], plug
 
 /* Buttons had the pointer of a link in Tailwind 3. */
 @layer base {
-  button:not(:disabled),
-  [role="button"]:not(:disabled) {
+  button:where(:not(:disabled)),
+  [role="button"]:where(:not(:disabled)) {
     cursor: pointer;
   }
 }

@@ -1,0 +1,47 @@
+A button with a cursor of its own in the base layer, which won against the pointer in Tailwind 3 too.
+
+-- input.css --
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+@layer base { button { cursor: default; } }
+-- index.html --
+<button class="px-4">text</button><button class="px-4 cursor-help">text</button>
+
+======== afterwards
+-- input.css --
+@import "tailwindcss";
+
+@theme {
+  /* What Tailwind 4 has other values for. Without a line, its new one counts */
+  --font-sans: ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+  --color-gray-200: #e5e7eb;
+}
+
+/*
+  In Tailwind 3 a border without a color was gray, and in Tailwind 4 it has the color of the
+  text. This keeps the gray ones. It can go once every border has a color.
+*/
+@layer base {
+  *,
+  ::after,
+  ::before,
+  ::backdrop,
+  ::file-selector-button {
+    border-color: var(--color-gray-200, currentcolor);
+  }
+}
+
+/* Buttons had the pointer of a link in Tailwind 3. */
+@layer base {
+  button:where(:not(:disabled)),
+  [role="button"]:where(:not(:disabled)) {
+    cursor: pointer;
+  }
+}
+
+@layer base {
+  button {
+    cursor: default;
+  }
+}

@@ -38,7 +38,9 @@ Tailwind 4 draws some things in another way. The upgrade keeps what you had, in 
 - the gray of a border without a color, and the blue of a ring,
 - the gray of the text in an empty field, and the pointer on buttons,
 - what browsers draw by themselves: the background of fields, the button of a field for files, and the padding in the cells of a table,
-- `hover:` on touch screens.
+- `hover:` on touch screens,
+- the color of checked boxes and of fields with the focus from `@tailwindcss/forms`, which classes would win against,
+- the height of lines, where a text has a size of its own and takes over the height from the text around it.
 
 With `-new-look` it leaves these lines out, and you get what Tailwind 4 has.
 
@@ -48,11 +50,17 @@ With `-new-look` it leaves these lines out, and you get what Tailwind 4 has.
       views/home.templ:12:20: display was none from hidden and is flex from flex now
       views/home.templ:40:9: z-60 did nothing in Tailwind 3, and sets z-index: 60 now
 
-    Compared 214 lists of classes in both versions: the others look as before.
+    Compared 214 lists of classes in both versions: the others do the same as before.
 
 The first kind is about two classes of an element that contradict each other. Tailwind 4 sorts its rules in another way, so the other one can win: take out the one that you don't want. The second is a class that did nothing until now, often by mistake.
 
-This compares stylesheets, and no browser. Classes that your scripts put together, or that are known only at run time, are not in it. So look at your pages before you commit.
+This compares stylesheets, and no browser, so look at your pages before you commit. It doesn't see
+
+- classes that your scripts put together, or that are known only at run time,
+- rules such as `.card p { color: green }` in `@layer base`, which could win against a class in Tailwind 3 and never do in Tailwind 4,
+- what an element takes over from those around it, and how wide or high it gets on the page.
+
+If the new stylesheet doesn't build, `-write` changes nothing and says why.
 
 ## When it is done
 
@@ -65,7 +73,7 @@ This compares stylesheets, and no browser. Classes that your scripts put togethe
 | Option | Meaning |
 |---|---|
 | `-write` | Change the files. |
-| `-force` | With `-write`: change files too that git could not bring back. |
+| `-force` | With `-write`: change files too that git could not bring back, and also when the new stylesheet does not build. |
 | `-css`, `-i`, `-input` | The stylesheet that loads Tailwind. Default: all in the project that do. |
 | `-c`, `-config` | The config. Default: the one that the stylesheet or a command names, or the nearest one above the stylesheet. |
 | `-content` | The files with class names, in place of the config's `content`. |
@@ -97,17 +105,16 @@ err = res.Write(false) // false: only if git can bring the files back
 
 ## Compared with Tailwind's own tool
 
-Both were tried on copies of 539 public Go projects with Tailwind 3, and then every element was compared in both versions:
+Both were tried on copies of 539 public Go projects with Tailwind 3, and then a browser compared pages made from their templates before and after:
 
 | | `go4wind upgrade` | `@tailwindcss/upgrade` 4.3.5 |
 |---|---:|---:|
 | Went through | 522 | 380 |
-| **Of the 330 with something to compare after both:** | | |
-| Everything looks as before | 295 | 24 |
-| Only other shades of a color, or `hover:` on touch screens | 15 | 177 |
-| Something else looks different | 20 | 129 |
+| **Of 334 that both could upgrade, without daisyUI:** | | |
+| Looks exactly as before | 172 | 3 |
+| Nearer to the old look than after the other tool | 244 | 0 |
 
-`go4wind` stopped at 17 configs that load a plugin from npm, which was not installed for this test. The 15 have [`@tailwindcss/typography`](https://github.com/tailwindlabs/tailwindcss-typography), whose grays are other ones in Tailwind 4, by a difference that nobody sees. The 20 are mostly pages with two classes that contradict each other. The list at the end of the command has all of them.
+In 68 more only places on the page changed after `go4wind upgrade`, mostly by the spaces between elements. This was measured on 30 December 2026, and what it found is corrected since then: dark pages that turned light, white fields and checked boxes, and small corners. `go4wind` stopped at 17 configs that load a plugin from npm, which was not installed for this test.
 
 What only `go4wind upgrade` does:
 
@@ -116,6 +123,7 @@ What only `go4wind upgrade` does:
 - It keeps the gray borders in projects that have a prefix, or colors from a plugin, and your own variables such as `--color-accent`, which Tailwind's tool can overwrite with themselves.
 - It keeps your own gradients, the background of fields and the width of `columns-3xl`.
 - It changes your Makefile, Dockerfile and scripts too, and PostCSS configs with code in them.
+- It keeps dark pages dark when `class="dark"` is on `<body>` or on a part of the page.
 - It says what looks different afterwards.
 - It needs neither Node nor a clean git tree, only files that git could bring back.
 

@@ -44,7 +44,7 @@ func TestUpgradeCommand(t *testing.T) {
 			t.Errorf("no %s in\n%s", line, diff)
 		}
 	}
-	check(1, "", "What looks different (1):\n  page.html:1:35: z-60 did nothing in Tailwind 3, and sets z-index: 60 now\n\nCompared 1 list of classes in both versions: the others look as before.\n")
+	check(1, "", "What looks different (1):\n  page.html:1:35: z-60 did nothing in Tailwind 3, and sets z-index: 60 now\n\nCompared 1 list of classes in both versions: the others do the same as before.\n")
 	check(1, "shrink-0", "", "-respell", "-i", "input.css", "-c", "tailwind.config.js", "-content", "*.html")
 	if diff := check(1, "", "", "-new-look"); strings.Contains(diff, "@custom-variant hover") {
 		t.Error("the old look with -new-look")

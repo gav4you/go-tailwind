@@ -1,6 +1,8 @@
 package go4wind
 
 import (
+	"strings"
+
 	"github.com/gav4you/go4wind/internal/look"
 	"github.com/gav4you/go4wind/internal/upgrade"
 	"github.com/gav4you/go4wind/tailwind"
@@ -56,6 +58,21 @@ func (o *oldClasses) sets(class, property string) string {
 		for _, d := range rule.Nodes {
 			if d.Type == tailwind.DeclNode && d.Prop == property {
 				return d.Value
+			}
+		}
+	}
+	return ""
+}
+
+// gives returns the value that a class gives to a property of the element that has it, and not to
+// one of its children as `space-y-4` does.
+func (o *oldClasses) gives(class, property string) string {
+	for _, rule := range o.of(class) {
+		if !strings.ContainsAny(strings.TrimSpace(rule.Selector), " >~+") {
+			for _, d := range rule.Nodes {
+				if d.Type == tailwind.DeclNode && d.Prop == property {
+					return d.Value
+				}
 			}
 		}
 	}

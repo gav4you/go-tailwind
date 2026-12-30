@@ -102,7 +102,7 @@ func TestUpgradeCommands(t *testing.T) {
 			}
 		})
 	}
-	for _, name := range []string{"index.html", "main.js", "input.css", "data.json"} {
+	for _, name := range []string{"pnpm-lock.yaml", "index.html", "main.js", "input.css", "data.json"} {
 		if HasCommands(name) {
 			t.Error(name)
 		}

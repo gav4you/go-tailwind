@@ -325,7 +325,7 @@ func faded(color, opacity string) string {
 func lineHeight(value, size string) string {
 	times, err := strconv.ParseFloat(value, 64)
 	n, unit := number(size)
-	if err != nil || unit == "" {
+	if err != nil || unit == "" || unit == "%" {
 		return value
 	}
 	return strconv.FormatFloat(math.Round(times*n*1000)/1000, 'g', -1, 64) + unit
