@@ -255,10 +255,13 @@
   // A hint without its first line, which says how wide the page is: that changes.
   const about = (text) => text.split('\n').slice(1).join('\n');
 
+  const isSafari = /^Apple/.test(navigator.vendor); // or another browser on an iPhone
+
   // Whoever opens the page on a phone, or in a window as narrow as one, sees which element makes it
   // too wide. The widths have to be the same twice, because a page moves while it loads.
   let last = ''; // what this found when it looked last
   let known = ''; // what the hint is about
+  let still, trial; // the stylesheets of whyWide
   function look() {
     const view = document.scrollingElement;
     const width = view?.clientWidth, over = view?.scrollWidth - width;
@@ -266,6 +269,8 @@
     const isSame = now === last;
     last = now;
     if (now === known || (now && !isSame)) return;
+    // Safari would scroll to the field that someone is writing in, so this waits until they are done.
+    if (now && isSafari && document.activeElement?.matches('input, textarea, select')) return;
     known = now;
     const why = now && document.adoptedStyleSheets ? whyWide(view) : undefined;
     hint = why === undefined ? '' : `This page is ${over} pixels wider than the window` + (why && `, because of\n\n${why}`);
@@ -274,7 +279,7 @@
   }
 
   // Finds the element that makes the page too wide, and a class with which it fits. It tries both in
-  // the page itself, with a stylesheet that is gone again before the browser shows anything.
+  // the page itself, with rules that count no more when the browser shows it again.
   function whyWide(view) {
     const root = document.documentElement, { body } = document;
     const css = getComputedStyle;
@@ -285,15 +290,18 @@
     const isLate = () => performance.now() - start > 500;
 
     const places = [[view, view.scrollLeft, view.scrollTop]]; // where someone scrolled to
+    const boxes = new Map(); // where each element was
     const reach = new Map(); // how far each element reaches to the side, with all that is in it
-    const index = new Map([[body, [...root.children].indexOf(body) + 1]]);
+    const index = new Map([[body, 0]]); // the place of each element among those next to it
     const loose = []; // what is absolute, and so can get out of a box that scrolls
     const measure = (e) => {
-      const s = css(e), { left, right } = e.getBoundingClientRect();
-      if (e.scrollLeft || e.scrollTop) places.push([e, e.scrollLeft, e.scrollTop]);
+      const s = css(e), box = e.getBoundingClientRect(), { left, right } = box;
+      boxes.set(e, box);
+      if (s.overflowX !== 'visible' || e.scrollLeft || e.scrollTop) places.push([e, e.scrollLeft, e.scrollTop]);
       const edge = direction === 'rtl' ? width - left - scrollX : right + scrollX;
       let far = edge, i = 0;
       for (const child of e.children) {
+        if (isLate()) break;
         index.set(child, ++i);
         far = Math.max(far, measure(child));
       }
@@ -309,73 +317,152 @@
     };
     const isBox = (s) => !/inline$|contents/.test(s.display);
     measure(body);
+    if (isLate()) return '';
 
-    const sheets = [...document.adoptedStyleSheets];
-    const still = new CSSStyleSheet(), trial = new CSSStyleSheet();
-    still.replaceSync('*, ::before, ::after { transition: none !important }');
-    document.adoptedStyleSheets = [...sheets, still, trial];
-    const pathTo = (e) => (e === root ? ':root' : `${pathTo(e.parentElement)} > :nth-child(${index.get(e)})`);
-    const rule = (selector, style) => `${selector || '_'} { ${style.replace(/;|$/g, ' !important;')} }`;
+    // Two stylesheets for the time of the look: in one is what always counts, in the other what is tried.
+    // After a change of a stylesheet Safari reads all of the page's CSS again, and that takes much longer
+    // than the rest. There an attribute of <html> has the numbers of the rules that count.
+    const sheets = document.adoptedStyleSheets.filter((s) => s !== still && s !== trial);
+    still ??= new CSSStyleSheet();
+    trial ??= new CSSStyleSheet();
+    const all = (root) => [root, `${root} *`, `${root} ::before`, `${root} ::after`].join();
+    still.replaceSync(`${all(isSafari ? ':root[data-go4wind]' : ':root')} { transition: none !important }
+      ${all(':root[data-go4wind=anew]')} { align-self: start !important; align-items: start !important }`);
+    trial.replaceSync('');
+    const mark = (name, value) => (value === undefined ? root.removeAttribute(name) : root.setAttribute(name, value));
+    const begin = () => {
+      document.adoptedStyleSheets = [...sheets, still, trial];
+      if (isSafari) mark('data-go4wind', '');
+    };
+    begin();
+    const numbers = new Map();
+    const learn = (rules) => {
+      for (const r of rules) {
+        if (!isSafari || numbers.has(r)) continue;
+        numbers.set(r, numbers.size);
+        trial.insertRule(r.replaceAll(':root', `:root[data-go4wind-try~="${numbers.get(r)}"]`), trial.cssRules.length);
+      }
+    };
+    const set = (rules) => {
+      learn(rules);
+      if (isSafari) mark('data-go4wind-try', rules.map((r) => numbers.get(r)).join(' '));
+      else trial.replaceSync(rules.join('\n'));
+      return view.scrollWidth - view.clientWidth;
+    };
+    // Safari keeps some of what it measured in the try before: the height of what is stretched in a row or a
+    // grid, and how far something absolute reaches. It measures all of it again when nothing was stretched.
+    let isAnew = false;
+    const layout = (rules) => {
+      if (isAnew) {
+        mark('data-go4wind', 'anew');
+        set(rules);
+        mark('data-go4wind', '');
+      }
+      return set(rules);
+    };
+    const pathTo = (e) => (e === body ? ':root > body' : `${pathTo(e.parentElement)} > ${CSS.escape(e.localName)}:nth-child(${index.get(e)})`);
+    const rule = (selector, style) => `${selector} { ${style.replace(/;|$/g, ' !important;')} }`;
     // The scrollbar keeps its room when only a part of the page is there. And nothing comes to stand above
     // the page, where it would not count, as a text for screen readers could that has a margin of -1px.
     const frame = rule(':root', `border-top: 2px solid; scrollbar-gutter: ${innerWidth > width ? 'stable' : 'auto'}`);
-    const tooMuch = (rules) => {
-      trial.replaceSync(frame + rules);
-      return view.scrollWidth - view.clientWidth;
-    };
+    const tooMuch = (rules) => layout([frame, ...rules]);
     const fits = (rules) => tooMuch(rules) < 2;
     const partsOf = (e) => [...e.children].flatMap((c) => (css(c).display === 'contents' ? partsOf(c) : c));
+    const isAway = (e) => rule(pathTo(e), 'position: fixed; inset: 0 auto auto 0; width: 0; min-width: 0; height: 0;' +
+      ' min-height: 0; margin: 0; padding: 0; border-width: 0; overflow: hidden; transform: none; translate: none');
+    const hasHeight = (e) => rule(pathTo(e), 'min-height: 1px'); // without a height it would reach nowhere
     // Takes parts out of the page, all or all but one. In a long list these are all the others, and
     // the browser forgets how far their animations are, because everything else takes it seconds.
-    const away = (parts, one) => [...new Set(parts.map((c) => c.parentElement))].map((at) => {
+    const away = (parts, one) => [...new Set(parts.map((c) => c.parentElement))].flatMap((at) => {
       const some = parts.filter((c) => c.parentElement === at && c !== one);
       return some.length > 30
         ? rule(`${pathTo(at)} > :not(:nth-child(${index.get([...at.children].find((c) => c.contains(one))) ?? 0}))`, 'display: none')
-        : rule(some.map(pathTo).join(), 'position: fixed; inset: 0 auto auto 0; width: 0; min-width: 0; height: 0;' +
-          ' min-height: 0; margin: 0; padding: 0; border-width: 0; overflow: hidden; transform: none; translate: none');
-    }).join('');
-    const bare = (parts) => away(parts) + rule(pathTo(path[0]), 'min-height: 1px'); // without a height it would reach nowhere
-    const path = [body]; // from the inside outwards
-    let beside = ''; // what is away while one part is looked at
-    try {
+        : some.map(isAway);
+    });
+    const bare = (parts) => [...away(parts), hasHeight(path[0])];
+    learn([frame, ...[...index.keys()].filter((e) => reach.get(e) > width + 1).slice(0, 200).flatMap((e) => [isAway(e), hasHeight(e)])]);
+    // What the search finds: the way to the smallest part that is too wide, from the inside outwards, what
+    // is away while nothing else is looked at, and what helps.
+    let path, beside, best;
+    const search = () => {
+      path = [body];
+      beside = [];
+      best = undefined;
+      let inside = [];
       // Goes down to the smallest part that is too wide while all beside it is away.
-      let inside = '';
       while (path[0].localName !== 'table' && !isLate()) {
         const parts = partsOf(path[0]);
         const wide = parts.filter((c) => reach.get(c) > width + 1).sort((a, b) => reach.get(b) - reach.get(a));
-        const next = fits(beside + bare(wide)) && wide.slice(0, 8).find((c) => !fits(beside + away(wide, c)));
+        const next = fits([...beside, ...bare(wide)]) && wide.slice(0, 8).find((c) => !fits([...beside, ...away(wide, c)]));
         if (!next) { // it is so by itself, or only all of them together are too wide
           inside = bare(parts);
-          if (fits(beside + inside)) inside = '';
+          if (fits([...beside, ...inside])) inside = [];
           break;
         }
-        beside += away(wide, next);
+        beside.push(...away(wide, next));
         path.unshift(next);
       }
-      if (isLate()) return '';
-      tooMuch('');
+      if (isLate()) return;
 
       // Tries what helps, and takes what helps the whole page most. Only if nothing does, words may
       // break, or this part alone may move to the side.
+      const now = tooMuch([]);
       const cures = path.slice(0, 8).flatMap((e, i) => curesFor(e, i, path[0]));
+      learn(cures.flatMap((c) => c.rules));
       const isWhole = (e) => css(e).overflowX !== 'visible' || !isBox(css(e)) || e.scrollWidth < e.clientWidth + 2;
       const find = (isLast) => {
-        for (const rules of inside ? [beside, beside + inside] : [beside]) {
-          const good = cures.filter((c) => c.isLast === isLast && !isLate() && fits(rules + c.rule) && (!/width/.test(c.rule) || isWhole(c.e)));
-          if (good.length) return good;
+        for (const rules of inside.length ? [beside, [...beside, ...inside]] : [beside]) {
+          const good = cures.filter((c) => c.isLast === isLast && !isLate() && fits([...rules, ...c.rules]) && (!/width/.test(c.rules) || isWhole(c.e)));
+          if (good.length) return good.map((c) => ({ ...c, away: rules, now: tooMuch(c.rules) })).filter((c) => c.now <= now);
         }
         return [];
       };
-      const wide = view.scrollWidth - width;
-      const useful = (isLast) => find(isLast).map((c) => [tooMuch(c.rule), c]).filter(([now]) => now <= wide);
-      const [best] = [...useful(false).map(([now, c]) => [c.isFirst ? -1 : now >> 1, c]).sort(([a], [b]) => a - b), ...useful(true)].map(([, c]) => c);
-      if (!best) return nameOf(path[0]) + (css(path[0]).position === 'absolute' ? '\n\nNothing makes room for it, because it is absolute.' : '');
-      return `${nameOf(best.e)}\n\n${best.text} ${fits(best.rule) ? 'it fits.' : 'this part fits, but others are too wide as well.'}`;
+      const rest = (c) => (c.isFirst ? -1 : c.now >> 1);
+      best = find(false).sort((a, b) => rest(a) - rest(b))[0] ?? find(true)[0];
+    };
+    const isMoved = ([e, was]) => {
+      const is = e.getBoundingClientRect();
+      return Math.abs(is.x - was.x) + Math.abs(is.y - was.y) + Math.abs(is.width - was.width) + Math.abs(is.height - was.height) > 0.1;
+    };
+    try {
+      if (fits([])) return; // it was wider while it loaded, and Chrome on a phone had not measured it again
+      search();
+      if (isSafari) { // what it found has to be true once more when it measures all anew
+        isAnew = true;
+        const isTrue = !best
+          ? isLate() && !fits(beside)
+          : tooMuch(best.rules) === best.now && (best.now < 2 || (!fits(best.away) && fits([...best.away, ...best.rules])));
+        if (!isTrue) search();
+      }
+      if (best) return `${nameOf(best.e)}\n\n${best.text} ${best.now < 2 ? 'it fits.' : 'this part fits, but others are too wide as well.'}`;
+      if (isLate()) return path.length > 1 ? nameOf(path[0]) : '';
+      return nameOf(path[0]) + (css(path[0]).position === 'absolute' ? '\n\nNothing makes room for it, because it is absolute.' : '');
     } finally {
-      trial.replaceSync('');
-      void view.scrollWidth; // so that all is back in its place before anything moves slowly again
-      document.adoptedStyleSheets = sheets;
-      for (const [e, left, top] of places) e.scrollTo({ left, top, behavior: 'instant' });
+      const end = () => {
+        if (isSafari) {
+          mark('data-go4wind-try');
+          mark('data-go4wind');
+        } else {
+          document.adoptedStyleSheets = sheets;
+        }
+        for (const [e, left, top] of places) e.scrollTo({ left, top, behavior: 'instant' });
+      };
+      set([]); // so that all is back in its place before anything moves slowly again
+      end();
+      if ([...boxes].some(isMoved)) { // by something that the browser still keeps, until it draws the page from nothing
+        const running = document.getAnimations().map((a) => [a, a.currentTime]);
+        begin();
+        set([rule(':root', 'display: none')]);
+        end(); // after this no style may change, or Safari moves some of it again
+        for (const a of document.getAnimations()) {
+          if (running.some(([b]) => a === b)) continue; // it is a script's
+          // The others go on. What had ended does not begin again, and nothing fades in once more.
+          const old = running.find(([b]) => b.animationName && b.animationName === a.animationName &&
+            ['target', 'pseudoElement'].every((k) => a.effect[k] === b.effect[k]));
+          if (old) a.currentTime = old[1];
+          else a.cancel();
+        }
+      }
     }
 
     // What can make an element narrower: some CSS to try, and the class for it. Without a name, that
@@ -393,7 +480,7 @@
         });
         const now = name || old.map((c) => c.replace(variants, '$&md:')).join(' ');
         const text = `With "${now}"${old.length ? ` in place of "${old.join(' ')}"` : ''}`;
-        if (now) list.push({ e, rule: rule(pathTo(e), style), text, isFirst: false, isLast: false, ...more });
+        if (now) list.push({ e, rules: [rule(pathTo(e), style)], text, isFirst: false, isLast: false, ...more });
       };
       const isFirst = true, isLast = true;
       const isCode = /^(pre|code)$/.test(e.localName);
@@ -404,10 +491,12 @@
         tooMuch(beside);
         add('', box, '', {
           text: `In a box with "${box}"`,
-          rule: rule(`${pathTo(e)}::before`, `content: ""; display: block; width: ${e.offsetWidth}px`) +
+          rules: [
+            rule(`${pathTo(e)}::before`, `content: ""; display: block; width: ${e.offsetWidth}px`),
             rule(pathTo(e), 'display: block; overflow-x: auto; position: relative; width: auto; min-width: 0; max-width: none; margin: 0'),
+          ],
         });
-        tooMuch('');
+        tooMuch([]);
       }
       if (e.localName === 'pre') add('overflow-x: auto', 'overflow-x-auto', 'overflow-x-');
       for (const [name, utility] of [['margin', '-?m[xlrse]?-(?!auto)'], ['padding', 'p[xlrse]?-']]) {

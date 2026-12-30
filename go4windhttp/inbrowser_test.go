@@ -30,8 +30,8 @@ import (
 //
 // It runs only with a seed for the steps in LIVE_SEED, and with the packages of reference/.
 // reference/fuzz/hunt.mjs has it run every night. WEBDRIVER names the program that drives the
-// browser, such as chromedriver (which it takes without that), geckodriver, msedgedriver or
-// safaridriver, and BROWSER the browser, if that is in an unusual place.
+// browser, such as chromedriver (which it takes without that), geckodriver, msedgedriver,
+// safaridriver or WebKitWebDriver, and BROWSER the browser, if that is in an unusual place.
 func TestLiveInBrowser(t *testing.T) {
 	seed, err := strconv.ParseUint(os.Getenv("LIVE_SEED"), 10, 64)
 	if err != nil {
@@ -785,9 +785,11 @@ func openBrowser(t *testing.T, program string) *driver {
 		options, args, d.isChromium = "moz:firefoxOptions", []string{"-headless"}, false
 	case isSafari(name):
 		options, d.isChromium = "", false
+	case strings.Contains(name, "WebKit"): // Safari's engine, on Linux
+		options, args, d.isChromium = "webkitgtk:browserOptions", []string{"--automation"}, false
 	}
 	if options != "" {
-		if args[0] != "-headless" && os.Getuid() == 0 {
+		if d.isChromium && os.Getuid() == 0 {
 			args = append(args, "--no-sandbox")
 		}
 		browser := map[string]any{"args": args}
