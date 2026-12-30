@@ -401,7 +401,7 @@ func (c *checker) page(name string) (p page, ok bool) {
 	p = page{name: name, src: string(text)}
 	words, exist := 0, 0
 	utilities := map[string]bool{}
-	for _, l := range c.lists(name, p.src) {
+	for _, l := range c.lists(name, p.src, nil) {
 		if l.Kind != classfind.Attr && l.Kind != classfind.Code {
 			continue
 		}

@@ -272,7 +272,7 @@ func (t *contrary) problems(c *checker) (findings, error) {
 		}
 		src := string(text)
 		known := map[int]bool{} // the places that have a problem
-		for _, g := range c.groups(src, c.lists(file, src)) {
+		for _, g := range c.groups(src, c.lists(file, src, nil)) {
 			lost := groups[g.key()]
 			if len(lost) > mostLosses {
 				continue

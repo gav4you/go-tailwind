@@ -54,6 +54,8 @@ func TestFind(t *testing.T) {
 		{"gomponents", "a.go", `Div(Class("flex gap-2"), ID("main-nav b"), Classes{"p-2": on})`, "code: flex gap-2 | text: main-nav b"},
 		{"names of attributes", "a.go", `s.SetAttr("class", "flex"); el.Set("className", on+" p-2"); el.Call("setAttribute", "class", "m-2", "w-2"); f("style", "h-2")`, "code: flex | code: p-2 | code: m-2"},
 		{"keys and values", "a.go", `html.Attribute{Key: "class", Val: "flex"}, xml.Attr{Name: xml.Name{Local: "class"}, Value: "p-2"}, xml.Name{Local: "class"}, "m-2"`, "code: flex | code: p-2"},
+		{"dark mode", "tailwind.config.js", `module.exports = { darkMode: "class", "theme": {}, 'mode': 'class', "x": 1 }; f("mode", "class", "flex")`, "code: flex"},
+		{"merged", "a.templ", `<p class={ styles.Merge("p-2", c.Class), html.Merge("m-2") } id={ styles.Merge("w-2") }>`, "attr: p-2 | attr: m-2"},
 		{"javascript in go", "a.go", "el.Get(\"classList\").Call(\"add\", \"flex\", \"p-2\")\nclassList.\n\tCall(\"toggle\", \"m-2\", on)\nlist.Call(\"add\", \"w-2\")\nclassList.Call(\"item\", \"h-2\")", "code: flex | code: p-2 | code: m-2"},
 		{"variables called cls", "a.go", "cls := \"flex\"\nrowCls += \" p-2\"\nrow_cls = on + \" m-2\"\nacls := \"w-2\"", "code: flex | code: p-2 | code: m-2"},
 		{"map values", "a.go", "var sizes = map[string]string{\n\t\"sm\": \"text-sm\",\n\t\"md\": \"text-md\",\n\t\"lg\": \"text-lg\",\n}", "loose: text-sm text-md text-lg"},
@@ -407,6 +409,7 @@ func TestFindLong(t *testing.T) {
 // TestLikeExpressions compares loops with the regular expressions that say the same and
 // that take 20 to 50 times as long.
 func TestLikeExpressions(t *testing.T) {
+	comparedRe := regexp.MustCompile("(?:[=!]=\\s*|\\bcase\\b[^:\\n]*)[\"'`]red[\"'`]|[\"'`]red[\"'`]\\s*[=!]=")
 	quotedRe := map[byte]*regexp.Regexp{
 		'"':  regexp.MustCompile(`"(?:[^"\\\n]|\\.)*"`),
 		'\'': regexp.MustCompile(`'(?:[^'\\\n]|\\.)*'`),
@@ -414,14 +417,66 @@ func TestLikeExpressions(t *testing.T) {
 	}
 	commentRe := regexp.MustCompile(`(?m)(^|\s)//.*$`)
 	selectorRe := regexp.MustCompile(`(?:^|[\s>+~,(\]])[\w-]*((?:\.-?[a-zA-Z_][\w-]*)+)`)
+	declaringRe := regexp.MustCompile(`(?:^|[^\w$.])(function(?:\s*\*\s*|\s+)([\w$]+)\s*[(<]|(?:const|let|var)\s+([\w$]+)\s*([:=]))`)
 	pieces := append(strings.Split("class,Class,CLASS,cls,Cls,es,Name,s,List,:list,ES,_NAMES,:=,=>,//,.a,.-b", ","), strings.Split("\"'`][? \t\n\r\f:=+>a.$@-\\é\xff()_9#~,{}/", "")...)
+	comparisons := append(strings.Split(`==,!=,"red",'red',red,case,"cased", case ,"blue",:=,++`, ","), strings.Split("=:\"'` \t\n,.;()[]*xy", "")...)
+	declaring := append(strings.Split("function,const,let,var, function ,\nconst ,\tlet , var ,ab,$c", ","), strings.Split(" \n*(<=:.;_$x", "")...)
 	rnd := rand.New(rand.NewPCG(1, 2))
-	for range 30_000 {
+	random := func(pieces []string) string {
 		var b strings.Builder
 		for range 1 + rnd.IntN(16) {
 			b.WriteString(pieces[rnd.IntN(len(pieces))])
 		}
-		src := b.String()
+		return b.String()
+	}
+	sets, compared := 0, 0
+	for range 30_000 {
+		code := random(comparisons)
+		want := comparedRe.MatchString(code)
+		if got := isCompared(code, "red"); got != want {
+			t.Fatalf("isCompared(%q) is %t", code, got)
+		}
+		if want {
+			compared++
+		}
+		if stepRe.MatchString(code) || tupleRe.MatchString(code) || setRe.MatchString(code) {
+			if sets++; isOnlyUsed(code) {
+				t.Fatalf("%q can set the name before it", code)
+			}
+		}
+	}
+	if sets < 1000 || compared < 1000 {
+		t.Errorf("only %d texts set a name, and %d compare it", sets, compared)
+	}
+	declared := 0
+	for range 30_000 {
+		code := random(declaring)
+		var want [][]int
+		for at := 0; ; { // where one ends the next can begin
+			m := declaringRe.FindStringSubmatchIndex(code[at:])
+			if m == nil {
+				break
+			}
+			for i := range m {
+				if m[i] >= 0 {
+					m[i] += at
+				}
+			}
+			want = append(want, m[2:])
+			at = m[1] - 1
+		}
+		got := declarations(code)
+		slices.SortFunc(got, func(a, b []int) int { return a[0] - b[0] })
+		if !slices.EqualFunc(got, want, slices.Equal) {
+			t.Fatalf("declarations in %q: got %v, want %v", code, got, want)
+		}
+		declared += len(got)
+	}
+	if declared < 1000 {
+		t.Errorf("only %d declarations", declared)
+	}
+	for range 30_000 {
+		src := random(pieces)
 		if got, want := names(src), nameRe.FindAllStringSubmatchIndex(src, -1); !slices.EqualFunc(got, want, slices.Equal) {
 			t.Fatalf("names in %q: got %v, want %v", src, got, want)
 		}
@@ -447,8 +502,8 @@ func TestLikeExpressions(t *testing.T) {
 	}
 }
 
-// FuzzFind checks that Find gets through any text, and that every word it
-// returns stands where it says.
+// FuzzFind checks that Find and Follow get through any text, and that every word they
+// return stands where they say.
 func FuzzFind(f *testing.F) {
 	f.Add("a.templ", `<p class={ "flex", templ.KV("p-2", on) } id='x'>{ "a-b c" }</p>`)
 	f.Add("a.go", "w.WriteString(\"<p class=\\\"flex \" + cls + \" p-2\\\">\") // x\nvar aClass = `b\nc`")
@@ -461,15 +516,26 @@ func FuzzFind(f *testing.F) {
 	f.Add("a.ex", `<p class={if(@on, do: "a b", else: "c")}><b class={"d-#{@e} #{if @f, do: "g", else: "h"}"}>`+"\nclass: \"i \" <> j")
 	f.Add("a.php", `<p class="<?= 'a ' . $b ?>"><?php echo '<p class="c ' . ($d ? 'e' : 'f') . ' g-' . $h . '">';`)
 	f.Add("a.twig", `{% set class = 'a b-' ~ c ~ ' d' %}<p class="{{ class }}">`)
+	f.Add("c.templ", "<p class={ a[k], b(1), c.D, F }>\nvar a = map[string]string{\"x\": \"red\"}\nfunc b(i int) string {\n\treturn a[\"x\"] + \" p-2\"\n}\nconst F = \"flex\"")
+	f.Add("c.tsx", "import { a, b as c } from \"./c\"\nexport const a = { x: \"y\" }, d = (e) => { return e ? 'f' : a }\nexport { b }\nconst g = useMemo(() => \"h\")\n<p className={cn(a.x, c[1], d(2), g)}>")
 	f.Fuzz(func(t *testing.T, name, src string) {
 		var project Project
 		project.Add(name, src)
-		for _, l := range Find(name, src) {
-			for _, w := range l.Words {
-				if w.Text == "" || !strings.HasPrefix(src[w.Pos:], w.Text) {
-					t.Errorf("%q is not at offset %d", w.Text, w.Pos)
+		areThere := func(lists []List) {
+			for _, l := range lists {
+				for _, w := range l.Words {
+					if w.Text == "" || !strings.HasPrefix(src[w.Pos:], w.Text) {
+						t.Errorf("%q is not at offset %d", w.Text, w.Pos)
+					}
 				}
 			}
+		}
+		var stand []Value
+		FindAlso(name, src, Also{Values: &stand})
+		areThere(project.Follow(map[string][]Value{name: stand})[name])
+		lists := Find(name, src)
+		areThere(lists)
+		for _, l := range lists {
 			for _, b := range l.Built {
 				if b.Pos >= len(src) || len(b.Names) == 0 {
 					t.Errorf("%d names at offset %d", len(b.Names), b.Pos)

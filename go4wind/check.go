@@ -97,8 +97,8 @@ type CheckResult struct {
 // files in node_modules and vendor are left out, and so are generated Go files
 // and the scripts of bundlers and minifiers. In the others it reads class
 // attributes, the arguments of class helpers such as templ.KV and clsx, fields
-// and variables named for classes, and other strings that are plainly lists of
-// classes.
+// and variables named for classes, the strings that a name in one of these stands
+// for, and other strings that are plainly lists of classes.
 //
 // Without an Input it uses the stylesheet in the project that loads Tailwind 4,
 // if there is one. It is an error if there are several, if the stylesheet does
@@ -304,8 +304,20 @@ func checkLike(from *Builder, o Options, co CheckOptions, mistake *error) (res C
 	if err != nil {
 		return res, err
 	}
+	if len(co.Files) > 0 {
+		c.followed.lookAround(project)
+	}
+	named, classes := c.followed.problems(c)
+	res.Classes += classes
+	misspelled := findings{}
+	for file, all := range named {
+		for _, p := range all {
+			misspelled.add(c, c.followed.docs[file], p.pos, p.Problem)
+			c.causes = append(c.causes, p.cause)
+		}
+	}
 	more := findings{}
-	for _, of := range []findings{lost, bare, uncut, unseen, unmarked, unstuck, small, unswitched, unread} {
+	for _, of := range []findings{lost, bare, uncut, unseen, unmarked, unstuck, small, unswitched, unread, misspelled} {
 		for file, problems := range of {
 			more[file] = append(more[file], problems...)
 		}
@@ -379,6 +391,7 @@ func (c *checker) startAnew() {
 	c.smalls = smallPages{seen: map[spot]*smallPage{}, names: map[string]map[string]bool{}}
 	c.themes = themes{}
 	c.drawn = drawnParts{names: map[string]bool{}, seen: map[placed]bool{}, inFiles: inFiles{}}
+	c.followed = followed{docs: map[string]*doc{}, values: map[string][]classfind.Value{}, places: map[string][]int{}}
 	c.sources, c.causes = map[string]string{}, nil
 }
 
@@ -687,7 +700,7 @@ func (b *Builder) ownFiles(scanned []string) []string {
 
 type checker struct {
 	*classcheck.Checker
-	find      func(name, src string) []classfind.List // as an editor finds the lists, or nil
+	find      func(name, src string, values *[]classfind.Value) []classfind.List // as an editor finds the lists, or nil
 	strict    bool
 	separator string
 	build     func(classes []string) (string, error) // their CSS, and perhaps that of others
@@ -707,6 +720,7 @@ type checker struct {
 	themes    themes
 	darkTheme bool // see hasDarkTheme
 	drawn     drawnParts
+	followed  followed
 	merger    func() *go4windmerge.Merger // for the classes of the whole project
 	boxed     struct {                    // the last file that a rule asked for
 		doc   *doc
@@ -759,10 +773,14 @@ func (l list) hasFull(value string, suggestions []string) bool {
 // isClasses reports whether a text, if it is one, is a list of classes: half of
 // its words exist, and two can only be Tailwind's. One is enough unless the text
 // can be CSS: "text-decoration: line-through", "opacity 1s, color 1s ease-in-out".
+// "file_classes": "By class, all in one group (CSV)" is none either.
 func (l list) isClasses() bool {
+	isProse := func(w classfind.Word) bool { return proseRe.MatchString(w.Text) }
 	switch {
-	case l.Kind != classfind.Text && l.Kind != classfind.Loose:
+	case l.Kind == classfind.Attr:
 		return true
+	case l.Kind == classfind.Code:
+		return l.utilities > 0 || l.exist*2 >= len(l.Words) || !slices.ContainsFunc(l.Words, isProse)
 	case l.utilities == 0 || l.exist*2 < len(l.Words):
 		return false
 	case l.utilities > 1:
@@ -774,15 +792,18 @@ func (l list) isClasses() bool {
 	})
 }
 
-// lists returns the lists of classes in a file.
-func (c *checker) lists(file, src string) []list {
-	var out []list
-	find := classfind.Find
+// lists returns the lists of classes in a file. values is for [classfind.Also].
+func (c *checker) lists(file, src string, values *[]classfind.Value) []list {
 	if c.find != nil {
-		find = c.find
+		return c.classesIn(c.find(file, src, values))
 	}
-	for _, found := range find(file, src) {
-		l := list{List: found}
+	return c.classesIn(classfind.FindAlso(file, src, classfind.Also{Values: values}))
+}
+
+// classesIn returns those that are lists of classes.
+func (c *checker) classesIn(found []classfind.List) (out []list) {
+	for _, one := range found {
+		l := list{List: one}
 		if l.Kind != classfind.Attr {
 			l.Words = slices.DeleteFunc(l.Words, func(w classfind.Word) bool {
 				isVariant := strings.HasSuffix(w.Text, "]") && c.IsVariant(w.Text)
@@ -800,13 +821,9 @@ func (c *checker) lists(file, src string) []list {
 				}
 			}
 		}
-		if !l.isClasses() {
-			continue
+		if l.isClasses() {
+			out = append(out, l)
 		}
-		if l.Kind == classfind.Code && l.utilities == 0 && l.exist*2 < len(l.Words) && slices.ContainsFunc(l.Words, func(w classfind.Word) bool { return proseRe.MatchString(w.Text) }) {
-			continue // "file_classes": "By class, all in one group (CSV)"
-		}
-		out = append(out, l)
 	}
 	return out
 }
@@ -850,7 +867,8 @@ func (c *checker) check(d *doc) (problems []Problem, classes int) {
 // order of their places, and how many classes the file has.
 func (c *checker) look(d *doc) (all []atPlace, classes int) {
 	file, src := d.file, d.src
-	lists := c.lists(file, src)
+	var values []classfind.Value
+	lists := c.lists(file, src, &values)
 	c.unlayered.look(c, d, lists)
 	c.contrary.look(c, file, src, lists)
 	c.fields.look(c, d, lists)
@@ -861,14 +879,6 @@ func (c *checker) look(d *doc) (all []atPlace, classes int) {
 	c.smalls.look(c, d)
 	c.themes.look(c, d, lists)
 	c.drawn.look(c, d)
-	exist, utilities := 0, 0
-	for _, l := range lists {
-		classes += len(l.Words)
-		exist += l.exist
-		utilities += l.utilities
-	}
-	mostExist := utilities >= 5 && exist*5 >= classes*4
-
 	if strings.Contains(src, className) {
 		_, elements := c.boxes(d)
 		for _, b := range elements {
@@ -877,61 +887,88 @@ func (c *checker) look(d *doc) (all []atPlace, classes int) {
 			}
 		}
 	}
+	mostExist, classes := mostExist(lists)
 	for _, l := range lists {
-		for _, b := range l.Built {
-			if p, ok := c.missing.name(c, file, src, b); ok {
-				all = append(all, atPlace{pos: b.Pos, Problem: p, kind: isMissing})
-			}
-		}
-		for i := 0; i < len(l.Words); i++ {
-			w := l.Words[i]
-			if c.Exists(w.Text) {
-				continue
-			}
-			if m := c.badValueOf(w.Text); m != nil {
-				if !m.isRight(src) {
-					all = append(all, atPlace{pos: w.Pos, Problem: Problem{Class: w.Text, Message: c.message(w.Text, m.finding()), Suggestions: m.meant}, kind: isIgnoredByBrowsers})
-				}
-				continue
-			}
-			class, f, ok := c.spaced(src, l.Words[i:])
-			if ok {
-				i += strings.Count(class, " ")
-			} else if !couldBeClass(w.Text) || l.Kind == classfind.Text && l.utilities == 1 && !strings.Contains(w.Text, "-") {
-				continue
-			} else if config := c.others.config(w.Text); config != "" {
-				f = classcheck.Finding{Config: config, Cause: classcheck.Cause{Kind: classcheck.NotRead, Name: display(config)}}
-			} else if f = c.Judge(w.Text, l.with(src, w)...); l.Kind == classfind.Loose && l.hasFull(w.Text, f.Suggestions) {
-				continue
-			} else if !f.Likely {
-				// Next to Tailwind's classes, or in a file of them, one that is
-				// close to another of them is a slip as well, and text-heading
-				// needs a color that the theme lacks. And prose and form-input are
-				// those of Tailwind's plugins.
-				lacks := f.Lacks != "" && l.Kind != classfind.Loose && !ownStartRe.MatchString(w.Text)
-				near := (len(f.Suggestions) > 0 || f.Default || lacks) && (l.utilities >= 2 || mostExist && strings.Contains(w.Text, "-")) && !c.hasFamily(l, w.Text)
-				isPlugins := (w.Text == "prose" || f.Plugin == classcheck.Forms) && f.Plugin != "" && l.utilities > 0
-				if !near && !isPlugins && (!c.strict || l.Kind == classfind.Loose || l.Kind == classfind.Code && l.exist == 0 || c.missing.has(w.Text)) {
-					continue
-				}
-			}
-			if l.Kind != classfind.Attr && l.exist == 0 && bracketRe.MatchString(class) && !bracketedRe.MatchString(class) {
-				continue // it can be anything: "[text](url)"
-			}
-			if !ok && (c.isPartOf(class, f.Suggestions) || c.others.has(file, class, f)) {
-				continue
-			}
-			all = append(all, atPlace{pos: w.Pos, Problem: Problem{Class: class, Message: c.message(class, f), Suggestions: f.Suggestions}, cause: f.Cause})
-		}
-		for _, w := range slices.Concat(l.Words, l.properties) {
-			if pattern, ok := c.forbidden(w.Text); ok && !isCode(w.Text) {
-				all = append(all, atPlace{pos: w.Pos, Problem: Problem{Class: w.Text, Message: `"` + w.Text + `" is forbidden by "` + pattern + `"`}, kind: isForbidden})
-			}
+		all = append(all, c.judge(d, l, mostExist)...)
+	}
+	all = byPos(all)
+	c.followed.look(d, values, all)
+	return all, classes
+}
+
+// mostExist reports whether a file is one of Tailwind's classes, going by its lists. A word that
+// doesn't exist is a slip there more often. classes is how many there are.
+func mostExist(lists []list) (most bool, classes int) {
+	exist, utilities := 0, 0
+	for _, l := range lists {
+		classes += len(l.Words)
+		exist += l.exist
+		utilities += l.utilities
+	}
+	return utilities >= 5 && exist*5 >= classes*4, classes
+}
+
+// byPos sorts problems by their places, and leaves one at each: a class can be in two lists, or
+// unknown and forbidden.
+func byPos(all []atPlace) []atPlace {
+	slices.SortStableFunc(all, func(a, b atPlace) int { return a.pos - b.pos })
+	return slices.CompactFunc(all, func(a, b atPlace) bool { return a.pos == b.pos })
+}
+
+// judge returns the problems with the classes of a list that need nothing else.
+func (c *checker) judge(d *doc, l list, mostExist bool) (all []atPlace) {
+	file, src := d.file, d.src
+	for _, b := range l.Built {
+		if p, ok := c.missing.name(c, file, src, b); ok {
+			all = append(all, atPlace{pos: b.Pos, Problem: p, kind: isMissing})
 		}
 	}
-	slices.SortStableFunc(all, func(a, b atPlace) int { return a.pos - b.pos })
-	// It can be in two lists, or unknown and forbidden
-	return slices.CompactFunc(all, func(a, b atPlace) bool { return a.pos == b.pos }), classes
+	for i := 0; i < len(l.Words); i++ {
+		w := l.Words[i]
+		if c.Exists(w.Text) {
+			continue
+		}
+		if m := c.badValueOf(w.Text); m != nil {
+			if !m.isRight(src) {
+				all = append(all, atPlace{pos: w.Pos, Problem: Problem{Class: w.Text, Message: c.message(w.Text, m.finding()), Suggestions: m.meant}, kind: isIgnoredByBrowsers})
+			}
+			continue
+		}
+		class, f, ok := c.spaced(src, l.Words[i:])
+		if ok {
+			i += strings.Count(class, " ")
+		} else if !couldBeClass(w.Text) || l.Kind == classfind.Text && l.utilities == 1 && !strings.Contains(w.Text, "-") {
+			continue
+		} else if config := c.others.config(w.Text); config != "" {
+			f = classcheck.Finding{Config: config, Cause: classcheck.Cause{Kind: classcheck.NotRead, Name: display(config)}}
+		} else if f = c.Judge(w.Text, l.with(src, w)...); l.Kind == classfind.Loose && l.hasFull(w.Text, f.Suggestions) {
+			continue
+		} else if !f.Likely {
+			// Next to Tailwind's classes, or in a file of them, one that is
+			// close to another of them is a slip as well, and text-heading
+			// needs a color that the theme lacks. And prose and form-input are
+			// those of Tailwind's plugins.
+			lacks := f.Lacks != "" && l.Kind != classfind.Loose && !ownStartRe.MatchString(w.Text)
+			near := (len(f.Suggestions) > 0 || f.Default || lacks) && (l.utilities >= 2 || mostExist && strings.Contains(w.Text, "-")) && !c.hasFamily(l, w.Text)
+			isPlugins := (w.Text == "prose" || f.Plugin == classcheck.Forms) && f.Plugin != "" && l.utilities > 0
+			if !near && !isPlugins && (!c.strict || l.Kind == classfind.Loose || l.Kind == classfind.Code && l.exist == 0 || c.missing.has(w.Text)) {
+				continue
+			}
+		}
+		if l.Kind != classfind.Attr && l.exist == 0 && bracketRe.MatchString(class) && !bracketedRe.MatchString(class) {
+			continue // it can be anything: "[text](url)"
+		}
+		if !ok && (c.isPartOf(class, f.Suggestions) || c.others.has(file, class, f)) {
+			continue
+		}
+		all = append(all, atPlace{pos: w.Pos, Problem: Problem{Class: class, Message: c.message(class, f), Suggestions: f.Suggestions}, cause: f.Cause})
+	}
+	for _, w := range slices.Concat(l.Words, l.properties) {
+		if pattern, ok := c.forbidden(w.Text); ok && !isCode(w.Text) {
+			all = append(all, atPlace{pos: w.Pos, Problem: Problem{Class: w.Text, Message: `"` + w.Text + `" is forbidden by "` + pattern + `"`}, kind: isForbidden})
+		}
+	}
+	return all
 }
 
 // hasFamily reports whether a class is one of a set that is not Tailwind's,
