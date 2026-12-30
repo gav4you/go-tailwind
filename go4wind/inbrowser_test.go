@@ -2,6 +2,7 @@ package go4wind
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -43,6 +44,7 @@ func TestInBrowser(t *testing.T) {
 			{"mouse", randomPages.compareMouse},
 			{"keyboard", randomPages.compareKeyboard},
 			{"values", randomPages.compareValues},
+			{"scheme", randomPages.compareScheme},
 		} {
 			if about.name == "own" && version == 3 {
 				continue // there the project's rules don't win because of a layer
@@ -95,7 +97,7 @@ func (r randomPages) project(t *testing.T, pages []markup) Options {
 	if r.version == 3 {
 		files = map[string]string{
 			"in.css":             "@tailwind base; @tailwind components; @tailwind utilities;\n" + r.css,
-			"tailwind.config.js": "module.exports = { content: ['./pages/*.html'], future: { hoverOnlyWhenSupported: true } }",
+			"tailwind.config.js": cmp.Or(r.config, "module.exports = { content: ['./pages/*.html'], future: { hoverOnlyWhenSupported: true } }"),
 		}
 	}
 	for i, p := range pages {
@@ -126,10 +128,14 @@ type judged struct {
 	markup
 	problems []Problem
 	after    markup // with the changes that the messages name
+	css      string // what the stylesheet of this page has, if each one has its own
 }
 
 func (j judged) messages() string {
 	var all []string
+	if j.css != "" {
+		all = append(all, j.css)
+	}
 	for _, p := range j.problems {
 		all = append(all, fmt.Sprintf("line %d: %s", p.Line, p.Message))
 	}
@@ -240,6 +246,7 @@ type question struct {
 	Width   int        `json:"width"` // of the screen
 	Look    string     `json:"look"`  // the function in testdata/inbrowser.js that looks at them
 	Groups  [][]string `json:"groups"`
+	Sheets  []string   `json:"sheets"` // for "scheme"
 	isPhone bool       // without a mouse
 	isDark  bool       // the system has the dark theme
 }
@@ -608,3 +615,120 @@ func (r randomPages) compareKeyboard(t *testing.T) (d disagreement) {
 	}
 	return d
 }
+
+// compareScheme has pages with lists and date fields, which are often dark.
+func (r randomPages) compareScheme(t *testing.T) (d disagreement) {
+	var found []judged
+	light, dark := question{Width: 1100, Look: "scheme"}, question{Width: 1100, Look: "scheme", isDark: true}
+	for sheet := range 40 {
+		project, isOnPage := r.themed()
+		o := project.project(t, []markup{{"<script>theme = 'dark'</script>"}})
+		b := NewBuilder(o)
+		if err := b.loadVersion(); err != nil {
+			t.Fatal(err)
+		}
+		c, _, err := b.checker(CheckOptions{}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		c.start(CheckOptions{})
+		var pages []markup
+		for range 50 {
+			// Each one is a project of its own, because the rule looks at all pages of one together
+			j, more := judged{markup: project.dark(), css: project.css}, ""
+			if isOnPage && r.IntN(6) == 0 { // it is always in the dark theme
+				j.change(0, []string{"dark"}, nil)
+				j.markup[0] = strings.Replace(j.markup[0], "<html", `<html data-theme="dark"`, 1)
+			}
+			c.startAnew()
+			file := &doc{file: realSlashPath(filepath.Join(o.Dir, "pages", "a.html")), src: j.String()}
+			c.look(file)
+			problems, err := c.drawn.problems(c)
+			if err != nil {
+				t.Fatal(err)
+			}
+			j.problems, j.after = problems[file.file], slices.Clone(j.markup)
+			for _, p := range j.problems {
+				_, advice, _ := strings.Cut(p.Message, "; ")
+				switch line := quoted(advice)[0]; {
+				case strings.HasPrefix(advice, "give it the class "):
+					j.after.change(p.Line-1, []string{line}, nil)
+				case line == "color-scheme: dark":
+					more = ".dark, [data-theme=dark] { color-scheme: dark } @media (prefers-color-scheme: dark) { :root { color-scheme: dark } }"
+					if strings.Contains(advice, "select *") {
+						more += " :is(.dark, [data-theme=dark]) select * { background-color: canvas } @media (prefers-color-scheme: dark) { select * { background-color: canvas } }"
+					}
+				default:
+					more = line
+				}
+			}
+			// near is above 1 for the page as it is, and below 1 for the one with the changes. So it plays no
+			// part how a browser rounds a color.
+			whole := func(p markup, more string, near float64, isDark bool) string {
+				p = slices.Clone(p)
+				if isDark && isOnPage {
+					p.change(0, []string{"dark"}, nil)
+					more += `" data-theme="dark`
+				}
+				p[0] = strings.Replace(p[0], "<html", fmt.Sprintf(`<html data-near="%g" data-sheet="%d" data-more="%s"`, near, sheet, more), 1)
+				return p.String()
+			}
+			both := func(isDark bool) []string {
+				return []string{whole(j.markup, "", 1.03, isDark), whole(j.after, more, 0.97, isDark)}
+			}
+			inLight, inDark := both(false), both(true)
+			if isOnPage { // somebody chooses the dark theme on a computer that has the light one
+				inLight, inDark = append(inLight, inDark...), []string{}
+			}
+			light.Groups, dark.Groups = append(light.Groups, inLight), append(dark.Groups, inDark)
+			found, pages = append(found, j), append(pages, j.markup, j.after)
+		}
+		light.Sheets = append(light.Sheets, project.build(t, pages))
+	}
+	dark.Sheets = light.Sheets
+	inLight, inDark := light.ask(t), dark.ask(t)
+	hidden, said := 0, 0
+	for i, j := range found {
+		if len(inDark[i]) == 0 {
+			inLight[i], inDark[i] = inLight[i][:2], inLight[i][2:]
+		}
+		unseen := [allThemes][]string{strings.Fields(inLight[i][0]), strings.Fields(inDark[i][0])} // the lines
+		after := [allThemes][]string{strings.Fields(inLight[i][1]), strings.Fields(inDark[i][1])}
+		both := slices.Compact(slices.Sorted(slices.Values(slices.Concat(unseen[plainTheme], unseen[darkTheme]))))
+		drawn := func(lines []string) []string { // without the elements in which nobody can read a text
+			return slices.DeleteFunc(slices.Clone(lines), func(line string) bool { return line[0] == '[' })
+		}
+		hidden += len(drawn(both))
+		for _, p := range j.problems {
+			theme, in, all := plainTheme, "", drawn(both)
+			if strings.HasPrefix(p.Message, "in the dark theme ") {
+				theme, in, all = darkTheme, " in the dark theme", drawn(unseen[darkTheme])
+			}
+			count := 1
+			if m := moreFieldsRe.FindStringSubmatch(p.Message); m != nil {
+				more, _ := strconv.Atoi(m[1])
+				count += max(1, more)
+			}
+			d.compared++
+			said += count
+			switch line := strconv.Itoa(p.Line); {
+			case !strings.Contains(p.Message, "<select>") && slices.Contains(both, "["+line+"]"): // nobody can read that field anyway
+			case !slices.Contains(unseen[theme], line):
+				d.add("One can see it"+in, j.markup, j.messages())
+			case count > len(all):
+				d.add(fmt.Sprintf("There are only %d", len(all)), j.markup, j.messages())
+			case slices.Contains(after[theme], line):
+				d.addUnhelpful(j.markup, j.messages())
+			}
+		}
+		for theme := range after {
+			if slices.ContainsFunc(after[theme], func(line string) bool { return !slices.Contains(unseen[theme], line) }) {
+				d.addUnhelpful(j.markup, "This hides another one: "+j.messages())
+			}
+		}
+	}
+	t.Logf("Check finds %d of %d lists and date fields that nobody can see", said, hidden)
+	return d
+}
+
+var moreFieldsRe = regexp.MustCompile(`, which corrects (?:(\d+) more fields|another field) too$`)

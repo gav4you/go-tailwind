@@ -191,6 +191,12 @@ type CheckResult struct {
 // first place that does is reported, with the line that is missing. Class is dark or
 // data-theme then. And className is reported in templ and HTML, because only React makes
 // classes of it.
+//
+// As long as a dark page doesn't say color-scheme: dark, Chrome and Edge draw the list of a
+// <select> on white and the icon of a date field in black. So <select class="bg-transparent">
+// has a list with white text on white there. If one line in the stylesheet corrects all such
+// fields, only the first one is reported, with that line, and otherwise each of them with a
+// class. Class is color-scheme then.
 func Check(o Options, co CheckOptions) (CheckResult, error) { return checkLike(nil, o, co, nil) }
 
 // checkLike is Check with what another Builder with the same options may know already, see
@@ -294,8 +300,12 @@ func checkLike(from *Builder, o Options, co CheckOptions, mistake *error) (res C
 	if err != nil {
 		return res, err
 	}
+	unread, err := c.drawn.problems(c)
+	if err != nil {
+		return res, err
+	}
 	more := findings{}
-	for _, of := range []findings{lost, bare, uncut, unseen, unmarked, unstuck, small, unswitched} {
+	for _, of := range []findings{lost, bare, uncut, unseen, unmarked, unstuck, small, unswitched, unread} {
 		for file, problems := range of {
 			more[file] = append(more[file], problems...)
 		}
@@ -368,6 +378,7 @@ func (c *checker) startAnew() {
 	c.sticks = sticks{names: map[string]bool{}, seen: map[placed]bool{}, inFiles: inFiles{}}
 	c.smalls = smallPages{seen: map[spot]*smallPage{}, names: map[string]map[string]bool{}}
 	c.themes = themes{}
+	c.drawn = drawnParts{names: map[string]bool{}, seen: map[placed]bool{}, inFiles: inFiles{}}
 	c.sources, c.causes = map[string]string{}, nil
 }
 
@@ -459,6 +470,14 @@ func (b *Builder) checker3(co CheckOptions) (c *checker, files []string, err err
 	c = &checker{
 		Checker: classcheck.Tailwind3(b.cfg, b.shared().Context(), own.has), strict: co.Strict, separator: b.cfg.Separator, build: engine.Build, buildOnly: engine.Build, plugins: b.cfgPath,
 		missing: b.newMissing(3, own, scanned, b.input, b.config), sheet: sheet,
+	}
+	c.whole = func(classes []string) (string, error) {
+		css, err := b.inputWith(classes)
+		if err == nil && css == b.css { // it is in Sass
+			classesOnly, err := engine.Build(classes)
+			return css + "\n" + classesOnly, err
+		}
+		return css, err
 	}
 	c.missing.content = b.cfg.Content
 	if b.o.Content != nil {
@@ -629,7 +648,7 @@ func (b *Builder) checker4(co CheckOptions) (c *checker, files []string, err err
 	own.names["not-prose"] = true // the typography plugin looks for it without the prefix
 	c = &checker{
 		Checker: classcheck.Tailwind4(compiled, own.has), strict: co.Strict, separator: ":", build: compiled.Build, buildOnly: compiled.BuildOnly, plugins: b.o.Input,
-		missing: b.newMissing(4, own, scanned, b.input), darkTheme: hasDarkTheme(compiled),
+		missing: b.newMissing(4, own, scanned, b.input), whole: compiled.BuildOnly, darkTheme: hasDarkTheme(compiled),
 	}
 	c.missing.sources, _ = b.inGo.sources(scanner.Sources(compiled, b.o.Dir))
 	if err := own.addVariants(c); err != nil {
@@ -673,7 +692,8 @@ type checker struct {
 	separator string
 	build     func(classes []string) (string, error) // their CSS, and perhaps that of others
 	buildOnly func(classes []string) (string, error)
-	plugins   string // the file that says which plugins there are, or ""
+	whole     func(classes []string) (string, error) // the stylesheet with these and no others
+	plugins   string                                 // the file that says which plugins there are, or ""
 	missing   *missing
 	others    *others
 	unlayered *unlayered // with Tailwind 4
@@ -685,7 +705,8 @@ type checker struct {
 	sticks    sticks
 	smalls    smallPages
 	themes    themes
-	darkTheme bool                        // see hasDarkTheme
+	darkTheme bool // see hasDarkTheme
+	drawn     drawnParts
 	merger    func() *go4windmerge.Merger // for the classes of the whole project
 	boxed     struct {                    // the last file that a rule asked for
 		doc   *doc
@@ -839,6 +860,7 @@ func (c *checker) look(d *doc) (all []atPlace, classes int) {
 	c.sticks.look(c, d)
 	c.smalls.look(c, d)
 	c.themes.look(c, d, lists)
+	c.drawn.look(c, d)
 	exist, utilities := 0, 0
 	for _, l := range lists {
 		classes += len(l.Words)

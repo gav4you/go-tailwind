@@ -62,7 +62,7 @@ With Tailwind, dark mode is a second class at each place: `bg-white dark:bg-zinc
 - **All that a theme has** can change: sizes, fonts, `--radius-card`. Shadows too, which rules of your own can't change, because Tailwind writes the shadow itself into `shadow-card` and not the name of its variable. Breakpoints can't, because browsers read no variables there.
 - **A file for each theme:** `@import "./dark.css" theme(dark);` makes `@theme { … }` in that file a `@theme dark { … }`.
 - **A light part in a dark page** needs a variant of its own, `@custom-variant light (&:where(.light, .light *));`, and a `@theme light` with the light values. If they are in a file, import it twice: `@import "./light.css"; @import "./light.css" theme(light);`.
-- **Scroll bars and fields** are the browser's. `<html class="scheme-light dark:scheme-dark">` tells it which ones to draw.
+- **Scroll bars and fields** are the browser's. `<html class="scheme-light dark:scheme-dark">` tells it which ones to draw. Without that the list of a `<select>` can have white text on white, which [`go4wind check`](check.md) finds from version 1.2 on.
 - **A button** that changes the theme needs a script. go4wind [has one](#a-switch-for-the-theme).
 - **Mistakes:** a value for `dark` needs one without it, or there is a warning. And [`go4wind check`](check.md) says so when a script or a page switches to `dark`, but your theme goes by the setting of the system.
 - **Your editor** shows both colors with [`go4wind lsp`](editors.md), from version 1.2 on. Tailwind's extension for Visual Studio Code shows one of them, the one that is last in your stylesheet.

@@ -44,6 +44,7 @@ type missing struct {
 	css     map[string]bool // the classes in it
 	tried   map[string]bool // what added found out
 	project *classfind.Project
+	scheme  *schemeSaid     // once saysScheme has looked for it
 	inGit   map[string]bool // the project's files that git does not ignore
 	others  *ownClasses     // those of its other stylesheets, once isElsewhere needs them
 }

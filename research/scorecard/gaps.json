@@ -1475,6 +1475,17 @@
 		{
 			"area": "check",
 			"section": "Pages that some people cannot use",
+			"need": "A list with white text on white, or a black icon in a date field, because a dark page does not say that it is dark",
+			"tailwind": "No",
+			"go4wind": "yes",
+			"how": "With the line for the stylesheet that corrects all of them, or a class for one field",
+			"projects": [13, 907],
+			"sources": ["Q137"],
+			"checked": "research"
+		},
+		{
+			"area": "check",
+			"section": "Pages that some people cannot use",
 			"need": "A field at which an iPhone makes the whole page larger",
 			"tailwind": "No",
 			"go4wind": "yes",

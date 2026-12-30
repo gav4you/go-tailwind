@@ -248,6 +248,7 @@ func TestEditorProblemsInPages(t *testing.T) {
 <a class="outline-none" href="/">Home</a>
 <div><div class="overflow-hidden rounded-lg"><h2 class="sticky top-0">Name</h2></div></div>
 <p class="w-[500] h-[100vh-4rem]"></p>
+<div class="bg-gray-900 text-white"><select class="rounded-md bg-white/5"><option>1</option></select></div>
 `, `{}`)
 	c.openFile("views/a.html")
 	c.shows("views/a.html", `
@@ -258,6 +259,7 @@ func TestEditorProblemsInPages(t *testing.T) {
 5:6-10 neverSticks: "sticky" in line 5 never sticks, because "overflow-hidden" keeps it to this <div>, which never scrolls; write "overflow-clip" in its place
 6:11-18 invalidValue: "w-[500]" has a value that browsers ignore, because 500 has no unit; did you mean "w-[500px]"?
 6:19-33 invalidValue: "h-[100vh-4rem]" has a value that browsers ignore, because they only calculate in calc(); did you mean "h-[calc(100vh-4rem)]"?
+7:37-44 noColorScheme: the list of this <select> has light text on white in Chrome and Edge on Windows and Linux, because its options have no dark background; give it the class "*:bg-gray-800"
 `)
 }
 
