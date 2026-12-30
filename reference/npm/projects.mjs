@@ -12,7 +12,7 @@
 // of its own while it is installed. The big ones need 10 GB of memory and of disk each. With
 // RUNS=3 each build runs that often, and the middle time counts. STEPS=build leaves the
 // installing out, for what is installed with KIND=tailwind or KIND=go4wind, and STEPS=compare
-// only compares what the last builds wrote.
+// only compares what the last builds wrote. APPS=www builds only this one of a project's apps.
 import { spawn } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -187,7 +187,7 @@ for (const [name, project] of Object.entries(projects)) {
       console.log(`${name}: ${kind} installed in ${Math.round(time / 1000)} s`)
       for (const [i, [command, cwd]] of (project.prepare ?? []).entries()) if (!failed) await step(`prepare-${i + 1}`, command, cwd)
     }
-    for (const app of project.apps) {
+    for (const app of project.apps.filter(({ name }) => (process.env.APPS ?? name).split(',').includes(name))) {
       failed ||= check(dir, app, kind)
       if (failed) break
       const out = path.join(dir, app.dir, app.out)
@@ -220,6 +220,7 @@ for (const [name, project] of Object.entries(projects)) {
     isSame = false
     continue
   }
+  if (['tailwind', 'go4wind'].some((kind) => !fs.existsSync(path.join(results, name, kind, 'css')))) continue // there is only one so far
   for (const app of project.apps) {
     const [theirs, ours] = ['tailwind', 'go4wind'].map((kind) => {
       const css = path.join(results, name, kind, 'css', app.name)
@@ -230,7 +231,7 @@ for (const [name, project] of Object.entries(projects)) {
     const same = a === b && size > 0
     isSame &&= same
     const { tailwind, go4wind } = times[app.name] ?? {}
-    console.log(`${same ? 'same  ' : 'OTHER '} ${name}, ${app.name}: ${Object.keys(theirs).length} files, ${size} bytes; ${tailwind ? `${tailwind} ms with Tailwind, ${go4wind} ms with go4wind` : ''}`)
+    console.log(`${same ? 'same  ' : 'OTHER '} ${name}, ${app.name}: ${Object.keys(theirs).length} files, ${size} bytes; ${tailwind && go4wind ? `${tailwind} ms with Tailwind, ${go4wind} ms with go4wind` : ''}`)
   }
   for (const { name: what } of project.checks ?? []) {
     const [theirs, ours] = ['tailwind', 'go4wind'].map((kind) => saysOf(path.join(results, name, kind, `check-${what}.log`)))

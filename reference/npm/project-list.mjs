@@ -105,16 +105,17 @@ export const projects = {
     node: NODE26,
     packages: ['apps/studio/package.json'],
     prepare: [
-      ["npx turbo run build --filter='studio^...' --filter='design-system^...' --filter='ui-library^...' --filter='learn^...' --filter='www^...'"],
-      ['npx turbo run build:registry --filter=design-system --filter=ui-library'],
+      ["npx turbo run build --filter='studio^...' --filter='design-system^...' --filter='library^...' --filter='learn^...' --filter='www^...'"],
+      ['npx turbo run build:registry build:content build:markdown build:markdown-index --filter=design-system --filter=library --filter=learn'],
       ['pnpm run content:build:core', 'apps/www'],
     ],
     apps: [
       { name: 'studio', dir: 'apps/studio', build: 'NODE_OPTIONS="$NODE_OPTIONS --max-old-space-size=10240" npx vite build --mode production', out: '.output/public' },
-      { name: 'design-system', dir: 'apps/design-system', build: 'npx velite build --strict && npx next build --turbopack', out: '.next/static', caches: ['.next'] },
-      { name: 'ui-library', dir: 'apps/ui-library', build: 'npx velite build --strict && npx next build --turbopack', out: '.next/static', caches: ['.next'] },
-      { name: 'learn', dir: 'apps/learn', build: 'npx velite build --strict && npx next build --turbopack', out: '.next/static', caches: ['.next'] },
-      { name: 'www', dir: 'apps/www', build: 'npx next build --webpack', out: '.next/static', caches: ['.next'] },
+      { name: 'design-system', dir: 'apps/design-system', build: 'npx next build --turbopack', out: '.next/static', caches: ['.next'] },
+      { name: 'ui-library', dir: 'apps/ui-library', build: 'npx next build --turbopack', out: '.next/static', caches: ['.next'] },
+      { name: 'learn', dir: 'apps/learn', build: 'npx next build --turbopack', out: '.next/static', caches: ['.next'] },
+      // Without the last step, in which its pages ask Supabase itself for what they show
+      { name: 'www', dir: 'apps/www', build: 'npx next build --webpack --experimental-build-mode compile', out: '.next/static', caches: ['.next'] },
     ],
     css: [{ name: 'studio', dir: 'apps/studio', file: 'styles/globals.css', edit: 'routes/__root.tsx' }, { name: 'www', dir: 'apps/www', file: 'styles/globals.css', edit: 'app/layout.tsx' }],
   },

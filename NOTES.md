@@ -1228,6 +1228,13 @@ Whole runs of `go4wind` on published Go projects, with their modules in the modu
 | `reference/npm/survey.mjs` | Which files of Tailwind 1,678 packages on npm load, and whether they are there | 895 of 908 find all of them. The survey itself takes some minutes, and runs nothing |
 | `reference/npm/link.mjs` | The recorded builds with their configs and plugins run in Node | 5,735 the same. 59 are not, as said above, and 36 on purpose or in odd cases (`other4` and `better3` in the test say why) |
 
+**Real projects** take longer, and somebody has to agree first, because their packages are installed and their code runs. The owner did so on 30 December 2026 for the eight in [`reference/npm/project-list.mjs`](reference/npm/project-list.mjs), so ask again for others:
+
+- `reference/npm/projects.mjs` builds each with Tailwind and with go4wind, compares all CSS files, and what their own linters say. It needs a clone of each, 13 GB of memory and 10 GB of disk, and most of two hours for all. [The results](research/data/real-node-projects-2026-12-30.md).
+- `reference/npm/projects-css.mjs` measures the main stylesheet of each alone, for a first build and after an edit. In a whole build Tailwind is a second or less of one or two minutes, so only this shows if something got slower. It takes a minute.
+
+What stopped such builds here, and may again: npm keeps Tailwind's package where it is there already (see [docs/node.md](docs/node.md#in-place-of-tailwinds-packages)), so `projects.mjs` looks at what got installed. pnpm from version 11 on reads other variables for its registry, and wants a date for each package when a project sets `resolution-mode`. Yarn 4 remembers the address of each package, so `REGISTRY_PORT` has to stay the same. Next.js ends a build with an error if there is a safer version and it sees that an agent runs it, after all files are written. And what it writes there for agents is no wish of the owner.
+
 Tests in Go have the rest, without Node: the conversations, the compiler with 15,560 scripts, the helpers with what Tailwind's gave (`reference/make-helper-cases.cjs`), and rules inside of rules with 452 cases (`reference/make-nesting-fixtures.cjs`). Three more run when there is a Node: which files and variables a config depends on, the move to Node in the middle of a build, and the install itself.
 
 `reference/npm/jobs.yml` has the jobs with which GitHub runs these scripts after each change, and tries the install on Windows and on ARM. They aren't in `.github/workflows` yet, see [STATUS.md](STATUS.md#2-node-projects).
