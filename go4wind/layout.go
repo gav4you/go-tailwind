@@ -38,6 +38,7 @@ type topic struct {
 	props   map[string]bool              // the properties that decide about it, or nil for all
 	matters func(setting, compound) bool // whether a rule for this that isn't for a class of Tailwind can change it
 	applied func(text string) []setting  // what "@apply flex hidden" sets, roughly
+	inStyle *lazyregexp.Regexp           // the names of properties in a style attribute that isUnsure doesn't go by
 }
 
 // isAbout reports whether a property decides about the topic.
@@ -111,19 +112,26 @@ func (c *checker) layout(names map[string]bool, about topic) (*layout, error) {
 
 // readWhole is read for a stylesheet that several rules need.
 func (l *layout) readWhole(c *checker, css string) error {
+	nodes, err := c.tree(css)
+	if err == nil {
+		l.readNodes(nodes, at{to: math.Inf(1), depth: 1})
+	}
+	return err
+}
+
+// tree is nodesOf for a stylesheet that several rules need.
+func (c *checker) tree(css string) (nodes []*tailwind4.TreeNode, err error) {
 	nodes, ok := c.trees[css]
 	if !ok {
-		var err error
 		if nodes, err = nodesOf(css); err != nil {
-			return err
+			return nil, err
 		}
 		if c.trees == nil {
 			c.trees = map[string][]*tailwind4.TreeNode{}
 		}
 		c.trees[css] = nodes
 	}
-	l.readNodes(nodes, at{to: math.Inf(1), depth: 1})
-	return nil
+	return nodes, nil
 }
 
 // addAll adds what there is to know about the layout in the whole project: the rules for
@@ -131,9 +139,7 @@ func (l *layout) readWhole(c *checker, css string) error {
 // loads.
 func (l *layout) addAll(c *checker) error {
 	if c.missing.build() {
-		if err := l.readWhole(c, c.missing.sheet); err != nil {
-			return err
-		}
+		_ = l.readWhole(c, c.missing.sheet) // when it can't be read, it is as if there was none
 	}
 	if c.styles == nil {
 		if err := c.readStyles(); err != nil {
@@ -203,16 +209,7 @@ func (in at) with(s setting) setting {
 }
 
 // nodesOf returns the rules of a finished stylesheet.
-func nodesOf(css string) ([]*tailwind4.TreeNode, error) {
-	sheet, err := tailwind4.Compile("@theme{}"+css, tailwind4.Options{}) // without a theme it has no tree
-	if err != nil {
-		return nil, err
-	}
-	if _, err := sheet.Build(nil); err != nil {
-		return nil, err
-	}
-	return sheet.Tree().Nodes, nil
-}
+func nodesOf(css string) ([]*tailwind4.TreeNode, error) { return tailwind4.ParseNodes(css) }
 
 func (l *layout) read(css string, in at) error {
 	nodes, err := nodesOf(css)
@@ -351,7 +348,7 @@ func (s setting) isWide() bool {
 // isPlace reports whether it says where something is that is placed with "absolute". That
 // decides how wide it gets, and does nothing for others.
 func (s setting) isPlace() bool {
-	return s.prop == "left" || s.prop == "right" || strings.HasPrefix(s.prop, "inset")
+	return slices.Contains([]string{"left", "right", "top", "bottom"}, s.prop) || strings.HasPrefix(s.prop, "inset")
 }
 
 // isMargin reports whether it is a margin that isn't "auto". It does nothing for how wide
@@ -838,16 +835,25 @@ func (s shape) set(prop, value, class string) {
 	switch prop {
 	case "inline-size", "min-inline-size", "max-inline-size":
 		prop = strings.Replace(prop, "inline-size", "width", 1)
+	case "block-size", "min-block-size", "max-block-size":
+		prop = strings.Replace(prop, "block-size", "height", 1)
 	case "overflow":
-		s["overflow-y"] = words[len(words)-1]
+		s["overflow-y"], s["overflow-y by"] = words[len(words)-1], class
 		prop, value = "overflow-x", words[0]
 	case "overflow-inline":
 		prop = "overflow-x"
 	case "overflow-block":
 		prop = "overflow-y"
 	case "inset":
-		s["right"] = words[min(1, len(words)-1)]
-		prop, value = "left", words[len(words)-1]
+		s["top"], s["right"], s["bottom"], value = sides(words)
+		prop = "left"
+	case "inset-block":
+		s["bottom"] = words[len(words)-1]
+		prop, value = "top", words[0]
+	case "inset-block-start":
+		prop = "top"
+	case "inset-block-end":
+		prop = "bottom"
 	case "inset-inline":
 		s["right"] = words[len(words)-1]
 		prop, value = "left", words[0]
@@ -855,12 +861,9 @@ func (s shape) set(prop, value, class string) {
 		prop = "left"
 	case "inset-inline-end":
 		prop = "right"
-	case "margin": // of up to four values the second and the last are for the sides
-		s["margin-right"] = words[min(1, len(words)-1)]
-		prop, value = "margin-left", words[len(words)-1]
-		if len(words) == 3 {
-			value = words[1]
-		}
+	case "margin":
+		_, s["margin-right"], _, value = sides(words)
+		prop = "margin-left"
 	case "margin-inline":
 		s["margin-left"] = words[0]
 		prop, value = "margin-right", words[len(words)-1]
@@ -892,10 +895,13 @@ func (s shape) set(prop, value, class string) {
 				s["flex-basis"] = word
 				continue
 			}
-			if numbers++; numbers == 1 {
-				s["flex-grow"], s["flex-basis"] = word, "0"
-			} else {
+			switch numbers++; numbers {
+			case 1:
+				s["flex-grow"], s["flex-basis"] = word, "0" // which is 0% for a browser
+			case 2:
 				s["flex-shrink"] = word
+			default:
+				s["flex-basis"] = "0px" // the only one without a unit
 			}
 		}
 		switch words[0] {
@@ -912,6 +918,19 @@ func (s shape) set(prop, value, class string) {
 		prop = "white-space"
 	}
 	s[prop], s[prop+" by"] = value, class
+}
+
+// sides returns the values for the four sides in one such as "0 auto".
+func sides(words []string) (top, right, bottom, left string) {
+	at := func(is ...int) string {
+		for _, i := range is {
+			if i < len(words) {
+				return words[i]
+			}
+		}
+		return words[0]
+	}
+	return words[0], at(1), at(2), at(3, 1)
 }
 
 // The kinds of widths
@@ -937,7 +956,7 @@ func widthKind(value string) int {
 // shape returns how an element is laid out on a screen of this width. ok is false if that
 // also goes by something else, such as hover.
 func (l *layout) shape(b *box, width float64) (s shape, ok bool) {
-	if b.isUnsure || l.mayChange(b) || l.isReached(b) {
+	if b.isUnsure || l.mayChange(b) || l.inStyle != nil && hasStyle(b.text, l.inStyle) || l.isReached(b) {
 		return nil, false
 	}
 	type wordSetting struct {

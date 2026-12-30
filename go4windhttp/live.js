@@ -226,21 +226,28 @@
     }
   }
 
+  // Without this line a phone lays a page out as if its screen were 980 pixels wide, and shows all of it
+  // that much smaller.
+  const line = '<meta name="viewport" content="width=device-width, initial-scale=1">';
+  const shrunk = () => (screen.width < 640 ? Math.max(1, document.scrollingElement?.clientWidth / screen.width || 1) : 1);
+
   function show(text, parent = document.body ?? document.documentElement, isHint = false) {
     if (notice?.isConnected && notice.firstChild.data === text) return; // someone may be copying it, or closed it
     notice?.remove();
     if (!text) return;
+    const size = shrunk();
+    const px = (n) => n * size + 'px';
     notice = document.createElement('pre');
     notice.setAttribute('role', isHint ? 'status' : 'alert');
     notice.style.cssText = 'all: initial; display: flex; position: fixed; inset: auto 0 0; z-index: 2147483647;' +
-      ' max-height: 50vh; overflow: auto; box-sizing: border-box; padding: 16px; white-space: pre-wrap;' +
-      ` overflow-wrap: anywhere; font: 14px/1.5 ui-monospace, monospace; color: #fff; background: ${isHint ? '#1e40af' : '#991b1b'}`;
+      ` max-height: 50vh; overflow: auto; box-sizing: border-box; padding: ${px(16)}; white-space: pre-wrap;` +
+      ` overflow-wrap: anywhere; font: ${px(14)}/1.5 ui-monospace, monospace; color: #fff; background: ${isHint ? '#1e40af' : '#991b1b'}`;
     // It can be in front of a button at the end of the page.
     const close = document.createElement('button');
     close.textContent = '×';
     close.title = 'Close';
-    close.style.cssText = 'all: initial; position: sticky; top: 0; align-self: flex-start; margin: -8px -8px 0 auto;' +
-      ' padding: 4px 12px; font: 20px/1.2 ui-monospace, monospace; color: #fff; cursor: pointer; outline: revert';
+    close.style.cssText = `all: initial; position: sticky; top: 0; align-self: flex-start; margin: ${px(-8)} ${px(-8)} 0 auto;` +
+      ` padding: ${px(4)} ${px(12)}; font: ${px(20)}/1.2 ui-monospace, monospace; color: #fff; cursor: pointer; outline: revert`;
     close.onclick = () => {
       notice.style.display = 'none';
       if (!isHint) return;
@@ -258,22 +265,28 @@
   const isSafari = /^Apple/.test(navigator.vendor); // or another browser on an iPhone
 
   // Whoever opens the page on a phone, or in a window as narrow as one, sees which element makes it
-  // too wide. The widths have to be the same twice, because a page moves while it loads.
+  // too wide, or why all of it is so small. The widths have to be the same twice, because a page moves
+  // while it loads.
   let last = ''; // what this found when it looked last
   let known = ''; // what the hint is about
   let still, trial; // the stylesheets of whyWide
   function look() {
     const view = document.scrollingElement;
     const width = view?.clientWidth, over = view?.scrollWidth - width;
-    const now = over > 1 && width < 640 && window === top ? [location.href, current, width, over].join() : '';
+    const isSmall = shrunk() > 1.5 && !document.querySelector('meta[name="viewport" i]');
+    const now = (isSmall || (over > 1 && width < 640)) && window === top ? [location.href, current, width, over].join() : '';
     const isSame = now === last;
     last = now;
     if (now === known || (now && !isSame)) return;
     // Safari would scroll to the field that someone is writing in, so this waits until they are done.
     if (now && isSafari && document.activeElement?.matches('input, textarea, select')) return;
     known = now;
-    const why = now && document.adoptedStyleSheets ? whyWide(view) : undefined;
-    hint = why === undefined ? '' : `This page is ${over} pixels wider than the window` + (why && `, because of\n\n${why}`);
+    if (now && isSmall) {
+      hint = `A phone shows this page ${width} pixels wide and very small, because its <head> lacks\n\n${line}`;
+    } else {
+      const why = now && document.adoptedStyleSheets ? whyWide(view) : undefined;
+      hint = why === undefined ? '' : `This page is ${over} pixels wider than the window` + (why && `, because of\n\n${why}`);
+    }
     if (closed.includes(about(hint))) hint = '';
     if (!broken && !failure) show(hint, document.documentElement, true);
   }

@@ -285,6 +285,9 @@ func testEdits(t *testing.T, test func(t *testing.T, o Options, both bool, edit 
 	}
 }
 
+// crashRe matches what guard makes of a mistake in the Go code. No input is refused like that.
+var crashRe = regexp.MustCompile(`nil map|runtime error|interface conversion`)
+
 // buildDiff says how a build differs from a clean one, or "". A Builder does not
 // look again for the reason why there are no classes when another file changes.
 func buildDiff(got Result, gotErr error, want Result, wantErr error) string {
@@ -299,6 +302,8 @@ func buildDiff(got Result, gotErr error, want Result, wantErr error) string {
 	switch {
 	case fmt.Sprint(gotErr) != fmt.Sprint(wantErr):
 		return fmt.Sprintf("error %v, want %v", gotErr, wantErr)
+	case crashRe.MatchString(fmt.Sprint(wantErr)):
+		return fmt.Sprintf("both crash: %v", wantErr)
 	case got.Version != want.Version || got.VersionReason != want.VersionReason:
 		return fmt.Sprintf("Tailwind %d (%s), want %d (%s)", got.Version, got.VersionReason, want.Version, want.VersionReason)
 	case wantErr != nil: // the rest is from the last one that built
@@ -492,7 +497,7 @@ func TestBuilderSkips4(t *testing.T) {
 	const css = "@import 'tailwindcss/utilities';\n@import url(x.css) layer(x)\n;* { padding: 0 }"
 	for _, tt := range []struct {
 		name, css string
-		every     bool // each edit compiles it again
+		every     bool // each edit compiles it again, and otherwise none
 	}{
 		{"alone", css, false},
 		{"with a plugin", css + "@plugin 'test-icons';", true},
@@ -501,21 +506,18 @@ func TestBuilderSkips4(t *testing.T) {
 		o := Options{Dir: p.dir, Input: p.path("input.css"), Version: 4}
 		b := NewBuilder(o)
 		builds := 0
-		for i, step := range []struct {
-			text  string // of b.html
-			isNew bool
-		}{
-			{"text", true}, // the first one compiles it to know where the files are
-			{"text", false},
-			{"other text p-1", false},
-			{"p-2 icon-b", true},
-			{"icon-b, p-2 again", false},
-			{"hover:text p-2", true}, // no class, but a variant
-			{"text", true},
-			{"--spacing", true},
-			{"icon-b", true},
+		for i, text := range []string{ // of b.html
+			"text", // the first one compiles it to know where the files are
+			"text",
+			"other text p-1",
+			"p-2 icon-b",
+			"icon-b, p-2 again",
+			"hover:text p-2", // no class, but a variant
+			"text",
+			"--spacing",
+			"icon-b",
 		} {
-			p.write("b.html", step.text)
+			p.write("b.html", text)
 			if i == 8 {
 				icons = append(icons, "icon-b")
 			}
@@ -533,7 +535,7 @@ func TestBuilderSkips4(t *testing.T) {
 				}
 				continue
 			}
-			if isNew := builds > 0; isNew != (step.isNew || tt.every && i > 1) {
+			if isNew := builds > 0; isNew != (tt.every && i > 1) {
 				t.Errorf("%s, step %d: compiled %d times", tt.name, i, builds)
 			}
 			builds = 0

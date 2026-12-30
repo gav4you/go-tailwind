@@ -3,9 +3,12 @@ package tailwind4
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/gav4you/go4wind/tailwind"
 )
 
 func Example() {
@@ -112,6 +115,36 @@ func TestLoadModuleErrors(t *testing.T) {
 		}
 		if _, err := Compile(css, Options{LoadModule: failing}); want != "" && !errors.Is(err, errors.ErrUnsupported) {
 			t.Errorf("%s: %v", css, err)
+		}
+	}
+}
+
+// TestBeforeModules: before a plugin is loaded, a program hears where to look for class
+// names. A config can add to that.
+func TestBeforeModules(t *testing.T) {
+	config := tailwind.NewObj("content", []any{"./more/*.html"})
+	for css, want := range map[string]string{
+		"@plugin 'a'; @tailwind utilities;":                                              "<nil> []; a",
+		"@tailwind utilities; @source './a'; @plugin 'a'; @source not 'b'; @plugin 'b';": "<nil> [{/app ./a false} {/app b true}]; a b",
+		"@tailwind utilities source('./src'); @plugin 'a';":                              "&{false /app ./src <nil>} []; a",
+		"@tailwind utilities source(none); @config 'c'; @source 'a';":                    "&{true   <nil>} [{/app a false}]; c",
+		"@plugin 'a'; .a { @apply flex }":                                                "a", // no class name makes anything
+		"@tailwind utilities; @source 'a';":                                              "",
+	} {
+		var calls []string
+		var before []Source
+		c, err := Compile(css, Options{Base: "/app", BeforeModules: func(root *Root, sources []Source) {
+			calls, before = append(calls, fmt.Sprintf("%v %v;", root, sources)), sources
+		}, LoadModule: func(r ModuleRequest) (Module, error) {
+			if calls = append(calls, r.ID); r.Kind == ConfigModule {
+				return Module{Base: "/app", Config: config}, nil
+			}
+			return Module{Plugin: &tailwind.PluginDef{}}, nil
+		}})
+		if got := strings.Join(calls, " "); err != nil || got != want {
+			t.Errorf("%s: %s, want %s, error %v", css, got, want, err)
+		} else if after := c.Sources(); before != nil && !slices.Equal(after[:len(before)], before) || strings.Contains(css, "@config") != (len(after) > strings.Count(css, "@source")) {
+			t.Errorf("%s: the sources are %v", css, after)
 		}
 	}
 }

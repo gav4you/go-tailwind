@@ -34,7 +34,7 @@
 'use strict'
 
 const { spawn } = require('child_process')
-const { resolve } = require('path')
+const { dirname, resolve } = require('path')
 
 module.exports = function (css) {
   const done = this.async()
@@ -63,17 +63,26 @@ async function build(loader, css) {
   const options = loader.getOptions() ?? {}
   const optimize = options.optimize ?? process.env.NODE_ENV === 'production'
   const { resource, resourcePath } = loader
+  const dir = resolve(options.base ?? '.')
   const answer = await ask(options.command ?? go4wind, {
     css,
     from: resource,
-    dir: resolve(options.base ?? '.'),
+    dir,
     optimize: Boolean(optimize),
     minify: Boolean(typeof optimize === 'object' ? optimize.minify : optimize),
     webpack: { file: resourcePath, sourceMap: Boolean(loader.sourceMap) },
   })
 
   for (const file of answer.files) loader.addDependency(file)
-  for (const { dir } of answer.globs) loader.addContextDependency(dir)
+  const folders = new Set(answer.globs.map(({ dir }) => dir))
+  // If a file is missing after a mistake, it can come in these folders. The one of the project is
+  // left out, because the build can write there, and would start again each time
+  const others = answer.error ? [resourcePath, ...answer.files].map((file) => dirname(resolve(file))) : []
+  for (const folder of others) if (folder !== dir) folders.add(folder)
+  watch(loader, folders)
+  // When one of these comes, it can have classes. Turbopack stops with an error if it is not in its root
+  const missing = process.env.TURBOPACK ? [] : answer.missing ?? []
+  for (const path of missing) loader.addMissingDependency(path)
   for (const warning of answer.warnings) loader.emitWarning(new Error(warning))
   if (answer.error) {
     const { reason, file, line, column } = answer.error
@@ -83,4 +92,22 @@ async function build(loader, css) {
   if (answer.unchanged) return { css }
   return { css: answer.css, map: answer.map && JSON.parse(answer.map) }
 }
+
+/**
+ * Has webpack watch folders for a stylesheet. It remembers for a minute which files are in a folder,
+ * also if it doesn't watch that one any more, as after a mistake. When it watches the folder again
+ * and one of these files is gone, it watches nothing at all for the stylesheet. So it has to forget them.
+ */
+function watch(loader, folders) {
+  const { fs, resource } = loader
+  if (fs?.purge) {
+    if (!watched.has(fs)) watched.set(fs, new Map())
+    const before = watched.get(fs).get(resource)
+    for (const folder of folders) if (!before?.has(folder)) fs.purge(folder)
+    watched.get(fs).set(resource, folders)
+  }
+  for (const folder of folders) loader.addContextDependency(folder)
+}
+
+const watched = new WeakMap() // for the files as each webpack sees them, the folders of each stylesheet
 

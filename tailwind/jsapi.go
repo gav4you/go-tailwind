@@ -908,7 +908,7 @@ func (r *jsRun) native(name string, f JSFunc) *jsNative {
 			} else if isFunction(def) {
 				like = JSFunc(nil)
 			}
-			v, own := f.WithDefault(r.toGo(c.arg(0)), like, func() any { return r.toGo(def) })
+			v, own := WithDefault(f, r.toGo(c.arg(0)), like, func() any { return r.toGo(def) })
 			if own {
 				return def
 			}

@@ -228,12 +228,24 @@ const (
 	wrapperES = `(function (exports, require, module, __filename, __dirname, __importMeta, __all, __require) {"use strict";{`
 )
 
-// esModule is what jiti takes for the syntax of an ES module.
-var esModule = regexp.MustCompile(`(?m)([\s;]|^)(import[\s\w*,{}]*from|import\s*["'*{]|export\b\s*(?:[*{]|default|class|type|function|const|var|let|async function)|import\.meta\b)`)
+// looksES reports whether jiti takes a file for an ES module by its text.
+func looksES(src string) bool { return jsmodule.HasModuleSyntax([]byte(src)) }
 
-// power finds the operator **, which goja works out with Go's math.Pow. esbuild
-// makes Math.pow of it, which is ours (see setGlobals).
-var power = regexp.MustCompile(`[^/*]\*\*[^/*]`)
+// hasPower finds the operator **, which goja works out with Go's math.Pow. esbuild
+// makes Math.pow of it, which is ours (see setGlobals). A comment can begin with /**.
+func hasPower(src string) bool {
+	for at := 1; at < len(src); at++ {
+		i := strings.Index(src[at:], "**")
+		if i < 0 {
+			break
+		}
+		at += i
+		if !strings.Contains("/*", src[at-1:at]) && at+2 < len(src) && !strings.Contains("/*", src[at+2:at+3]) {
+			return true
+		}
+	}
+	return false
+}
 
 // compile returns the function that runs a file.
 func (e *engine) compile(m *module, id, src string) goja.Value {
@@ -251,12 +263,12 @@ func (e *engine) compile(m *module, id, src string) goja.Value {
 			panic(err)
 		}
 	case e.v4:
-		m.compiled = ext != ".cjs" && (ext != ".js" || esModule.MatchString(src) || e.packageType(m.file) == "module")
+		m.compiled = ext != ".cjs" && (ext != ".js" || looksES(src) || e.packageType(m.file) == "module")
 	default:
 		m.compiled = e.hasTypes(m) || m.hasStatements(src)
 	}
 	if !m.compiled && !e.hasTypes(m) {
-		if !power.MatchString(src) {
+		if !hasPower(src) {
 			start := e.wrapperFor(m)
 			m.shift = len(start)
 			program, err := goja.Parse(id, start+src+"\n})", parser.WithDisableSourceMaps)
@@ -280,7 +292,7 @@ func (e *engine) compile(m *module, id, src string) goja.Value {
 
 // hasStatements reports whether a file has import or export statements.
 func (m *module) hasStatements(src string) bool {
-	if !esModule.MatchString(src) {
+	if !looksES(src) {
 		return false
 	}
 	f, err := jsread.Parse(m.name, src)
@@ -327,7 +339,7 @@ func (e *engine) compileES(m *module, id, src string) goja.Value {
 		}
 	}
 	if m.compiled && m.loader == node {
-		if !esModule.MatchString(src) {
+		if !looksES(src) {
 			src += "\nexport {}" // esbuild takes it for CommonJS otherwise
 		}
 		for _, name := range []string{"module", "exports", "__filename", "__dirname"} {

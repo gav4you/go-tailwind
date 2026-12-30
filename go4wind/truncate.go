@@ -94,7 +94,7 @@ func (e laid) because(how growth) cause {
 // if the text isn't there.
 func (l *layout) causes(text *box, width float64) (all []cause, isHidden bool) {
 	chain, isHidden := l.chain(text, width)
-	if isHidden || chain[0].box != text || !chain[0].cuts() || chain[0].isFlex() || chain[0].isGrid() || chain[0].isTable() {
+	if isHidden || len(chain) == 0 || chain[0].box != text || !chain[0].cuts() || chain[0].isFlex() || chain[0].isGrid() || chain[0].isTable() {
 		return nil, isHidden
 	}
 	add := func(e laid, how growth) { all = append(all, e.because(how)) }
@@ -323,8 +323,24 @@ func (l *layout) steps(b *box) []float64 {
 
 // found returns why a text isn't cut off, and on which screens.
 func (l *layout) found(text *box) (all []uncut) {
-	widths := l.steps(text)
-	hiddenFrom := 0.0 // the text isn't there from this width on
+	for _, one := range onScreens(l, text, l.causes) {
+		all = append(all, uncut{one.what, one.on, one.at})
+	}
+	return all
+}
+
+// onScreen is something that is so on some screens.
+type onScreen[T any] struct {
+	what T
+	on   screenWidths
+	at   float64 // one of these widths with the element, which can be hidden on others
+}
+
+// onScreens returns what somebody finds about an element, with the screens on which that is
+// so. Where the element is hidden, nothing speaks against it.
+func onScreens[T comparable](l *layout, b *box, find func(b *box, width float64) (all []T, isHidden bool)) (all []onScreen[T]) {
+	widths := l.steps(b)
+	hiddenFrom := 0.0 // the element isn't there from this width on
 	for i, from := range widths {
 		if math.IsInf(from, 1) {
 			break
@@ -333,19 +349,19 @@ func (l *layout) found(text *box) (all []uncut) {
 		if i+1 < len(widths) {
 			to = widths[i+1]
 		}
-		causes, isHidden := l.causes(text, from)
+		found, isHidden := find(b, from)
 		if isHidden {
-			for j, u := range all {
-				if slices.ContainsFunc(u.on, func(one [2]float64) bool { return one[1] == from }) {
-					all[j].on = u.on.add(from, to)
+			for j, one := range all {
+				if slices.ContainsFunc(one.on, func(on [2]float64) bool { return on[1] == from }) {
+					all[j].on = one.on.add(from, to)
 				}
 			}
 			continue
 		}
-		for _, one := range causes {
-			j := slices.IndexFunc(all, func(u uncut) bool { return u.cause == one })
+		for _, what := range found {
+			j := slices.IndexFunc(all, func(one onScreen[T]) bool { return one.what == what })
 			if j < 0 {
-				j, all = len(all), append(all, uncut{cause: one, at: from})
+				j, all = len(all), append(all, onScreen[T]{what: what, at: from})
 			}
 			all[j].on = all[j].on.add(hiddenFrom, to)
 		}
@@ -430,9 +446,7 @@ func (u uncut) change(c *checker, l *layout, text *cutText) change {
 		if u.by == "" {
 			return change{u.box, name, ""}
 		}
-		variants, full := splitOutside(u.by, ":"), splitOutside(name, ":")
-		variants[len(variants)-1] = full[len(full)-1]
-		return change{u.box, strings.Join(variants, ":"), u.by}
+		return change{u.box, under(name, u.by), u.by}
 	}
 	switch u.growth {
 	case asLine:
@@ -463,9 +477,18 @@ func (u uncut) change(c *checker, l *layout, text *cutText) change {
 	return with("max-w-full")
 }
 
+// under returns a class with the variants of another one: md:min-w-0 for min-w-0 and
+// md:w-max.
+func under(name, other string) string {
+	variants, full := splitOutside(other, ":"), splitOutside(name, ":")
+	variants[len(variants)-1] = full[len(full)-1]
+	return strings.Join(variants, ":")
+}
+
 // inBrackets has the classes that a theme can lack.
 var inBrackets = map[string]string{
 	"min-w-0": "min-w-[0]", "max-w-full": "max-w-[100%]", "max-w-xs": "max-w-[20rem]", "grid-cols-1": "grid-cols-[minmax(0,1fr)]",
+	"max-h-screen": "max-h-[100vh]", "top-0": "top-[0]", "bottom-0": "bottom-[0]", "left-0": "left-[0]",
 }
 
 // advised returns the full name of a class, or of the same with its value in brackets if the

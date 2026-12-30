@@ -11,7 +11,7 @@ distinct: Q112 is about classes that do nothing without another one on the eleme
 closed: 2026-12-26
 because: answered
 decision: build
-outcome: 36 of 471 elements with sticky, in 18 of 183 projects, never stick although they should. In 23 of these places the box around them has overflow-hidden, mostly for its round corners: it counts as something that scrolls, but never does. overflow-clip looks the same and lets them stick. A rule can say so, but only when it knows the whole page.
+outcome: 36 of 471 elements with sticky, in 18 of 183 projects, never stick although they should. In 23 of these places the box around them has overflow-hidden, mostly for its round corners: it counts as something that scrolls, but never does. overflow-clip looks the same and lets them stick. go4wind check says so for whole pages (#271).
 reopen: Browsers follow the decision of March 2026, by which an element sticks to the nearest box that scrolls in the same direction.
 ---
 
@@ -33,3 +33,9 @@ reopen: Browsers follow the decision of March 2026, by which an element sticks t
 ## Opinion
 
 **Build it** after #241, which gives the rules whole pages. It is a small rule for a mistake that nobody sees while the page is short. The message has to name the box, because that is what has to change, not the header.
+
+## Since then
+
+- **Built** (#271). The check names 29 places in 13 of 949 projects, each at the element to change, and it takes no longer. In a browser none of the 34 elements behind them sticks, and 28 do with the change from the message.
+- **What it leaves out:** of all 465 elements with `sticky` in the templ files of 182 projects, 88 never stick and get no message. 50 have only a side to the left or right, 26 are next to a list that scrolls by itself, such as those dialogs, and 3 have no room. For 9 it doesn't know what is around them.
+- [NOTES.md](../../NOTES.md) has more, under "What never sticks".

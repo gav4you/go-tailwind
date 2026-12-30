@@ -35,7 +35,10 @@ func (c *Compiler) HasClass(class string) bool {
 func (c *Compiler) IsWord(name string) bool {
 	// A variable of the theme is in the CSS when it is used, and the order of rules can
 	// depend on every variant, also on that of a name which is no class
-	return !strings.HasPrefix(name, "--") && !strings.Contains(name, ":") && len(c.ds.parse(name)) == 0
+	if strings.HasPrefix(name, "--") || strings.Contains(name, ":") {
+		return false
+	}
+	return !c.ds.utilities.mayHave(name) || len(c.ds.parse(name)) == 0
 }
 
 // HasSameWords reports whether IsWord always says the same for two stylesheets, because

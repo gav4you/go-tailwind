@@ -25,8 +25,11 @@ It looks at the files, or at those that a build scans and the stylesheets with
 @apply, and prints each list in another order, one a line. -write changes the
 files. The pages look the same afterwards.
 
-It exits with status 1 when there are lists in another order and nothing changed
-them, and 2 when it could not look.
+With -wrap 100, a list whose line has more than 100 characters goes over several
+lines, with a new one for each group of names with the same variants.
+
+It exits with status 1 when there are lists to change and nothing changed them,
+and 2 when it could not look.
 
 `
 
@@ -35,10 +38,15 @@ func runSort(o go4wind.Options, args []string, stdout, stderr io.Writer) int {
 	return sortNames(o, args, os.Stdin, isTerminal(os.Stdin), stdout, stderr)
 }
 
+func badWrap(n int) error {
+	return fmt.Errorf("the option -wrap can't be %d: it is how many characters a line can have", n)
+}
+
 func sortNames(o go4wind.Options, args []string, stdin io.Reader, noStdin bool, stdout, stderr io.Writer) int {
 	f := NewFlags()
 	writes := f.Bool("w, write", "change the files")
 	filePath := f.String("stdin-filepath", "", "read a file with this `name` from standard input, and print it with its class names in order: for an editor that does this when it saves")
+	wrap := f.Int("wrap", "break a class attribute or an @apply into lines if its line is longer than this `number` of characters, where a tab counts as 4, and put one that fits back on one line")
 	names := f.Bool("names", "sort class names in place of files: each argument, or each line of standard input, is a list")
 	stream := f.Bool("stream", "with -names: read lists from standard input, and write the result of each line at once")
 	format := f.String("format", "text", "`format` of the output: text, json or jsonl")
@@ -65,6 +73,10 @@ func sortNames(o go4wind.Options, args []string, stdin io.Reader, noStdin bool, 
 		return Misused(stderr, name, errors.New("-stream needs -names"))
 	case *names && (*writes || *filePath != ""), *filePath != "" && (*writes || len(words) > 0):
 		return Misused(stderr, name, errors.New("-names, -write and -stdin-filepath can't be together"))
+	case *wrap < 0:
+		return Misused(stderr, name, badWrap(*wrap))
+	case *names && *wrap > 0:
+		return Misused(stderr, name, errors.New("-names and -wrap can't be together: -wrap is for files"))
 	}
 	defer runtime.KeepAlive(headroom())
 	o.Version, o.Dir, o.Input, o.ConfigPath = *version, *cwd, PathIn(*cwd, *input), PathIn(*cwd, *config)
@@ -109,6 +121,7 @@ func sortNames(o go4wind.Options, args []string, stdin io.Reader, noStdin bool, 
 		if err != nil {
 			return fail(err)
 		}
+		s.Wrap = *wrap
 		sorted, err := s.Text(PathIn(*cwd, *filePath), string(text))
 		if err != nil {
 			return fail(err)
@@ -117,28 +130,39 @@ func sortNames(o go4wind.Options, args []string, stdin io.Reader, noStdin bool, 
 		return 0
 	}
 
-	res, err := go4wind.Sort(o, go4wind.SortOptions{Files: words})
+	res, err := go4wind.Sort(o, go4wind.SortOptions{Files: words, Wrap: *wrap})
 	if err != nil {
 		return fail(err)
 	}
 	printChanges(stdout, res.Changes, *format, func(c go4wind.Change) string {
-		return fmt.Sprintf("%s:%d:%d: %s", c.File, c.Line, c.Column, c.New)
+		text := fmt.Sprintf("%s:%d:%d: %s", c.File, c.Line, c.Column, c.New)
+		switch c.Lines {
+		case 0:
+			return text
+		case 1:
+			return text + " (on one line)"
+		}
+		return text + fmt.Sprintf(" (on %d lines)", c.Lines)
 	})
 	for _, k := range res.Kept {
 		fmt.Fprintln(stderr, k)
 	}
 	found := count(len(res.Changes), "list") + " of class names in " + count(len(res.Files), "file")
+	todo, done, none := "to sort; -write does it", "sorted", "the class names in %s are in order"
+	if *wrap > 0 {
+		todo, done, none = "to sort or to wrap; -write does it", "sorted or wrapped", "the class names in %s are in order and fit"
+	}
 	switch {
 	case len(res.Changes) == 0:
-		fmt.Fprintf(stderr, "%s: the class names in %s are in order\n", command, count(len(res.Files), "file"))
+		fmt.Fprintf(stderr, "%s: "+none+"\n", command, count(len(res.Files), "file"))
 		return 0
 	case !*writes:
-		fmt.Fprintf(stderr, "%s: %s to sort; -write does it\n", command, found)
+		fmt.Fprintf(stderr, "%s: %s %s\n", command, found, todo)
 		return 1
 	}
 	if err := res.Write(); err != nil {
 		return fail(err)
 	}
-	fmt.Fprintf(stderr, "%s: sorted %s\n", command, found)
+	fmt.Fprintf(stderr, "%s: %s %s\n", command, done, found)
 	return 0
 }

@@ -65,6 +65,7 @@ type VariantOptions struct {
 	before       []string
 	noPrefix     bool // the config's prefix is not put before the classes in the selector
 	matchVariant bool
+	isValue      bool // it is another variant with one of its values
 }
 
 // VariantValue is what [VariantOptions.Sort] compares: in supports-[grid]/name,
@@ -105,6 +106,7 @@ type Context struct {
 	notValues          map[*Obj]string // see PluginAPI.values
 	builder            *Builder        // what the Context builds for, if it is one
 	changed            *ownTheme       // if a plugin changed the theme: cfg is a copy of changed.cfg then
+	isShared           bool            // it has maps of another Context, see ownVariants
 }
 
 // PluginAPI is what plugins receive.
@@ -720,7 +722,7 @@ func (a *PluginAPI) MatchVariant(name string, fn func(value any, modifier any, v
 		o := *opts
 		o.value = value
 		o.id = id
-		o.matchVariant = true
+		o.matchVariant, o.isValue = true, true
 		a.addVariantFns(vname, []variantFn{wrapUserVariant(func(v *VariantCtx) (string, []string, bool) {
 			return fn(value, v.api.args.modifier, v)
 		})}, &o)

@@ -13,6 +13,7 @@ import (
 	"github.com/gav4you/go4wind/internal/filekind"
 	"github.com/gav4you/go4wind/internal/jsmodule"
 	"github.com/gav4you/go4wind/internal/lazyregexp"
+	"github.com/gav4you/go4wind/internal/workers"
 	"github.com/gav4you/go4wind/tailwind4"
 	"github.com/gav4you/go4wind/tailwind4/scanner"
 )
@@ -115,7 +116,7 @@ func (o TextOptions) build(res *Result) error {
 		return err
 	}
 	errs := make([]error, len(o.Content))
-	parallel(len(o.Content), func(i int) {
+	workers.Each(len(o.Content), func(i int) {
 		errs[i] = guard(func() error { return content.Set(strconv.Itoa(i)+".html", o.Content[i]) })
 	})
 	if err := errors.Join(errs...); err != nil {

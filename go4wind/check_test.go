@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -444,7 +445,7 @@ package views
 
 templ Home() {
 	<main class="flx gap-2 p-13 bg-brand text-brnd hocus:flex hocsu:flex dark:btm bg-[--brand] hovr:p-4!">
-		<p class="bg-opacity-50 bg-black hover:btn hover:tag hover:card card-title js-menu from-import from-plain">x</p>
+		<p class="bg-opacity-50 bg-black hover:btn hover:tag hover:card card-title js-menu from-import from-plain from-other">x</p>
 	</main>
 }
 -- css/app.css --
@@ -461,6 +462,10 @@ templ Home() {
 .from-import { color: red }
 -- static/plain.css --
 .from-plain { color: red }
+-- static/app.css --
+/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */
+.bg-\[--brand\] { background-color: --brand }
+.from-other { color: red }
 -- web/src/App.vue --
 <template><p class="grd p-4 dark-mode from-import" /></template>
 -- web/src/old.html --
@@ -746,6 +751,23 @@ a.html:1:80: unknown variant "xs" in "xs:flex": the theme has no breakpoint "xs"
 `)
 }
 
+// TestCheckProperty has a class at which the check stopped, among others that it still has
+// to report.
+func TestCheckProperty(t *testing.T) {
+	o := writeProject(t, `
+-- a.html --
+<p class="flx [a:0]/0 hover:[color:red]/50 text-[red]/50 [color:red]">
+-- tailwind.config.js --
+module.exports = { content: ["./*.html"] }
+`)
+	const reason = "has no CSS, because Tailwind 3 takes no / after a property in brackets"
+	want(t, problems(t, Options{Dir: o.Dir}, CheckOptions{}), `
+a.html:1:11: unknown class "flx"; did you mean "flex"?
+a.html:1:15: "[a:0]/0" `+reason+`; did you mean "[a:0]"?
+a.html:1:23: "hover:[color:red]/50" `+reason+`; did you mean "hover:[color:red]"?
+`)
+}
+
 // TestCheckTheme has themes with values of their own in place of Tailwind's, and
 // pages that still use some of those.
 func TestCheckTheme(t *testing.T) {
@@ -1008,6 +1030,32 @@ func TestCheckLanguages(t *testing.T) {
 		if err != nil || len(res.Problems) != 1 || res.Problems[0].Class != "flx" {
 			t.Errorf(".%s: %v, %v", ending, res.Problems, err)
 		}
+	}
+}
+
+// TestCheckEveryClass has each class of Tailwind on the elements that the rules look for, and
+// around them. Of those with numbers it has one of a kind, and of the colors one.
+func TestCheckEveryClass(t *testing.T) {
+	numberRe := regexp.MustCompile(`\d+`)
+	for _, version := range []int{3, 4} {
+		r := randomPages{version: version}
+		seen := map[string]bool{}
+		var page markup
+		for _, class := range r.allClasses(t) {
+			kind := numberRe.ReplaceAllString(class, "0")
+			if seen[kind] || strings.ContainsAny(class, `"<>`) || shadeRe.MatchString(class) && !strings.HasSuffix(class, "-red-500") {
+				continue
+			}
+			seen[kind] = true
+			for _, one := range []string{"truncate", "hidden hover:block", "group-hover:opacity-100 opacity-0", "outline-none", "sticky top-0"} {
+				page = append(page, fmt.Sprintf(`<button class="%s %s">{{.Name}}</button><div class="%[2]s"><p class="%[1]s">{{.Name}}</p></div>`, one, class))
+			}
+		}
+		res, err := Check(r.project(t, []markup{page}), CheckOptions{})
+		if err != nil {
+			t.Errorf("Tailwind %d: %v", version, err)
+		}
+		t.Log("Tailwind", version, len(page), "lines,", len(res.Problems), "problems")
 	}
 }
 

@@ -77,6 +77,8 @@ func TestMistakes4(t *testing.T) {
 		text-#fff text-[#fff]
 		content[''] content-['']
 		!hover:flex hover:flex!
+		hover::flex hover:flex
+		:flex flex
 		bg-red-500:hover hover:bg-red-500
 	`)
 	// What only Tailwind 4 has, and what it still has of Tailwind 3
@@ -223,6 +225,14 @@ func TestOwnNames4(t *testing.T) {
 		col-md-6 md:col-span-6
 		center text-center
 	`)
+	judgeAll(t, newChecker4(t, defaults4+"@utility fab { color: red; }", "issues", "kind", "host"), false, `
+		open-issues
+		active_issues
+		open-collapse open:collapse
+		kind:
+		:host
+		fas
+	`)
 	for name := range ordinary {
 		if f := c.Judge(name); !c.Exists(name) && f.Likely {
 			t.Errorf("%s is taken for %q", name, f.Suggestions)
@@ -241,7 +251,8 @@ func TestPrefix4(t *testing.T) {
 		tw:p-4.1 tw:p-4 tw:p-4.25
 		tw:flx! tw:flex!
 		tw-flex tw:flex
-		tw:card
+		tw:card card
+		tw:hover:card
 		hover:flex tw:hover:flex
 	`)
 	// Without the prefix, a class is another stylesheet's.

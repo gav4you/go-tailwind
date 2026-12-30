@@ -1,4 +1,4 @@
-# A trial: the hint for pages that are too wide, in four browsers and on two phones. Only on this branch.
+# A trial: what a phone does with a page, and what the live preview says there. Only on this branch.
 name: phone width, a trial
 
 on:
@@ -9,19 +9,9 @@ permissions:
   contents: read
 
 jobs:
-  browser:
-    name: ${{ matrix.browser }} ${{ matrix.os }}
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { browser: firefox, os: ubuntu-latest }
-          - { browser: chrome, os: ubuntu-latest }
-          - { browser: edge, os: windows-latest }
-          - { browser: safari, os: macos-latest }
-          - { browser: webkit, os: ubuntu-latest, with: xvfb-run -a }
+  edge:
+    runs-on: windows-latest
+    timeout-minutes: 40
     defaults:
       run:
         shell: bash
@@ -33,35 +23,64 @@ jobs:
         with:
           go-version: stable
           cache: false
-      - run: npm ci --ignore-scripts --no-audit --no-fund
-        working-directory: reference
       - name: Find the driver
         run: |
-          env | grep -i driver || true
-          case ${{ matrix.browser }} in
-            firefox) driver=$GECKOWEBDRIVER/geckodriver ;;
-            chrome) driver=$CHROMEWEBDRIVER/chromedriver ;;
-            edge) driver=$(command -v msedgedriver || ls "$EDGEWEBDRIVER"/msedgedriver* /c/SeleniumWebDrivers/EdgeDriver/msedgedriver.exe 2>/dev/null | head -1) ;;
-            safari) driver=safaridriver; sudo safaridriver --enable ;;
-            webkit)
-              sudo apt-get update -q && sudo apt-get install -q -y webkitgtk-webdriver xvfb
-              driver=/usr/bin/WebKitWebDriver
-              echo WEBKIT_DISABLE_COMPOSITING_MODE=1 >> "$GITHUB_ENV" ;;
-          esac
-          if [ "$RUNNER_OS" = Windows ]; then driver=$(cygpath -w "$driver"); fi
-          "$driver" --version || true
-          echo "WEBDRIVER=$driver" >> "$GITHUB_ENV"
+          driver=$(command -v msedgedriver || ls "$EDGEWEBDRIVER"/msedgedriver* /c/SeleniumWebDrivers/EdgeDriver/msedgedriver.exe 2>/dev/null | head -1)
+          echo "WEBDRIVER=$(cygpath -w "$driver")" >> "$GITHUB_ENV"
       - run: go test -c -o "$RUNNER_TEMP/live.test.exe" ./go4windhttp
-      - name: Everything, once
+      - name: Wide and small pages
         working-directory: go4windhttp
-        run: LIVE_SEED=1 ${{ matrix.with }} "$RUNNER_TEMP/live.test.exe" -test.run '^TestLiveInBrowser$' -test.v -test.timeout 40m
-      - name: Pages that are too wide, three times more
-        if: ${{ !cancelled() }}
-        working-directory: go4windhttp
+        run: LIVE_SEED=11 "$RUNNER_TEMP/live.test.exe" -test.run '^TestLiveInBrowser$/^wide' -test.v -test.timeout 30m
+  phone:
+    name: ${{ matrix.phone }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { phone: android, os: ubuntu-latest }
+          - { phone: iphone, os: macos-latest }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+          cache: false
+      - run: cd research && go build -o /tmp/phones ./phones && go build -o /tmp/zoom ./phones/zoom
+      - name: Start an Android phone
+        if: matrix.phone == 'android'
         run: |
-          failed=0
-          for seed in 2 3 4; do
-            LIVE_SEED=$seed ${{ matrix.with }} "$RUNNER_TEMP/live.test.exe" -test.run '^TestLiveInBrowser$/^wide' -test.v -test.timeout 20m || failed=1
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          tools=$ANDROID_HOME/cmdline-tools/latest/bin
+          export ANDROID_AVD_HOME=$HOME/avd
+          mkdir -p "$ANDROID_AVD_HOME"
+          image='system-images;android-36;google_apis;x86_64'
+          "$tools/sdkmanager" --install platform-tools emulator "$image" < /dev/null | tr '\r' '\n' | tail -1
+          "$tools/avdmanager" create avd --name phone --package "$image" --device pixel_7 < /dev/null
+          nohup "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > /tmp/emulator.txt 2>&1 &
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          timeout 120 "$ANDROID_HOME/platform-tools/adb" wait-for-device || { cat /tmp/emulator.txt; exit 1; }
+          for _ in $(seq 100); do
+            [ "$(timeout 10 "$ANDROID_HOME/platform-tools/adb" shell getprop sys.boot_completed)" = 1 ] && break
+            sleep 2
           done
-          exit $failed
-
+          tail -5 /tmp/emulator.txt
+      - name: Start an iPhone
+        if: matrix.phone == 'iphone'
+        run: |
+          xcrun simctl list runtimes
+          phone=$(xcrun simctl list devices available --json | jq -r '[.devices | to_entries[] | select(.key | contains("iOS")) | .value[] | select(.name | startswith("iPhone"))][-1].udid')
+          xcrun simctl boot "$phone"
+          xcrun simctl bootstatus "$phone" -b | tail -3
+          echo "PHONE=$phone" >> "$GITHUB_ENV"
+          sudo safaridriver --enable
+      - name: The live preview
+        run: PICTURES=1 /tmp/phones ${{ matrix.phone }}
+      - name: Fields at which it zooms in
+        if: ${{ !cancelled() && matrix.phone == 'iphone' }}
+        run: /tmp/zoom

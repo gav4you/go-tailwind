@@ -6,6 +6,7 @@ import (
 	"maps"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"unicode"
@@ -28,6 +29,11 @@ type SortOptions struct {
 	// Files are the ones to look at, by default those that Check looks at and all stylesheets
 	// of the project with @apply.
 	Files []string
+	// Wrap is how many characters a line can have, where a tab counts as four. A list in a class
+	// attribute or an @apply that makes its line longer is broken into lines, with a new one for
+	// each group of names with the same variants. One that is on several lines and fits on one
+	// gets there. With 0 the lines stay as they are.
+	Wrap int
 }
 
 // SortResult is what [Sort] found.
@@ -40,7 +46,8 @@ type SortResult struct {
 	edits []edit.File
 }
 
-// Kept is a list of class names whose order matters, so that nobody but you can change it.
+// Kept is a list of class names whose order matters, or can matter, so that nobody but you can
+// change it.
 type Kept struct {
 	File   string `json:"file"`
 	Line   int    `json:"line"`
@@ -65,7 +72,8 @@ func (k Kept) String() string {
 //
 //   - when two of its names set the same and a function or component gets it, since these can
 //     go by the last one, as tailwind-merge does,
-//   - when a selector goes by the start or the end of the list, such as [class^="icon-"].
+//   - when a selector goes by the start or the end of the list, such as [class^="icon-"],
+//   - when something in it is no class name, such as @if($on) from Laravel.
 func Sort(o Options, so SortOptions) (res SortResult, err error) {
 	defer func() {
 		if r := recover(); r != nil {
@@ -76,6 +84,7 @@ func Sort(o Options, so SortOptions) (res SortResult, err error) {
 	if err != nil {
 		return res, err
 	}
+	s.Wrap = so.Wrap
 	res.Version = s.b.version
 	files := so.Files
 	if len(files) == 0 {
@@ -152,6 +161,9 @@ func (b *Builder) toSort() ([]string, error) {
 // A Sorter puts class names in the order that Tailwind recommends. Several goroutines can use
 // it at once.
 type Sorter struct {
+	// Wrap is for [Sorter.Text], as in [SortOptions].
+	Wrap int
+
 	mu      sync.Mutex
 	b       *Builder
 	order   func(names []string) ([]int, error)
@@ -185,8 +197,6 @@ func NewSorter(o Options) (s *Sorter, err error) {
 			return nil, err
 		}
 	}
-	s = &Sorter{b: b}
-	s.project = sync.OnceValues(s.selectors)
 	if b.version == 4 {
 		if o.Content != nil {
 			return nil, errors.New("go4wind: Tailwind 4 has no content globs, so name the files in place of them")
@@ -195,14 +205,24 @@ func NewSorter(o Options) (s *Sorter, err error) {
 		if err := b.compile(); err != nil {
 			return nil, err
 		}
-		s.order, s.build = b.compiled().ClassOrder, b.compiled().Build
-		return s, nil
+		return b.sorter(), nil
 	}
 	if err := b.loadInput(); err != nil {
 		return nil, err
 	}
 	if _, err := b.loadConfig(); err != nil {
 		return nil, err
+	}
+	return b.sorter(), nil
+}
+
+// sorter returns the [Sorter] for a Builder that has loaded its stylesheet and its config.
+func (b *Builder) sorter() *Sorter {
+	s := &Sorter{b: b}
+	s.project = sync.OnceValues(s.selectors)
+	if b.version == 4 {
+		s.order, s.build = b.compiled().ClassOrder, b.compiled().Build
+		return s
 	}
 	s.order = tailwind.NewContext(b.cfg).ClassOrder
 	s.build = func(names []string) (string, error) {
@@ -215,16 +235,17 @@ func NewSorter(o Options) (s *Sorter, err error) {
 		}
 		return tailwind.BuildWith(b.cfg, "@tailwind components; @tailwind utilities;", names, tailwind.Options{})
 	}
-	return s, nil
+	return s
 }
 
 // List returns a list of class names, such as the value of a class attribute, in order, with
-// one space between two of them. A list with {{ in it stays as it is.
+// one space between two of them. A list with code in it, such as {{, stays as it is.
 func (s *Sorter) List(classes string) string {
-	if strings.Contains(classes, "{{") {
+	names := strings.FieldsFunc(classes, isSpaceRune)
+	if strings.Contains(classes, "{{") || slices.ContainsFunc(names, isPiece) {
 		return classes
 	}
-	return strings.Join(s.Names(strings.FieldsFunc(classes, isSpaceRune)), " ")
+	return strings.Join(s.Names(names), " ")
 }
 
 // Names returns class names in order. A name of Tailwind's that is there twice goes.
@@ -246,18 +267,27 @@ func (s *Sorter) Text(name, text string) (string, error) {
 	if !isWritten(name, []byte(text)) {
 		return text, nil
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	lists, err := s.unsorted(name, text)
+	lists, err := s.lists(name, text)
 	if err != nil || len(lists) == 0 {
 		return text, err
 	}
-	file := unsorted{name, text, lists}
-	if err := s.check([]unsorted{file}); err != nil {
-		return text, err
-	}
-	text, _, _ = file.sorted()
+	text, _, _ = unsorted{name, text, lists}.sorted()
 	return text, nil
+}
+
+// lists returns the lists in a text that are not in order, but for those that have to stay as
+// they are.
+func (s *Sorter) lists(name, text string) ([]sorting, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	lists, err := s.unsorted(name, text)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.check([]unsorted{{name, text, lists}}); err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(lists, func(l sorting) bool { return l.why != "" }), nil
 }
 
 func isSpaceRune(r rune) bool { return r == ' ' || r == '\t' || r == '\n' || r == '\r' || r == '\f' }
@@ -308,11 +338,28 @@ type sorting struct {
 	names      []string
 	sorted     []string
 	text       string // for what is between start and end
+	value      int    // where the value of the attribute starts
 	isMerged   bool   // a function or component gets the list
 	isApplied  bool   // it is in an @apply
 	hasRules   map[string]bool
 	why        string // it has to stay as it is
+
+	// These are for Wrap.
+	onlyLines bool // no name is Tailwind's, so it is not for sorting
+	lines     int  // that the list takes, or 0
+	space     newSpace
+	old, now  string // the names with what is between them
+	ordered   string // the text when only the order changes
 }
+
+// newSpace is what comes in place of the space before an attribute.
+type newSpace struct {
+	start, end int
+	text       string
+}
+
+// isNew reports whether something changes.
+func (l *sorting) isNew(src string) bool { return l.text != src[l.start:l.end] || l.space.end > 0 }
 
 // check finds the lists that have to stay as they are.
 func (s *Sorter) check(files []unsorted) error {
@@ -331,11 +378,23 @@ func (s *Sorter) check(files []unsorted) error {
 		}
 		for i := range f.lists {
 			l := &f.lists[i]
+			if l.why != "" {
+				continue
+			}
+			isSorted := slices.Equal(l.names, l.sorted) // only its lines change
 			if l.isApplied {
-				applied = append(applied, l)
-			} else if i := slices.IndexFunc(selectors, func(p orderSelector) bool { return p.depends(l.names, f.src[l.start:l.end], l.text) }); i >= 0 {
-				l.why = "of the selector " + selectors[i].text
-			} else if l.isMerged {
+				if !isSorted {
+					applied = append(applied, l)
+				}
+			} else if i := l.dependsOn(selectors, f.src); i >= 0 {
+				if l.lines > 0 && l.ordered != f.src[l.start:l.end] { // it can be in order, but not on lines
+					l.text, l.lines, l.space = l.ordered, 0, newSpace{}
+					i = l.dependsOn(selectors, f.src)
+				}
+				if i >= 0 {
+					l.why = "of the selector " + selectors[i].text
+				}
+			} else if l.isMerged && !isSorted {
 				merged = append(merged, l)
 			}
 		}
@@ -344,18 +403,36 @@ func (s *Sorter) check(files []unsorted) error {
 	return s.checkMerged(merged)
 }
 
+// dependsOn returns which of the selectors finds the element before the change and not
+// afterwards, or the other way round, or -1.
+func (l *sorting) dependsOn(selectors []orderSelector, src string) int {
+	return slices.IndexFunc(selectors, func(s orderSelector) bool { return s.depends(l.names, src[l.start:l.end], l.text) })
+}
+
 // sorted returns the text of the file with its lists in order.
 func (f unsorted) sorted() (text string, changes []Change, kept []Kept) {
 	var b strings.Builder
 	end := 0
 	for _, l := range f.lists {
 		line, column := position(f.src, l.first)
-		old, now := strings.Join(l.names, " "), strings.Join(l.sorted, " ")
+		old, now := l.old, l.now
+		if old == "" {
+			old, now = strings.Join(l.names, " "), strings.Join(l.sorted, " ")
+		}
 		if l.why != "" {
 			kept = append(kept, Kept{File: display(f.name), Line: line, Column: column, Names: old, Why: l.why})
 			continue
 		}
-		changes = append(changes, Change{File: display(f.name), Line: line, Column: column, Old: old, New: now})
+		c := Change{File: display(f.name), Line: line, Column: column, Old: old, New: now}
+		if l.lines > 1 || l.lines == 1 && strings.Contains(f.src[l.start:l.end], "\n") {
+			c.Lines = l.lines
+		}
+		changes = append(changes, c)
+		if l.space.end > 0 {
+			b.WriteString(f.src[end:l.space.start])
+			b.WriteString(l.space.text)
+			end = l.space.end
+		}
 		b.WriteString(f.src[end:l.start])
 		b.WriteString(l.text)
 		end = l.end
@@ -368,26 +445,40 @@ func (f unsorted) sorted() (text string, changes []Change, kept []Kept) {
 func (s *Sorter) unsorted(name, src string) (all []sorting, err error) {
 	type run struct {
 		words   []classfind.Word
+		piece   string // of some code, in the same list
 		kind    classfind.Kind
+		value   int
 		applied bool
 	}
 	var runs []run
+	var w *wrapper
+	if s.Wrap > 0 {
+		w = s.wrapper(name, src)
+	}
 	if !filekind.IsStylesheet(name) {
 		for _, l := range classfind.Find(name, src) {
 			if l.Kind == classfind.Loose {
 				continue
 			}
-			for _, words := range sameRuns(src, l.Words) {
-				runs = append(runs, run{words: words, kind: l.Kind})
+			split, piece := sameRuns(src, l.Words)
+			for _, words := range split {
+				runs = append(runs, run{words: words, piece: piece, kind: l.Kind, value: l.Value})
+			}
+			if w != nil && piece == "" { // an attribute with a piece of code stays on its lines
+				for _, word := range l.Words {
+					w.names[word.Pos] = true
+				}
 			}
 		}
 	}
 	for _, words := range classfind.Applied(name, src) {
-		for _, words := range sameRuns(src, words) {
-			runs = append(runs, run{words: words, applied: true})
+		split, piece := sameRuns(src, words)
+		for _, words := range split {
+			runs = append(runs, run{words: words, piece: piece, applied: true})
 		}
 	}
 	slices.SortStableFunc(runs, func(a, b run) int { return a.words[0].Pos - b.words[0].Pos })
+	var kept []sorting
 	end := 0
 	for _, r := range runs {
 		first, last := r.words[0], r.words[len(r.words)-1]
@@ -403,9 +494,18 @@ func (s *Sorter) unsorted(name, src string) (all []sorting, err error) {
 			return nil, err
 		}
 		if !r.applied && !isForSorting(r.kind, l.names, order) {
-			continue
+			if l.onlyLines = w != nil && r.kind == classfind.Attr; !l.onlyLines {
+				continue
+			}
 		}
 		end = l.end
+		if r.piece != "" {
+			l.why = strconv.Quote(r.piece) + " is no class name"
+			if !slices.IsSorted(slices.DeleteFunc(order, func(place int) bool { return place < 0 })) {
+				kept = append(kept, l)
+			}
+			continue
+		}
 		l.sorted, l.text = sortedText(src, r.words, order)
 		if l.isApplied = r.applied; l.isApplied {
 			l.hasRules = map[string]bool{}
@@ -415,13 +515,17 @@ func (s *Sorter) unsorted(name, src string) (all []sorting, err error) {
 		} else {
 			if r.kind == classfind.Attr {
 				l.trim(src)
+				l.value = r.value
 			}
 			l.isMerged = isMergedAt(src, l.start)
 		}
-		if l.text != src[l.start:l.end] {
-			all = append(all, l)
-		}
+		all = append(all, l)
 	}
+	if w != nil {
+		all = w.wrap(all)
+	}
+	all = append(slices.DeleteFunc(all, func(l sorting) bool { return !l.isNew(src) }), kept...)
+	slices.SortStableFunc(all, func(a, b sorting) int { return a.start - b.start })
 	return all, nil
 }
 

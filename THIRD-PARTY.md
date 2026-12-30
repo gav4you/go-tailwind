@@ -69,7 +69,15 @@ The projects in `testdata/config/` were written for this project. Their `expecte
 
 ## testdata/class-order/
 
-`tailwind3.json.gz` holds random lists of class names, with the order that npm tailwindcss 3.4.19 gives them (`reference/make-order-fixtures.cjs`). `files.json.gz` holds random files written for this project, and what npm prettier 3.10.3 with prettier-plugin-tailwindcss 0.8.1 makes of them (`reference/make-prettier-fixtures.mjs`). Both are MIT, and the files have none of their code.
+`tailwind3.json.gz` holds random lists of class names, with the order that npm tailwindcss 3.4.19 gives them (`reference/make-order-fixtures.cjs`). `files.json.gz` holds random files written for this project, and what npm prettier 3.10.3 with prettier-plugin-tailwindcss 0.8.1 makes of them (`reference/make-prettier-fixtures.mjs`). `lines.json.gz` holds more such files, and what npm eslint 10.17.0 with eslint-plugin-better-tailwindcss 4.12.0 makes of them (`reference/tailwind4/make-line-fixtures.mjs`). All of these are MIT, and the files have none of their code.
+
+## testdata/editors.json.gz, testdata/calc.json.gz
+
+`editors.json.gz` holds small projects written for this project, with what npm `@tailwindcss/language-server` 0.16.0 (MIT, Tailwind Labs, Inc.) tells an editor about their files (`reference/make-editor-fixtures.mjs`). So it has styles of Tailwind CSS and of the plugins that the projects use. `calc.json.gz` holds calculations written for this project, with what npm `@csstools/css-calc` 2.1.2 (MIT, Romain Menke and Antonio Laguna) makes of them (`reference/make-calc-fixtures.mjs`). Neither has code of these packages.
+
+## testdata/mcp.json.gz
+
+Dialogues written for this project, with what npm `@modelcontextprotocol/server` 2.6.0 answers, and what npm `@modelcontextprotocol/client` 2.6.0 (both Apache-2.0, Anthropic, PBC) asks (`reference/make-mcp-fixtures.mjs`). It has none of their code.
 
 ## tailwind4/css/ (58 KB)
 

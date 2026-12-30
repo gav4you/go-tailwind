@@ -166,6 +166,81 @@ func (r randomPages) amid(p markup, isLine, isPressed bool) []markup {
 	return all
 }
 
+// scrolling returns a page with something that is to stick, so many elements deep, and
+// with a long text next to it.
+func (r randomPages) scrolling(depth int) markup {
+	const (
+		displays = `flex flex flex flex grid grid inline-flex inline-grid block inline-block flow-root contents inline md:flex lg:block sm:grid md:inline-block`
+		insides  = `flex-col flex-col flex-col flex-col flex-row flex-wrap items-start items-start items-center items-end items-stretch items-baseline
+			md:flex-row lg:flex-col md:items-start sm:items-stretch gap-2 grid-rows-[auto_1fr] grid-rows-1 grid-rows-2 grid-rows-[4rem_1fr] grid-rows-none
+			grid-rows-[minmax(0,1fr)] auto-rows-fr auto-rows-min auto-rows-auto grid-cols-2 place-items-start place-items-center`
+		heights = `h-screen h-screen h-full h-full h-64 h-auto h-fit h-1/2 h-[50vh] min-h-screen min-h-screen min-h-screen min-h-0 min-h-full max-h-screen
+			max-h-screen max-h-96 max-h-full max-h-none max-h-fit size-full md:h-screen lg:h-64 md:h-auto lg:max-h-screen sm:h-full max-h-[80vh] md:max-h-none`
+		overflows = `overflow-hidden overflow-hidden overflow-hidden overflow-auto overflow-auto overflow-x-auto overflow-x-auto overflow-x-hidden
+			overflow-x-hidden overflow-y-auto overflow-y-auto overflow-y-scroll overflow-scroll overflow-clip overflow-x-clip overflow-y-hidden overflow-y-clip
+			overflow-visible overflow-y-visible md:overflow-hidden md:overflow-auto lg:overflow-visible sm:overflow-x-auto lg:overflow-clip`
+		items = `flex-1 flex-1 flex-1 flex-1 flex-auto flex-none flex-initial grow shrink-0 shrink-0 basis-0 basis-64 basis-full basis-1/2 basis-auto self-start
+			self-start self-stretch self-center self-end md:flex-1 lg:shrink-0 md:self-start row-span-2 col-span-2`
+		others = `p-4 border rounded-lg w-full w-64 max-w-xs min-w-0 float-left float-right aspect-video aspect-square aspect-auto @container text-sm bg-white
+			space-y-2 divide-y shadow`
+	)
+	without := func(classes []string, re string) []string {
+		return slices.DeleteFunc(classes, regexp.MustCompile(re).MatchString)
+	}
+	next := func() []string { // what can be next to it. With a height by what is around it, it can make that scroll, and next to something that scrolls Check says nothing
+		classes := r.mixed(r.some(50, displays), r.some(30, insides), r.some(30, heights), r.some(30, overflows), r.some(35, items), r.some(25, others))
+		return without(classes, `-full$|/2$|^aspect-|overflow-(?:[xy]-)?(?:auto|scroll)$`)
+	}
+	box := func() []string {
+		position := r.some(10, "relative relative relative absolute fixed md:absolute")
+		if position != nil {
+			position = append(position, r.some(60, "top-0 top-0 inset-0 inset-x-0 inset-y-0 bottom-0 top-full left-0")...)
+		}
+		return r.mixed(r.some(50, displays), r.some(45, insides), r.some(20, insides), r.some(25, heights), r.some(8, heights), r.some(30, overflows), r.some(5, overflows),
+			r.some(35, items), r.some(25, others), position)
+	}
+	var in func(depth int) markup
+	in = func(depth int) markup {
+		if depth == 0 {
+			how, side := r.some(100, "sticky sticky sticky sticky md:sticky lg:sticky")[0], r.pick("top-0 top-0 top-4 top-16 bottom-0 bottom-0 bottom-4 inset-y-0")
+			text := elem("p", []string{"h-[3000px]", "shrink-0"}, markup{"a long text"})
+			it := elem(r.pick("div div header h2 nav p a span")+" data-target", r.mixed([]string{how, side, "h-10", "shrink-0"}, r.some(40, "z-10 bg-white p-4 self-start border-b flex lg:static w-full")), markup{"Name"})
+			all := []markup{it, text}
+			if strings.HasPrefix(side, "bottom") {
+				all = []markup{text, it}
+			}
+			return elem("div", r.mixed(r.some(20, "p-2 space-y-4 relative bg-white rounded border w-full block")), all...)
+		}
+		switch tag := r.pick("div div div div div div main section article ul table fieldset details label dialog li td"); tag {
+		case "ul":
+			return elem(tag, box(), elem("li", box(), in(depth-1)))
+		case "table", "td":
+			row := elem("tr", nil, elem("td", box(), in(depth-1)))
+			if tag == "td" {
+				return elem("table", nil, row)
+			}
+			return elem(tag, box(), elem("tbody", nil, row))
+		case "details": // what is in one is no item of it
+			return elem(tag+" open", without(box(), `flex|grid`), in(depth-1))
+		case "dialog": // a script can open one so that it is no higher than the screen. So Check says nothing about it
+			return elem(tag+" open", without(box(), `overflow`), in(depth-1))
+		case "li":
+			return elem("ul", nil, elem(tag, box(), in(depth-1)))
+		default:
+			all := []markup{in(depth - 1)}
+			if r.IntN(3) == 0 {
+				all = append(all, elem(r.pick("div p aside footer"), next(), markup{"more"}))
+			}
+			if r.IntN(4) == 0 {
+				all = append([]markup{elem(r.pick("div p aside header"), next(), markup{"before"})}, all...)
+			}
+			return elem(tag, box(), all...)
+		}
+	}
+	page := r.mixed(r.some(50, "min-h-screen min-h-screen h-full h-screen bg-white antialiased overflow-x-hidden overflow-x-hidden overflow-hidden"), r.some(30, "flex flex-col overflow-x-hidden grid"), r.some(20, "flex-col"))
+	return elem("html", r.some(30, "h-full h-full overflow-x-hidden bg-gray-50 min-h-full"), elem("body", page, in(depth)))
+}
+
 // hovered returns something that is hidden until the mouse gets there.
 func (r randomPages) hovered() markup {
 	const (

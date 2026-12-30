@@ -50,6 +50,12 @@ func Main(name string, o go4wind.Options, more ...Command) {
 			run, args = runCanonicalize, args[1:]
 		case "sort":
 			run, args = runSort, args[1:]
+		case "lsp":
+			run, args = runLSP, args[1:]
+		case "mcp":
+			run, args = runMCP, args[1:]
+		case "docs":
+			run, args = runDocs, args[1:]
 		}
 	}
 	os.Exit(run(o, args, os.Stdout, os.Stderr))
@@ -107,7 +113,7 @@ func runBuild(o go4wind.Options, args []string, stdout, stderr io.Writer) int {
 	words, err := f.Parse(args)
 	switch {
 	case err == flag.ErrHelp, len(args) == 0 && isTerminal(stdout), len(args) > 0 && args[0] == "help":
-		fmt.Fprintf(stdout, "Usage: %[1]s [build] -i input.css -o output.css [options]\n       %[1]s check [options] [files]\n       %[1]s init [options]\n       %[1]s sort [options] [files]\n       %[1]s canonicalize [options] [class names]\n", command)
+		fmt.Fprintf(stdout, "Usage: %[1]s [build] -i input.css -o output.css [options]\n       %[1]s check [options] [files]\n       %[1]s init [options]\n       %[1]s sort [options] [files]\n       %[1]s canonicalize [options] [class names]\n       %[1]s lsp [options]\n       %[1]s mcp [options]\n       %[1]s docs [pages]\n", command)
 		for _, c := range others {
 			fmt.Fprintf(stdout, "       %s %s [options]\n", command, c.Name)
 		}
@@ -335,14 +341,19 @@ func inputMissing(err error, input string) error {
 // use has doubled, which is often in a program that has just started. It counts these
 // 32 MB too, although the system provides no memory for them, as nothing writes there.
 func headroom() []byte {
-	// Its first run would be at 4 MB, and so at once because of these. With 1600 percent
-	// it is at 64 MB, and after it everything is as usual.
+	collectLater()
+	return make([]byte, 32<<20)
+}
+
+// collectLater puts off the garbage collector's first run. It would be at 4 MB, and so
+// at once because of these 32. With 1600 percent it is at 64 MB, and after it everything
+// is as usual.
+func collectLater() {
 	if percent := debug.SetGCPercent(1600); percent == 100 {
 		runtime.AddCleanup(new([64]byte), func(percent int) { debug.SetGCPercent(percent) }, percent)
-	} else {
+	} else if percent != 1600 { // it is with two commands in one program, as in tests: the first puts it back
 		debug.SetGCPercent(percent) // someone chose it, with GOGC
 	}
-	return make([]byte, 32<<20)
 }
 
 // report prints the version of Tailwind CSS that a stylesheet was built with, and the
@@ -464,14 +475,18 @@ func readLines(name string) ([]string, error) {
 // version is the version of a released program, which tools/programs sets.
 var version string
 
-// versions says what this program is. Without version, it asks Go, which knows
-// the version that go install was asked for, or the commit.
+// versions says what this program is.
 func versions() string {
-	own := version
-	if info, ok := debug.ReadBuildInfo(); ok && own == "" {
-		own = info.Main.Version
+	return fmt.Sprintf("%s %s, a port of Tailwind CSS %s and %s", command, ownVersion(), tailwind.Version, tailwind4.Version)
+}
+
+// ownVersion returns the version of this program. Without version, it asks Go, which
+// knows the version that go install was asked for, or the commit.
+func ownVersion() string {
+	if info, ok := debug.ReadBuildInfo(); ok && version == "" {
+		return info.Main.Version
 	}
-	return fmt.Sprintf("%s %s, a port of Tailwind CSS %s and %s", command, own, tailwind.Version, tailwind4.Version)
+	return version
 }
 
 // save writes text to the file at path, or to standard output without one.
