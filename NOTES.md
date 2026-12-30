@@ -68,6 +68,8 @@ Before version 1.2.0 it was also compared with version 1.1.0, on 30 December 202
 
 Go stops the tests of a package after 10 minutes. On 30 December 2026 those of the package `go4wind` came to that on GitHub's Mac with a processor from Intel, and needed 457 s on its Windows machine. Now the long ones run side by side, one no longer goes through an endless loop until the reader of plugins gives up, and a language server that has ended doesn't stay in memory for a minute. On a machine with four processors they take 116 s in place of 187.
 
+With Go 1.24, the oldest that go4wind supports, the tests of the package `tailwind` came to 10 minutes as well on that day. It was a single case of `TestNesting`: it took 332 s, and with Go 1.27 half a second. There a panic goes through thousands of functions that each catch it with `recover` and start it anew with `panic`, and with Go 1.24 each time takes longer than the one before. Now `try` in `internal/jsread` doesn't stop a panic that has to go on, and `catch` in `tailwind/jseval.go` starts it anew outside of the deferred function. The whole test takes 0.7 s. Three cases of `TestDepth` were alike, with 37 to 56 s, and take 0.4 s at most. No real config is that deep.
+
 A test with `t.Parallel()` can't change a variable of the package, such as `clock`, and can't use `t.Setenv` or `t.Chdir`. It also has to read what it needs from `../testdata` **before** that line, because `Stdio` changes the folder of the whole program while it builds in another test. If it reads something later, it fails only now and then. To find such a test, let the last one of those that run one after the other change the folder, with `os.Chdir(os.TempDir())`. That showed six such tests on that day.
 
 ## Diff metric (fixed)
