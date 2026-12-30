@@ -107,6 +107,19 @@ func isOfScreen(v themeValue) bool {
 	return v.space == containerSizes && strings.HasPrefix(v.name, "screen-")
 }
 
+// spaceOf returns the space that a variable of Tailwind 4 is in, and its name there: brand for
+// --color-brand. The space is nil for one in none of them.
+func spaceOf(variable string) (in *space, name string) {
+	for i := range spaces {
+		sp := &spaces[i]
+		rest, ok := strings.CutPrefix(variable, sp.variable)
+		if ok && (rest == "" || rest[0] == '-') && (in == nil || len(sp.variable) > len(in.variable)) {
+			in, name = sp, strings.TrimPrefix(rest, "-")
+		}
+	}
+	return in, name
+}
+
 // readTheme reads the values of the theme.
 func (s *System) readTheme() (all []themeValue) {
 	if s.four != nil {
@@ -116,11 +129,8 @@ func (s *System) readTheme() (all []themeValue) {
 				continue
 			}
 			space, name := otherVariables, v.Name
-			longest := 0
-			for _, sp := range spaces {
-				if rest, ok := strings.CutPrefix(v.Name, sp.variable); ok && len(sp.variable) > longest && (rest == "" || rest[0] == '-') {
-					space, name, longest = sp.title, strings.TrimPrefix(rest, "-"), len(sp.variable)
-				}
+			if sp, rest := spaceOf(v.Name); sp != nil {
+				space, name = sp.title, rest
 			}
 			text := oneSpaced(strings.TrimSpace(v.Value))
 			if of, sub, ok := strings.Cut(name, "--"); ok && space != otherVariables { // --text-lg--line-height

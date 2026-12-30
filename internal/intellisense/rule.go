@@ -138,7 +138,11 @@ func (v *Values) oneLine(nodes []*tailwind4.TreeNode) string {
 		for _, n := range withoutNoise(nodes) {
 			switch n.Type {
 			case "decl":
-				b.WriteString(n.Prop + ": " + v.plain(n.Value))
+				value := v.plain(n.Value)
+				if value == "" { // transform only puts together what other classes have in variables
+					value = strings.TrimSpace(n.Value)
+				}
+				b.WriteString(n.Prop + ": " + value)
 				if n.Important {
 					b.WriteString(" !important")
 				}
@@ -229,6 +233,21 @@ func leftOut(nodes []*tailwind4.TreeNode) (properties string) {
 		properties += leftOut(n.Nodes)
 	}
 	return properties
+}
+
+// variablesIn returns the variables in the values of some CSS, with a space around each. In its
+// place, oneLine has the values of those in the theme.
+func variablesIn(nodes []*tailwind4.TreeNode) (names string) {
+	for _, n := range nodes {
+		replaceVariables(n.Value, false, func(r reference) (string, bool) {
+			if name := strings.TrimSpace(r.name); !strings.Contains(names, " "+name+" ") {
+				names += " " + name + " "
+			}
+			return "", false
+		})
+		names += variablesIn(n.Nodes)
+	}
+	return names
 }
 
 // withoutNoise leaves out the declarations that only matter to other classes, as in Line. The

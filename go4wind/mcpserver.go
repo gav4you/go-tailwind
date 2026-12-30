@@ -127,9 +127,18 @@ func (s *mcpServer) nameOf(file string) string {
 	return s.projectSearch.nameOf(file)
 }
 
-// said returns an error with such names.
+// said returns an error with such names, and with what helps.
 func (s *mcpServer) said(what any) string {
 	text := strings.TrimSpace(strings.TrimPrefix(fmt.Sprint(what), "go4wind: "))
+	if err, ok := what.(error); ok {
+		var needsEngine *tailwind.UnsupportedError
+		const plugins = "https://github.com/gav4you/go4wind/blob/main/docs/config.md#plugins-from-npm"
+		if errors.As(err, &needsEngine) {
+			text += ". The command go4windjs has one, in Go too: https://github.com/gav4you/go4wind#configs-that-run-code"
+		} else if strings.Contains(text, ": it is not installed, and not one ") && !strings.Contains(text, plugins) {
+			text += ". How to get it, with npm or without: " + plugins
+		}
+	}
 	for _, folder := range s.folders {
 		for _, folder := range []string{folder, realFile(folder)} {
 			folder += string(filepath.Separator)
@@ -200,7 +209,7 @@ func (s *mcpServer) find() error {
 	if len(s.projects) > 0 {
 		return nil
 	}
-	start := "Start go4wind mcp in the folder of the project, or with the option -cwd and that folder"
+	start := "Start go4wind in the folder of the project, or with the option -cwd and that folder"
 	if len(s.folders) == 0 {
 		return fmt.Errorf("go4wind does not look for projects in %s, because all that somebody has can be there. %s", strings.Join(s.refused, " or "), start)
 	}

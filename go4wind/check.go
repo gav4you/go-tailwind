@@ -501,9 +501,11 @@ func (b *Builder) checker4(co CheckOptions) (c *checker, files []string, err err
 	if prefix != "" {
 		prefix += ":"
 	}
-	var sheets []string
-	for file := range b.input {
-		if file == b.o.Input || filekind.IsStylesheet(file) { // not the configs that it looked for
+	var sheets []string // in order, because the first with rules for a class is the one to name
+	for _, file := range slices.Sorted(maps.Keys(b.input)) {
+		if file == b.o.Input {
+			sheets = slices.Insert(sheets, 0, file)
+		} else if filekind.IsStylesheet(file) { // not the configs that it looked for
 			sheets = append(sheets, file)
 		}
 	}

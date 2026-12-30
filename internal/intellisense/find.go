@@ -4,6 +4,8 @@ import (
 	"cmp"
 	"slices"
 	"strings"
+
+	"github.com/gav4you/go4wind/tailwind4"
 )
 
 // Found is a class or a variant that somebody looked for.
@@ -36,6 +38,7 @@ type entry struct {
 	rule     string // see Found
 	rest     string // the properties that rule leaves out
 	text     string // the same in small letters, with a space before each property
+	uses     string // the variables in its CSS, in small letters and with a space around each
 	sets     settings
 	usual    settings              // see settingsOf
 	inParts  map[pagePart]settings // see doneIn
@@ -65,7 +68,7 @@ func (s *System) everything() []entry {
 			continue
 		default:
 			if nodes := s.nested(s.written(n)); len(nodes) > 0 {
-				k = entry{rule: values.oneLine(nodes), rest: leftOut(nodes)}
+				k = entry{rule: values.oneLine(nodes), rest: leftOut(nodes), uses: strings.ToLower(variablesIn(nodes))}
 				k.sets, k.usual = s.settingsOf(nodes)
 			}
 			s.made[n.Name] = k
@@ -116,12 +119,20 @@ func (s *System) found(k *entry) Found {
 }
 
 // Find returns the classes and variants that have some words in their name or in what they do,
-// such as "brand", "rounded-t", "scroll-snap-type" or "text center". It returns those with the
-// most of the words, at most a number of them.
+// such as "brand", "rounded-t", "scroll-snap-type", "text center" or "--color-brand". It returns
+// those with the most of the words, at most a number of them.
 func (s *System) Find(words string, most int) Findings {
+	all := s.everything()
 	asked := strings.FieldsFunc(strings.ToLower(words), func(c rune) bool { return strings.ContainsRune(" \t\r\n,;:*\"'`", c) })
 	for i, word := range asked {
-		asked[i] = strings.TrimPrefix(strings.TrimPrefix(word, "."), strings.ToLower(s.Prefix))
+		if name, ok := strings.CutPrefix(word, "var("); ok {
+			word = strings.TrimSuffix(name, ")")
+		}
+		if strings.HasPrefix(word, "--") {
+			asked[i] = s.askedFor(word)
+		} else {
+			asked[i] = strings.TrimPrefix(strings.TrimPrefix(word, "."), strings.ToLower(s.Prefix))
+		}
 	}
 	asked = slices.DeleteFunc(asked, func(word string) bool { return word == "" })
 	if len(asked) > 1 {
@@ -138,7 +149,6 @@ func (s *System) Find(words string, most int) Findings {
 	}
 	var matches []match
 	best := 1
-	all := s.everything()
 	for i := range all {
 		m := match{entry: &all[i]}
 		for _, word := range asked {
@@ -170,6 +180,26 @@ func (s *System) Find(words string, most int) Findings {
 	return s.findings(found, most)
 }
 
+// askedFor returns what to look for if somebody asks for a variable. For one of the theme that no
+// CSS has, that is its name there. After @theme inline { --color-brand: #3f3cbb }, bg-brand has only
+// the color.
+func (s *System) askedFor(variable string) string {
+	isIt := func(v tailwind4.Variable) bool { return strings.ToLower(v.Name) == variable }
+	sp, name := spaceOf(variable)
+	switch {
+	case sp == nil || name == "" || s.four == nil || !slices.ContainsFunc(s.four.Variables(), isIt):
+		return variable
+	case slices.ContainsFunc(s.everything(), func(k entry) bool { return k.isWith(variable) }):
+		return variable
+	case len(sp.as) == 1: // only classes such as rounded-% have it
+		return strings.Replace(sp.as[0], "%", name, 1)
+	}
+	return name
+}
+
+// isWith reports whether the CSS of a class has a variable.
+func (k *entry) isWith(variable string) bool { return strings.Contains(k.uses, " "+variable+" ") }
+
 // fillers are words that say nothing about a class.
 var fillers = map[string]bool{
 	"a": true, "an": true, "the": true, "with": true, "without": true, "of": true, "to": true, "for": true, "and": true, "or": true, "that": true,
@@ -194,6 +224,9 @@ func (k *entry) fits(word string) (fit int) {
 	}
 	if len(word) < 3 {
 		return fit
+	}
+	if strings.HasPrefix(word, "--") && k.isWith(word) {
+		return 6
 	}
 	for at := 0; ; {
 		i := strings.Index(k.text[at:], word)

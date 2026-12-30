@@ -34,10 +34,11 @@ const (
 	Text   Kind = iota
 	List        // of texts
 	Number      // a whole one
+	Switch      // true or false
 )
 
-// Arguments are those of a call by their names: a string for a Text, a []string for a List and
-// an int for a Number. One that is not given is missing.
+// Arguments are those of a call by their names: a string for a Text, a []string for a List, an
+// int for a Number and a bool for a Switch. One that is not given is missing.
 type Arguments map[string]any
 
 // Text returns the argument of that kind, or "".
@@ -48,6 +49,9 @@ func (a Arguments) List(name string) []string { l, _ := a[name].([]string); retu
 
 // Number returns the argument of that kind, or 0.
 func (a Arguments) Number(name string) int { n, _ := a[name].(int); return n }
+
+// Switch returns the argument of that kind, or false.
+func (a Arguments) Switch(name string) bool { on, _ := a[name].(bool); return on }
 
 // MarshalJSON describes the tool for a client.
 func (t Tool) MarshalJSON() ([]byte, error) {
@@ -64,6 +68,8 @@ func (t Tool) MarshalJSON() ([]byte, error) {
 			p["type"], p["items"] = "array", object{"type": "string"}
 		case Number:
 			p["type"], p["minimum"] = "integer", 1
+		case Switch:
+			p["type"] = "boolean"
 		}
 		properties[a.Name] = p
 		if a.IsNeeded {
@@ -144,12 +150,14 @@ func (a *Argument) kind() string {
 		return "a list of texts"
 	case a.Kind == Number:
 		return "a whole number from 1"
+	case a.Kind == Switch:
+		return "true or false"
 	}
 	return "a text"
 }
 
 // read returns a value as an argument of this kind. Assistants write lists as a text now and
-// then, or one of them around a text, and numbers in quotes.
+// then, or one of them around a text, and numbers, true and false in quotes.
 func (a *Argument) read(value any) (any, bool) {
 	switch a.Kind {
 	case List:
@@ -171,6 +179,13 @@ func (a *Argument) read(value any) (any, bool) {
 			n, ok = float64(i), err == nil
 		}
 		return int(min(n, 1<<30)), ok && n >= 1 && n == math.Trunc(n)
+	case Switch:
+		if text, isText := value.(string); isText {
+			on, err := strconv.ParseBool(strings.TrimSpace(text))
+			return on, err == nil
+		}
+		on, ok := value.(bool)
+		return on, ok
 	}
 	text, ok := value.(string)
 	if list, isList := texts(value); isList {
