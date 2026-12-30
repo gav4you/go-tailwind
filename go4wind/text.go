@@ -47,10 +47,11 @@ type TextOptions struct {
 // [Options.InputCSS], it reads no file but the imports in FS, starts no program and
 // runs no JavaScript, so that the texts can be from people whom you don't trust with
 // that. In CSS, @import can name files of FS, Tailwind's own stylesheets, such as
-// "tailwindcss/theme", those of [tailwind4.PackageNames], and addresses on the web, which
-// are left to the browser, and @plugin the plugins that are written in Go, which
-// [tailwind4.PluginNames] lists. Any other name is an error, and so is @config. A folder
-// in source(…) or @source gives a warning.
+// "tailwindcss/theme", go4wind's own "go4wind/extra.css", those of
+// [tailwind4.PackageNames], and addresses on the web, which are left to the browser, and
+// @plugin the plugins that are written in Go, which [tailwind4.PluginNames] lists. Any
+// other name is an error, and so is @config. A folder in source(…) or @source gives a
+// warning.
 //
 // A few lines of CSS can ask for more than a computer can hold. That is an error too:
 // when brackets are nested more than 1,000 levels deep, or when the CSS gets larger
@@ -159,7 +160,7 @@ func (o TextOptions) findStylesheet(id, folder string) (sheet tailwind4.Styleshe
 	}
 	switch {
 	case !strings.HasPrefix(id, "./") && !strings.HasPrefix(id, "../"):
-		return fail(", because BuildText only has the packages tailwindcss, " + strings.Join(tailwind4.PackageNames(), " and ") + ". The name of a file starts with ./ or ../")
+		return fail(", because BuildText only has go4wind/extra.css and the packages tailwindcss, " + strings.Join(tailwind4.PackageNames(), " and ") + ". The name of a file starts with ./ or ../")
 	case o.FS == nil:
 		return fail(", because TextOptions.FS is not set")
 	case !fs.ValidPath(name):

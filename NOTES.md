@@ -40,6 +40,7 @@ The tests compare the output with the real tools' output, byte for byte. This is
 - every class of daisyUI 4, with its default settings, with a prefix, without its own look and with variants;
 - every class of daisyUI 5, with and without a prefix, and 70 stylesheets that use its options, its themes and those of a project;
 - every class of `tw-animate-css` and of shadcn's stylesheet, with a prefix, variants and values of their own too, in 24 stylesheets;
+- every class of [go4wind's own stylesheet](#more-classes-go4windextracss), with the same, in 19 stylesheets;
 - 47 small configs with a `prefix`, an `important` selector, `safelist` patterns, colours written as functions, lists in the theme or `raw` content;
 - 160 small cases for `@layer`, `@import`, `@apply`, autoprefixer and class scanning, through the Tailwind command and its PostCSS plugin;
 - 94 lists of browsers, and 27 small projects with a browserslist config, through the Tailwind command;
@@ -995,6 +996,36 @@ Whole runs of `go4wind` on published Go projects, with their modules in the modu
 - **Minified stylesheets** give the same: `TestPairs` merges all pairs with both. Only with the `--minify` of Tailwind 3's own command do 8 pairs differ, such as `columns-7 columns-xl`, because cssnano writes `columns: 7` as `column-count: 7`.
 - **tailwind-merge-go 0.2.3** panics at `list-[square]`, and at `list-row`, `list-col-grow` and `list-col-wrap` of daisyUI 5. It returns the classes in another order each time, because it ranges over a map. shadcn-templ puts them in order again.
 - **Speed (4 shared cores):** 2.3 µs and one allocation for the 27 classes in `BenchmarkMerge`. tailwind-merge-go takes 93 µs for them when they are new, and 0.34 µs when they are in its cache. `New` takes 7 ms for a stylesheet of 170 KB (`BenchmarkNew`).
+
+## More classes (go4wind/extra.css)
+
+- **What it is:** [a stylesheet](tailwind4/css/go4wind/extra.css) in Tailwind's own CSS, built in like those of `tw-animate-css` and shadcn, with classes for CSS that Tailwind has no class for. [Its page](docs/extra-classes.md) shows all of them. They are off until a project imports it, because they are CSS that Tailwind doesn't write, see the decision in [the scorecard](research/scorecard/README.md#decisions).
+- **Who needs it (2026-12-29).** We searched the templates and scripts of 921 public projects that use Tailwind, 584 of them version 4 and 337 version 3, for what is written out in brackets. 371 have at least one thing that has a class now, 183 two or more, 117 three and 60 five. Without the rounded corners of the parent it is 269. So most projects don't need it, and the page says so. In how many projects each thing is:
+
+  | | |
+  |---|---|
+  | more than 50 | rounded corners of the parent 219, safe areas 85, `auto-fill` and `auto-fit` 76, the arrows of number fields 61, other things that `inherit` 58 |
+  | 20 to 50 | the x of a search field 43, shadows to the top or the side 43, `hover: none` 38, `content-visibility` 35, the icon of a date field 30, `contain-intrinsic-size` 30, parts of sliders and progress bars 29, `grid-area` 24, `touch-callout` 20 |
+  | 8 to 19 | `overflow-anchor` 18, `interpolate-size` 17, weights such as 450 16, `writing-mode` 13, transitions of opacity and visibility 12, the ends, corners and dashes of lines in an SVG 11, the timing of an animation 9, `view-transition-name` 9, `direction` 8 |
+  | fewer | all others. None writes `user-drag`, `column-span`, `column-fill`, `text-anchor`, `text-wrap: stable` or `display-mode: standalone`. These are there because people ask for them in Tailwind's repository |
+
+- **What it leaves out:** first, what only ever takes words or numbers of your own, because a class would not be shorter. That is `clamp()` in a size (40 projects), `clip-path` (32) and counters (30). Second, what `tw-animate-css` has, such as the delay of an animation (36). Third, the height of the screen (21), because nearly each project has another one, and a line with `@custom-variant` is enough. And last, what hardly anybody writes: the browser's own colors in filled-in fields 6, `:fullscreen` 5, `offset-path` 3, `:lang()` 1, `scroll-state()` 1, and `shape-outside`, `border-image`, `column-rule`, `text-emphasis`, `line-break`, `font-synthesis` and `font-palette` nobody. The scorecard has [these gaps](research/scorecard/gaps.md#new-css-without-classes).
+- **The names** are the CSS property and its value where that works, so that a later Tailwind hardly uses one for something else. Where Tailwind has an open pull request, such as for `corner-shape`, they are the ones from there, for safe areas those of tailwindcss-safe-area, and for the parts of form fields those of the pseudo-elements in the draft of [CSS Forms](https://drafts.csswg.org/css-forms-1/), such as `::slider-thumb`.
+- **When Tailwind gets one of them itself,** `reference/tailwind4/extra.mjs` stops and names it. [The report about a new release](tools/releases/README.md) runs it, and `TestExtraIsOff` fails as soon as go4wind has the new class. Then it goes from the stylesheet and from the page. If it means something else in Tailwind, the changelog has to say so.
+- **How it is checked:** `TestExtra` compares every class, other values, a prefix, variants and other themes with npm's Tailwind, in 19 stylesheets. `TestExtraIsOff` builds all of Tailwind's classes with and without it: these stay the same, and without it none of the new names is a class. `TestExtraDocs` fails when the page lacks a class or has one too many. `TestExtraStylesheet` builds with files and with `BuildText`, and `TestExtraClasses` in `go4windmerge` merges them. This one asks a browser about each class, and Chrome 159 knows all of them but `touch-callout-*`, which only iPhones and iPads have:
+
+      CHROME=google-chrome go test -count=1 -run TestExtraInBrowser ./go4wind
+
+  What works in Firefox and Safari is from MDN's data (`@mdn/browser-compat-data` 8.1.14), and not tried. In Chrome we also looked at the safe areas of an emulated phone, menus next to their button, columns, `transition-fade`, `interpolate-size-allow`, animations that follow the scrolling, the parts of form fields, and `standalone:` in the window of an installed app. A slider's handle only takes styles there when both the slider and the handle have `appearance-none`.
+- **`rounded-inherit` and the like are utilities,** not values of the theme. With `--spacing-inherit: inherit` there would also be 150 names such as `-m-inherit` that mean nothing. And `canonicalize` doesn't replace `rounded-[inherit]` by a class whose value is a variable set to `inherit`, in Tailwind's as in ours.
+- **`font-450` doesn't set `--tw-font-weight`,** which Tailwind's `font-bold` does for themes in which a font size has a weight. `font-bold` also says with `@property` that children don't get the variable. A `@utility` can't say that only when it is used, so the children would get it.
+- **Numbers are `--spacing(--value(number))`** and not `calc(var(--spacing) * --value(number))`, because Tailwind then knows the names, for editors and for `canonicalize`. For that, a stylesheet with the import stops when its theme has no `--spacing`, with npm's Tailwind too. None of the 921 projects takes it out.
+- **`overflow-clip-margin-2` has the word `padding-box`** in front of the value. That is the usual box, but Chrome takes a `calc()` only after the name of one.
+- **Each part of a form field has a rule of its own** for each browser. A browser that doesn't know one selector of a list passes over the whole rule.
+- **What it costs:** a small build takes 8 ms in place of 6, and only with the import.
+- **In editors** we tried Tailwind's language server 0.16.0. With the import it logs "Unable to load stylesheet" and offers Tailwind's 19,227 classes as before. With a copy next to the stylesheet it offers 21,746. npm's Tailwind looks for `go4wind/extra.css` only in `node_modules`, so the page says to import the copy as `./extra.css`.
+- **The plugin for PostCSS in Vite** gets the stylesheet only after Vite's own `postcss-import`, which looks for `go4wind/extra.css` on the disk and stops the build. It leaves `@reference` alone, and go4wind writes the same CSS for that: `TestExtraStylesheet` compares the two. Tried with Vite 8.4.6.
+- **Merging:** `go4windmerge` did not know what `grid-area` and `corner-shape` replace, so `row-span-2 [grid-area:1/1]` stayed as it was. Both are in `properties.go` now.
 
 ## Hugo sites
 - **What it is:** `examples/hugo/`, a guide with a small site. `go4wind` writes the stylesheet into the site's `assets`, and Hugo serves it. Only one thing in `go4wind` changed for it: like Tailwind's commands, it now makes the folder of the output file if there is none.

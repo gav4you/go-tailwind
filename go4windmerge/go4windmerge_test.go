@@ -289,6 +289,36 @@ func TestTailwind4(t *testing.T) {
 	})
 }
 
+// The classes of go4wind/extra.css, next to Tailwind's.
+func TestExtraClasses(t *testing.T) {
+	checkLists(t, tailwind4+`@import "go4wind/extra.css";`, []list{
+		{"rounded-lg rounded-inherit", "rounded-inherit"},
+		{"rounded-inherit rounded-t-lg"},
+		{"rounded-t-lg rounded-inherit", "rounded-inherit"},
+		{"size-4 h-inherit"},
+		{"h-inherit size-4", "size-4"},
+		{"p-4 pb-safe"},
+		{"pb-safe px-safe p-4", "p-4"},
+		{"pb-4 pb-safe-or-4", "pb-safe-or-4"},
+		{"font-medium font-450", "font-450"},
+		{"font-450 font-medium", "font-medium"},
+		{"text-sm leading-6 leading-inherit", "text-sm leading-inherit"},
+		{"shadow-md shadow-up-md", "shadow-up-md"},
+		{"transition-colors duration-300 transition-fade", "duration-300 transition-fade"},
+		{"grid-cols-3 grid-cols-auto-fill-64", "grid-cols-auto-fill-64"},
+		{"col-span-2 row-start-3 grid-area-1/1", "grid-area-1/1"},
+		{"grid-area-1/1 col-span-2"},
+		{"grid-area-1/1 grid-area-2/2", "grid-area-2/2"},
+		{"corner-t-bevel corner-squircle", "corner-squircle"},
+		{"corner-squircle corner-t-bevel"},
+		{"corner-tl-bevel corner-t-notch", "corner-t-notch"},
+		{"text-stroke-2 text-stroke-red-500"},
+		{"text-stroke-red-500 text-stroke-blue-500", "text-stroke-blue-500"},
+		{"clear-icon:hidden clear-icon:block", "clear-icon:block"},
+		{"hover-none:p-2 hover:p-4 hover-none:p-1", "hover:p-4 hover-none:p-1"},
+	})
+}
+
 // The classes of an app's own, and its settings.
 func TestOwnStyles(t *testing.T) {
 	const own = `
