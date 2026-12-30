@@ -103,6 +103,8 @@ The packages `tailwind4/` and `tailwind4/scanner/` are a Go port of the compiler
 
 Its other plugins are those in `tailwind/`, see above.
 
+`css/go4wind/extra.css` was written for go4wind. The names of its classes for the safe areas of a phone, such as `pb-safe-or-4`, are those of [tailwindcss-safe-area](https://github.com/mvllow/tailwindcss-safe-area) (MIT, mvllow), and `corner-*`, `content-visibility-*`, `interpolate-size-*`, `text-stable` and `standalone` are named as in open pull requests of tailwindcss. The CSS is not from there.
+
 Tailwind's scanner also uses the Rust library [bexpand](https://crates.io/crates/bexpand) (MPL-2.0) for patterns with braces. No code of it was read for this port: `scanner/braces.go` was written from what the scanner returns for such patterns.
 
 ## internal/lightningcss/ (MPL-2.0)

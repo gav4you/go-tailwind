@@ -43,8 +43,6 @@ func (c *editorClient) write(name, text string) {
 	c.tell("textDocument/didChange", string(raw))
 }
 
-// save writes a file to the disk. The editor says that it did that if the document is open,
-// and that the file has changed if not.
 // insert writes a text at a place of a document, as an editor does that sends changes only.
 func (c *editorClient) insert(name string, line, character int, text string) {
 	c.versions[name]++
@@ -56,6 +54,8 @@ func (c *editorClient) insert(name string, line, character int, text string) {
 	c.tell("textDocument/didChange", string(raw))
 }
 
+// save writes a file to the disk. The editor says that it did that if the document is open,
+// and that the file has changed if not.
 func (c *editorClient) save(name, text string, isOpen bool) {
 	c.t.Helper()
 	if err := os.WriteFile(filepath.Join(c.dir, name), []byte(text), 0o644); err != nil {
@@ -96,6 +96,19 @@ func (c *editorClient) shows(name, want string) {
 			c.t.Fatalf("problems of %s: got\n%s\nwant\n%s", name, got, want)
 		}
 	}
+}
+
+// TestEditorThroughLink opens a page that nobody has saved yet, in a folder by the name of a link
+// to it.
+func TestEditorThroughLink(t *testing.T) {
+	dir := folderWith(t, map[string]string{"app.css": `@import "tailwindcss";`, "a.html": `<p class="flex">`})
+	link := filepath.Join(t.TempDir(), "link")
+	if err := os.Symlink(dir, link); err != nil {
+		t.Skip(err)
+	}
+	c := startEditor(t, Options{}, link, allCapabilities, nil)
+	c.open("new.html", "html", `<p class="flexx">`)
+	c.shows("new.html", "1:11-16 unknownClass: unknown class \"flexx\"; did you mean \"flex\"?\n")
 }
 
 // repairs returns what the editor offers for a part of a document with the given text: each
