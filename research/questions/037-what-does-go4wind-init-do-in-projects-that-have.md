@@ -24,6 +24,8 @@ reopen: go4wind init has changed.
 - 16 more projects have a config below and no stylesheet that it finds. It sets them up for Tailwind 4.
 - With the folder named, `go4wind init -cwd web` leads to the right stylesheet nearly always.
 
+Since then `go4wind init` has changed, and was tried again on 26 December: [data/newfiles-2026-12-26.md](../data/newfiles-2026-12-26.md) (S404). It names the Node build in 332 of 413 public Go projects with a stylesheet for Tailwind, and in 450 of 518 popular projects of all kinds. Most of the others run Tailwind's own command. 14 projects could be built as it says without a database or a password, and each has the same CSS as before.
+
 ## Opinion
 
 **Build,** in `go4wind init`:
