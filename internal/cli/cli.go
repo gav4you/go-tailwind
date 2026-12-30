@@ -345,7 +345,7 @@ func headroom() []byte {
 	// it is at 64 MB, and after it everything is as usual.
 	if percent := debug.SetGCPercent(1600); percent == 100 {
 		runtime.AddCleanup(new([64]byte), func(percent int) { debug.SetGCPercent(percent) }, percent)
-	} else {
+	} else if percent != 1600 { // it is with two commands in one program, as in tests: the first puts it back
 		debug.SetGCPercent(percent) // someone chose it, with GOGC
 	}
 	return make([]byte, 32<<20)

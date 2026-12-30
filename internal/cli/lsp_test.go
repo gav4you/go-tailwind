@@ -41,8 +41,8 @@ func TestLSPOptions(t *testing.T) {
 
 // TestLSP starts the server for one of two stylesheets, as an editor does.
 func TestLSP(t *testing.T) {
-	percent := debug.SetGCPercent(100)
-	defer debug.SetGCPercent(percent)
+	debug.SetGCPercent(100)
+	defer debug.SetGCPercent(100) // what it was can be the 1600 of a command, see headroom
 	dir := t.TempDir()
 	for name, text := range map[string]string{
 		"a.css":    `@import "tailwindcss"; @theme { --color-own: #112233 }`,
