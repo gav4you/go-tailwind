@@ -2084,10 +2084,8 @@
 			"section": "Themes",
 			"need": "Leave out utilities that nobody should use",
 			"tailwind": "Version 3 could, version 4 can not",
-			"go4wind": "partly",
-			"how": "The check can forbid them, the build still writes them",
-			"work": "small",
-			"switch": true,
+			"go4wind": "yes",
+			"how": "With `@import \"go4wind/theme.css\"` in the stylesheet, `--utility-float-*: initial` in the theme leaves them out. The check and the language server know it",
 			"votes": 29,
 			"sources": ["discussion 16132"],
 			"checked": "docs"
