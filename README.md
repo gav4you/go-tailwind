@@ -85,7 +85,10 @@ The finished `static/app.css` can be in your repository or not: [this is how to 
 | [In a Go app](docs/go.md) | [the Go package](docs/go.md#go-package), [serve the stylesheet](docs/go.md#serve-it-from-a-go-web-app), [component libraries](docs/go.md#component-libraries), [publish the stylesheet or not](docs/go.md#publish-the-stylesheet-or-not), [Docker and GitHub workflows](docs/go.md#in-a-dockerfile-or-a-github-workflow), [build it inside your app](docs/go.md#build-it-inside-your-app), [merge conflicting classes](docs/go.md#merge-conflicting-classes) |
 | [Node front ends and Hugo](docs/front-ends.md) | [one stylesheet for both sides](docs/front-ends.md#a-go-back-end-with-a-node-front-end), <a name="in-a-node-build"></a>[Vite, Next.js and other Node builds](docs/front-ends.md#in-a-node-build), [in a Dockerfile](docs/front-ends.md#in-a-dockerfile), [on Vercel, Netlify or Cloudflare](docs/front-ends.md#on-vercel-netlify-or-cloudflare), [esbuild](docs/front-ends.md#with-esbuild), [Hugo](docs/front-ends.md#in-a-hugo-site) |
 | [Check class names](docs/check.md) | [misspelled and unknown classes](docs/check.md), [classes that Tailwind does not see](docs/check.md#classes-that-tailwind-does-not-see), [rules of your own](docs/check.md#rules-of-your-own), [editors](docs/check.md#in-an-editor), [AI assistants](docs/check.md#for-ai-assistants) |
+| [Shorten class names](docs/canonicalize.md) | [`go4wind canonicalize`](docs/canonicalize.md), [in your files](docs/canonicalize.md#in-your-files), [in Go](docs/canonicalize.md#in-go), [where it differs from Tailwind](docs/canonicalize.md#where-it-differs-from-tailwind) |
+| [Sort class names](docs/sort.md) | [`go4wind sort`](docs/sort.md), [when a list stays as it is](docs/sort.md#your-pages-look-the-same-afterwards), [in an editor](docs/sort.md#in-an-editor), [in Go](docs/sort.md#in-go), [next to Prettier](docs/sort.md#next-to-prettier) |
 | [Safety and limits](docs/limits.md) | [projects you don't trust](docs/limits.md#projects-you-dont-trust), [known limits](docs/limits.md#known-limits) |
+| [Working on go4wind](AGENTS.md) | [where things stand](STATUS.md), [how go4wind compares with Tailwind](research/scorecard/README.md), [notes on each part](NOTES.md) |
 
 <!-- Messages of go4wind, also of older versions, have the addresses of the three anchors in this table. So they have to stay. -->
 
@@ -121,3 +124,15 @@ What of it comes into your app depends on what you use:
 - the packages that build one, such as `go4wind` and `go4winddev`: the minifier too, and code ported from some 60 other projects, most of them under the MIT License. If you pass on a program with one of these packages in it, pass on [NOTICE](NOTICE) as well. It has the licences of all of them, and tools such as [go-licenses](https://github.com/google/go-licenses) find it.
 
 [CREDITS.md](CREDITS.md) lists the projects this code is ported from, with their licences. [THIRD-PARTY.md](THIRD-PARTY.md) covers the test data, which is not part of the Go package.
+
+---
+
+## Sponsors
+
+If this project saves you time, consider [sponsoring my work on GitHub](https://github.com/sponsors/gav4you) to help keep it actively maintained.
+
+<p align="center">
+  <a href="https://github.com/sponsors/gav4you">
+    <img src="https://raw.githubusercontent.com/gav4you/sponsors/main/sponsors.svg" alt="Sponsors" />
+  </a>
+</p>

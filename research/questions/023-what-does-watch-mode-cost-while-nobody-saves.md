@@ -22,6 +22,7 @@ reopen: Someone with thousands of files uses go4wind, or reports a warm laptop o
 - **From a save to the stylesheet:** 0.07 to 0.10 seconds against 0.06 in projects of the usual size, and 0.59 against 0.08 in the largest one. For version 3 with 316 files it is the other way round, 0.08 against 0.25.
 - **What is missed:** `go4wind` never sees a save that keeps the old time and size of the file. Tailwind 4 never sees a page in a new folder when both appear at once.
 - Tailwind keeps every class that was ever there until it is started again. `go4wind`'s stylesheet is always that of a clean build.
+- **Front ends that build with `vite build --watch`:** each save arrives in 41 of 50 with `go4wind`'s plugin, new files too. With Tailwind's own a new file arrives in four ([data/newfiles-2026-12-26.md](../data/newfiles-2026-12-26.md), S404).
 
 ## Reported
 

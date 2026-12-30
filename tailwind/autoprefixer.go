@@ -1042,8 +1042,7 @@ func (d *apDecl) set(decl *Node, prefix string) *Node {
 		return base()
 	case "order":
 		if spec == "2009" && apRe(`\d`).MatchString(decl.Value) {
-			n, _ := parseInt(decl.Value, 0)
-			decl.Value = jsmath.Format(n + 1) // NaN for calc(1 * -1)
+			decl.Value = jsmath.Format(jsmath.ParseInt(decl.Value, 0) + 1) // NaN for calc(1 * -1)
 		}
 		return base()
 	case "flex-wrap":

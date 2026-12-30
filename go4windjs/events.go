@@ -4,6 +4,7 @@ package go4windjs
 // imported, and the hashes of crypto.
 
 import (
+	"cmp"
 	"crypto/md5"
 	"crypto/sha1"
 	"crypto/sha256"
@@ -210,22 +211,19 @@ func (e *engine) createHash(c goja.FunctionCall) goja.Value {
 	o := e.vm.NewObject()
 	e.functions(o, map[string]func(c goja.FunctionCall) goja.Value{
 		"update": func(c goja.FunctionCall) goja.Value {
-			if v := c.Argument(0); goja.IsString(v) {
-				enc := "utf8"
-				if x := c.Argument(1); !isNullish(x) {
-					enc = x.String()
-				}
-				h.Write(e.encode(v.String(), enc))
+			if s, ok := c.Argument(0).(goja.String); ok {
+				h.Write(e.encode(s, cmp.Or(encodingOf(c.Argument(1)), "utf8")))
 			} else {
-				h.Write(e.bytes(v))
+				h.Write(e.bytes(c.Argument(0)))
 			}
 			return c.This
 		},
 		"digest": func(c goja.FunctionCall) goja.Value {
-			if isNullish(c.Argument(0)) {
+			enc := encodingOf(c.Argument(0))
+			if enc == "" {
 				return e.buffer(h.Sum(nil))
 			}
-			return e.vm.ToValue(e.decode(h.Sum(nil), c.Argument(0).String()))
+			return e.decode(h.Sum(nil), enc)
 		},
 	})
 	e.lacks(o, "crypto.Hash", "copy")
