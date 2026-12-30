@@ -392,7 +392,7 @@ What people need and Tailwind doesn't give them, and whether go4wind does. Made 
 |---|---|---|---|---:|---|---|
 | Read nothing outside of one folder | No | no | An option | 1 | small | [Q19](../questions/019-what-must-hold-so-that-go4wind-can-build-a.md) |
 | Known weaknesses in the packages of a plugin | Reported, open | yes | No other modules | 3 |  | [typography 430](https://github.com/tailwindlabs/tailwindcss-typography/issues/430), [pull 20541](https://github.com/tailwindlabs/tailwindcss/pull/20541), 50 votes |
-| Harmful code in a project or a plugin | Runs all code in a config and its packages | yes | Runs none of it | 1 |  | [Q19](../questions/019-what-must-hold-so-that-go4wind-can-build-a.md), [Q76](../questions/076-how-many-harmful-npm-packages-pose-as-something.md) |
+| Harmful code in a project or a plugin | Runs all code in a config and its packages | yes | Runs none of it. Only the packages for npm run what Go can't read, unless the variable GO4WIND_NODE is empty | 1 |  | [Q19](../questions/019-what-must-hold-so-that-go4wind-can-build-a.md), [Q76](../questions/076-how-many-harmful-npm-packages-pose-as-something.md) |
 | Stylesheets and class names from strangers | No limits | yes | BuildText has limits. Length and number of builds are up to the app | 1 |  | [Q19](../questions/019-what-must-hold-so-that-go4wind-can-build-a.md), [Q77](../questions/077-do-the-weaknesses-that-were-reported-in-the.md) |
 
 ### Small and old computers: 100%
@@ -409,7 +409,7 @@ What people need and Tailwind doesn't give them, and whether go4wind does. Made 
 |---|---|---|---|---:|---|---|
 | Install it with the package manager of the system | Not in Homebrew by Tailwind itself | no | Possible after the first release | 2 | small | [discussion 7385](https://github.com/tailwindlabs/tailwindcss/discussions/7385), 21 votes |
 | A program that Windows does not stop | Unknown | no | Open question. May need a signature | 1 | medium | [Q119](../questions/119-do-windows-defender-smartscreen-or-smart-app.md) |
-| A version that is fixed with the project and updated by a bot | Through npm, or by hand for the standalone program | partly | Through go.mod, which needs the first release | 1 | small | [Q25](../questions/025-what-does-a-go-developer-have-to-do-and-wait-for.md), [Q103](../questions/103-do-dependabot-and-renovate-bring-a-new-version-of.md) |
+| A version that is fixed with the project and updated by a bot | Through npm, or by hand for the standalone program | partly | Through go.mod or npm, which both need the first release | 1 | small | [Q25](../questions/025-what-does-a-go-developer-have-to-do-and-wait-for.md), [Q103](../questions/103-do-dependabot-and-renovate-bring-a-new-version-of.md) |
 
 ## Editors and AI assistants
 

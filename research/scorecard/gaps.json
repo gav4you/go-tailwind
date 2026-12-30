@@ -2238,7 +2238,7 @@
 			"need": "Harmful code in a project or a plugin",
 			"tailwind": "Runs all code in a config and its packages",
 			"go4wind": "yes",
-			"how": "Runs none of it",
+			"how": "Runs none of it. Only the packages for npm run what Go can't read, unless the variable GO4WIND_NODE is empty",
 			"sources": ["Q19", "Q76"],
 			"checked": "test"
 		},
@@ -2323,7 +2323,7 @@
 			"need": "A version that is fixed with the project and updated by a bot",
 			"tailwind": "Through npm, or by hand for the standalone program",
 			"go4wind": "partly",
-			"how": "Through go.mod, which needs the first release",
+			"how": "Through go.mod or npm, which both need the first release",
 			"work": "small",
 			"sources": ["Q25", "Q103"],
 			"checked": "research"

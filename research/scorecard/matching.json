@@ -271,7 +271,7 @@
 		{
 			"id": "frontends",
 			"name": "Builds with Node",
-			"about": "Vite, webpack, Next.js and PostCSS, with go4wind behind them.",
+			"about": "Vite, webpack, Next.js, PostCSS and programs in Node, with go4wind behind them.",
 			"sections": [
 				{
 					"name": "Plugins for Vite, PostCSS and webpack",
@@ -301,6 +301,81 @@
 					"full": "None shows a fault after a step",
 					"how": "[Question 85](../questions/085-do-the-front-ends-of-real-go-projects-build-the.md)",
 					"measured": "2026-12-26"
+				},
+				{
+					"name": "Installed in place of Tailwind",
+					"counts": "small apps, one for each common tool, with only their package.json changed",
+					"have": 22,
+					"of": 22,
+					"full": "Every one gets the same CSS",
+					"how": "`reference/npm/apps.mjs`",
+					"measured": "2026-12-30"
+				},
+				{
+					"name": "Real Node projects",
+					"counts": "projects that are built with npm's packages of go4wind",
+					"not_measured": "Their packages and their code have to run for that, which the owner has to agree to first",
+					"how": "[Question 133](../questions/133-can-node-projects-use-go4wind-in-place-of-tailwind.md)"
+				},
+				{
+					"name": "Programs next to Tailwind",
+					"counts": "programs that say the same: for Prettier, linters, editors, mail and React Native",
+					"have": 11,
+					"of": 12,
+					"full": "Every one says the same",
+					"missing": "twin.macro uses the inside of Tailwind's compiler",
+					"work": "large",
+					"how": "`reference/npm/programs.mjs`",
+					"measured": "2026-12-30"
+				},
+				{
+					"name": "What other packages load",
+					"counts": "packages on npm that find all that they load of Tailwind",
+					"have": 895,
+					"of": 908,
+					"full": "Every one finds all",
+					"missing": "13 load more files of the inside of version 3, most of them rarely used",
+					"work": "medium",
+					"how": "`reference/npm/survey.mjs`",
+					"measured": "2026-12-30"
+				},
+				{
+					"name": "Answers to programs in Node",
+					"counts": "calls of Tailwind's functions with the same answer",
+					"have": 118778,
+					"of": 118778,
+					"full": "Every answer is the same, or better on purpose, as six are",
+					"how": "`reference/npm/calls.mjs`",
+					"measured": "2026-12-30"
+				},
+				{
+					"name": "Configs and plugins that run in Node",
+					"counts": "recorded builds with the same CSS",
+					"have": 5752,
+					"of": 5830,
+					"full": "Every one gives the same, or better on purpose, as 17 do",
+					"missing": "59 change the theme while a plugin runs, and 19 are odd",
+					"work": "medium",
+					"how": "`reference/npm/link.mjs`",
+					"measured": "2026-12-30"
+				},
+				{
+					"name": "The command of version 3 in Node",
+					"counts": "ways to call it that write the same files",
+					"have": 47,
+					"of": 47,
+					"full": "Every one writes the same",
+					"how": "`reference/npm/commands.mjs`",
+					"measured": "2026-12-30"
+				},
+				{
+					"name": "Types for TypeScript",
+					"counts": "settings of TypeScript without an error that Tailwind's packages don't have",
+					"have": 6,
+					"of": 6,
+					"full": "In every one",
+					"how": "`reference/npm/types.mjs`",
+					"measured": "2026-12-30"
 				}
 			]
 		},
@@ -537,13 +612,14 @@
 					"list": [
 						{"name": "`go install`", "has": "no"},
 						{"name": "the programs to download", "has": "no"},
-						{"name": "the website", "has": "no"}
+						{"name": "the website", "has": "no"},
+						{"name": "npm", "has": "no"}
 					],
-					"full": "`go install`, the programs to download, and the website",
-					"missing": "All three are prepared. The repository has to get its new name first, and then a button is pressed",
+					"full": "`go install`, the programs to download, the website, and npm",
+					"missing": "All four are prepared. The repository has to get its new name first, and then a button is pressed. npm needs an account",
 					"work": "small",
 					"how": "Tried",
-					"measured": "2026-12-28"
+					"measured": "2026-12-30"
 				},
 				{
 					"name": "Systems",
@@ -600,6 +676,17 @@
 					"measured": "2026-12-26"
 				},
 				{
+					"name": "With go4wind from npm",
+					"counts": "small apps that build as fast or faster",
+					"have": 21,
+					"of": 22,
+					"full": "In every one",
+					"missing": "Next.js with resolveConfig in its pages, 1% to 4% slower, because each process starts the program for it",
+					"work": "small",
+					"how": "`RUNS=5 node reference/npm/apps.mjs`",
+					"measured": "2026-12-30"
+				},
+				{
 					"name": "Memory",
 					"counts": "cases where go4wind takes as much or less",
 					"have": 8,
@@ -613,12 +700,8 @@
 	],
 	"left_out": [
 		{
-			"what": "Types for TypeScript",
-			"why": "They belong to a package for Node, which go4wind is not"
-		},
-		{
 			"what": "Plugins for PostCSS inside the build of version 3 (`--postcss`)",
-			"why": "They are JavaScript of any kind. go4wind imports files and adds prefixes itself, which is what most of them are for. The option still counts as missing"
+			"why": "They are JavaScript of any kind. The packages for npm run them in Node. Without npm, go4wind imports files and adds prefixes itself, which is what most of them are for, and the option counts as missing"
 		},
 		{
 			"what": "Tests of the inside of its compiler",
