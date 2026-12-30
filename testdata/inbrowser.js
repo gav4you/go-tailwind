@@ -1,7 +1,7 @@
 // Says what a browser makes of pieces of a page. TestInBrowser, in go4wind/inbrowser_test.go,
 // puts this into a page behind its question, and reads the answer from what is left of that.
 
-const { css, other, width, look, groups } = JSON.parse(document.querySelector('script').textContent)
+const { css, other, width, look, groups, sheets } = JSON.parse(document.querySelector('script').textContent)
 const long = 'longword '.repeat(400).trim() // some 29,000 pixels
 
 /** Makes an empty page in a frame, which can have any width. */
@@ -285,6 +285,60 @@ function lookAtColor(color) {
   return [r, g, b].map((v) => Math.round(v * alpha / 255)) + ',' + alpha
 }
 
+/**
+ * Names the lists and date fields of a whole page in which nobody can see what the browser draws.
+ * A number in brackets is that of an element in which nobody can read a text. A page says itself
+ * which stylesheet it has, and what comes behind that.
+ */
+function lookAtScheme(html) {
+  const { documentElement, body } = new DOMParser().parseFromString(html, 'text/html')
+  for (const [to, from] of [[page.documentElement, documentElement], [page.body, body]]) {
+    for (const { name } of [...to.attributes]) to.removeAttribute(name)
+    for (const { name, value } of from.attributes) to.setAttribute(name, value)
+  }
+  const { sheet, more = '', near } = documentElement.dataset // the limits are 2 for a text and 3 for an icon, or nearly so
+  sheets[sheet] = typeof sheets[sheet] === 'string' ? sheetOf(sheets[sheet]) : sheets[sheet]
+  page.adoptedStyleSheets = [sheets[sheet], sheetOf(more)]
+  page.body.innerHTML = body.innerHTML
+  const isDark = (e) => {
+    const { colorScheme } = view.getComputedStyle(e)
+    return /dark/.test(colorScheme) && (!/light/.test(colorScheme) || view.matchMedia('(prefers-color-scheme: dark)').matches)
+  }
+  const context = document.createElement('canvas').getContext('2d', { willReadFrequently: true })
+  const mixed = (colors) => { // the last one is on top
+    for (const color of colors) {
+      context.fillStyle = color
+      context.fillRect(0, 0, 1, 1)
+    }
+    return [...context.getImageData(0, 0, 1, 1).data]
+  }
+  const light = (color) => {
+    const [r, g, b] = color.map((v) => v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4)
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+  }
+  const contrast = (backs, color) => {
+    const [a, b] = [light(mixed(backs)), light(mixed([...backs, color]))]
+    return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)
+  }
+  const back = (e) => view.getComputedStyle(e).backgroundColor
+  // What is behind a list, and behind a page. These are measured in windows of Chrome and Edge,
+  // where a list is on white in any case before version 158
+  const base = (e) => isDark(e) ? 'rgb(18, 18, 18)' : 'white'
+  return [...page.querySelectorAll('[data-n]')].map((e) => {
+    const around = [base(page.documentElement)], unseen = []
+    for (let up = e; up; up = up.parentElement) around.splice(1, 0, back(up))
+    if (contrast(around, view.getComputedStyle(e).color) < 2 * near) unseen.push(`[${e.dataset.n}]`)
+    if (e.disabled || e.readOnly) return unseen // it has no icon, and no list opens
+    if (e.localName === 'select') {
+      const inGroup = (option) => option.parentElement === e ? [] : [back(option.parentElement)]
+      if ([...e.options].some((option) => ['white', base(e)].some((under) =>
+        contrast([under, back(e), ...inGroup(option), back(option)], view.getComputedStyle(option).color) < 2 * near))) unseen.push(e.dataset.n)
+    }
+    if (/date|time|month|week/.test(e.type) && contrast(around, isDark(e) ? 'white' : 'black') < 3 * near) unseen.push(e.dataset.n)
+    return unseen
+  }).flat().join(' ')
+}
+
 /** The same as lookAt for lists of classes, with the rules for them in the order of the list. */
 function lookAtLists() {
   const own = sheetOf('')
@@ -418,6 +472,7 @@ function answer() {
   if (look === 'themes') return groups.map((group) => group.map(lookAtThemes))
   if (look === 'colors') return groups.map((group) => group.map(lookAtColor))
   if (look === 'parts') return groups.map(lookAtParts)
+  if (look === 'scheme') return groups.map((group) => group.map(lookAtScheme))
   const answers = []
   for (let i = 0; i < groups.length; i += 50) answers.push(...lookAt(groups.slice(i, i + 50)))
   return answers

@@ -220,6 +220,19 @@ From version 1.2 on it says the same about the values in [a theme for `dark`](th
 
 With Tailwind 3 it is `darkMode` in the config, which Tailwind 4 only reads if the stylesheet names it with `@config`. The check finds such scripts, and pages with `class="dark"` or `data-theme="light"`. It says nothing about scripts that only do what the system says, nor when your config or your stylesheet has a line that asks for the system: `darkMode: "media"`, or `@custom-variant dark (@media (prefers-color-scheme: dark));`.
 
+Chrome and Edge draw the list of a drop-down field on white, also in a dark page, and the icon of a date field in black. They only do it for a dark page when that says `color-scheme: dark`. From version 1.2 on the check finds such fields:
+
+```html
+<body class="bg-white dark:bg-gray-950 dark:text-white">
+  <select class="rounded-md border bg-transparent">
+```
+
+    views/form.html:2:3: in the dark theme the list of this <select> has light text on white in Chrome and Edge on Windows and Linux, because nothing tells the browser that the page is dark; add ".dark { color-scheme: dark; } .dark select * { background-color: canvas; }" to input.css
+
+Firefox chooses colors that one can read, and on a Mac the system draws the list. So if you work with one of these, you don't see the mistake. The first rule makes scroll bars and checkboxes dark as well. The second one is for versions of Chrome and Edge before 158, where the list stays on white all the same.
+
+If this would hide something else, such as the text in a white `<dialog>`, the message has a class for the field alone: `*:bg-gray-800` for the options of a list, or `scheme-dark` for a date, with Tailwind 3 `[color-scheme:dark]`. The check says nothing when your project has anything about `color-scheme` already, as with next-themes and other libraries that set it, or when your own CSS has a color for `option`. If you want to leave it as it is, use `-ignore color-scheme`.
+
 It also reports `className="…"` in templ and HTML, which stays when you copy a component from React. Browsers know only `class`, so the element has none of these classes.
 
 It checks the files that a [build](command.md) scans, without tests and bundled scripts. With Tailwind 4 it also leaves out documents and data, such as Markdown and JSON. To check other files, name them after the options. `-c`, `-content`, `-cwd`, `-frontend`, `-i`, `-plugins` and `-tailwind` work as they do for a build. Without `-i` it uses the stylesheet in the project that has `@import "tailwindcss"`, if there is just one. The exit status is 1 when there are problems and 2 when it could not check, because the stylesheet doesn't build or [no classes are found](command.md#when-no-classes-are-found).

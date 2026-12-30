@@ -355,7 +355,7 @@ func (p *checkedProject) saved(page savedPage) {
 	if m.words != nil {
 		addWords(m.words, page.text)
 	}
-	m.project = nil
+	m.project, m.scheme = nil, nil
 	delete(p.unseen, page.name)
 }
 
@@ -459,6 +459,7 @@ const (
 	noFocus        = "noFocusOutline"
 	neverSticks    = "neverSticks"
 	smallOnPhones  = "smallOnPhones"
+	noColorScheme  = "noColorScheme"
 	darkBySystem   = "darkMode"
 	unseenPage     = "pageNotScanned"
 	unknownApplied = "invalidApply"
@@ -500,7 +501,7 @@ func (p *checkedProject) problems(j *toLook, d *doc) (all []intellisense.Problem
 		find func(*checker) (findings, error)
 	}{
 		{needsPlugin, c.fields.problems}, {textNotCut, c.cuts.problems}, {needsMouse, c.hovers.problems}, {noFocus, c.tabs.problems}, {neverSticks, c.sticks.problems},
-		{smallOnPhones, c.smalls.problems},
+		{smallOnPhones, c.smalls.problems}, {noColorScheme, c.drawn.problems},
 		{darkBySystem, func(c *checker) (findings, error) { f, err := c.themes.problems(c); return f, err }},
 	} {
 		if j.isOff(rule.code) {
