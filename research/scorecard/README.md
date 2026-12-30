@@ -98,6 +98,11 @@ A score also goes down: when Tailwind has something new, when a new gap is found
    The test fails when a table is older than its data, when a score has changed and `history.csv` doesn't know it, and when a gap has no source.
 3. The question in [the log](../README.md), if there is one, with the new decision.
 
+Two pull requests that both change a score are in conflict here, in `README.md` and `history.csv`. When you merge `main` into your branch, take its version of both and make them new:
+
+    git checkout --theirs research/scorecard/README.md research/scorecard/history.csv
+    (cd research && go run ./scorecard record)
+
 `go run ./scorecard json` prints everything with its scores, for a page or another tool.
 
 ## Measure it again
