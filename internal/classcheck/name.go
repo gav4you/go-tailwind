@@ -98,7 +98,8 @@ func (c *Checker) suggest(sign, bare string, likely bool) Finding {
 		f.Suggestions = []string{c.full(sign, bare) + "-500"}
 		return f
 	}
-	if s := c.full(sign, bare) + "%"; c.has(s) { // from-10
+	if s := c.full(sign, bare) + "%"; c.has(s) { // from-10, and with corrections mask-conic-from-10
+		f.Likely = f.Likely || strings.Count(bare, "-") > 1
 		f.Suggestions = []string{s}
 		return f
 	}
@@ -118,6 +119,8 @@ func (c *Checker) suggest(sign, bare string, likely bool) Finding {
 			if color := c.classValue(class); color != "" && c.isColor(class) && !c.has(class+"/[0.5]") {
 				f.Reason = `has no CSS, because its color is "` + color + `", without <alpha-value>`
 				f.Cause = Cause{Kind: NoAlpha, Name: color}
+			} else if kind, n := parseValue(modifier); c.corrected && kind == number && n > 100 && c.isColor(class) {
+				f.Reason, f.Suggestions = "has no CSS, because an opacity can't be more than 100", nil // 150 can be 15, 50 and 100
 			}
 			return f
 		}

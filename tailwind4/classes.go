@@ -15,6 +15,10 @@ import (
 // Prefix returns the prefix that the stylesheet sets, "tw" for tw:flex, or "".
 func (c *Compiler) Prefix() string { return c.ds.theme.prefix }
 
+// Corrected reports whether the stylesheet has `@import "go4wind/fixes.css"`, so that the known
+// mistakes of Tailwind are corrected in its CSS.
+func (c *Compiler) Corrected() bool { return c.ds.corrected }
+
 // HasClass reports whether a class name, with its variants and the prefix, is
 // one that Tailwind makes CSS for. It says so too for those that the stylesheet
 // excludes with `@source not inline(…)`.
