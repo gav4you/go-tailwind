@@ -139,8 +139,8 @@ func parse(name, src string, layout *Layout) (f *File, err error) {
 	if p.hoists {
 		f.Hoisted = hoisted(f.Body, "exports", "require", "module", "__filename", "__dirname")
 	}
-	f.Scope, f.Numbers = scopeOf(true, nil, f.Vars, f.Body).and(f.Hoisted), int(p.numbers)
-	f.Calls = int(p.calls)
+	f.Scope, f.Numbers = scopeOf(true, nil, f.Vars, f.Body).and(f.Hoisted), int(p.numbers)+1
+	f.Calls = int(p.calls) + 1
 	f.Types, f.Modules, f.Strict = p.types, p.modules, p.strict(f.Body)
 	return f, nil
 }

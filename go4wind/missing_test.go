@@ -143,6 +143,8 @@ el.classList.add("max-w-4xl", "max-h-40", "p-4");
 		{name: "patterns that find nothing", config: `"./web/*.html", "./*.html", "./src/**/*.js", "./node_modules/a/*.js", "./internal/view/*.{templ,html}", "!./public/*.html"`,
 			css:   `@source "../*.html"; @source "../src/**/*.js"; @source "../node_modules/a/*.js"; @source "../internal/view/*.{templ,html}"; @source not "../public/*.html";`,
 			templ: `"gap-2" and 3 more of its classes are not in the CSS`, js: `"max-w-4xl" and 1 more of its classes are not in the CSS`},
+		{name: "code for the browser that go generate builds", more: menu + "\n-- main.go --\npackage main\n\n//go:generate go tool goweb build --out static ./internal/views\n",
+			templ: `"gap-2" and 3 more of its classes are not in the CSS`},
 		{name: "Tailwind's script in a comment", more: "-- admin/admin.html --\n<!-- <script src=\"https://cdn.tailwindcss.com\"></script> -->",
 			templ: `"gap-2" and 3 more of its classes are not in the CSS`, js: `"max-w-4xl" and 1 more of its classes are not in the CSS`},
 

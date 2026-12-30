@@ -37,9 +37,10 @@ import (
 // The projects are found in the folders that the editor names: one for each stylesheet that
 // loads Tailwind 4, and one for each config for Tailwind 3. With an Input, a ConfigPath or a
 // Version in o there is only that one. The other options of o are for all projects, and so
-// are those of co, which has no Files here.
-func LanguageServer(o Options, co CheckOptions, in io.Reader, out io.Writer) error {
-	return newEditorServer(o, co, in, out).run()
+// are those of co for the problems and those of so for sorting class names. Both have no Files
+// here.
+func LanguageServer(o Options, co CheckOptions, so SortOptions, in io.Reader, out io.Writer) error {
+	return newEditorServer(o, co, so, in, out).run()
 }
 
 // editorServer is a language server. One goroutine does all the work, in the order in which
@@ -47,6 +48,7 @@ func LanguageServer(o Options, co CheckOptions, in io.Reader, out io.Writer) err
 type editorServer struct {
 	projectSearch
 	co   CheckOptions
+	so   SortOptions
 	conn *lsp.Conn
 	work chan func() // for the goroutine that does it
 
@@ -74,9 +76,9 @@ type editorServer struct {
 	stop       chan struct{} // closed at the end
 }
 
-func newEditorServer(o Options, co CheckOptions, in io.Reader, out io.Writer) *editorServer {
+func newEditorServer(o Options, co CheckOptions, so SortOptions, in io.Reader, out io.Writer) *editorServer {
 	s := &editorServer{
-		projectSearch: newProjectSearch(o), co: co, conn: lsp.NewConn(in, out), work: make(chan func(), 64), pending: map[string]bool{},
+		projectSearch: newProjectSearch(o), co: co, so: so, conn: lsp.NewConn(in, out), work: make(chan func(), 64), pending: map[string]bool{},
 		docs: map[string]*editorDoc{}, answers: map[string]func(json.RawMessage){}, stop: make(chan struct{}),
 	}
 	s.finder = newProblemFinder(s)

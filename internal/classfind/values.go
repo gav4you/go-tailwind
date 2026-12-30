@@ -128,6 +128,34 @@ func (pr *Project) Imports(folder string) bool {
 	})
 }
 
+var buildRe = lazyregexp.New(`(?m)^//go:generate[ \t].*\bbuild[ \t](.*)$`)
+
+// Builds reports whether go generate builds the package in a folder, as Go Web
+// does with the code of a page:
+//
+//	//go:generate go tool goweb build --out static ./page
+//
+// The folder is in the form of the names that Add gets.
+func (pr *Project) Builds(folder string) bool {
+	return slices.ContainsFunc(pr.files, func(s *source) bool {
+		if path.Ext(s.name) != ".go" || !strings.Contains(s.raw, "//go:generate") {
+			return false
+		}
+		for _, m := range buildRe.FindAllStringSubmatch(s.raw, -1) {
+			for _, arg := range strings.Fields(m[1]) {
+				if !strings.HasPrefix(arg, ".") {
+					continue // an option, or a package elsewhere
+				}
+				arg, isAll := strings.CutSuffix(arg, "/...")
+				if arg = path.Join(s.folder, arg); arg == folder || isAll && strings.HasPrefix(folder, strings.TrimSuffix(arg, "/")+"/") {
+					return true
+				}
+			}
+		}
+		return false
+	})
+}
+
 // Named returns the names of files in the strings of those of the files that ask
 // is true for, outside comments: toast.js of "/js/toast.js?v=1", and toast of
 // "./toast" but not of "toast".

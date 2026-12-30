@@ -39,6 +39,7 @@ func serveEditor(o go4wind.Options, args []string, stdin io.Reader, noEditor boo
 	ignore := f.String("ignore", "", "comma-separated `classes` not to report; * stands for any text, e.g. \"js-*\"")
 	forbid := f.String("forbid", "", "comma-separated `classes` to report although they exist, as for check")
 	strict := f.Bool("strict", "report every class that is in no stylesheet, also those that do not look like Tailwind's")
+	wrap := f.Int("wrap", "when it sorts class names, break a list into lines if its line is longer than this `number` of characters, as sort does")
 	f.Bool("stdio", "changes nothing, because the server always uses standard input and output")
 	words, err := f.Parse(args)
 	name := command + " lsp"
@@ -51,6 +52,8 @@ func serveEditor(o go4wind.Options, args []string, stdin io.Reader, noEditor boo
 		return Misused(stderr, name, err)
 	case len(words) > 0:
 		return Misused(stderr, name, fmt.Errorf("it takes no arguments besides options, but there is %s", words[0]))
+	case *wrap < 0:
+		return Misused(stderr, name, badWrap(*wrap))
 	case noEditor:
 		return Misused(stderr, name, errors.New("it is for an editor to start, not for a terminal"))
 	}
@@ -60,7 +63,7 @@ func serveEditor(o go4wind.Options, args []string, stdin io.Reader, noEditor boo
 	}
 	co := go4wind.CheckOptions{Strict: *strict}
 	forEditor(&o, &co, *cwd, *input, *config, *plugins, *css, *ignore, *forbid)
-	if err := go4wind.LanguageServer(o, co, stdin, stdout); err != nil {
+	if err := go4wind.LanguageServer(o, co, go4wind.SortOptions{Wrap: *wrap}, stdin, stdout); err != nil {
 		fmt.Fprintln(stderr, message(err))
 		return 1
 	}

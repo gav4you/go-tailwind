@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"os"
 	"strings"
 	"testing"
 
@@ -16,8 +17,8 @@ func TestDocs(t *testing.T) {
 		start, has string // what is printed, or the message for an error
 		hasNot     string
 	}{
-		{args: []string{"-h"}, start: "Usage: go4wind docs [pages]\n", has: "  go4wind docs config#plugins "},
-		{start: "These are the pages", has: "\"go4wind docs all\".\n\nmoving: Moving to go4wind\n  #in-place-of-tailwinds-command\n", hasNot: "#plugins-from-npm"},
+		{args: []string{"-h"}, start: "Usage: go4wind docs [-o file] [pages]\n", has: "  go4wind docs config#plugins "},
+		{start: "These are the pages", has: "\"go4wind docs skill\".\n\nmoving: Moving to go4wind\n  #in-place-of-tailwinds-command\n", hasNot: "#plugins-from-npm"},
 		{args: []string{"config"}, start: "# Config and plugins\n\n", has: "](https://github.com/gav4you/go4wind/blob/main/NOTES.md#", hasNot: "[All pages]"},
 		{args: []string{"docs/config.md"}, start: "# Config and plugins\n\n"},
 		{args: []string{"config#plugins"}, start: "## Plugins\n\n", has: "\n### Plugins from npm\n", hasNot: "\n## "},
@@ -44,5 +45,29 @@ func TestDocs(t *testing.T) {
 		if status != tt.status || other.Len() > 0 || !strings.HasPrefix(text, tt.start) || !strings.Contains(text, tt.has) || tt.hasNot != "" && strings.Contains(text, tt.hasNot) {
 			t.Errorf("%q: status %d, output %.500q, errors %q", tt.args, status, out.String(), errs.String())
 		}
+	}
+}
+
+// TestDocsFile writes what would be printed to a file.
+func TestDocsFile(t *testing.T) {
+	t.Chdir(t.TempDir())
+	for _, args := range [][]string{{"skill"}, {"all"}, {"sort", "check"}, nil} {
+		var printed, out, errs bytes.Buffer
+		runDocs(go4wind.Options{}, args, &printed, &errs)
+		status := runDocs(go4wind.Options{}, append(args, "-o", "a/b/text.md"), &out, &errs)
+		text, err := os.ReadFile("a/b/text.md")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if status != 0 || out.Len() > 0 || errs.Len() > 0 || string(text) != printed.String() || len(text) < 1000 {
+			t.Errorf("%q: status %d, output %q, errors %q, and the file has %.99q in place of %.99q", args, status, out.String(), errs.String(), text, printed.String())
+		}
+		if strings.TrimSpace(string(text))+"\n" != string(text) {
+			t.Errorf("%q: the text ends with %q and not with the end of one line", args, text[len(text)-20:])
+		}
+	}
+	var out, errs bytes.Buffer
+	if status := runDocs(go4wind.Options{}, []string{"-o", "a/b/text.md/c.md", "skill"}, &out, &errs); status != 1 || out.Len() > 0 || !strings.HasPrefix(errs.String(), "go4wind docs: ") {
+		t.Errorf("a file in a file: status %d, output %q, errors %q", status, out.String(), errs.String())
 	}
 }

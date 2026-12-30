@@ -103,12 +103,22 @@ This is the same for Tailwind 3 and 4. All files in the folder that the app runs
 
 This also works with htmx and Turbo, and on a phone in the same network, if the app listens on `:8080` instead of `localhost:8080`.
 
+From version 1.2 on, a page that is wider than the phone it is open on says why. Such a page can be moved to the side, and a part of it is always cut off. On a computer it looks right, unless you make the window narrower than 640 pixels. The message at the bottom has the element that makes the page so wide, and a class with which it fits. `go4winddev` has tried that in the page before it says so:
+
+    This page is 218 pixels wider than the window, because of
+
+    <nav class="flex gap-6">
+
+    With "flex-wrap" it fits.
+
+It goes when the page fits. If something else is too wide as well, it says so, and names that next. If you close it, it stays away in this tab.
+
 [`examples/webapp`](../examples/webapp) does both, with Tailwind 4. Try it with `go run . -dev` in that folder, then edit `templates/index.html` or `input.css`.
 
 Good to know:
 
 - Run `go generate` before `go build`. The example has a test that fails when `app.css` [is out of date](#publish-the-stylesheet-or-not).
-- If git doesn't ignore `app.css`, keep Tailwind 4 from [scanning it](config.md#tailwind-4): write `@source not "./app.css";` in `input.css`, or name the folder with your templates, `@import "tailwindcss" source("./templates");`.
+- If git doesn't ignore `app.css`, keep Tailwind 4 from [scanning it](config.md#tailwind-4): write `@source not "./app.css";` in `input.css`, or name the folder with your templates, `@import "tailwindcss" source("./templates");`. The second leaves your Go code out too. If a package has classes in it, add a line such as `@source "./page";`.
 - `go4winddev` brings the CSS engine, 11 to 15 MB, into the binary. To leave it out of production, put the two calls in files with opposite build tags (`//go:build dev` and `//go:build !dev`), each in a function that returns a `*go4windhttp.Styles`. Then develop with `go run -tags dev .`.
 - Put files that your app writes next to its code, such as sessions and uploads, into `.gitignore`. Tailwind scans all others, so pages load again when one changes. With a config for Tailwind 3, no pattern in `content` may match them. If that happens again and again, the page stops and names the file. JSON, CSV and binary files, such as a database, don't make pages load again.
 - With templ, run `templ generate --watch --proxy=http://localhost:8080 --cmd="go run -tags dev ."` and open the address it prints. Edits of `.templ` and Go files then show by themselves too.

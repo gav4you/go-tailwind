@@ -13,15 +13,21 @@ import (
 
 	"github.com/gav4you/go4wind/docs"
 	"github.com/gav4you/go4wind/go4wind"
+	"github.com/gav4you/go4wind/skills"
 )
 
-const docsUsage = `Usage: %[1]s docs [pages]
+const docsUsage = `Usage: %[1]s docs [-o file] [pages]
 
 Prints the documentation of this version, in Markdown. Without a page it lists them.
 
   %[1]s docs config           prints a page
   %[1]s docs config#plugins   prints a part of one
-  %[1]s docs all              prints everything in one text, such as for an AI assistant
+  %[1]s docs all              prints everything in one text
+  %[1]s docs skill            prints a skill, from which AI assistants learn how to use
+                             %[1]s
+
+  -o, -output file
+      write it to a file (default: standard output)
 `
 
 // docPages are the pages of the documentation, in the order of the README.
@@ -46,7 +52,9 @@ These are the pages and their parts:
 
 // runDocs prints pages of the documentation and returns the exit status.
 func runDocs(_ go4wind.Options, args []string, stdout, stderr io.Writer) int {
-	names, err := NewFlags().Parse(args)
+	f := NewFlags()
+	output := f.String("o, output", "", "`file` to write it to")
+	names, err := f.Parse(args)
 	if err == flag.ErrHelp {
 		fmt.Fprintf(stdout, docsUsage, command)
 		return 0
@@ -65,9 +73,12 @@ func runDocs(_ go4wind.Options, args []string, stdout, stderr io.Writer) int {
 	}
 	if len(names) == 0 {
 		run := howToRun()
-		texts = []string{fmt.Sprintf("These are the pages of the documentation and their parts. Print one with\n\"%s docs config\" or \"%[1]s docs config#plugins\", or everything with\n\"%[1]s docs all\".\n%s", run, listOfPages())}
+		texts = []string{fmt.Sprintf("These are the pages of the documentation and their parts. Print one with\n\"%s docs config\" or \"%[1]s docs config#plugins\", or everything with\n\"%[1]s docs all\". What AI assistants should know first is in\n\"%[1]s docs skill\".\n%s", run, listOfPages())}
 	}
-	fmt.Fprintln(stdout, strings.Join(texts, "\n\n"))
+	if err := save(*output, strings.Join(texts, "\n\n")+"\n", stdout); err != nil {
+		fmt.Fprintf(stderr, "%s docs: %v\n", command, err)
+		return 1
+	}
 	return 0
 }
 
@@ -87,9 +98,15 @@ func listOfPages() string {
 	return strings.TrimRight(b.String(), "\n")
 }
 
-// docsFor returns what a name stands for: all pages, one, or a part of one. The address of a
-// page is a name too, such as those in the messages of go4wind.
+// docsFor returns what a name stands for: all pages, one, a part of one, or the skill for AI
+// assistants. The address of a page is a name too, such as those in the messages of go4wind.
 func docsFor(name string) (string, error) {
+	if name == "skill" {
+		// The version says later whether the copy in a project is an old one
+		text := strings.ReplaceAll(skills.Go4wind, "\r\n", "\n")
+		text = strings.Replace(text, "\n---\n", "\nmetadata:\n  version: "+strconv.Quote(ownVersion())+"\n---\n", 1)
+		return strings.TrimSpace(text), nil
+	}
 	if name == "all" {
 		texts := []string{fmt.Sprintf(docsStart, versions()) + listOfPages()}
 		for _, page := range docPages {
@@ -129,7 +146,7 @@ func docsFor(name string) (string, error) {
 	}
 	switch len(found) {
 	case 0:
-		return "", fmt.Errorf("there is no page %q. The pages are %s, and all is for all of them", name, strings.Join(docPages, ", "))
+		return "", fmt.Errorf("there is no page %q. The pages are %s, all is for all of them, and skill for the one for AI assistants", name, strings.Join(docPages, ", "))
 	case 1:
 		return text, nil
 	}

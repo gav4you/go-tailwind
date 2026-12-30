@@ -16,6 +16,7 @@ import (
 	"github.com/gav4you/go4wind/internal/filekind"
 	"github.com/gav4you/go4wind/internal/jsmodule"
 	"github.com/gav4you/go4wind/internal/lightningcss"
+	"github.com/gav4you/go4wind/internal/workers"
 	"github.com/gav4you/go4wind/tailwind"
 	"github.com/gav4you/go4wind/tailwind4/scanner"
 )
@@ -454,7 +455,7 @@ func (b *Builder) read(files []entry, reads map[string]*reading) {
 		}
 		return
 	}
-	parallel(len(list), one)
+	workers.Each(len(list), one)
 }
 
 // setNames gives content the text of a file.

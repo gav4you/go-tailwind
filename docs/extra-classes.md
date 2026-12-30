@@ -28,7 +28,7 @@ Most projects don't. Of 921 public projects that use Tailwind, 371 write out som
 
 Of the others, each is in 30 projects or fewer, and some are in none: there is a class because somebody asked Tailwind for one.
 
-`go4wind canonicalize -files` [finds what is written by hand](canonicalize.md#in-your-files), and `-write` puts the class in its place:
+From version 1.2 on, `go4wind canonicalize -files` [finds what is written by hand](canonicalize.md#in-your-files), and `-write` puts the class in its place:
 
     $ go4wind canonicalize -files
     views/layout.templ:9:16: pb-[env(safe-area-inset-bottom)] can be pb-safe

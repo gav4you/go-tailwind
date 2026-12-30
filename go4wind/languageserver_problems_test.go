@@ -246,6 +246,7 @@ func TestEditorProblemsInPages(t *testing.T) {
 <div class="group"><button class="opacity-0 group-hover:opacity-100">Delete</button></div>
 <a class="outline-none" href="/">Home</a>
 <div><div class="overflow-hidden rounded-lg"><h2 class="sticky top-0">Name</h2></div></div>
+<p class="w-[500] h-[100vh-4rem]"></p>
 `, `{}`)
 	c.openFile("views/a.html")
 	c.shows("views/a.html", `
@@ -254,6 +255,8 @@ func TestEditorProblemsInPages(t *testing.T) {
 3:45-68 needsMouse: "group-hover:opacity-100" needs a mouse, so nobody sees this <button> on a phone or with the keyboard; add "pointer-coarse:opacity-100 focus-visible:opacity-100"
 4:11-23 noFocusOutline: "outline-none" hides the keyboard focus on this <a>; leave it out, since a click shows no outline anyway
 5:6-10 neverSticks: "sticky" in line 5 never sticks, because "overflow-hidden" keeps it to this <div>, which never scrolls; write "overflow-clip" in its place
+6:11-18 invalidValue: "w-[500]" has a value that browsers ignore, because 500 has no unit; did you mean "w-[500px]"?
+6:19-33 invalidValue: "h-[100vh-4rem]" has a value that browsers ignore, because they only calculate in calc(); did you mean "h-[calc(100vh-4rem)]"?
 `)
 }
 
@@ -464,6 +467,47 @@ source.sortClasses.go4wind: Sort all class names
 	want(c.repairs("page.html", text, "2:12-12"), "")
 	c.write("page.html", `<p class="flex p-2"></p>`)
 	want(c.repairs("page.html", text, "1:1-1", "source"), "")
+
+	// With lines of at most 20 characters
+	c = startEditor(t, Options{}, c.dir, allCapabilities, nil, 20)
+	text = "templ A() {\n\t<p class=\"flex p-2\"></p>\n\t<p class=\"p-2 flex\"></p>\n}\n"
+	c.open("a.templ", "templ", text)
+	want(c.repairs("a.templ", text, "2:13-13", "refactor"), `
+refactor.rewrite.sortClasses: Wrap the class names
+templ A() {
+	<p
+		class="
+			flex p-2
+		"></p>
+	<p class="p-2 flex"></p>
+}
+
+`)
+	want(c.repairs("a.templ", text, "3:13-13", "refactor"), `
+refactor.rewrite.sortClasses: Sort the class names
+templ A() {
+	<p class="flex p-2"></p>
+	<p
+		class="
+			flex p-2
+		"></p>
+}
+
+`)
+	want(c.repairs("a.templ", text, "1:1-1", "source"), `
+source.sortClasses.go4wind: Sort and wrap all class names
+templ A() {
+	<p
+		class="
+			flex p-2
+		"></p>
+	<p
+		class="
+			flex p-2
+		"></p>
+}
+
+`)
 }
 
 func TestEditorLevels(t *testing.T) {
