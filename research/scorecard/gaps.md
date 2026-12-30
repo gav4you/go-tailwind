@@ -311,16 +311,16 @@ What people need and Tailwind doesn't give them, and whether go4wind does. Made 
 
 ## Writing and sharing classes
 
-**12.5%.** How people write class names, keep them readable and change those of a component.
+**32.9%.** How people write class names, keep them readable and change those of a component.
 
-### Shorter to write: 0%
+### Shorter to write: 27.2%
 
 | What people need | Tailwind | go4wind | How | Counts | Work | Source |
 |---|---|---|---|---:|---|---|
 | Put several classes behind one variant | No | no | Known from UnoCSS as hover:(a b). The scanner and the check would have to read it | 3 | medium, switch | [discussion 8337](https://github.com/tailwindlabs/tailwindcss/discussions/8337), [unocss](https://github.com/unocss/unocss), 151 votes, 18,994 stars |
-| Break a long list into lines | No, its plugin for Prettier keeps one line | no | `go4wind sort -wrap 100` does it in class attributes and in `@apply`, with a new line for each group of variants, and `go4wind lsp -wrap 100` when the editor sorts. Built in [#278](https://github.com/gav4you/go-tailwind/pull/278), not merged yet | 3 | medium | [discussion 7763](https://github.com/tailwindlabs/tailwindcss/discussions/7763), [eslint-plugin-better-tailwindcss](https://github.com/schoero/eslint-plugin-better-tailwindcss), 170 votes, 883 stars |
 | Classes as attributes of their own | No | no | Known from UnoCSS | 3 | medium, switch | [discussion 5536](https://github.com/tailwindlabs/tailwindcss/discussions/5536), [unocss](https://github.com/unocss/unocss), 50 votes, 18,994 stars |
 | Write a prefix of your own, or have it added | A prefix has to look like tw: | no | A build can add it, and a tool can write it into the pages | 2 | medium, switch | [discussion 16046](https://github.com/tailwindlabs/tailwindcss/discussions/16046), [discussion 2598](https://github.com/tailwindlabs/tailwindcss/discussions/2598), 25 votes |
+| Break a long list into lines | No, its plugin for Prettier keeps one line | yes | `go4wind sort -wrap 100` does it in class attributes and in `@apply`, with a new line for each group of variants, and `go4wind lsp -wrap 100` when the editor sorts | 3 |  | [discussion 7763](https://github.com/tailwindlabs/tailwindcss/discussions/7763), [eslint-plugin-better-tailwindcss](https://github.com/schoero/eslint-plugin-better-tailwindcss), 170 votes, 883 stars |
 
 ### Classes of a component: 50%
 
@@ -416,7 +416,7 @@ What people need and Tailwind doesn't give them, and whether go4wind does. Made 
 
 ## Editors and AI assistants
 
-**59%.** Wishes for the tools around Tailwind, beyond the ones that it has.
+**62.5%.** Wishes for the tools around Tailwind, beyond the ones that it has.
 
 ### Editors: 50%
 
@@ -429,12 +429,12 @@ What people need and Tailwind doesn't give them, and whether go4wind does. Made 
 | Suggestions sorted by size, not by letters | By letters since version 4 | yes | `go4wind lsp`, with the names that projects use most before the others | 1 |  | [intellisense 1181](https://github.com/tailwindlabs/tailwindcss-intellisense/issues/1181), 13 votes |
 | Problems in the pages in the editor, for templ and Go | After some settings, and fewer problems | yes | A task that lists what `go4wind check` finds. `go4wind lsp` shows them while somebody types, without settings | 1 |  | [Q7](../questions/007-what-is-missing-in-editors-for-class-names-in.md) |
 
-### AI assistants: 86.3%
+### AI assistants: 100%
 
 | What people need | Tailwind | go4wind | How | Counts | Work | Source |
 |---|---|---|---|---:|---|---|
-| Skills or rules for assistants | Wished for | partly | The same short text, and a skill that they load by themselves, from `go4wind docs skill`. Built in [#285](https://github.com/gav4you/go-tailwind/pull/285), not merged yet | 3 | small | [general](https://github.com/tailwindlabs/tailwindcss/discussions/categories/general?discussions_q=is%3Aopen+sort%3Atop), [Q35](../questions/035-what-do-projects-tell-ai-assistants-about.md), 66 votes |
 | The documentation in one file | Wished for | yes | A short text for AGENTS.md. `go4wind docs` prints all pages in one text, or the part that is asked for, as they are for the version in use | 3 |  | [discussion 14677](https://github.com/tailwindlabs/tailwindcss/discussions/14677), [discussion 18256](https://github.com/tailwindlabs/tailwindcss/discussions/18256), 121 votes |
+| Skills or rules for assistants | Wished for | yes | The same short text, and a skill that they load by themselves, from `go4wind docs skill` | 3 |  | [general](https://github.com/tailwindlabs/tailwindcss/discussions/categories/general?discussions_q=is%3Aopen+sort%3Atop), [Q35](../questions/035-what-do-projects-tell-ai-assistants-about.md), 66 votes |
 | An assistant finds its own mistakes with one command | No | yes | go4wind check and -diff | 3 |  | [Q35](../questions/035-what-do-projects-tell-ai-assistants-about.md), 75 of 81 projects |
 | A server that assistants can ask about classes (MCP) | Wished for, for its paid components | yes | `go4wind mcp` says what a class does and whether it exists, finds classes for some CSS, shows the theme and checks files | 2 |  | [discussion 19737](https://github.com/tailwindlabs/tailwindcss/discussions/19737), 27 votes |
 
