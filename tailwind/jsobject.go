@@ -240,7 +240,7 @@ func (m *jsModule) functionNames(at jsread.Stmt, f *jsFunc) []string {
 		m.unsupported(at, "listing what an async generator function has")
 	case !f.hasPrototype():
 		return []string{"length", "name"}
-	case f.fn.Class || f.fn.Yields || m.strict(f.scope, f.fn):
+	case f.fn.Class || f.fn.Yields || f.m.strict(f.scope, f.fn):
 		return strictFunction
 	}
 	return sloppyFunction
@@ -748,6 +748,9 @@ func (m *jsModule) canDefine(at jsread.Node, v any, name string, desc any) (why 
 
 // defineAll is Object.defineProperties(v, descs).
 func (m *jsModule) defineAll(at jsread.Node, v, descs any) {
+	if !isAnyObject(v) || isNullish(descs) {
+		m.fail(at, "Object.defineProperties() needs an object and its properties")
+	}
 	m.copyEach(at, descs, func(name string, desc any) { m.define(at, v, name, desc) })
 }
 

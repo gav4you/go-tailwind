@@ -21,6 +21,7 @@ The owner merges, nobody else. All of them come from `main`.
 |---|---|---|---|
 | [#244](https://github.com/gav4you/go-tailwind/pull/244) | Reads and writes CSS as PostCSS 8.5.35 does | pass | The owner's merge |
 | [#245](https://github.com/gav4you/go-tailwind/pull/245) | Never empties the stylesheet while writing it | pass | The owner's merge |
+| [#257](https://github.com/gav4you/go-tailwind/pull/257) | Corrects what the random tests found in how configs load JSON files and packages | see there | The owner's merge |
 | [#246](https://github.com/gav4you/go-tailwind/pull/246) | Reads plugins that put marks of their own on CSS nodes | pass | The owner's merge |
 | [#252](https://github.com/gav4you/go-tailwind/pull/252) | Gives configs in `go4windjs` Node's `Buffer`, and more of Node | see there | The owner's merge |
 | [#248](https://github.com/gav4you/go-tailwind/pull/248) | Tailwind's corrections for version 4 that are not released yet | red on purpose | Tailwind's release after 4.3.5. Then [these steps](research/tailwind-next.md#on-the-day-of-the-release) |
@@ -59,13 +60,12 @@ They are ports, so start from Tailwind's repository at the tag of the version th
 
 ### 2. What the random tests found
 
-[Issue 243](https://github.com/gav4you/go-tailwind/issues/243) has what the nights of 26 and 27 December found, each with the command that shows it again. The night of 28 December found nothing. The most useful first:
+[Issue 243](https://github.com/gav4you/go-tailwind/issues/243) has what the nights of 26 and 27 December found, each with the command that shows it again. The night of 28 December found nothing. What they found in how configs are read and how their files load is corrected. The most useful of the rest first:
 
 1. **`go4wind check` crashes on the class `[a:0]/0`** with Tailwind 3. A build does not.
 2. **A stylesheet for Tailwind 4 that stops the build** with "Custom media query … is not defined", where Tailwind builds it. It takes a `@custom-media` inside a rule, so it is rare.
 3. **`go4windjs migrate`** writes another variant than the config had for some made-up plugins. The command compares the CSS before and after and says so. #246 corrects three of the seven that the first night found.
-4. **A config at which the reader of configs hung or crashed** (`FuzzReadConfig`). Nobody has looked at it yet.
-5. **Only other bytes, with the same look:** source maps, a comment in an attribute selector, SVG images, a data URL with a letter that doesn't belong there, and rules for very old browsers.
+4. **Only other bytes, with the same look:** source maps, a comment in an attribute selector, SVG images, a data URL with a letter that doesn't belong there, and rules for very old browsers.
 
 Besides, the script that makes random folders, `reference/tailwind4/trees.mjs`, stops at line 180 with the seed 16407. That ends the part "scanner" of the nightly run, without a difference in go4wind.
 

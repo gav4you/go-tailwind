@@ -46,7 +46,7 @@ Tailwind imports a plugin or a config with Node, and if that throws, once more w
 | | Node | jiti |
 |---|---|---|
 | `import "./a"` finds | only a file with that name | also `a.js`, `a.mjs`, `a.ts` and others, and the same in a folder `a` |
-| an import of JSON | needs `with { type: "json" }` | works |
+| an import of JSON | needs `with { type: "json" }` | works, and what the file has gets itself as its `default` if it has none. A number, a text or `true` alone is an error |
 | a name that the module does not export | an error, also for a type that TypeScript imports without `type` | `undefined` |
 | the default of an ES module without one | an error | all of its exports |
 | the default of a CommonJS module | all of `module.exports` | the same, but its `default` if jiti had to compile it, or if that is a function and the text of the file has `__esModule` |
@@ -58,7 +58,7 @@ jiti leaves to Node what it can: a file in CommonJS, with everything that this o
 
 `go4windjs/modules4.go` goes the same two ways. `internal/jsmodule` finds the files, for all three.
 
-Without an engine, `LoadModule` goes them too (`tailwind/jsreader.go`). First it reads the files as Node runs them. If every version of Node throws, it reads them as jiti does. But Node's versions differ in what they run. Where only some of them throw, it goes on with what Node and jiti agree on. They don't agree on `__esModule`, for example, or on the `default` of exports without one, or on whether two `require()` of a file give the same object. For these, and for a package with different files for the two, it returns a `*tailwind.UnsupportedError`. With `import * as colors from "tailwindcss/colors"`, only jiti finds `colors.red`. `LoadModule` reads `colors.red[500]`, because Node throws there and jiti runs the file. `colors.red` alone is undefined in Node, and an `UnsupportedError` here.
+Without an engine, `LoadModule` goes them too (`tailwind/jsreader.go`). First it reads the files as Node runs them. If every version of Node throws, it reads them as jiti does. But Node's versions differ in what they run. Where only some of them throw, it goes on with what Node and jiti agree on. They don't agree on `__esModule`, for example, or on the `default` of exports without one, or on whether two `require()` of a file give the same object. For these, for the text of everything that a file exports, and for a package with different files for the two, it returns a `*tailwind.UnsupportedError`. With `import * as colors from "tailwindcss/colors"`, only jiti finds `colors.red`. `LoadModule` reads `colors.red[500]`, because Node throws there and jiti runs the file. `colors.red` alone is undefined in Node, and an `UnsupportedError` here.
 
 ## How it is checked
 
