@@ -1,0 +1,13 @@
+{
+  "name": "go4wind-reference-webpack",
+  "private": true,
+  "description": "webpack and Rspack, for builds that watch",
+  "dependencies": {
+    "@rspack/core": "2.3.7",
+    "css-loader": "7.1.5",
+    "mini-css-extract-plugin": "2.10.2",
+    "postcss": "8.5.35",
+    "postcss-loader": "8.2.2",
+    "webpack": "5.114.5"
+  }
+}

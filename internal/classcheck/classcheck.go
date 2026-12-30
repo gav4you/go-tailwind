@@ -251,6 +251,8 @@ func (c *Checker) Judge(class string, others ...string) Finding {
 			// It is not known
 		} else if !ok {
 			f = c.withoutLead(class)
+		} else if c.lead != "" && c.known(name) { // tw:btn: the project's own classes have none
+			f = Finding{Likely: true, Suggestions: []string{name}}
 		} else {
 			f = c.judge(name)
 			f.Suggestions = c.withLead(f.Suggestions...)

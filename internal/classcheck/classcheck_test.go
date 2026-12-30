@@ -628,7 +628,9 @@ func TestPrefix(t *testing.T) {
 		tw-flx tw-flex
 		-tw-mt-13 -tw-mt-12 -tw-mt-14 -tw-mt-[3.25rem]
 		tw-p-13 tw-p-12 tw-p-14 tw-p-[3.25rem]
-		tw-card
+		tw-card card
+		hover_tw-card hover_card
+		-tw-card
 		!flex !tw-flex
 		hover_tw-flx hover_tw-flex
 		hovr_tw-flex hover_tw-flex

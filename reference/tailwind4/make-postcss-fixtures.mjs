@@ -138,6 +138,19 @@ if (parts) {
   const cases = []
   for (const c of CASES) cases.push((await compare(go4wind, c)).test)
 
+  // What the stylesheet names and is not there yet. Only ours says so, because then webpack builds again when it comes.
+  // Turbopack stops with an error if such a path is not in its root
+  const folder = write({ 'src/app.css': '', 'src/there/a.html': 'flex' })
+  const sources = '@import "tailwindcss";\n@source "../views";\n@source "../a/*.html";\n@source "./one.html";\n@source "./there";'
+  for (const [bundler, names] of [['webpack', ['a', 'src/one.html', 'views']], ['Turbopack', []]]) {
+    if (bundler === 'Turbopack') process.env.TURBOPACK = '1'
+    const { messages } = await postcss([go4wind({ base: folder })]).process(sources, { from: path.join(folder, 'src/app.css') })
+    const missing = messages.filter(({ type }) => type === 'missing-dependency').map(({ file }) => shortener(folder)(file))
+    check(`what is not there yet, with ${bundler}`, names, missing.sort())
+  }
+  delete process.env.TURBOPACK
+  fs.rmSync(folder, { recursive: true })
+
   // A Docker image for Node has no Go. Then the plugin runs the tool itself
   const { PATH } = process.env
   process.env.PATH = path.dirname(program)

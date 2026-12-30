@@ -241,7 +241,8 @@ func TestPrefix4(t *testing.T) {
 		tw:p-4.1 tw:p-4 tw:p-4.25
 		tw:flx! tw:flex!
 		tw-flex tw:flex
-		tw:card
+		tw:card card
+		tw:hover:card
 		hover:flex tw:hover:flex
 	`)
 	// Without the prefix, a class is another stylesheet's.

@@ -153,7 +153,7 @@ You get the files of the version in `go.mod`, wherever the module is. If you don
 
 - When there is no such file, the message says why, for example that no module in `go.mod` has such a path.
 - What Tailwind itself finds goes first: a package in `node_modules` by the same name, or for `@source` a folder next to your stylesheet.
-- Tailwind's extension for editors goes on without such a stylesheet, so it doesn't show the classes that need it.
+- Tailwind's extension for editors goes on without such a stylesheet, so it doesn't show the classes that need it. [`go4wind lsp`](editors.md), from version 1.2 on too, does.
 - Addresses in `url()` stay as the library wrote them, unless a [Node build](front-ends.md#in-a-node-build) rewrites them. So serve its fonts and pictures yourself.
 - `go mod tidy` takes a module out of `go.mod` when no Go file of yours imports a package of it.
 - With `vendor`, Go copies only the folders of packages that you import. `go4wind` takes other files from the module cache.

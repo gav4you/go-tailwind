@@ -174,36 +174,40 @@ func (c *Compiler) Tree() *Tree {
 	for i, file := range t.Files {
 		index[file] = i
 	}
-	var write func(nodes []*node) []*TreeNode
-	write = func(nodes []*node) []*TreeNode {
-		var out []*TreeNode
-		for _, n := range nodes {
-			to := &TreeNode{}
-			switch n.kind {
-			case ruleNode:
-				to.Type, to.Selector, to.Nodes = "rule", n.selector, write(n.nodes)
-			case atRuleNode:
-				to.Type, to.Name, to.Params, to.Nodes = "atrule", strings.TrimPrefix(n.name, "@"), n.params, write(n.nodes)
-			case declarationNode:
-				to.Type, to.Prop, to.Value, to.Important = "decl", n.property, n.value, n.important
-			case commentNode:
-				to.Type, to.Text = "comment", n.value
-			default: // it prints nothing either
-				continue
-			}
-			if n.src != nil {
-				i, ok := index[n.src.File]
-				if !ok {
-					i = len(t.Files)
-					index[n.src.File] = i
-					t.Files = append(t.Files, n.src.File)
-				}
-				to.Source = []int{i, n.src.Start, n.src.End}
-			}
-			out = append(out, to)
+	t.Nodes = treeOf(c.tree, func(file *File) int {
+		i, ok := index[file]
+		if !ok {
+			i = len(t.Files)
+			index[file] = i
+			t.Files = append(t.Files, file)
 		}
-		return out
-	}
-	t.Nodes = write(c.tree)
+		return i
+	})
 	return t
+}
+
+// treeOf returns nodes as PostCSS has them, with their places if index says which file is
+// which.
+func treeOf(nodes []*node, index func(*File) int) []*TreeNode {
+	var out []*TreeNode
+	for _, n := range nodes {
+		to := &TreeNode{}
+		switch n.kind {
+		case ruleNode:
+			to.Type, to.Selector, to.Nodes = "rule", n.selector, treeOf(n.nodes, index)
+		case atRuleNode:
+			to.Type, to.Name, to.Params, to.Nodes = "atrule", strings.TrimPrefix(n.name, "@"), n.params, treeOf(n.nodes, index)
+		case declarationNode:
+			to.Type, to.Prop, to.Value, to.Important = "decl", n.property, n.value, n.important
+		case commentNode:
+			to.Type, to.Text = "comment", n.value
+		default: // it prints nothing either
+			continue
+		}
+		if n.src != nil && index != nil {
+			to.Source = []int{index(n.src.File), n.src.Start, n.src.End}
+		}
+		out = append(out, to)
+	}
+	return out
 }
