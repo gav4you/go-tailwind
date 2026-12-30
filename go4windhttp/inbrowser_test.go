@@ -25,7 +25,8 @@ import (
 // the app changes, and looks whether the page is up to date after each step, or says why it
 // can't be. The steps are random: someone presses a link, sends a form or goes back, a template
 // changes, the stylesheet doesn't build, the app restarts. In half of the apps htmx or Turbo
-// puts the next page into the open one.
+// puts the next page into the open one. Before that it opens pages that are too wide for a phone,
+// and does what they say about it (wide_test.go).
 //
 // It runs only with a seed for the steps in LIVE_SEED, and with the packages of reference/.
 // reference/fuzz/hunt.mjs has it run every night. WEBDRIVER names the program that drives the
@@ -36,12 +37,13 @@ func TestLiveInBrowser(t *testing.T) {
 	if err != nil {
 		t.Skip("there is no seed in LIVE_SEED")
 	}
+	program := cmp.Or(os.Getenv("WEBDRIVER"), "chromedriver")
+	t.Run("wide pages", func(t *testing.T) { testWidePages(t, program, seed) })
 	for _, name := range boosts {
 		if _, err := os.Stat(boostFile(name)); err != nil {
 			t.Fatalf("%v. Run npm ci in reference/ first", err)
 		}
 	}
-	program := cmp.Or(os.Getenv("WEBDRIVER"), "chromedriver")
 	walks, windows := 40, 4
 	if isSafari(program) {
 		walks, windows = 20, 1 // it has only one at a time

@@ -287,6 +287,7 @@
     const places = [[view, view.scrollLeft, view.scrollTop]]; // where someone scrolled to
     const reach = new Map(); // how far each element reaches to the side, with all that is in it
     const index = new Map([[body, [...root.children].indexOf(body) + 1]]);
+    const loose = []; // what is absolute, and so can get out of a box that scrolls
     const measure = (e) => {
       const s = css(e), { left, right } = e.getBoundingClientRect();
       if (e.scrollLeft || e.scrollTop) places.push([e, e.scrollLeft, e.scrollTop]);
@@ -302,6 +303,7 @@
         far = Math.max(far, edge - (right - left) + e.clientLeft + e.scrollWidth);
       }
       if (s.position === 'fixed' || s.display === 'none') far = 0;
+      if (s.position === 'absolute') loose.push(e);
       reach.set(e, far);
       return far;
     };
@@ -319,28 +321,32 @@
       return view.scrollWidth - view.clientWidth;
     };
     const fits = (rules) => tooMuch(rules) < 2;
+    const partsOf = (e) => [...e.children].flatMap((c) => (css(c).display === 'contents' ? partsOf(c) : c));
     // Takes parts out of the page, all or all but one. In a long list these are all the others, and
     // the browser forgets how far their animations are, because everything else takes it seconds.
-    const away = (at, parts, one) => (parts.length > 30
-      ? rule(`${pathTo(at)} > :not(:nth-child(${index.get(one) ?? 0}))`, 'display: none')
-      : rule(parts.filter((c) => c !== one).map(pathTo).join(), 'position: fixed; inset: 0 auto auto 0; width: 0;' +
-        ' min-width: 0; height: 0; min-height: 0; margin: 0; padding: 0; border-width: 0; overflow: hidden;' +
-        ' transform: none; translate: none'));
+    const away = (parts, one) => [...new Set(parts.map((c) => c.parentElement))].map((at) => {
+      const some = parts.filter((c) => c.parentElement === at && c !== one);
+      return some.length > 30
+        ? rule(`${pathTo(at)} > :not(:nth-child(${index.get([...at.children].find((c) => c.contains(one))) ?? 0}))`, 'display: none')
+        : rule(some.map(pathTo).join(), 'position: fixed; inset: 0 auto auto 0; width: 0; min-width: 0; height: 0;' +
+          ' min-height: 0; margin: 0; padding: 0; border-width: 0; overflow: hidden; transform: none; translate: none');
+    }).join('');
+    const bare = (parts) => away(parts) + rule(pathTo(path[0]), 'min-height: 1px'); // without a height it would reach nowhere
+    const path = [body]; // from the inside outwards
+    let beside = ''; // what is away while one part is looked at
     try {
       // Goes down to the smallest part that is too wide while all beside it is away.
-      const path = [body]; // from the inside outwards
-      let beside = '', inside = '';
+      let inside = '';
       while (path[0].localName !== 'table' && !isLate()) {
-        const [at] = path;
-        const parts = [...at.children].flatMap((c) => (css(c).display === 'contents' ? [...c.children] : c));
+        const parts = partsOf(path[0]);
         const wide = parts.filter((c) => reach.get(c) > width + 1).sort((a, b) => reach.get(b) - reach.get(a));
-        const next = fits(beside + away(at, wide)) && wide.slice(0, 8).find((c) => !fits(beside + away(at, wide, c)));
+        const next = fits(beside + bare(wide)) && wide.slice(0, 8).find((c) => !fits(beside + away(wide, c)));
         if (!next) { // it is so by itself, or only all of them together are too wide
-          inside = away(at, parts);
+          inside = bare(parts);
           if (fits(beside + inside)) inside = '';
           break;
         }
-        beside += away(at, wide, next);
+        beside += away(wide, next);
         path.unshift(next);
       }
       if (isLate()) return '';
@@ -357,7 +363,9 @@
         }
         return [];
       };
-      const [best] = [...find(false).map((c) => [c.isBig ? -1 : tooMuch(c.rule) >> 1, c]).sort(([a], [b]) => a - b).map(([, c]) => c), ...find(true)];
+      const wide = view.scrollWidth - width;
+      const useful = (isLast) => find(isLast).map((c) => [tooMuch(c.rule), c]).filter(([now]) => now <= wide);
+      const [best] = [...useful(false).map(([now, c]) => [c.isFirst ? -1 : now >> 1, c]).sort(([a], [b]) => a - b), ...useful(true)].map(([, c]) => c);
       if (!best) return nameOf(path[0]) + (css(path[0]).position === 'absolute' ? '\n\nNothing makes room for it, because it is absolute.' : '');
       return `${nameOf(best.e)}\n\n${best.text} ${fits(best.rule) ? 'it fits.' : 'this part fits, but others are too wide as well.'}`;
     } finally {
@@ -382,17 +390,27 @@
         });
         const now = name || old.map((c) => c.replace(variants, '$&md:')).join(' ');
         const text = `With "${now}"${old.length ? ` in place of "${old.join(' ')}"` : ''}`;
-        if (now) list.push({ e, rule: rule(pathTo(e), style), text, isBig: false, isLast: false, ...more });
+        if (now) list.push({ e, rule: rule(pathTo(e), style), text, isFirst: false, isLast: false, ...more });
       };
-      const isLast = true;
+      const isFirst = true, isLast = true;
       const isCode = /^(pre|code)$/.test(e.localName);
-      if (s.overflowX !== 'visible' && s.position === 'static') add('position: relative', 'relative');
-      if (e.localName === 'table') add('display: block; overflow-x: auto', 'overflow-x-auto', '', { text: 'In a box with "overflow-x-auto"' });
-      if (e.localName === 'pre') add('overflow-x: auto', 'overflow-x-auto');
-      // Such as the room for a sidebar that a phone does not show.
-      for (const [name, utility] of [['margin', 'm[xlrse]?-(?!auto)'], ['padding', 'p[xlrse]?-']]) {
-        const isBig = parseFloat(s[`${name}Left`]) + parseFloat(s[`${name}Right`]) > width / 5;
-        if (isBig) add(`${name}-left: 0; ${name}-right: 0`, '', utility, { isBig });
+      if (s.overflowX !== 'visible' && s.position === 'static') add('position: relative', 'relative', '', { isFirst });
+      if (e.localName === 'table') {
+        // No box can come into the page for this, so the table is the box, with something in it that is as wide.
+        const box = `${loose.some((c) => e.contains(c) && !e.contains(c.offsetParent)) ? 'relative ' : ''}overflow-x-auto`;
+        tooMuch(beside);
+        add('', box, '', {
+          text: `In a box with "${box}"`,
+          rule: rule(`${pathTo(e)}::before`, `content: ""; display: block; width: ${e.offsetWidth}px`) +
+            rule(pathTo(e), 'display: block; overflow-x: auto; position: relative; width: auto; min-width: 0; max-width: none; margin: 0'),
+        });
+        tooMuch('');
+      }
+      if (e.localName === 'pre') add('overflow-x: auto', 'overflow-x-auto', 'overflow-x-');
+      for (const [name, utility] of [['margin', '-?m[xlrse]?-(?!auto)'], ['padding', 'p[xlrse]?-']]) {
+        const both = [parseFloat(s[`${name}Left`]), parseFloat(s[`${name}Right`])];
+        const isBig = both[0] + both[1] > width / 5; // such as the room for a sidebar that a phone does not show
+        if (isBig || Math.min(...both) < 0) add(`${name}-left: 0; ${name}-right: 0`, '', utility, { isFirst: isBig });
       }
       if (/flex/.test(s.display) && /^row/.test(s.flexDirection) && s.flexWrap === 'nowrap') {
         add('flex-wrap: wrap', 'flex-wrap', 'flex-nowrap$');
@@ -402,17 +420,21 @@
       if (isBox(s) && s.position !== 'absolute') {
         if (s.maxWidth !== '100%') add('max-width: 100%', 'max-w-full', 'max-w-');
         if (e.offsetWidth > width / 2 && !/^(img|picture|video|canvas|iframe|object|embed)$/.test(e.localName)) {
-          if (!/^(auto|0px)$/.test(s.minWidth)) add('min-width: 0', '', 'min-w-');
-          add('width: auto; min-width: 0', '', '(w|size|min-w)-');
+          if (!/^(auto|0px)$/.test(s.minWidth)) add('min-width: auto', '', 'min-w-');
+          add('width: auto; min-width: auto', '', '(w|size|min-w)-');
         }
       }
       if (!isCode) {
-        if (/nowrap|pre$/.test(s.whiteSpace)) add('white-space: normal', 'whitespace-normal', '(whitespace-|(text-nowrap|truncate)$)', { isLast });
+        if (e.classList.contains('truncate')) {
+          add('white-space: normal; overflow: visible', '', 'truncate$', { isLast });
+        } else if (/nowrap|pre$/.test(s.whiteSpace)) {
+          add('white-space: normal', 'whitespace-normal', '(whitespace-|text-nowrap$)', { isLast });
+        }
         add('overflow-wrap: break-word', 'break-words', '', { isLast });
         add('overflow-wrap: anywhere', 'wrap-anywhere', '', { isLast, text: 'With "wrap-anywhere", or "[overflow-wrap:anywhere]" in Tailwind 3,' });
       }
       if (isBox(s) && css(inner).position !== 'absolute' && (steps < 3 || /^(table|pre|code)$/.test(inner.localName))) {
-        add('overflow-x: auto', 'overflow-x-auto', '', { isLast });
+        add('overflow-x: auto', 'overflow-x-auto', 'overflow-x-', { isLast });
       }
       return list;
     }
@@ -422,8 +444,9 @@
   function nameOf(e) {
     const names = (e.getAttribute('class') ?? '').trim().replace(/\s+/g, ' ');
     const short = names.length > 100 ? names.slice(0, names.lastIndexOf(' ', 100)) + ' …' : names;
-    const tag = `<${e.localName}${e.id && ` id="${e.id}"`}${names && ` class="${short}"`}>`;
-    if (names || e.id || e === document.body) return tag;
+    const id = e.getAttribute('id'); // e.id can be a field of a form
+    const tag = `<${e.localName}${id ? ` id="${id}"` : ''}${names && ` class="${short}"`}>`;
+    if (names || id || e === document.body) return tag;
     const text = e.children.length ? '' : e.textContent.trim().replace(/\s+/g, ' ').slice(0, 40);
     return `${tag}${text && ` "${text}"`} in ${nameOf(e.parentElement)}`;
   }
