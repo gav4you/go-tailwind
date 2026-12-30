@@ -5,7 +5,7 @@
 //   node reference/npm/apps.mjs /tmp/npm /tmp/apps [names of apps, or none for all]
 //
 // MANAGER is npm (default), pnpm, yarn (version 1), yarn-pnp (version 4 without a node_modules
-// folder, with YARN as the path of its command) or bun. Yarn wants the packages of all systems. The folder /tmp/apps keeps what is installed,
+// folder, with YARN as the path of its command) or bun. The folder /tmp/apps keeps what is installed,
 // so a second run only builds. No package runs a script when it is installed. With RUNS=5 it
 // also measures the times.
 import { spawn } from 'node:child_process'
