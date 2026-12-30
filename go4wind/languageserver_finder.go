@@ -450,6 +450,7 @@ const (
 	needsMouse     = "needsMouse"
 	noFocus        = "noFocusOutline"
 	neverSticks    = "neverSticks"
+	smallOnPhones  = "smallOnPhones"
 	darkBySystem   = "darkMode"
 	unseenPage     = "pageNotScanned"
 	unknownApplied = "invalidApply"
@@ -491,6 +492,7 @@ func (p *checkedProject) problems(j *toLook, d *doc) (all []intellisense.Problem
 		find func(*checker) (findings, error)
 	}{
 		{needsPlugin, c.fields.problems}, {textNotCut, c.cuts.problems}, {needsMouse, c.hovers.problems}, {noFocus, c.tabs.problems}, {neverSticks, c.sticks.problems},
+		{smallOnPhones, c.smalls.problems},
 		{darkBySystem, func(c *checker) (findings, error) { f, err := c.themes.problems(c); return f, err }},
 	} {
 		if j.isOff(rule.code) {
@@ -505,6 +507,9 @@ func (p *checkedProject) problems(j *toLook, d *doc) (all []intellisense.Problem
 			q := intellisense.Problem{Start: start, End: endOf(d.src, start, one.Class), Code: rule.code, Message: one.Message}
 			for _, class := range one.Suggestions {
 				q.Repairs = append(q.Repairs, intellisense.ReplaceWith(q.Start, q.End, class))
+			}
+			if rule.code == smallOnPhones {
+				q.Repairs = append(q.Repairs, addViewport(d, start))
 			}
 			all = append(all, q)
 		}

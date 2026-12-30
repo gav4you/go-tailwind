@@ -171,6 +171,11 @@ type CheckResult struct {
 // button, a link or a field that nothing else brings out is reported, as in
 // <button class="opacity-0 group-hover:opacity-100">, because nobody sees it on a phone.
 //
+// A page is reported if a phone shows it 980 pixels wide and very small, because its <head>
+// lacks <meta name="viewport" content="width=device-width, initial-scale=1">. It has to have
+// classes for some screens, such as md:flex, or a stylesheet that other pages use with such
+// classes. Class is viewport.
+//
 // A button, a link or a field without a caret is reported too when nothing shows that the
 // keyboard is at it, because a class takes away the outline that browsers draw for that:
 // focus:outline-none, or with Tailwind 4 outline-none next to focus-visible:outline-2.
@@ -279,12 +284,16 @@ func checkLike(from *Builder, o Options, co CheckOptions) (res CheckResult, err 
 	if err != nil {
 		return res, err
 	}
+	small, err := c.smalls.problems(c)
+	if err != nil {
+		return res, err
+	}
 	unswitched, err := c.themes.problems(c)
 	if err != nil {
 		return res, err
 	}
 	more := findings{}
-	for _, of := range []findings{lost, bare, uncut, unseen, unmarked, unstuck, unswitched} {
+	for _, of := range []findings{lost, bare, uncut, unseen, unmarked, unstuck, small, unswitched} {
 		for file, problems := range of {
 			more[file] = append(more[file], problems...)
 		}
@@ -355,6 +364,7 @@ func (c *checker) startAnew() {
 	c.hovers = hovers{names: map[string]bool{}, seen: map[placed]bool{}, inFiles: inFiles{}}
 	c.tabs = tabs{names: map[string]bool{}, seen: map[placed]bool{}, inFiles: inFiles{}}
 	c.sticks = sticks{names: map[string]bool{}, seen: map[placed]bool{}, inFiles: inFiles{}}
+	c.smalls = smallPages{seen: map[spot]*smallPage{}, names: map[string]map[string]bool{}}
 	c.themes = themes{}
 	c.sources, c.causes = map[string]string{}, nil
 }
@@ -580,6 +590,7 @@ type checker struct {
 	hovers    hovers
 	tabs      tabs
 	sticks    sticks
+	smalls    smallPages
 	themes    themes
 	merger    func() *go4windmerge.Merger // for the classes of the whole project
 	boxed     struct {                    // the last file that a rule asked for
@@ -732,6 +743,7 @@ func (c *checker) look(d *doc) (all []atPlace, classes int) {
 	c.hovers.look(c, d)
 	c.tabs.look(c, d)
 	c.sticks.look(c, d)
+	c.smalls.look(c, d)
 	c.themes.look(c, d, lists)
 	exist, utilities := 0, 0
 	for _, l := range lists {
