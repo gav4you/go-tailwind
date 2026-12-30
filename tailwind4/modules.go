@@ -56,7 +56,16 @@ func readModule(path string, r ModuleRequest) (module Module, err error) {
 }
 
 func (r ModuleRequest) reader() *tailwind.JSReader {
-	return &tailwind.JSReader{ReadFile: r.ReadFile, Module: JSModule, Port: findPort}
+	return &tailwind.JSReader{ReadFile: r.ReadFile, Module: r.JSModule, Port: findPort}
+}
+
+// JSModule is what the function JSModule returns, for the version of Tailwind that the
+// project has.
+func (r ModuleRequest) JSModule(name string) (exports any, ok bool) {
+	if r.Tailwind3 && strings.HasPrefix(name, "tailwindcss/") {
+		return tailwind.JSModule(name)
+	}
+	return JSModule(name)
 }
 
 // readFile is r.ReadFile, or reads from the disk without it.

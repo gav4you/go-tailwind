@@ -123,7 +123,15 @@ func (ds *designSystem) applyVariantValues(theme *mergedTheme) {
 
 // addDarkVariant defines `dark:` as the config says.
 func (a *pluginAPI) addDarkVariant(warn func(string)) {
-	mode, selector := a.config.setting("darkMode"), any(".dark")
+	if variant := darkVariant(a.config.setting("darkMode"), warn); variant != nil {
+		a.addVariant("dark", variant)
+	}
+}
+
+// darkVariant returns what `dark:` is with a `darkMode`: a string, or a list of them. It is
+// nil if the config leaves it as it is.
+func darkVariant(mode any, warn func(string)) any {
+	selector := any(".dark")
 	if list, ok := mode.([]any); ok {
 		mode = nil
 		if len(list) > 0 {
@@ -136,11 +144,11 @@ func (a *pluginAPI) addDarkVariant(warn func(string)) {
 	switch mode {
 	case "selector":
 		s := jsString(selector)
-		a.addVariant("dark", "&:where("+s+", "+s+" *)")
+		return "&:where(" + s + ", " + s + " *)"
 	case "media":
-		a.addVariant("dark", "@media (prefers-color-scheme: dark)")
+		return "@media (prefers-color-scheme: dark)"
 	case "class":
-		a.addVariant("dark", "&:is("+jsString(selector)+" *)")
+		return "&:is(" + jsString(selector) + " *)"
 	case "variant":
 		if s, ok := selector.(string); ok {
 			selector = []any{s}
@@ -158,9 +166,10 @@ func (a *pluginAPI) addDarkVariant(warn func(string)) {
 			}
 		}
 		if valid && list != nil {
-			a.addVariant("dark", list)
+			return list
 		}
 	}
+	return nil
 }
 
 // applyContainer adds what a config says about `container` to that utility.
