@@ -502,6 +502,7 @@ func (c *checker) lookAtPages(all []*doc) error {
 			c.cuts.look(c, d)
 			c.hovers.look(c, d)
 			c.tabs.look(c, d)
+			c.sticks.look(c, d)
 		}
 	}
 	return nil

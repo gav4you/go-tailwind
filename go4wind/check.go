@@ -215,6 +215,7 @@ func Check(o Options, co CheckOptions) (res CheckResult, err error) {
 	c.cuts = cuts{names: map[string]bool{}, seen: map[placed]bool{}, inFiles: inFiles{}}
 	c.hovers = hovers{names: map[string]bool{}, seen: map[placed]bool{}, inFiles: inFiles{}}
 	c.tabs = tabs{names: map[string]bool{}, seen: map[placed]bool{}, inFiles: inFiles{}}
+	c.sticks = sticks{names: map[string]bool{}, seen: map[placed]bool{}, inFiles: inFiles{}}
 	c.sources = map[string]string{}
 	c.merger, c.selectors = sync.OnceValue(c.missing.newMerger), map[string][][]compound{}
 	c.forbid, c.allow = c.rules(co.Forbid), c.rules(co.Ignore)
@@ -273,12 +274,16 @@ func Check(o Options, co CheckOptions) (res CheckResult, err error) {
 	if err != nil {
 		return res, err
 	}
+	unstuck, err := c.sticks.problems(c)
+	if err != nil {
+		return res, err
+	}
 	unswitched, err := c.themes.problems(c)
 	if err != nil {
 		return res, err
 	}
 	more := findings{}
-	for _, of := range []findings{lost, bare, uncut, unseen, unmarked, unswitched} {
+	for _, of := range []findings{lost, bare, uncut, unseen, unmarked, unstuck, unswitched} {
 		for file, problems := range of {
 			more[file] = append(more[file], problems...)
 		}
@@ -528,6 +533,7 @@ type checker struct {
 	cuts      cuts
 	hovers    hovers
 	tabs      tabs
+	sticks    sticks
 	themes    themes
 	merger    func() *go4windmerge.Merger // for the classes of the whole project
 	boxed     struct {                    // the last file that a rule asked for
@@ -637,6 +643,7 @@ func (c *checker) check(d *doc) (problems []Problem, classes int) {
 	c.cuts.look(c, d)
 	c.hovers.look(c, d)
 	c.tabs.look(c, d)
+	c.sticks.look(c, d)
 	c.themes.look(c, d, lists)
 	exist, utilities := 0, 0
 	for _, l := range lists {
