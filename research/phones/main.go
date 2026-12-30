@@ -7,7 +7,8 @@
 //
 // The page says what it shows as soon as that changes. So this can measure how long the
 // phone takes to show an edit: while someone looks at the page, after the browser was in
-// the background, and after its connection died. And what a page says that is too wide.
+// the background, and after its connection died. And what a page says that is too wide, or that the
+// phone shows small.
 package main
 
 import (
@@ -305,6 +306,14 @@ func main() {
 	picture("wide")
 	edit()
 	until("and one that fits", 30*time.Second, func(s shown) bool { return current(s) && s.Notice == "" })
+	put("templates/home.html", strings.Replace(home, `<meta name="viewport" content="width=device-width">`, "", 1))
+	until("a page that it shows small", 30*time.Second, func(s shown) bool { return strings.Contains(s.Notice, "very small") })
+	s, _ = now()
+	fmt.Println(s.Notice)
+	time.Sleep(time.Second)
+	picture("small")
+	edit()
+	until("and one with the line", 30*time.Second, func(s shown) bool { return current(s) && s.Notice == "" })
 
 	for _, wait := range []time.Duration{5 * time.Second, 60 * time.Second} {
 		if p.leave == nil {
