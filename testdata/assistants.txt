@@ -568,6 +568,43 @@ text-flame { color: #ff3e00; }
 
 and 49 more: border-flame shadow-flame outline-flame ring-flame divide-flame fill-flame border-b-flame stroke-flame border-l-flame drop-shadow-flame border-t-flame accent-flame border-be-flame border-bs-flame border-e-flame border-r-flame border-s-flame border-x-flame border-y-flame caret-flame decoration-flame from-flame inset-ring-flame inset-shadow-flame mask-b-from-flame mask-b-to-flame mask-conic-from-flame mask-conic-to-flame mask-l-from-flame mask-l-to-flame mask-linear-from-flame mask-linear-to-flame mask-r-from-flame mask-r-to-flame mask-radial-from-flame mask-radial-to-flame mask-t-from-flame mask-t-to-flame mask-x-from-flame mask-x-to-flame mask-y-from-flame mask-y-to-flame placeholder-flame ring-offset-flame scrollbar-thumb-flame scrollbar-track-flame text-shadow-flame to-flame via-flame
 
+== Names with a number for each size ==
+-- app.css --
+@import "tailwindcss";
+@import "go4wind/extra.css";
+-- a.html --
+<p class="pb-safe rounded-inherit">
+>> find_classes {"query": "safe area", "limit": 8}
+pb-safe { padding-bottom: env(safe-area-inset-bottom); }
+px-safe { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
+py-safe { padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); }
+p-safe { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+mb-safe { margin-bottom: env(safe-area-inset-bottom); }
+mt-safe { margin-top: env(safe-area-inset-top); }
+mx-safe { margin-left: env(safe-area-inset-left); margin-right: env(safe-area-inset-right); }
+ml-safe { margin-left: env(safe-area-inset-left); }
+
+and 1441 more: px-safe-offset-* px-safe-or-* py-safe-offset-* py-safe-or-* p-safe-offset-* p-safe-or-* mb-safe-offset-* mb-safe-or-* mt-safe-offset-* mt-safe-or-* mx-safe-offset-* mx-safe-or-* ml-safe-offset-* ml-safe-or-* top-safe-offset-* top-safe-or-* my-safe-offset-* my-safe-or-* pt-safe-offset-* pt-safe-or-* bottom-safe-offset-* bottom-safe-or-* inset-safe-offset-* inset-safe-or-* inset-x-safe-offset-* inset-x-safe-or-* inset-y-safe-offset-* inset-y-safe-or-* left-safe-offset-* left-safe-or-* m-safe-offset-* m-safe-or-* mr-safe-offset-* mr-safe-or-* pb-safe-offset-* pb-safe-or-* pl-safe-offset-* pl-safe-or-* pr-safe-offset-* pr-safe-or-* right-safe-offset-* right-safe-or-* top-safe my-safe pt-safe bottom-safe inset-safe inset-x-safe inset-y-safe left-safe m-safe mr-safe pl-safe pr-safe right-safe
+
+>> find_classes {"query": "shadow-up", "limit": 3}
+shadow-up-2xs { --tw-shadow: 0 -1px rgb(0 0 0 / 0.05); }
+shadow-up-xs { --tw-shadow: 0 -1px 2px 0 rgb(0 0 0 / 0.05); }
+shadow-up-sm { --tw-shadow: 0 -1px 3px 0 rgb(0 0 0 / 0.1), 0 -1px 2px -1px rgb(0 0 0 / 0.1); }
+
+and 4 more: shadow-up-*
+
+>> find_classes {"query": "overscroll-behavior: contain; border-radius: inherit; padding-bottom: env(safe-area-inset-bottom)"}
+overscroll-contain rounded-inherit pb-safe
+
+overscroll-contain { overscroll-behavior: contain; }
+rounded-inherit { border-radius: inherit; }
+pb-safe { padding-bottom: env(safe-area-inset-bottom); }
+
+>> explain_classes {"classes": ["pb-safe-or-4", "clear-icon:hidden", "hover-none:opacity-100"]}
+pb-safe-or-4 { padding-bottom: max(env(safe-area-inset-bottom), 1rem /* 16px */); }
+clear-icon:hidden { &::-webkit-search-cancel-button { display: none; } }
+hover-none:opacity-100 { @media (hover: none) { opacity: 100%; } }
+
 == daisyUI ==
 -- app.css --
 @import "tailwindcss";

@@ -132,6 +132,9 @@ func (s *System) Find(words string, most int) Findings {
 	type match struct {
 		*entry
 		words, fit, used int
+		// late is 1 for one of many that the project has for the numbers, such as
+		// pb-safe-offset-4. It comes after those with a name, such as pt-safe.
+		late int
 	}
 	var matches []match
 	best := 1
@@ -151,11 +154,14 @@ func (s *System) Find(words string, most int) Findings {
 			if s.Used != nil {
 				m.used = s.Used(m.Name)
 			}
+			if (m.isExtra || m.ownValue != "") && isAmount(m.Name[strings.LastIndexByte(m.Name, '-')+1:]) {
+				m.late = 1
+			}
 			matches = append(matches, m)
 		}
 	}
 	slices.SortStableFunc(matches, func(a, b match) int {
-		return cmp.Or(b.fit-a.fit, b.used-a.used, cmp.Compare(b.score, a.score))
+		return cmp.Or(b.fit-a.fit, b.used-a.used, a.late-b.late, cmp.Compare(b.score, a.score))
 	})
 	found := make([]*entry, len(matches))
 	for i, m := range matches {
