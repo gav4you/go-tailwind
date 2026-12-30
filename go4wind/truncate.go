@@ -94,7 +94,7 @@ func (e laid) because(how growth) cause {
 // if the text isn't there.
 func (l *layout) causes(text *box, width float64) (all []cause, isHidden bool) {
 	chain, isHidden := l.chain(text, width)
-	if isHidden || chain[0].box != text || !chain[0].cuts() || chain[0].isFlex() || chain[0].isGrid() || chain[0].isTable() {
+	if isHidden || len(chain) == 0 || chain[0].box != text || !chain[0].cuts() || chain[0].isFlex() || chain[0].isGrid() || chain[0].isTable() {
 		return nil, isHidden
 	}
 	add := func(e laid, how growth) { all = append(all, e.because(how)) }
