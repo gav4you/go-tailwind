@@ -243,9 +243,11 @@ func heightOf(height, size string) string {
 func (s *System) expand(property, value string) (sets settings, written []string) {
 	property = strings.ToLower(property)
 	property = cmp.Or(olderNames[property], property)
-	values := s.asSet()
-	values.Pixels = false
-	value = strings.ReplaceAll(oneSpaced(strings.TrimSpace(values.Inlined(values.Inlined(value)))), ", ", ",")
+	value = remembered(s.inlined, value, func() string {
+		values := s.asSet()
+		values.Pixels = false
+		return strings.ReplaceAll(oneSpaced(strings.TrimSpace(values.Inlined(values.Inlined(value)))), ", ", ",")
+	})
 	for _, p := range s.split(property, value) {
 		set := setting{p.property, s.comparable(p.property, p.value)}
 		if other, ok := others[set]; ok {
@@ -271,12 +273,24 @@ var others = map[setting]setting{
 	{"font-weight", "bold"}: {"font-weight", "700"}, {"font-weight", "normal"}: {"font-weight", "400"},
 }
 
+// withHexes is a value with its colors as #ff0000.
+type withHexes struct {
+	value   string
+	isColor bool // and nothing else
+}
+
 // comparable writes a value in the same way as others that mean the same: sizes in pixels, times in
 // milliseconds and colors as #ff0000.
 func (s *System) comparable(property, value string) string {
-	value = hexed(mixed(strings.ToLower(value)), false)
-	if c, ok := ReadColor(value); ok {
-		return c.Hex()
+	is := remembered(s.hexes, value, func() withHexes {
+		value := hexed(mixed(strings.ToLower(value)), false)
+		if c, ok := ReadColor(value); ok {
+			return withHexes{c.Hex(), true}
+		}
+		return withHexes{value, false}
+	})
+	if value = is.value; is.isColor {
+		return value
 	}
 	if property == "content" && len(value) > 1 && value[0] == '\'' && !strings.Contains(value, `"`) {
 		value = `"` + value[1:len(value)-1] + `"`

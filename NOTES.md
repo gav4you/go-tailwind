@@ -1636,7 +1636,7 @@ Whole runs of `go4wind` on published Go projects, with their modules in the modu
 - **Only the project's files.** An assistant can be told to do something by a text that it reads. So a file counts as one of the project only if it is in the folder also after all links are followed, no question writes a file or runs something from the project, and the home folder and the root of the computer are not taken for a project.
 - **Tried on public projects** (30 December 2026): the same 16 questions in 896 folders of public Go projects, three servers at a time on 4 processors. None crashed. One project can't be loaded, because its config needs a file that its own build writes. These are the times in the middle:
   - 0.13 s until the server is ready, 0.05 s for the theme, 0.08 s to check the files of a page, and 0.11 s for all of a project.
-  - 0.3 s for the first search with Tailwind 3 and 1.2 s with Tailwind 4, because it takes all classes apart. Any other one takes 0.02 s.
+  - 0.3 s for the first search with Tailwind 3 and 0.7 s with Tailwind 4, because it takes all classes apart. Any other one takes 0.01 s.
   - The longest took 11 s, for the check of a project with 4,700 files and 370,000 words that could be a class. In five projects the theme took 3 to 7 s, because the code of a plugin makes the classes for 10,000 icons.
 - **Decided:**
   - Four questions. More would cost each conversation something, and make it harder to pick the right one. So `find_classes` takes CSS and words, and `show_theme` all parts of a theme.

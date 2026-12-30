@@ -174,20 +174,33 @@ func (v *Values) oneLine(nodes []*tailwind4.TreeNode) string {
 // plain is Inlined with calc() worked out in the values of the theme too, and with comments that
 // say all colors as #ff0000, the way in which designs have them.
 func (v *Values) plain(value string) string {
-	withoutPixels := *v
-	withoutPixels.Pixels = false
-	value = strings.ReplaceAll(value, ")var(", ") var(") // which is the same in CSS
-	value = withoutPixels.Inlined(oneSpaced(withoutPixels.Inlined(value)))
-	comments := colors(value, nearly)
-	if v.Pixels {
-		comments = append(comments, v.pixels(value)...)
-	}
-	if v.inUse != nil {
-		if is := v.inUse(value); is != "" {
-			comments = append(comments, comment{len(value), is})
+	return remembered(v.plains, value, func() string {
+		withoutPixels := *v
+		withoutPixels.Pixels = false
+		value := strings.ReplaceAll(value, ")var(", ") var(") // which is the same in CSS
+		value = withoutPixels.Inlined(oneSpaced(withoutPixels.Inlined(value)))
+		comments := colors(value, nearly)
+		if v.Pixels {
+			comments = append(comments, v.pixels(value)...)
+		}
+		if v.inUse != nil {
+			if is := v.inUse(value); is != "" {
+				comments = append(comments, comment{len(value), is})
+			}
+		}
+		return withComments(value, comments)
+	})
+}
+
+// remembered returns what a function makes of a value. If known is not nil, it asks only once.
+func remembered[T any](known map[string]T, value string, make func() T) T {
+	is, ok := known[value]
+	if !ok {
+		if is = make(); known != nil {
+			known[value] = is
 		}
 	}
-	return withComments(value, comments)
+	return is
 }
 
 // oneSpaced returns a value with one space in place of several, but not in strings.

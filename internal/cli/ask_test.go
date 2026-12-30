@@ -66,6 +66,7 @@ func TestQuestions(t *testing.T) {
 		stderr       string // a part of it
 	}{
 		{name: "one class", folder: "one", args: []string{"explain", "px-4"}, stdout: "px-4 { padding-inline: 20px; }\n"},
+		{name: "one with a shorter form", folder: "one", args: []string{"explain", "p-[20px]"}, stdout: "p-[20px] { padding: 20px; }\n  \"p-[20px]\" can be written as \"p-4\"\n"},
 		{
 			name: "several arguments", folder: "one", args: []string{"explain", "-mt-1 bg-brand", "nope", "-mt-px"},
 			stdout: "-mt-1 { margin-top: -5px; }\nbg-brand { background-color: #3f3cbb; }\nnope: there is no such class, neither in Tailwind CSS nor in the project's stylesheets\n-mt-px { margin-top: -1px; }\n\n" +
@@ -196,7 +197,7 @@ func TestQuestionsDocs(t *testing.T) {
 			t.Errorf("%s: status %d, got\n%s%s\nwant\n%s", m[1], status, got, stderr, want)
 		}
 	}
-	if want := []string{"explain", "explain", "explain", "find", "find", "theme", "theme"}; !slices.Equal(names, want) {
+	if want := []string{"explain", "explain", "explain", "explain", "find", "find", "theme", "theme"}; !slices.Equal(names, want) {
 		t.Errorf("found the examples %q, want %q", names, want)
 	}
 }
