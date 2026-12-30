@@ -22,13 +22,13 @@ import (
 // Only mistakes that can be nothing else are problems. A value that just isn't known here may
 // be new.
 
-// mistake is what is wrong with the value of a class.
-type mistake struct {
+// badValue is what is wrong with the value of a class.
+type badValue struct {
 	why   string
 	meant []string // the classes that it can stand for
 }
 
-func (m *mistake) finding() classcheck.Finding {
+func (m *badValue) finding() classcheck.Finding {
 	return classcheck.Finding{Likely: true, Reason: "has a value that browsers ignore, because " + m.why, Suggestions: m.meant}
 }
 
@@ -36,13 +36,13 @@ const hasNoUnit = " has no unit"
 
 // isRight reports whether there is no mistake in a file with this text: in React Native,
 // numbers need no unit.
-func (m *mistake) isRight(src string) bool {
+func (m *badValue) isRight(src string) bool {
 	return strings.HasSuffix(m.why, hasNoUnit) && strings.Contains(src, "react-native")
 }
 
 // Exists reports whether a class does something in a browser.
 func (c *checker) Exists(class string) bool {
-	return c.Checker.Exists(class) && c.mistakeIn(class) == nil
+	return c.Checker.Exists(class) && c.badValueOf(class) == nil
 }
 
 var (
@@ -53,23 +53,23 @@ var (
 	valueRe = lazyregexp.New(`^(?:([a-z@][a-z0-9-]*)-[\[(]([a-z-]+:)?(.*)[\])]|\[(-?[a-z][a-z-]*):(.*)\])(?:/[^\]]*)?$`)
 )
 
-// mistakeIn returns what is wrong with the value of a class that Tailwind makes CSS for, or
+// badValueOf returns what is wrong with the value of a class that Tailwind makes CSS for, or
 // nil.
-func (c *checker) mistakeIn(class string) *mistake {
+func (c *checker) badValueOf(class string) *badValue {
 	// This is asked for each class of each file
 	name := class[strings.LastIndexByte(class, ':')+1:]
 	if !strings.ContainsAny(name, ")]") && !(strings.ContainsAny(name, "0/") && wrongNameRe.MatchString(name)) {
 		return nil
 	}
-	m, isKnown := c.mistakes[class]
+	m, isKnown := c.badValues[class]
 	if !isKnown {
-		m = c.findMistake(class)
-		c.mistakes[class] = m
+		m = c.findBadValue(class)
+		c.badValues[class] = m
 	}
 	return m
 }
 
-func (c *checker) findMistake(class string) *mistake {
+func (c *checker) findBadValue(class string) *badValue {
 	_, names := c.Parts(class)
 	v := &valued{checker: c, class: class, name: names[len(names)-1]}
 	if m := valueRe.FindStringSubmatch(v.name); m != nil {
@@ -80,9 +80,9 @@ func (c *checker) findMistake(class string) *mistake {
 	if why == "" {
 		return nil
 	}
-	m := &mistake{why: why}
+	m := &badValue{why: why}
 	for _, s := range meant {
-		if s != class && c.Checker.Exists(s) && c.Has(s) && c.mistakeIn(s) == nil && c.isRead(s) && !slices.Contains(m.meant, s) {
+		if s != class && c.Checker.Exists(s) && c.Has(s) && c.badValueOf(s) == nil && c.isRead(s) && !slices.Contains(m.meant, s) {
 			m.meant = append(m.meant, s)
 		}
 	}
@@ -193,31 +193,31 @@ const (
 	color  = `(?:#[0-9a-f]{3,8}|(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color|color-mix|light-dark)\(.*\)|transparent|currentcolor|white|black)`
 
 	side        = `(?:top|right|bottom|left|(?:inline|block)-(?:start|end))`
-	sides       = `(?:top|right|bottom|left|(?:inline|block)(?:-(?:start|end))?)`
+	sideNames   = `(?:top|right|bottom|left|(?:inline|block)(?:-(?:start|end))?)`
 	size        = `(?:(?:min|max)-)?(?:width|height|inline-size|block-size)`
-	borderWidth = `border(?:-` + sides + `)?-width`
+	borderWidth = `border(?:-` + sideNames + `)?-width`
 	track       = `grid-(?:template|auto)-(?:rows|columns)`
 )
 
 // Properties by what they take. TestValueKinds asks Chrome about them.
 var (
 	// a length and no number but 0
-	lengthRe = lazyregexp.New(`^(?:` + size + `|(?:scroll-)?(?:margin|padding)(?:-` + sides + `)?|inset(?:-` + sides + `)?|top|right|bottom|left|(?:row-|column-)?gap|` + borderWidth +
+	lengthRe = lazyregexp.New(`^(?:` + size + `|(?:scroll-)?(?:margin|padding)(?:-` + sideNames + `)?|inset(?:-` + sideNames + `)?|top|right|bottom|left|(?:row-|column-)?gap|` + borderWidth +
 		`|border(?:-[a-z]+-[a-z]+)?-radius|border-spacing|flex-basis|font-size|letter-spacing|word-spacing|text-indent|vertical-align|outline-(?:width|offset)|text-underline-offset` +
 		`|text-decoration-thickness|translate|column-width|perspective|(?:background|mask)-(?:size|position)|object-position|(?:transform|perspective)-origin|(?:box|text)-shadow|` + track + `)$`)
 	// only one length
 	oneLengthRe = lazyregexp.New(`^(?:` + size + `|(?:scroll-)?(?:margin|padding)-` + side + `|inset-(?:inline|block)-(?:start|end)|top|right|bottom|left|(?:row|column)-gap|flex-basis|font-size` +
 		`|line-height|letter-spacing|word-spacing|text-indent|vertical-align|outline-(?:width|offset)|text-underline-offset|text-decoration-thickness|column-width|perspective)$`)
 	// nothing less than 0
-	positiveRe = lazyregexp.New(`^(?:` + size + `|(?:scroll-)?padding(?:-` + sides + `)?|(?:row-|column-)?gap|` + borderWidth + `|border(?:-[a-z]+-[a-z]+)?-radius|border-spacing|flex-basis|font-size` +
+	positiveRe = lazyregexp.New(`^(?:` + size + `|(?:scroll-)?padding(?:-` + sideNames + `)?|(?:row-|column-)?gap|` + borderWidth + `|border(?:-[a-z]+-[a-z]+)?-radius|border-spacing|flex-basis|font-size` +
 		`|line-height|outline-width|column-width|perspective|(?:background|mask)-size|` + track + `)$`)
 	// no percentages
-	noPercentRe = lazyregexp.New(`^(?:` + borderWidth + `|border-spacing|outline-(?:width|offset)|column-width|perspective|scroll-margin(?:-` + sides + `)?|(?:box|text)-shadow)$`)
+	noPercentRe = lazyregexp.New(`^(?:` + borderWidth + `|border-spacing|outline-(?:width|offset)|column-width|perspective|scroll-margin(?:-` + sideNames + `)?|(?:box|text)-shadow)$`)
 
 	timeRe       = lazyregexp.New(`^(?:transition|animation)-(?:duration|delay)$`)
 	durationRe   = lazyregexp.New(`^(?:transition|animation)(?:-duration)?$`)
 	angleRe      = lazyregexp.New(`^rotate$`)
-	colorRe      = lazyregexp.New(`^(?:(?:background-|border-(?:` + sides + `-)?|outline-|text-decoration-|caret-|accent-)?color|fill|stroke)$`)
+	colorRe      = lazyregexp.New(`^(?:(?:background-|border-(?:` + sideNames + `-)?|outline-|text-decoration-|caret-|accent-)?color|fill|stroke)$`)
 	hasColorsRe  = lazyregexp.New(`color$|^(?:background|(?:box|text)-shadow|border(?:-` + side + `)?|outline|fill|stroke|filter)$`)
 	functionsRe  = lazyregexp.New(`^(?:transform|(?:backdrop-)?filter)$`) // that take lengths and angles
 	namesRe      = lazyregexp.New(`^(?:transition-property|will-change)$`)

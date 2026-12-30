@@ -9,7 +9,7 @@ It gets old. Look at [the open pull requests](https://github.com/gav4you/go-tail
 - **The CSS is Tailwind's.** `main` writes the same bytes as Tailwind 4.3.5 and 3.4.19, the newest releases, for all but a few recorded cases, and every check of `main` passes. The random tests of each night find a rare difference now and then, see [below](#2-what-the-random-tests-found).
 - **Nothing is published yet.** Versions 1.0.0 and 1.1.0 are ready and wait for the owner. What `main` has beyond them is for 1.2.0.
 - **The goal since 27 December 2026** is everything that Tailwind has, and more. [The scorecard](research/scorecard/README.md) measures it, with an area for each kind of thing.
-- **In work:** [Tailwind's other tools](#1-tailwinds-other-tools), the area with the largest hole. `go4wind canonicalize` and `go4wind sort` are finished. The upgrade from version 3 to 4 is being built, and the language server for editors is begun.
+- **In work:** [Tailwind's other tools](#1-tailwinds-other-tools), the area with the largest hole. `go4wind canonicalize`, `go4wind sort` and `go4wind lsp`, the language server for editors, are finished. The upgrade from version 3 to 4 is being built. Beyond Tailwind's tools there are `go4wind mcp`, a server that AI assistants can ask about class names, and `go4wind docs`, which prints the documentation in one text for them.
 
 If you start now: look at which pull requests were merged since, and bring [the scorecard](research/scorecard/README.md#how-to-go-on) and this page up to date for each. Then go on with [what comes next](#what-comes-next).
 
@@ -32,10 +32,9 @@ The owner merges, nobody else. All of them come from `main`.
 
 ## What only the owner can do
 
-1. **Give the repository its name, `go4wind`.** Go can't install a version before that. [RELEASING.md](RELEASING.md#next-versions-100-and-110) has the rest.
-2. **Publish 1.0.0 and 1.1.0** with the button of the workflow `publish`. The name is the only thing that it still misses, tried on 27 December.
-3. **Turn on the website:** GitHub Pages, from the branch `website`. It has finished files only. The program that makes them is not in this repository, so ask the owner for it. The site needs a new build on the day of the release, because it says that the install commands start to work then.
-4. **Turn on private reports** of security problems, under Settings, which [SECURITY.md](SECURITY.md) asks for.
+1. **Publish 1.0.0 and 1.1.0** with the button of the workflow `publish`. Nothing is missing for it: the repository has its name, `go4wind`, since 30 December, and the workflow's own check passed on that day. [RELEASING.md](RELEASING.md#next-versions-100-and-110) has the steps.
+2. **Turn on the website:** GitHub Pages, from the branch `website`. It has finished files only. The program that makes them is not in this repository, so ask the owner for it. The site needs a new build on the day of the release, because it says that the install commands start to work then.
+3. **Turn on private reports** of security problems, under Settings, which [SECURITY.md](SECURITY.md) asks for.
 
 **Until both versions are out, leave the branch `research` as it is, and don't merge `main` into it.** GitHub lets a workflow tag a commit only as long as some branch has the same workflows as that commit. `main` has one more since 26 December, and `research` is a branch that still has the old ones. For the same reason nobody changes `.github/workflows` on `main` until then. After that, `node-builds.yml` needs `make-bun-fixtures.mjs` beside `make-webpack-fixtures.mjs`, in the job that runs Node and in the one that runs Bun.
 
@@ -45,14 +44,14 @@ The owner merges, nobody else. All of them come from `main`.
 
 ### 1. Tailwind's other tools
 
-They are at 19.5% on [the scorecard](research/scorecard/matching.md#tailwinds-other-tools). Each needs the ones before it:
+They are at 27.5% on [the scorecard](research/scorecard/matching.md#tailwinds-other-tools). Each needs the ones before it:
 
 | | Tailwind's own | Size of the original | State |
 |---|---|---:|---|
 | **Shorten class names,** as in `mt-2 mb-2` to `my-2` | `canonicalize-candidates.ts` and three helpers | 5,200 lines | Finished. "Shorter class names" in [tailwind4/NOTES.md](tailwind4/NOTES.md) says how it works, how it was compared and where it differs on purpose |
 | **Upgrade a project from version 3 to 4** | `packages/@tailwindcss-upgrade` | 6,000 lines | Begun on 28 December, on a branch that is not pushed yet. So ask the owner before you start with it. [Question 9](research/questions/009-which-changes-from-version-3-to-4-can-be.md) says where Tailwind's fails and what is safe |
 | **Sort class names** in files | prettier-plugin-tailwindcss | small | Finished. "Sorted class names" in [NOTES.md](NOTES.md#sorted-class-names) says how it works, how it was compared and which lists it leaves alone |
-| **A language server for editors** | @tailwindcss/language-server | 10,000 lines | In work since 29 December. `go4wind check` has a part of it, on the command line. [Question 7](research/questions/007-what-is-missing-in-editors-for-class-names-in.md) says what it has to do better |
+| **A language server for editors** | @tailwindcss/language-server | 10,000 lines | Finished. "The language server" in [NOTES.md](NOTES.md#the-language-server) says how it works, how it was compared and where it differs on purpose. Visual Studio Code needs an extension to start it, and there is none: that takes a little JavaScript, and an account of the owner at Microsoft's marketplace |
 | **Tailwind in the browser** | `packages/@tailwindcss-browser` | 340 lines | Open. go4wind runs there already, but is 3 MB to load, against 270 KB. [Question 67](research/questions/067-could-go4wind-run-in-the-browser-for-a-page-where.md) |
 
 They are ports, so start from Tailwind's repository at the tag of the version that `main` matches, `v4.3.5`. Three small things belong to them: the functions of the design system for other programs, the places of class names in a file, which are only inside go4wind today (`internal/classfind`), and how long each step of a build took (`DEBUG=tailwindcss`).

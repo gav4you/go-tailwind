@@ -1,8 +1,9 @@
 // Code generated from tailwindcss 3 src/util/colorNames.js (MIT). DO NOT EDIT.
 
-package tailwind
+package culori
 
-var namedColors = map[string][3]int{
+// Names are the colors that CSS has a name for, from 0 to 255.
+var Names = map[string][3]int{
 	"aliceblue":            {240, 248, 255},
 	"antiquewhite":         {250, 235, 215},
 	"aqua":                 {0, 255, 255},

@@ -304,14 +304,25 @@ var (
 // isOpened reports whether a script can open an element: it finds it by an attribute or by a
 // class of the project's own, or it takes the class away that hides something.
 func (e *hovered) isOpened(c *checker, l *layout) bool {
-	changes := toggleRe.FindAllStringSubmatch(e.src, -1)
 	return hookRe.MatchString(e.text) || slices.ContainsFunc(e.classes, func(w classfind.Word) bool {
 		if name, _, _ := strings.Cut(w.Text, "/"); !c.Has(w.Text) {
 			return name != "group" && name != "peer"
 		}
 		return slices.ContainsFunc(l.own[w.Text], setting.hides) &&
-			slices.ContainsFunc(changes, func(m []string) bool { return strings.Contains(m[1], w.Text) })
+			slices.ContainsFunc(e.toggles(), func(classes string) bool { return strings.Contains(classes, w.Text) })
 	})
+}
+
+// toggles returns the classes that scripts in a text add to elements and take away. It is
+// asked for the same text once for each element.
+func (d *doc) toggles() []string {
+	if d.toggled == nil {
+		d.toggled = []string{}
+		for _, m := range toggleRe.FindAllStringSubmatch(d.src, -1) {
+			d.toggled = append(d.toggled, m[1])
+		}
+	}
+	return d.toggled
 }
 
 // isForLarger reports whether an element is only there on screens larger than a phone's.

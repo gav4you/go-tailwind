@@ -415,6 +415,18 @@ func (c *Compiler) BuildOnly(classes []string) (css string, err error) {
 	return c.Build(classes)
 }
 
+// Forget has the next [Compiler.Build] make no rules for the class names of the ones before,
+// but for those that the stylesheet names itself.
+func (c *Compiler) Forget() {
+	c.candidates = orderedMap[string, struct{}]{}
+	for _, class := range c.inline {
+		if !c.ds.invalid[class] {
+			c.candidates.set(class, struct{}{})
+		}
+	}
+	c.changed, c.rules, c.built = true, -1, false
+}
+
 // update makes the rules for new class names, if there are any.
 func (c *Compiler) update(classes []string) {
 	changed, usesVariables := c.changed, false

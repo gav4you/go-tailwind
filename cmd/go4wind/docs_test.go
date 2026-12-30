@@ -1,6 +1,8 @@
 package main
 
 import (
+	"context"
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -320,8 +322,102 @@ import (
 		run(command)
 	}
 	run("go test .")
+	if about := "go tool go4wind docs"; !strings.Contains(text, "`"+about+"`") {
+		t.Errorf("the text doesn't name %s", about)
+	} else {
+		run(about)
+	}
 	save(t, filepath.Join(dir, "AGENTS.md"), text)
 	run(commands[2]) // fails if the stylesheet would be another one now
+}
+
+// TestDocsAssistantServer starts the server for AI assistants as the files for them say.
+func TestDocsAssistantServer(t *testing.T) {
+	type server struct {
+		Command string
+		Args    []string
+	}
+	var claude struct{ MCPServers map[string]server }
+	var code struct{ Servers map[string]server }
+	for part, to := range map[string]any{`"mcpServers"`: &claude, `"servers"`: &code} {
+		if err := json.Unmarshal([]byte(inDocs(t, "json", part)), to); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s := claude.MCPServers["go4wind"]
+	command := strings.Join(append([]string{s.Command}, s.Args...), " ")
+	if other := code.Servers["go4wind"]; command != strings.Join(append([]string{other.Command}, other.Args...), " ") {
+		t.Errorf("the files start %q and %q", s, other)
+	}
+	var args []string
+	for _, arg := range s.Args {
+		args = append(args, strconv.Quote(arg))
+	}
+	if got, want := inDocs(t, "toml", "[mcp_servers.go4wind]"), "[mcp_servers.go4wind]\ncommand = "+strconv.Quote(s.Command)+"\nargs = ["+strings.Join(args, ", ")+"]\n"; got != want {
+		t.Errorf("got\n%swant\n%s", got, want)
+	}
+	if text := read(t, "../../docs/assistants.md"); !strings.Contains(text, "\n    claude mcp add --scope project go4wind -- "+command+"\n") {
+		t.Errorf("the line for Claude Code doesn't end with %q", command)
+	}
+
+	dir := t.TempDir()
+	save(t, filepath.Join(dir, "go.mod"), goMod(t))
+	save(t, filepath.Join(dir, "input.css"), "@import \"tailwindcss\";\n@theme { --color-brand: #123456; }")
+	cmd := exec.Command(s.Command, s.Args...)
+	cmd.Dir = dir
+	cmd.Env = append(os.Environ(), "GOWORK=off")
+	cmd.Stdin = strings.NewReader(`{"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-11-25", "capabilities": {}, "clientInfo": {"name": "test", "version": "1"}}}
+{"jsonrpc": "2.0", "method": "notifications/initialized"}
+{"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "explain_classes", "arguments": {"classes": ["bg-brand"]}}}
+`)
+	out, err := cmd.Output()
+	if err != nil || !strings.Contains(string(out), "background-color: #123456") {
+		t.Errorf("%v\n%s", err, out)
+	}
+}
+
+// TestDocsCommand asks the command for all pages, in the order of the README, and for all
+// of their parts, by the names that GitHub gives them.
+func TestDocsCommand(t *testing.T) {
+	run := func(names ...string) string {
+		out, err := command(context.Background(), t.TempDir(), append([]string{"docs"}, names...)...).CombinedOutput()
+		if err != nil {
+			t.Errorf("%v\n%s", err, out)
+		}
+		return string(out)
+	}
+	list, all := run(), run("all")
+	files, err := filepath.Glob("../../docs/*.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	readme := read(t, "../../README.md")
+	rows := regexp.MustCompile(`(?m)^\| \[(.+?)\]\(docs/(.+?)\.md\) \|`).FindAllStringSubmatch(readme, -1)
+	if len(rows) != len(files) {
+		t.Errorf("the README has %d pages, and docs has %d", len(rows), len(files))
+	}
+	var parts []string
+	last := 0
+	for _, row := range rows {
+		page := read(t, "../../docs/"+row[2]+".md")
+		title, text, _ := strings.Cut(page, "\n")
+		if at := strings.Index(list, "\n\n"+row[2]+": "+strings.TrimPrefix(title, "# ")+"\n"); at < last {
+			t.Errorf("the page %s is not in its place in the list", row[2])
+		} else {
+			last = at
+		}
+		_, text, _ = strings.Cut(text, "(../README.md#documentation)\n")
+		if end := text[strings.LastIndex(strings.TrimSpace(text), "\n"):]; !strings.Contains(all, "\n\n"+title+"\n") || !strings.Contains(end, "](") && !strings.Contains(all, end) {
+			t.Errorf("the page %s is not in the text with all pages", row[2])
+		}
+		for part := range anchors(page) {
+			parts = append(parts, row[2]+"#"+part)
+		}
+	}
+	run(parts...) // fails if there is none with that name
+	if line := "    go get -tool github.com/gav4you/go4wind/cmd/go4wind@latest\n"; !strings.Contains(all, line) || !strings.Contains(readme, line) {
+		t.Errorf("the README and the text with all pages don't both have %q", line)
+	}
 }
 
 // TestDocsBaseStyles builds with the config that keeps Tailwind's base styles in a part of

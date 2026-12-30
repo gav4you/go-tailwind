@@ -65,6 +65,7 @@ type VariantOptions struct {
 	before       []string
 	noPrefix     bool // the config's prefix is not put before the classes in the selector
 	matchVariant bool
+	isValue      bool // it is another variant with one of its values
 }
 
 // VariantValue is what [VariantOptions.Sort] compares: in supports-[grid]/name,
@@ -721,7 +722,7 @@ func (a *PluginAPI) MatchVariant(name string, fn func(value any, modifier any, v
 		o := *opts
 		o.value = value
 		o.id = id
-		o.matchVariant = true
+		o.matchVariant, o.isValue = true, true
 		a.addVariantFns(vname, []variantFn{wrapUserVariant(func(v *VariantCtx) (string, []string, bool) {
 			return fn(value, v.api.args.modifier, v)
 		})}, &o)
