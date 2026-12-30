@@ -285,6 +285,9 @@ func testEdits(t *testing.T, test func(t *testing.T, o Options, both bool, edit 
 	}
 }
 
+// crashRe matches what guard makes of a mistake in the Go code. No input is refused like that.
+var crashRe = regexp.MustCompile(`nil map|runtime error|interface conversion`)
+
 // buildDiff says how a build differs from a clean one, or "". A Builder does not
 // look again for the reason why there are no classes when another file changes.
 func buildDiff(got Result, gotErr error, want Result, wantErr error) string {
@@ -299,6 +302,8 @@ func buildDiff(got Result, gotErr error, want Result, wantErr error) string {
 	switch {
 	case fmt.Sprint(gotErr) != fmt.Sprint(wantErr):
 		return fmt.Sprintf("error %v, want %v", gotErr, wantErr)
+	case crashRe.MatchString(fmt.Sprint(wantErr)):
+		return fmt.Sprintf("both crash: %v", wantErr)
 	case got.Version != want.Version || got.VersionReason != want.VersionReason:
 		return fmt.Sprintf("Tailwind %d (%s), want %d (%s)", got.Version, got.VersionReason, want.Version, want.VersionReason)
 	case wantErr != nil: // the rest is from the last one that built

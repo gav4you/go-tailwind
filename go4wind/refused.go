@@ -58,7 +58,7 @@ var (
 func (c *checker) badValueOf(class string) *badValue {
 	// This is asked for each class of each file
 	name := class[strings.LastIndexByte(class, ':')+1:]
-	if !strings.ContainsAny(name, ")]") && !(strings.ContainsAny(name, "0/") && wrongNameRe.MatchString(name)) {
+	if c.badValues == nil || !strings.ContainsAny(name, ")]") && !(strings.ContainsAny(name, "0/") && wrongNameRe.MatchString(name)) {
 		return nil
 	}
 	m, isKnown := c.badValues[class]

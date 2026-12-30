@@ -578,10 +578,10 @@ type checker struct {
 	styles    []style // of the whole project, once a rule needs them
 	trees     map[string][]*tailwind4.TreeNode
 	selectors map[string][][]compound
-	sources   map[string]string // the files that pages have a problem in
-	sheet     string            // the stylesheet without the classes of the pages
-	badValues map[string]*badValue
-	variables map[string]string // of the project's stylesheet, once setBy needs them
+	sources   map[string]string    // the files that pages have a problem in
+	sheet     string               // the stylesheet without the classes of the pages
+	badValues map[string]*badValue // by class, or nil where only the names count
+	variables map[string]string    // of the project's stylesheet, once setBy needs them
 
 	forbid, allow []rule
 
