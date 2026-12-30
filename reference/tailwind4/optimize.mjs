@@ -58,7 +58,7 @@ function optimizedFor(css, browsers) {
 export const recorded = (sheets) => runSurely(fileURLToPath(import.meta.url), sheets)
 
 const [, script, first, ...rest] = process.argv
-if (script?.endsWith('/optimize.mjs')) {
+if (script?.endsWith('optimize.mjs')) {
   if (first === 'answer') {
     console.warn = () => {}
     answer(({ css, next, older }) => {

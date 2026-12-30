@@ -96,7 +96,7 @@ export async function recordSourceMaps(records) {
   return { plain: results.map((r) => r?.plain ?? ''), optimized: results.map((r) => r?.optimized ?? '') }
 }
 
-if (process.argv[1]?.endsWith('/source-maps.mjs')) {
+if (process.argv[1]?.endsWith('source-maps.mjs')) {
   console.warn = () => {} // about CSS that is not valid
   // Of several imports with a mistake, Tailwind only waits for the first
   process.on('unhandledRejection', () => {})
