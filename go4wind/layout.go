@@ -839,7 +839,7 @@ func (s shape) set(prop, value, class string) {
 	switch prop {
 	case "inline-size", "min-inline-size", "max-inline-size":
 		prop = strings.Replace(prop, "inline-size", "width", 1)
-	case "block-size", "max-block-size":
+	case "block-size", "min-block-size", "max-block-size":
 		prop = strings.Replace(prop, "block-size", "height", 1)
 	case "overflow":
 		s["overflow-y"], s["overflow-y by"] = words[len(words)-1], class

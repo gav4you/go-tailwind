@@ -41,7 +41,7 @@ var (
 	// sideRe matches the classes that say where an element sticks, without their variants.
 	sideRe = lazyregexp.New(`^[-!]*\[?(?:top|bottom|left|right|start|end|inset)\b`)
 	// sideStyleRe matches a style attribute that can say it.
-	sideStyleRe = lazyregexp.New(`(?i)(?:^|[^-\w])(?:top|bottom|left|right|inset[-\w]*)\b["'`+"`"+`]?\s*:`)
+	sideStyleRe = lazyregexp.New(`(?i)(?:^|[^-\w])(?:top|bottom|left|right|inset[-\w]*)\b["'` + "`" + `]?\s*:`)
 	// scrollerRe matches those with which others stick inside an element.
 	scrollerRe = lazyregexp.New(`\boverflow\S*(?:hidden|auto|scroll)`)
 )
@@ -128,7 +128,7 @@ func (b *box) isInScroller() bool {
 var sticking = topic{
 	props: setOf(`display position float top bottom left right inset inset-block inset-block-start inset-block-end
 		inset-inline inset-inline-start inset-inline-end height max-height block-size max-block-size aspect-ratio
-		overflow overflow-x overflow-y overflow-inline overflow-block min-width
+		overflow overflow-x overflow-y overflow-inline overflow-block min-width min-height min-block-size
 		flex flex-grow flex-shrink flex-basis flex-flow flex-direction flex-wrap align-items align-self place-items place-self
 		grid grid-template grid-template-rows grid-auto-rows
 		columns column-count container container-type contain writing-mode zoom`),
@@ -144,7 +144,7 @@ var sticking = topic{
 		case "height", "max-height", "block-size", "max-block-size":
 			return widthKind(s.value) != widthAuto
 		}
-		return s.prop != "min-width"
+		return !strings.HasPrefix(s.prop, "min-")
 	},
 	applied: func(text string) []setting {
 		if stickyApplyRe.MatchString(text) {
@@ -305,13 +305,13 @@ func isOpen(chain []laid) bool {
 // isPartOfOpen reports whether the first of these elements, with a height of 100%, is at
 // least as high as all that is in it, because what it is a part of goes by what is in it. In
 // most places the 100% do nothing then, and in an item of a row they are the height of the
-// highest item. But in a column, something that scrolls gives way to what is next to it.
+// highest item. But in a column, one that can be lower than what is in it gives way to others.
 func isPartOfOpen(chain []laid) bool {
 	up := heightOf(chain)
 	if len(up) == 0 || up[0].isInTable() || !isOpen(up) {
 		return false
 	}
-	return !isItem(up) || !up[0].isFlex() || up[0].isRow() || !chain[0].isScroller()
+	return !isItem(up) || !up[0].isFlex() || up[0].isRow() || !chain[0].isScroller() && chain[0].is("min-height", "", "auto")
 }
 
 // heightOf returns the element whose height counts for one with 100%, and those around it.

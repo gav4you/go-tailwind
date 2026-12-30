@@ -157,6 +157,12 @@ type CheckResult struct {
 // lacks min-w-0. Such a problem is at the place of the element to change, and Class is the
 // class of the text.
 //
+// An element with sticky is reported if it never sticks. It sticks inside the nearest element
+// around it that scrolls, and <div class="overflow-hidden"> counts as one, although it is as
+// high as all that is in it. Such a problem is at the place of the outer element, and Class is
+// the class of the inner one. An element without a side to stick to, such as top-0, is
+// reported at its own place.
+//
 // With Tailwind 4, hover: and group-hover: are only for devices with a mouse or the like. A
 // button, a link or a field that nothing else brings out is reported, as in
 // <button class="opacity-0 group-hover:opacity-100">, because nobody sees it on a phone.
