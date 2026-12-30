@@ -31,6 +31,8 @@ If the front end's build should make the stylesheet instead, it can get it [from
 
 A front end that is built with Vite, Next.js, webpack or another tool that runs PostCSS can keep its build and get its Tailwind CSS from `go4wind`. A Go back end and a Node front end then share one config and one engine.
 
+This page is for a front end next to Go code, which has `go4wind` already. A project without Go gets it from npm, from version 1.2 on: [Node projects](node.md).
+
 `go4wind` writes the plugin for it, one small file without dependencies, which goes in the front end's folder. From version 1.2 on, `go4wind init` looks at your front end and says what to do there:
 
     $ go4wind init
@@ -103,7 +105,7 @@ Nothing else changes, neither the config nor the CSS files and components. The C
 - **Several packages in one repository,** such as apps that share the package `packages/ui`: the plugin goes to the config that names it. In a config for PostCSS, its path starts in the folder where the build runs. So if `apps/web` loads `packages/ui/postcss.config.mjs`, the plugin there is `[process.cwd() + '/../../packages/ui/go4wind.cjs']`. `go4wind init` finds this out, at the top of the repository and in the folder of an app.
 - **Yarn without `node_modules`,** which it calls [Plug'n'Play](https://yarnpkg.com/features/pnp): from version 1.2 on, `go4wind` finds the stylesheets, plugins and presets of packages in Yarn's zip files too, in these builds and as a command. It takes Yarn 3.2 or newer. There a shared package can name its components in its own stylesheet, as in `@source "./components";`, which Tailwind's own plugins pass over.
 - **TypeScript** finds no types in the files that end with `.cjs`. If it checks your `vite.config.ts` or `rsbuild.config.ts`, put `// @ts-expect-error` above the import.
-- **Another config file:** name it in the CSS with `@config`. With Tailwind 3 you can also do it in the plugin's options, `{ config: '../tailwind.config.js' }`. A whole config there, as in `tailwind(tailwindConfig)`, doesn't work, because `go4wind` reads the file itself.
+- **Another config file:** name it in the CSS with `@config`. With Tailwind 3 you can also do it in the plugin's options, `{ config: '../tailwind.config.js' }`. A whole config there, as in `tailwind(tailwindConfig)`, works only with [the package from npm](node.md), because `go4wind` reads the file itself.
 - **The options of Tailwind's own plugins** for version 4 are the same here: `optimize`, `base` except with Vite, and with PostCSS also `transformAssetUrls`. So the CSS is minified in production, unless you set `{ optimize: false }`.
 - **The version of Tailwind** in a PostCSS build is 4 if the front end's `package.json` asks for that. Otherwise it is the version of the [stylesheet](config.md#tailwind-3-or-4). Many stylesheets of components don't tell it, and get the one of `package.json` or of the Tailwind in `node_modules`. `{ command: ['go4wind', '-tailwind', '4'] }` sets it.
 - **What you can uninstall:** `tailwindcss`, and Tailwind's package for your build, such as `@tailwindcss/vite`. Tailwind's plugin for Prettier and its [extension for editors](check.md#in-an-editor) work without them. In four cases `tailwindcss` has to stay:
@@ -113,7 +115,7 @@ Nothing else changes, neither the config nor the CSS files and components. The C
   - The import is in the `<style>` of an Astro component, for the same reason.
 - **The version of `go4wind` in your `go.mod`:** run `go get -tool github.com/gav4you/go4wind/cmd/go4wind`, and write the file with `go tool go4wind` in the commands above. From version 1.2 on, the file runs that as well. If `go.mod` is not in a folder above the front end but beside it, write the file from the folder with `go.mod`: `go tool go4wind -vite-plugin -o ../web/go4wind.js`. To run it in another way, the plugins have an option: `{ command: ['go', 'tool', 'go4wind'] }` for example, which a file from version 1.1 needs. If webpack, Rspack or Parcel has a cache on the disk, delete it after an update of `go4wind`, because the stylesheet from before is still in it.
 - **A [config or plugin that runs code](config.md#configs-that-run-code):** run `go get -tool github.com/gav4you/go4wind/go4windjs/cmd/go4windjs@latest`, and write the file with `go tool go4windjs`.
-- **Other PostCSS plugins** stay as they are. `tailwindcss/nesting` is a part of the package `tailwindcss` 3: keep that installed for it, or use `postcss-nested` and write `@media screen(md)` instead of `@screen md` inside a rule.
+- **Other PostCSS plugins** stay as they are. In place of `tailwindcss/nesting`, which is a part of the package `tailwindcss` 3, the file has the same from version 1.2 on: `require('./go4wind.cjs').nesting()`, before the plugin itself. Where only a name can be, keep that package installed for it.
 - **Tests with Vitest:** Vitest 5 keeps a stylesheet on the disk until the file itself changes. So a test that looks at the CSS can get the classes of an earlier run. From version 1.2 on, the plugin for Vite prevents that. With PostCSS, set `test: { fsModuleCache: false }` in the config.
 - **A file from `go4wind` 1.0** builds only with Tailwind 3. Write it again for Tailwind 4.
 

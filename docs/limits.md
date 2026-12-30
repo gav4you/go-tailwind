@@ -17,7 +17,7 @@ It can't protect you from everything:
 
 - **What is in the stylesheet.** A stylesheet can import any text file that you can read, also outside of the project, and its text can end up in the result. On Linux that includes your environment, if a stylesheet for Tailwind 4 imports `/proc/self/environ`. A config or a plugin can do the same with JSON, SVG and stylesheets, and with the names of files. So look at the result before you publish it.
 - **Time and memory.** A project can use up all that there is, as it can with Tailwind. Where that matters, run `go4wind` with limits, such as in a container. For stylesheets that people send to your app, there is [a function with limits](go.md#for-texts-of-people-you-dont-know).
-- **Programs that do run code.** [`go4windjs`](config.md#configs-that-run-code) runs the config. Its engine can't write files, start programs or use the network, but the code can read all your files and the whole environment. A [Node build](front-ends.md#in-a-node-build) that gets its stylesheet from `go4wind` still runs the project's code itself.
+- **Programs that do run code.** The command [from npm](node.md) runs a config in Node if it can't read it, unless you start it with `GO4WIND_NODE= npx go4wind`. [`go4windjs`](config.md#configs-that-run-code) runs the config. Its engine can't write files, start programs or use the network, but the code can read all your files and the whole environment. A [Node build](front-ends.md#in-a-node-build) that gets its stylesheet from `go4wind` still runs the project's code itself.
 
 ## Known limits
 

@@ -70,9 +70,26 @@ They have the options of [the plugins in one file](front-ends.md#in-a-node-build
 These differ:
 
 - **A plugin that changes the theme while it runs,** as in `theme('colors').brand = 'red'`, changes a copy in Node. `go4wind` sees such a change only in the configs that it reads by itself. Set the value in the config instead.
-- **What Tailwind 3 has only for itself,** in `tailwindcss/lib`. What plugins and linters use most is there: the helpers in `lib/util` for colors, class names, shadows and paths, `lib/featureFlags`, `lib/lib/defaultExtractor`, `lib/public`, and `createContext` and `generateRules`. `twin.macro` and NativeWind use much more of it, so keep Tailwind's own package for them.
+- **What Tailwind 3 has only for itself,** in `tailwindcss/lib`. What plugins and linters use most is there: the helpers in `lib/util` for colors, class names, shadows and paths, `lib/featureFlags`, `lib/lib/defaultExtractor`, `lib/public`, `lib/cli/build`, and `createContext` and `generateRules`. So NativeWind works. `twin.macro` uses more of it, so keep Tailwind's own package for that one.
 - **TypeScript's namespaces and decorators** in a config, in versions of Node that can't run TypeScript by themselves.
-- **In the browser** nothing of this works. `resolveConfig` in a page needs Tailwind's own package, and so do StackBlitz and others that run Node there.
+- **In the browser** nothing of this works, because a page can't run a program. [This is what to do](#in-a-page) if yours asks Tailwind for something. StackBlitz and others that run Node in the browser need Tailwind's own packages.
+
+## In a page
+
+With Tailwind 3, some components read the theme, as in `resolveConfig(config).theme.colors.brand`. On a server that works: in Next.js, for example, in a component that runs there, also when it is built. In the browser there is no `go4wind`, so the build stops at it and says so. Let such a file take the function from Tailwind's own package, which you install under another name:
+
+    npm install tailwindcss-in-page@npm:tailwindcss@3
+
+```diff
+-import resolveConfig from 'tailwindcss/resolveConfig'
++import resolveConfig from 'tailwindcss-in-page/resolveConfig'
+```
+
+`tailwindcss/colors`, `tailwindcss/defaultTheme` and `tailwindcss/plugin` work in the browser as they are. With Tailwind 4 the theme is in CSS variables, so a page needs no function for it.
+
+A server that asks `go4wind` while it runs, and not only while it is built, needs the package there too. Put it into the `dependencies`, not the `devDependencies`. Next.js copies the files of a server with `output: 'standalone'` and on Vercel, but can't see this one. There, name it in `next.config.js`:
+
+    outputFileTracingIncludes: { '/*': ['./node_modules/go4wind/**', './node_modules/@go4wind/**'] }
 
 ## For your own programs
 
@@ -94,4 +111,4 @@ They have types and descriptions for your editor. The first call starts `go4wind
 
 There are programs for Linux (x64, arm64, arm, ia32, ppc64, riscv64 and s390x, with any C library), macOS, Windows, FreeBSD, OpenBSD and NetBSD (x64 and arm64). If npm leaves them out, as with `--omit=optional` or in a `node_modules` that comes from another system, the error says so. The variable `GO4WIND_BINARY` can name a program that you have built yourself.
 
-It is checked with npm, pnpm, Yarn 1 and 4 (also without `node_modules`) and Bun, and with Vite, Next.js, Nuxt, SvelteKit, Astro, React Router, VitePress, webpack, Rsbuild, Parcel, postcss-cli and the command, each against the same app with Tailwind's packages. The numbers are in [question 133](../research/questions/133-can-node-projects-use-go4wind-in-place-of-tailwind.md).
+It is checked with npm, pnpm, Yarn 1 and 4 (also without `node_modules`) and Bun, and with Vite, Next.js, Nuxt, SvelteKit, Astro, React Router, VitePress, webpack, Rsbuild, Parcel, postcss-cli and the command, each against the same app with Tailwind's packages. The plugin for Prettier, four linters, Tailwind's language server for editors, React Email and NativeWind say the same with both. The numbers are in [question 133](../research/questions/133-can-node-projects-use-go4wind-in-place-of-tailwind.md).

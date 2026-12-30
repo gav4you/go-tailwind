@@ -1,15 +1,16 @@
 # Where things stand
 
-As of **29 December 2026**. This page is for whoever goes on from here, person or agent, without having been part of it so far. It says what is finished, what waits for what, and what comes next. [AGENTS.md](AGENTS.md) says how work is done here.
+As of **30 December 2026**. This page is for whoever goes on from here, person or agent, without having been part of it so far. It says what is finished, what waits for what, and what comes next. [AGENTS.md](AGENTS.md) says how work is done here.
 
 It gets old. Look at [the open pull requests](https://github.com/gav4you/go-tailwind/pulls) and [issues](https://github.com/gav4you/go-tailwind/issues) first, and change this page in the same pull request that changes what it says.
 
 ## In short
 
-- **The CSS is Tailwind's.** `main` writes the same bytes as Tailwind 4.3.5 and 3.4.19, the newest releases, for all but a few recorded cases, and every check of `main` passes. The random tests of each night find a rare difference now and then, see [below](#2-what-the-random-tests-found).
+- **The CSS is Tailwind's.** `main` writes the same bytes as Tailwind 4.3.5 and 3.4.19, the newest releases, for all but a few recorded cases, and every check of `main` passes. The random tests of each night find a rare difference now and then, see [below](#3-what-the-random-tests-found).
 - **Nothing is published yet.** Versions 1.0.0 and 1.1.0 are ready and wait for the owner. What `main` has beyond them is for 1.2.0.
 - **The goal since 27 December 2026** is everything that Tailwind has, and more. [The scorecard](research/scorecard/README.md) measures it, with an area for each kind of thing.
 - **In work:** [Tailwind's other tools](#1-tailwinds-other-tools), the area with the largest hole. The first of them, `go4wind canonicalize`, is finished. The second, the upgrade from version 3 to 4, is being built.
+- **New: [Node projects](docs/node.md)** can use go4wind through packages for npm. They are built and tested, and [not published](RELEASING.md#the-packages-for-npm). [What is left](#2-node-projects).
 
 If you start now: look at which pull requests were merged since, and bring [the scorecard](research/scorecard/README.md#how-to-go-on) and this page up to date for each. Then go on with [what comes next](#what-comes-next).
 
@@ -34,7 +35,8 @@ The owner merges, nobody else. All of them come from `main`.
 1. **Give the repository its name, `go4wind`.** Go can't install a version before that. [RELEASING.md](RELEASING.md#next-versions-100-and-110) has the rest.
 2. **Publish 1.0.0 and 1.1.0** with the button of the workflow `publish`. The name is the only thing that it still misses, tried on 27 December.
 3. **Turn on the website:** GitHub Pages, from the branch `website`. It has finished files only. The program that makes them is not in this repository, so ask the owner for it. The site needs a new build on the day of the release, because it says that the install commands start to work then.
-4. **Turn on private reports** of security problems, under Settings, which [SECURITY.md](SECURITY.md) asks for.
+4. **Open an account on npm** with the organization `go4wind`, and [publish the packages for npm](RELEASING.md#the-packages-for-npm), after the release on GitHub that they belong to.
+5. **Turn on private reports** of security problems, under Settings, which [SECURITY.md](SECURITY.md) asks for.
 
 **Until both versions are out, leave the branch `research` as it is, and don't merge `main` into it.** GitHub lets a workflow tag a commit only as long as some branch has the same workflows as that commit. `main` has one more since 26 December, and `research` is a branch that still has the old ones.
 
@@ -56,7 +58,17 @@ They are at 12.6% on [the scorecard](research/scorecard/matching.md#tailwinds-ot
 
 They are ports, so start from Tailwind's repository at the tag of the version that `main` matches, `v4.3.5`. Three small things belong to them: the functions of the design system for other programs, the places of class names in a file, which are only inside go4wind today (`internal/classfind`), and how long each step of a build took (`DEBUG=tailwindcss`).
 
-### 2. What the random tests found
+### 2. Node projects
+
+The owner asked for them on 29 December 2026, as "the best measure" of go4wind, and with one rule: [Go does the work, everywhere](AGENTS.md#what-it-is-for). [NOTES.md](NOTES.md#packages-for-npm) says how they work and which scripts to run after a change, and [question 133](research/questions/133-can-node-projects-use-go4wind-in-place-of-tailwind.md) what was measured. Left to do, the most useful first:
+
+1. **Compare them on real projects,** with their own builds. So far it is 21 small apps, 11 programs and the recorded builds. Real projects have packages of their own to install and run their own code while they build, so ask the owner before that.
+2. **Tailwind's own tests of whole builds,** which are such apps too. The same question comes first.
+3. **`npx go4wind init`** still writes a plugin into a file, as it does next to Go code. In a project that got go4wind from npm, it should name the lines in `package.json` instead. The variable `GO4WIND_NPM` tells it.
+4. **Plugins that change the theme while they run.** go4wind doesn't see that when they run in Node. `tailwind.Twins` is the way to do it, and `changesTheme` in `internal/nodejs/recorded_test.go` has the 59 cases.
+5. **`resolveConfig` in a web page** needs [one other import](docs/node.md#in-a-page), because Go can't run there. The other way would be a part of Tailwind in JavaScript, which only the owner can decide.
+
+### 3. What the random tests found
 
 [Issue 243](https://github.com/gav4you/go-tailwind/issues/243) has what the nights of 26 and 27 December found, each with the command that shows it again. The night of 28 December found nothing. The most useful first:
 
@@ -68,13 +80,13 @@ They are ports, so start from Tailwind's repository at the tag of the version th
 
 Besides, the script that makes random folders, `reference/tailwind4/trees.mjs`, stops at line 180 with the seed 16407. That ends the part "scanner" of the nightly run, without a difference in go4wind.
 
-### 3. Known and not corrected
+### 4. Known and not corrected
 
 - **`go4wind check` can pass on one computer and fail in a fresh copy.** It takes the classes of a stylesheet that git ignores, such as a finished one in `out/`, as proof that a class has CSS. Try it with a class that only such a file has.
 - **A range in a pattern for the content,** such as `{1..3}`, [stops with an error](docs/limits.md) that says what to write.
 - `list.split()` of PostCSS before about 8.4.19 treats escapes outside of quotes in another way.
 
-### 4. After that
+### 5. After that
 
 The lowest areas of [the scorecard](research/scorecard/README.md#the-scores). On the side of beating Tailwind that is [new CSS without classes](research/scorecard/gaps.md#new-css-without-classes): 48 gaps, 39 of them small work, and the wish with the most votes of all.
 

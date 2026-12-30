@@ -1183,6 +1183,53 @@ Whole runs of `go4wind` on published Go projects, with their modules in the modu
   | after an edit of the stylesheet | 2.8 s | 1.6 s | 0.2 s | 0.6 s |
   | all other stylesheets | 62 in 1.8 s | 5.7 s | 200 in 0.4 s | 1.0 s |
 
+## Packages for npm
+
+[docs/node.md](docs/node.md) is for people. This is how it works, since December 2026. The owner's rule for it is in [AGENTS.md](AGENTS.md#what-it-is-for): Go does all the work, and what runs in Node hands over.
+
+    go run ./tools/npm -version 1.2.0 -systems host -o /tmp/npm     # the packages, as .tgz files
+    node reference/npm/registry.mjs /tmp/npm npm install go4wind    # installs them as if they were published
+
+**The packages.** `tools/npm` puts them together from `npm/` and from files that the command writes too, so there is one source for each. Its test requires that every file a package names is in it, that no package runs anything when it is installed, and that each call in JavaScript has its function in Go.
+
+- `go4wind` has the plugins, the command and the functions. The plugins are those of `go4wind -vite-plugin` and the like, cut in two, so that they share one program (`service.cjs`).
+- `@go4wind/linux-x64` and 16 others have the program for one system. They are `optionalDependencies` with `os` and `cpu`, as those of esbuild and of Tailwind's own `@tailwindcss/oxide`, so npm gets one of them. It is about 7 MB to download.
+- `@go4wind/tailwindcss` in versions 4.3.5 and 3.4.19, `@go4wind/vite`, `postcss`, `webpack`, `turbopack`, `cli`, `node` and `oxide` stand in for Tailwind's. An alias in `package.json` puts them under Tailwind's names, so everything finds them: `import plugin from 'tailwindcss/plugin'`, linters that look for `tailwindcss/package.json`, the extension for editors. Each has the version of Tailwind that it matches, because `peerDependencies` of other packages ask for that. npm takes a version only once. So whatever may need a correction belongs into `go4wind`, and the stand-ins only have names, types and data in them. That for version 3 brings PostCSS along, because plugins use it without naming it, as NativeWind does.
+
+**What was looked at first:** 1,701 packages on npm that name Tailwind, and what each loads from it ([question 133](research/questions/133-can-node-projects-use-go4wind-in-place-of-tailwind.md)). It is why the stand-in for version 3 has files such as `lib/util/flattenColorPalette`: they are Tailwind's inside, but 32 packages use that one. The functions in them are in Go (`tailwind/jsmodules.go`), except where they only are data.
+
+**How a program calls Go.** `go4wind -stdio` has requests with a `call` besides those for stylesheets (`go4wind/stdio_calls.go`), such as `compile`, `classOrder` or `resolveConfig`. What a call makes stays there under a number until the program releases it. A function that has to answer at once, as most of Tailwind's, waits for a worker with `Atomics.wait` (`sync.cjs`), because one thread of Node can't wait for its own streams. That costs about a quarter of a millisecond per call, so the design system asks ahead for whole lists. `testdata/node-calls.txt` has a conversation for each call.
+
+**Configs and plugins that are programs.** Without npm nothing changes: what [the reader](#config-without-node) can't read stops the build. The packages for npm set `GO4WIND_NODE` to the path of Node, and then `internal/nodejs` starts one Node for each stylesheet that needs it. The two talk in lines of JSON. An object goes over as its keys, a function as a number, and each side calls the other's functions while it waits for an answer.
+
+- The reader still comes first, because it is faster and makes no difference to the CSS. It finds out only when a class is made whether a function in a plugin needs something else, such as a variable of the environment. Then everything is loaded once more, in Node (`nodejs.Again`).
+- `tailwind.UnsupportedError` is what it goes by, so a mistake in a plugin is reported and not tried again.
+- go4wind's port of a plugin doesn't take the place of the project's own version when Node can run that.
+- Node can't run every file. TypeScript, imports without an extension and ES modules in older versions go through `load.cjs`, which asks Go to find the file and to compile it: `internal/jscompile` takes the types out and turns imports into calls, on the syntax tree that the reader has. Lines and columns stay where they are, so an error names the right place without a source map. Tailwind has the package jiti for this, with Babel inside.
+- PostCSS nodes go over as trees with their `raws`, and come back as such.
+- **What differs:** a plugin has a copy of the theme and the config. What it changes there after it got or gave them, go4wind doesn't see, and two calls of `theme('colors')` give equal objects but not the same one. The reader and `go4windjs` do this right. It is so in 59 of the recorded projects, all of them written to try exactly this (`changesTheme` in `internal/nodejs/recorded_test.go`), and in none of the plugins from npm. `tailwind.Twins` is how `go4windjs` keeps both sides the same, and could do it here.
+
+**In a bundler.** Turbopack keeps the CSS that a plugin made as long as the files and the variables of the environment stay the same that it asked for. It sees each `process.env.NAME`, so the plugin copies the environment without asking for each, and tells it the names that a config has asked for. Next.js also puts packages into the code of a server, where the program and the worker can't be found any more. `outside.cjs` loads the package from `node_modules` then, in a way that a bundler doesn't follow. In code for a browser it takes `browser.mjs` in its place, which stops the build with an error that says what to do. Otherwise the page would break when somebody opens it.
+
+**The checks.** After a change to any of this, run these. All of them compare with Tailwind's own packages, take a folder that keeps what they install, and let no package run a script while it is installed:
+
+| | What it compares | 30 December 2026 |
+|---|---|---|
+| `reference/npm/apps.mjs` | The CSS of 21 small apps, one for each tool. `RUNS=5` measures the time, `MANAGER=pnpm` and others try another package manager | all the same, also with pnpm, Yarn 1, Yarn 4 without `node_modules` and Bun |
+| `reference/npm/programs.mjs` | What 11 programs print that use Tailwind: Prettier, linters, the language server, React Email, NativeWind | all the same |
+| `reference/npm/calls.mjs` | The answers of each function for version 4: every class, variant and value of the theme | 118,772 of 118,778 the same. For the other 6 go4wind has Tailwind's next version |
+| `reference/npm/types.mjs` | The errors of TypeScript in a program that uses all types | none that Tailwind's packages don't have |
+| `reference/npm/link.mjs` | The recorded builds with their configs and plugins run in Node | 3,800 the same, 59 as said above |
+
+Tests in Go have the rest, without Node: the conversations, the compiler with 15,560 scripts, the helpers with what Tailwind's gave (`reference/make-helper-cases.cjs`), and rules inside of rules with 452 cases (`reference/make-nesting-fixtures.cjs`). Three more run when there is a Node: which files and variables a config depends on, the move to Node in the middle of a build, and the install itself.
+
+**What was decided against:**
+
+- One package with a script that downloads the program. pnpm runs no such scripts unless a project allows it, and they are what attacks on npm use.
+- An engine for JavaScript in the program, as in `go4windjs`. There is a Node anyway, and it is the one that the config was written for.
+- A copy of Tailwind's functions in JavaScript for web pages, such as `resolveConfig`. It would be a part of Tailwind that is not in Go. [What a page does instead](docs/node.md#in-a-page) is one other import.
+- `twin.macro`. It uses the inside of the compiler, such as `resolveMatches` and the list of all rules, which look different here.
+
 ## Class checker
 - **What it is:** `go4wind.Check` and [`go4wind check`](docs/check.md). `internal/classfind` finds the lists of classes in a file. `internal/classcheck` judges a name that makes no CSS. `go4wind/ownclasses.go` collects the classes a project has without Tailwind. `go4wind/check.go` puts them together, and `internal/cli/check.go` is the command, for `go4wind` and `go4windjs` alike.
 - **In GitHub's workflows** (`internal/cli/github.go`) each problem also goes to standard error as [a command for GitHub](https://github.com/actions/toolkit/blob/main/docs/commands.md), `::error file=…`, which shows it at its line in the pull request. Standard output stays as it is, because programs read it and version 1 keeps it. Of 7,985 problems in 449 public Go projects, 95% are not in Go files (branch `research`, question 105). Those in Go files are left out: 386 of 488 projects with a workflow use `setup-go`, which has GitHub look for `file.go:line:column:` by itself, and they would show twice. GitHub takes ten for each step. The command has the whole path, because a relative one starts in the repository's top folder, whatever `working-directory` is.

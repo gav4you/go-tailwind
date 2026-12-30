@@ -75,3 +75,54 @@ jobs:
       - run: $BUN make-webpack-fixtures.mjs
         working-directory: reference/tailwind4
         if: ${{ !cancelled() }}
+
+  npm:
+    # The packages for npm in place of Tailwind's own (NOTES.md, "Packages for npm")
+    name: Packages for npm
+    runs-on: ubuntu-latest
+    env:
+      PACKAGES: ${{ github.workspace }}/../packages
+      WORK: ${{ github.workspace }}/../work
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+          cache: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24 # with which the builds for link.mjs were recorded
+      - run: go run ./tools/npm -version 1.2.0 -systems host -o "$PACKAGES"
+      - run: node reference/npm/apps.mjs "$PACKAGES" "$WORK/apps"
+      - run: node reference/npm/programs.mjs "$PACKAGES" "$WORK/programs"
+        if: ${{ !cancelled() }}
+      - run: node reference/npm/types.mjs "$PACKAGES" "$WORK/types"
+        if: ${{ !cancelled() }}
+      - run: node reference/npm/link.mjs "$PACKAGES" "$WORK/link"
+        if: ${{ !cancelled() }}
+
+  install:
+    name: Install from npm, ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-24.04-arm]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+          cache: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: go run ./tools/npm -version 1.2.0 -systems host -o ../packages
+      - run: node reference/npm/install.mjs ../packages ../installed

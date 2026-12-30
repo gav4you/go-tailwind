@@ -154,5 +154,5 @@ The script sees all classes that the page has in the end. A build only sees the 
 
 - **You want each release of Tailwind on the day it comes out.** `go4wind` is a port of it, so new versions come here later.
 - **You want what many people have used for years.** `go4wind` is new.
-- **Your stylesheet belongs to a front end with Vite or Next.js, and no Go file has classes.** Node is there anyway, and Tailwind has a plugin for it.
-- **Your config or a plugin has to start a program or use the network.** It can't with `go4wind`, nor with the add-on [for configs that run code](config.md#configs-that-run-code).
+- **Your stylesheet belongs to a front end with Vite or Next.js, and no Go file has classes.** Node is there anyway, and Tailwind has a plugin for it. From version 1.2 on, `go4wind` is [on npm too](node.md), with fewer packages and the same CSS.
+- **Your config or a plugin has to start a program or use the network.** It can't with `go4wind`, nor with the add-on [for configs that run code](config.md#configs-that-run-code). In a project with Node, it can with [the package from npm](node.md).

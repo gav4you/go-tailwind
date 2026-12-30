@@ -67,6 +67,21 @@ If something goes wrong after the tags:
 - **A release on GitHub is missing.** The version is out anyway, and works with `go install`. Correct `release.yml` on `main`, and run the workflow `release` with the version as its tag and a tick at "Publish the release".
 - **A version has a mistake.** Never move the tag: Go's proxy keeps the first one, and everybody who gets the other sees an error. Release the next version.
 
+## The packages for npm
+
+[Node projects](docs/node.md) get go4wind from npm. **Nothing of it is there yet,** and the first time is the owner's: it takes an account on [npmjs.com](https://www.npmjs.com), and an organization with the name `go4wind` there, which is free of charge for public packages. The name `go4wind` was free on 30 December 2026.
+
+    go run ./tools/npm -version 1.2.0 -o /tmp/npm
+
+makes all 27 packages, with the programs for 17 systems. `/tmp/npm/order.txt` has them in the order in which they have to go up, each with its tag: `go4wind` after its programs, and then the packages that need it. For each line:
+
+    npm publish /tmp/npm/FILE --access public --tag TAG
+
+- **Publish them after the release on GitHub,** with the same version, because their pages lead there.
+- **A stand-in, such as `@go4wind/vite`, has the version of Tailwind.** npm takes each version once, for good. So publish it only when Tailwind has a new version, or when it is not there yet.
+- **Try them before,** as if they were published: `node reference/npm/registry.mjs /tmp/npm npm install go4wind`. [NOTES.md](NOTES.md#packages-for-npm) has the scripts that compare them with Tailwind's.
+- **Later a workflow can do it.** npm lets a workflow of a repository publish without a password, once the packages exist and the owner allows it in their settings. It then also shows from which commit a package was made.
+
 ## Between releases
 
 GitHub shows the documentation of `main`, and people install the latest release. So what the README tells them to type first has to work with that release, and what it doesn't have yet needs a "From version 1.2 on" where it is described. [A test](tools/api/docs_test.go) finds the options, commands and names of Go that lack this. It goes by the list from step 1, so that list has to be on `main` before anything for the next version is.
