@@ -11,6 +11,7 @@ import (
 	"math/rand/v2"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -668,7 +669,7 @@ func (w *walk) settle() error {
 		w.want = s.What
 	}
 	w.failed = w.failed || s.IsError
-	if s.Entry != "" {
+	if s.Entry != "" && !w.isInPlaceOfAnswer(s) {
 		w.pages[s.Entry] = w.want
 	}
 	a.change(func() {
@@ -676,6 +677,13 @@ func (w *walk) settle() error {
 		w.sent = a.sent
 	})
 	return nil
+}
+
+// isInPlaceOfAnswer returns whether the page at that address answers a form, and another one shows:
+// htmx leaves the page before in its place when it can't get the answer once more.
+func (w *walk) isInPlaceOfAnswer(s shown) bool {
+	address, err := url.Parse(s.Address)
+	return err == nil && w.app.boost != "" && strings.HasPrefix(w.pages[s.Entry], "POST ") && s.What != "GET "+address.Path
 }
 
 // isWrong says what is wrong with what the browser shows, or "".
@@ -717,7 +725,7 @@ func (w *walk) isWrong(s shown, waited time.Duration) string {
 		return "" // it follows when it shows again
 	}
 	isNew := s.Version == strconv.Itoa(a.version)
-	isAnswer := strings.HasPrefix(s.What, "POST ")
+	isAnswer := strings.HasPrefix(s.What, "POST ") || w.isInPlaceOfAnswer(s)
 	says := func(text string) bool { return strings.Contains(s.Notice, text) }
 	switch {
 	case a.broken && (says("the app now answers") || w.failure != nil && says(w.failure.Error())):
