@@ -48,6 +48,10 @@ A stylesheet for Tailwind 4 has its config in it:
 - The files `daisyui.mjs` and `daisyui-theme.mjs`, which projects without Node download, work as well: `@plugin "./daisyui.mjs"` uses the daisyUI that is part of go4wind. From version 1.2 on, it uses the file if that has [another version](#another-version-of-a-plugin). The files don't even have to be there, but then there is a warning. If they are there, add `@source not "./daisyui{,*}.mjs";`. Otherwise all the class names in them count as used, as with Tailwind's own command, and a page with one button gets 355 KB of CSS in place of 22.
 - `@plugin` and `@config` can also name a package, or a file in JavaScript, TypeScript or JSON, if it is [plain enough to read](#what-it-reads-in-a-javascript-or-typescript-config). The plugin of [Flowbite](https://flowbite.com) is: `@plugin "flowbite/plugin"` when it is installed, or `@plugin "./flowbite.js"` with a copy of its `plugin.js` in the project. One that runs more code stops with an error. [`go4windjs`](#configs-that-run-code) builds with those.
 - From version 1.2 on, `@import "go4wind/extra.css";` below Tailwind's import switches on [more classes](extra-classes.md), for CSS that Tailwind has no class for: `rounded-inherit`, `pb-safe` for the bar of a phone, `spin-button-none` for a number field without arrows.
+- From version 1.2 on, `@import "go4wind/typography.css";` has [a look for long texts](typography.md), with the classes of Tailwind's typography plugin and made for version 4.
+- From version 1.2 on, `@import "go4wind/theme.css";` lets [the theme](themes.md) do more than Tailwind's, such as leave out classes that nobody should use.
+- From version 1.2 on, `@import "go4wind/fixes.css";` [corrects 43 mistakes of Tailwind](fixes.md) that people have reported and that its newest release still has.
+- From version 1.2 on, `@scope (.app) { @import "go4wind/preflight.css"; }` keeps Tailwind's base styles to [a part of the page](#base-styles-for-a-part-of-the-page).
 - For production, `-minify` makes the file small. It also rewrites nesting and other new CSS for all browsers that Tailwind supports, with vendor prefixes. `-optimize` only does the rewriting, for a stylesheet that is [in git](go.md#publish-the-stylesheet-or-not). Both match the same options of Tailwind's own command.
 
 ## Config for Tailwind 3
@@ -126,7 +130,7 @@ These are part of go4wind and don't have to be installed. They are used when the
 | `@tailwindcss/container-queries` | 0.1.1 |
 | `@tailwindcss/forms` | 0.5.11 |
 | `@tailwindcss/line-clamp` | 0.4.4, but you can take it out of the config: Tailwind has had it built in since 3.3 |
-| `@tailwindcss/typography` | 0.5.20 |
+| `@tailwindcss/typography` | 0.5.20. From version 1.2 on, Tailwind 4 can have [a stylesheet](typography.md) in its place |
 | `daisyui` | 4.12.24, the one for Tailwind 3 ([Tailwind 4](#tailwind-4) has 5.8.3) |
 | `flowbite/plugin` | 2.5.2, or whichever version is installed |
 | `tailwind-scrollbar` | 3.1.0 |
@@ -162,7 +166,32 @@ Let a plugin for icons draw only those that your pages have. `addDynamicIconSele
 
 ### Base styles for a part of the page
 
-Tailwind's base styles are for the whole page. Next to other styles, or in a page that isn't yours, they should often stay in one part of it. From version 1.2 on, `go4wind` builds with [tailwindcss-scoped-preflight](https://github.com/Roman86/tailwindcss-scoped-preflight), a plugin for that, with Tailwind 3 and 4. With Tailwind 3 a plugin in the config can do it as well. The file with the base styles is a part of go4wind, so nothing has to be installed:
+Tailwind's base styles are for the whole page. Next to other styles, or in a page that isn't yours, they should often stay in one part of it. From version 1.2 on, a stylesheet for Tailwind 4 can say which part that is:
+
+```css
+@import "tailwindcss";
+@scope (.app) {
+  @import "go4wind/preflight.css";
+}
+```
+
+An element with the class `app` and all that is in it gets the base styles. The rest of the page stays as it was, because `@import "tailwindcss"` leaves them out then. Tailwind's classes work everywhere, inside and outside.
+
+| The base styles are for | What to write |
+|---|---|
+| One part of the page, or several | `@scope (.app)`, `@scope (.app, #menu)` |
+| That, but not for a text from an editor in it | `@scope (.app) to (.text)` |
+| All of the page but one part | `@scope to (.old)` |
+| The same, and for something new in the old part | `@scope (:root, .app) to (.old)` |
+
+- **All browsers that Tailwind is for** understand it. `go4wind` writes plain selectors, such as `h1:where(.app, .app *)`, which are no stronger than Tailwind's own. So a class still wins against them.
+- **The font and the line height** of the page are on the element with the class `app` now. What is in it gets them from there, also the text in `.text`.
+- **What a script puts at the end of the `<body>`,** such as a dialog or a menu, isn't in that part. Give it the class too.
+- **With [the corrections of Tailwind's mistakes](fixes.md)** that part gets the corrected base styles.
+- **`@tailwindcss/forms`** has base styles of its own. With `@plugin "@tailwindcss/forms" { strategy: "class"; }` only fields with a class such as `form-input` get them.
+- **Other tools:** npm's Tailwind stops at the import, and so does its plugin for Prettier. Tailwind's extension for Visual Studio Code goes on offering all classes.
+
+`go4wind` also builds with [tailwindcss-scoped-preflight](https://github.com/Roman86/tailwindcss-scoped-preflight), a plugin for this, with Tailwind 3 and 4. And with Tailwind 3, a plugin in the config can do it. The file with the base styles is a part of go4wind, so nothing has to be installed:
 
 ```js
 const fs = require('fs')
@@ -210,9 +239,9 @@ In a layer, the classes win:
 
 Put rules for elements into `base` and those for your own classes into `components`. Do so with all of them at once, because `a { … }` in no layer also wins against `.button` in one. For a stylesheet that you import, write `@import "./more.css" layer(components);`. Tailwind already sets the margins and the padding of all elements to 0, so the rule for `*` can go.
 
-If daisyUI has the class too, its own rule would win against yours in `components`. So write `@layer utilities.own { .card { padding: 1rem; } }`: there your rule wins against daisyUI's, and `p-8` still wins against yours.
+If daisyUI has the class too, its own rule would win against yours in `components`. So write `@layer utilities.own { .card { padding: 1rem; } }`: there your rule wins against daisyUI's, and `p-8` still wins against yours. With [`@import "go4wind/fixes.css";`](fixes.md) from version 1.2 on you don't need that, because daisyUI's rules are in `components` then too, in front of yours.
 
-From version 1.2 on, [`go4wind check`](check.md) names the rules in no layer that take the effect from a class on your pages, and the layer for each. A build warns when a rule for `*` does it. A stylesheet that your pages link besides this one wins in the same way, and the check doesn't look at that one.
+From version 1.2 on, [`go4wind check`](check.md) names the rules in no layer that take the effect from a class on your pages, and the layer for each. A build warns when a rule for `*` does it. A stylesheet that your pages link besides this one wins in the same way, and the check doesn't look at that one. [This is what to do](#next-to-another-stylesheet).
 
 When `@apply` names a class that doesn't exist, the message says what the class needs: a color in the theme, a plugin, another name, or `@utility`:
 
@@ -223,3 +252,80 @@ It can also `@import` other CSS files, and packages from `node_modules`. Their s
 Put the `@import url("https://…")` of a font at the top, above `@import "tailwindcss"` or `@tailwind base`. Browsers pass over it when other rules come before it. `go4wind` warns about that, with Tailwind 4 from version 1.2 on.
 
 End each `@import` with a semicolon. Without one, it goes on with the rule after it, and browsers pass over all that it imports. After `@import "tailwindcss"` that is all of Tailwind's CSS, so the page has no styles. From version 1.2 on, `go4wind` warns about that too, also with Tailwind 3.
+
+## Common surprises with Tailwind 4
+
+People have reported these to Tailwind. `go4wind` writes the same CSS, so they are the same here. One line in your stylesheet, below `@import "tailwindcss";`, turns each of them around, and the classes on an element still win against it:
+
+| What you see | What to write |
+|---|---|
+| A `<dialog>` opens in the upper left corner | `@layer base { dialog { margin: auto; } }` |
+| Text fields are see-through, so they aren't white on a colored page | `@layer base { input, select, textarea { background-color: revert; } }` |
+| A web component, here `<my-box>`, has no margin, padding or border, although it sets them with `:host` | `@layer base { my-box { margin: revert-layer; padding: revert-layer; border: revert-layer; } }` |
+| `hover:` does nothing on some laptops that can also be a tablet, although they have a mouse | `@custom-variant hover (&:hover);` |
+
+- **Something with `popover`** opens in the corner too. Give it `m-auto` if it belongs in the middle.
+- **`background-color: revert`** is the browser's own color for each kind of field, as with Tailwind 3. On a page with `color-scheme: dark` it is a dark one. An `<input type="submit">` gets the browser's gray, unless it has a class such as `bg-white`.
+- **On a phone,** the styles of `hover:` stay after a tap with that last line, until the next one.
+
+From version 1.2 on, one line does all of this: [`@import "go4wind/fixes.css";`](fixes.md) corrects these four and 39 more mistakes of Tailwind. Its `hover:` works on all large screens, and on phones it stays as it is.
+
+[Tailwind's guide](https://tailwindcss.com/docs/upgrade-guide) has most of what else is different from version 3.
+
+## Next to another stylesheet
+
+Tailwind 4's classes are all in a layer, and every rule in no layer wins against them. So they lose against another stylesheet that your pages load, such as Bootstrap, Pico or an older one of your own: next to Pico, `text-white` has no effect on a link, and `mb-8` none on a paragraph. Load that stylesheet in a layer too, in place of its `<link>`:
+
+```html
+<style>
+  @layer properties, theme, base, old, components, utilities;
+  @import url("/static/old.css") layer(old);
+</style>
+<link rel="stylesheet" href="/static/app.css">
+```
+
+Then Tailwind's classes win, except against `!important`. `properties` has to be the first layer, or shadows, rings and gradients are lost in older browsers.
+
+- **If you can't change the page,** as in a theme or an extension for a browser, write `@import "tailwindcss" important;` in place of `@import "tailwindcss";`. Then the classes win against all other rules, and against `style="display: none"` on an element with `flex` too. So a script that hides an element in this way needs `!important`, such as `x-show.important` in Alpine.
+- **Tailwind's base styles** change what the other stylesheet leaves to the browser. Next to Bootstrap and Pico, lists lose their points. They can be [for a part of the page only](#base-styles-for-a-part-of-the-page). These lines in place of `@import "tailwindcss";` leave them out:
+
+  ```css
+  @layer theme, base, components, utilities;
+  @import "tailwindcss/theme.css" layer(theme);
+  @import "tailwindcss/utilities.css" layer(utilities);
+  ```
+- **If both have a class of the same name,** such as `p-4` in Bootstrap, give Tailwind's a prefix: with `@import "tailwindcss" prefix(tw);` it is `tw:p-4`.
+
+Tailwind 3 has no layers in its output, so link its stylesheet after the other one. Its classes then win against rules for elements, such as `a { … }`. With `important: '#app'` in the config and `id="app"` on the `<body>` they win against longer selectors too, such as `.content a`.
+
+## In a web component
+
+A [shadow root](https://developer.mozilla.org/en-US/docs/Web/API/Web_components/Using_shadow_DOM) keeps the styles of a web component, a browser extension or a widget for other people's pages apart from those of the page. Almost a third of Tailwind 4's classes do nothing in there, such as `border`, `shadow-lg`, `ring-2`, `translate-x-4` and those for gradients. They start from values that the stylesheet defines with `@property`, and [browsers pass over that rule in a shadow root](https://github.com/tailwindlabs/tailwindcss/issues/15005). From version 1.2 on, a second line in the stylesheet gives them these values in another way:
+
+```css
+@import "tailwindcss";
+@import "go4wind/shadow-root.css";
+```
+
+Each class then looks as it does on a page, also with [a Node build](front-ends.md#in-a-node-build) and in [a stylesheet that your app makes](go.md#build-it-inside-your-app). There is no file of that name. `go4wind` knows what the line means. npm's Tailwind stops at it, and so does its plugin for Prettier, so give that one a stylesheet without the line. If Vite runs the plugin for PostCSS, write `@reference` in place of this `@import`, because Vite looks for the file before the plugin does. With Tailwind 3, all classes work in a shadow root without the line.
+
+A template can write a shadow root without any JavaScript:
+
+```html
+<my-card>
+  <template shadowrootmode="open">
+    <link rel="stylesheet" href="/static/card.css">
+    <div class="rounded-lg border p-4 shadow-lg"><slot></slot></div>
+  </template>
+  The text in the card
+</my-card>
+```
+
+Some things are different in there, with npm's Tailwind too:
+
+- **Variables of your own** need `:root, :host { … }`. A `:root` alone is only for the page. Those in `@theme` are there already.
+- **Dark mode with a class,** such as `<html class="dark">`, doesn't reach into a shadow root. The class can be on the component itself, with `@custom-variant dark (&:where(.dark, .dark *, :host(.dark) *));`. Without a `@custom-variant` for it, `dark:` goes by the settings of the device, and that works.
+- **Sizes** such as `p-4` and `text-sm` are in `rem`, and that is the font size of the page. On one with `html { font-size: 62.5% }` a `p-4` has 10 pixels in place of 16. Sizes in pixels stay the same on every page: `@theme { --spacing: 4px; --text-sm: 14px; }`.
+- **Fonts:** Chrome and Firefox don't load a font whose `@font-face` is in there. Put that rule into the page.
+- **Gradients** change their colors at once, and don't fade with `transition`. They do fade if the page has the stylesheet too.
+- **Classes on the component itself,** as in `:host { @apply border; }`, lose against the base styles of a page with Tailwind, and against this stylesheet when the component is in another one. Put them on an element inside.

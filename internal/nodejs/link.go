@@ -703,7 +703,7 @@ func (l *Link) named(name string, v any) any {
 		}
 		out := l.apiFunction(name, f)
 		if name == "__BARE_VALUE__" {
-			if text := f.BareValueText(); text != "" {
+			if text := tailwind.BareValueText(f); text != "" {
 				out["text"] = text
 			}
 		}
@@ -752,7 +752,7 @@ func (l *Link) apiFunction(name string, f tailwind.JSFunc) map[string]any {
 // withDefault calls theme() or config() with a default value that is an object.
 func (l *Link) withDefault(f tailwind.JSFunc, path any, m Message) (value any, own bool) {
 	like := map[string]any{"list": []any(nil), "function": tailwind.JSFunc(nil)}[m.Like]
-	v, own := f.WithDefault(path, like, func() any { return l.toGo(m.Args[1], true) })
+	v, own := tailwind.WithDefault(f, path, like, func() any { return l.toGo(m.Args[1], true) })
 	if own {
 		return nil, true
 	}

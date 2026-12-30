@@ -24,7 +24,7 @@ func Asked(v4 bool, m Message) Message {
 
 // asked answers the questions of load.cjs, and passes on all other messages.
 func (l *Link) asked(m Message) (answer Message, ok bool) {
-	files := jsmodule.ReadFile(jsmodule.FromDisk)
+	files := jsmodule.New(jsmodule.FromDisk)
 	switch {
 	case m.Find != nil:
 		file, src := l.find(files, *m.Find)
@@ -40,7 +40,7 @@ func (l *Link) asked(m Message) (answer Message, ok bool) {
 		}
 		return Message{File: file, Node: node, ES: es, SaysES: jsmodule.SaysES(src)}, true
 	case m.Compile != "":
-		src, err := files(m.Compile)
+		src, err := files.Read(m.Compile)
 		if err != nil {
 			return Message{Error: &problem{Reason: err.Error()}}, true
 		}
@@ -54,7 +54,7 @@ func (l *Link) asked(m Message) (answer Message, ok bool) {
 	return answer, false
 }
 
-func (l *Link) find(files jsmodule.ReadFile, f Find) (string, []byte) {
+func (l *Link) find(files *jsmodule.Finder, f Find) (string, []byte) {
 	if l.v4 {
 		return files.Find4(filepath.Dir(f.From), f.Name, f.Import)
 	}
@@ -62,7 +62,7 @@ func (l *Link) find(files jsmodule.ReadFile, f Find) (string, []byte) {
 }
 
 // isES reports whether a file is an ES module by its name.
-func isES(files jsmodule.ReadFile, file string) bool {
+func isES(files *jsmodule.Finder, file string) bool {
 	ext := filepath.Ext(file)
 	return ext == ".mjs" || ext == ".js" && files.PackageType(file) == "module"
 }

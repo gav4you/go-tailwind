@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 // TestDepth: what is deep inside of itself is an error before it takes all of the
@@ -102,9 +103,13 @@ func TestDepth(t *testing.T) {
 			if _, err := Parse("x.js", text(some)); err != nil {
 				t.Errorf("%d times: %v", some, err)
 			}
+			start := time.Now()
 			_, err := Parse("x.js", text(1_000_000))
 			if err == nil || !strings.HasSuffix(err.Error(), "this is nested too deeply") {
 				t.Errorf("1,000,000 times: %v", err)
+			}
+			if took := time.Since(start); took > 30*time.Second { // it is less than one, with Go 1.24 as well
+				t.Errorf("1,000,000 times: that took %s", took)
 			}
 		})
 	}

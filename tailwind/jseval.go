@@ -255,6 +255,8 @@ func (r *jsRun) runAll(m *jsModule, s *jsScope, body []jsread.Stmt) (result any,
 			result, end = r.try(m, s, d)
 		case *jsread.ExportDefault:
 			m.exports.Set("default", m.eval(s, d.X))
+		case *jsread.Import, *jsread.ExportNames:
+			m.importAt(st)
 		}
 		if end != atEnd {
 			return result, end
@@ -442,20 +444,35 @@ func errorValue(code string) *jsHost {
 
 // catch runs f and gives the mistake that a catch gets, if there is one.
 func (r *jsRun) catch(f func()) (thrown *posError) {
+	thrown, other := r.stopped(f)
+	if other != nil {
+		panic(other) // With Go 1.24 it takes minutes to do that in thousands of deferred functions
+	}
+	return thrown
+}
+
+// stopped runs f, and returns what has stopped it: a mistake that a catch gets, or another one.
+func (r *jsRun) stopped(f func()) (thrown *posError, other error) {
 	level := r.level - r.base
 	r.tries++
 	defer func() {
 		r.tries--
-		if e := recover(); e != nil {
-			ok := false
-			if thrown, ok = e.(*posError); !ok || thrown.final {
-				panic(e)
+		switch e := recover().(type) {
+		case nil:
+		case *posError:
+			if e.final {
+				other = e
+				return
 			}
-			r.level = r.base + level
+			thrown, r.level = e, r.base+level
+		case *UnsupportedError:
+			other = e
+		default:
+			panic(e)
 		}
 	}()
 	f()
-	return nil
+	return nil, nil
 }
 
 // count stops a config that runs for too long, or that keeps more and more.
@@ -484,74 +501,6 @@ func (r *jsRun) check(m *jsModule, at jsread.Stmt) {
 func (r *jsRun) enter(m *jsModule, at jsread.Stmt) {
 	if r.level++; r.level > maxLevels {
 		m.unsupported(at, "code that is nested so deeply")
-	}
-}
-
-func (m *jsModule) declareImport(s *jsScope, d *jsread.Import) {
-	var from *jsImported
-	load := func() *jsImported {
-		if from == nil {
-			defer func() {
-				e := recover()
-				if e, ok := e.(*posError); ok && !e.final {
-					e.final, e.byFile = true, true // Node loads all files before it runs this one
-				}
-				if e != nil {
-					panic(e)
-				}
-			}()
-			from = m.importModule(d.From, d)
-		}
-		return from
-	}
-	// Tailwind 3's loader leaves out imports that nothing uses. They can be types.
-	atOnce := m.native || m.run.reader == nil && d.Used
-	if !hasNames(d) {
-		load() // import "x" is there to run x
-	} else if atOnce {
-		load = m.loadAtOnce(d, load)
-	}
-	declare := func(name string, get func() any) { *s.get(name) = jsVar{get, isImport} }
-	declareExport := func(name, export string) {
-		declare(name, func() any { return load().member(m, export, d) })
-		if m.run.reader == nil {
-			s.get(name).state = isLive
-		}
-	}
-	if d.Default != "" {
-		declareExport(d.Default, "default")
-	}
-	if d.Namespace != "" {
-		declare(d.Namespace, func() any { return load().namespace(m, d) })
-		if v := s.get(d.Namespace); atOnce && !m.native {
-			_ = m.later(func() { m.readVar(d, d.Namespace, v) }) // it may be a copy, which later changes don't reach
-		}
-	}
-	for _, n := range d.Names {
-		declareExport(n.Local, n.Name)
-	}
-}
-
-func hasNames(d *jsread.Import) bool { return d.Default != "" || d.Namespace != "" || d.Names != nil }
-
-// loadAtOnce does what load does, and looks for the names: Node stops here if a file
-// or a name is missing, and jiti if a file is. If a file can't be read without an engine,
-// that only matters once somebody uses what it exports.
-func (m *jsModule) loadAtOnce(d *jsread.Import, load func() *jsImported) func() *jsImported {
-	needsEngine := m.later(func() {
-		from := load()
-		if d.Default != "" {
-			from.find(m, "default", d)
-		}
-		for _, n := range d.Names {
-			from.find(m, n.Name, d)
-		}
-	})
-	return func() *jsImported {
-		if needsEngine != nil {
-			panic(needsEngine)
-		}
-		return load()
 	}
 }
 
@@ -945,7 +894,9 @@ func (m *jsModule) evalObject(s *jsScope, x *jsread.Object) any {
 			accessors(late)
 		}
 		if p.Spread {
-			m.copyEach(p.Value, m.eval(s, p.Value), func(name string, v any) { m.assign(p.Value, o, name, v, 0) })
+			if from := m.eval(s, p.Value); !m.spread(p.Value, o, from, len(x.Props)-1-i) {
+				m.copyEach(p.Value, from, func(name string, v any) { m.assign(p.Value, o, name, v, 0) })
+			}
 			continue
 		}
 		name := p.Name
@@ -987,6 +938,30 @@ func (m *jsModule) evalObject(s *jsScope, x *jsread.Object) any {
 		accessors(late)
 	}
 	return o
+}
+
+// spread is { ...v } for an object that has names and values and nothing else. o is still being
+// made, and gets about so many more properties afterwards. If it returns false, copyEach has to
+// do it.
+func (m *jsModule) spread(at jsread.Node, o *Obj, v any, more int) bool {
+	from, ok := v.(*Obj)
+	if !ok || from.js != nil && from.js.hidden.Len() > 0 {
+		return false
+	}
+	m.sure(at, from, "")
+	m.lists(at, from)
+	m.run.steps += (1 + entrySize/64) * from.Len() // as assign does
+	if n := from.Len() + more; o.Len() == 0 && n > cap(o.few) && n <= maxFew {
+		o.names, o.few = make([]string, 0, n), make([]any, 0, n)
+	}
+	for name, value := range from.All() {
+		if _, ok := value.(*jsGetter); ok || name == "__proto__" {
+			return false
+		}
+		o.put(name, value, 0)
+	}
+	m.grow(at, o.Len(), 0)
+	return true
 }
 
 // fixedName is the name of a property if it is written as it is, and not worked out.
@@ -1570,6 +1545,9 @@ func (m *jsModule) property(v any, name string, at jsread.Stmt) any {
 	if e, ok := m.run.props(v).prop(name); ok {
 		return m.read(at, v, e)
 	}
+	if _, ok := isBare(v); ok && !inAll(name) {
+		return nil
+	}
 	if v, ok := m.ofProxy(at, v, name); ok {
 		return v
 	}
@@ -2049,7 +2027,7 @@ func (m *jsModule) operate(at jsread.Node, op string, l, r any) any {
 		if a, ok := l.(string); ok {
 			if b, ok := r.(string); ok {
 				m.grow(at, len(a)+len(b), len(a)+len(b))
-				return a + b
+				return m.run.sum.add(a, b)
 			}
 		}
 		l, r = m.primitive(at, l), m.primitive(at, r)
@@ -2382,7 +2360,8 @@ func (m *jsModule) set(at jsread.Node, obj any, name string, v, receiver any) (r
 		}
 	case *jsNative:
 		if o.library && o.name == "Error" && name == prepareStack {
-			m.run.prepareStack = &v
+			kept := v // v itself would move to the heap in each call
+			m.run.prepareStack = &kept
 			return ""
 		}
 		if o.bound != nil && m.keeps(o, name) {
@@ -2571,6 +2550,9 @@ func jsToString(v any) string {
 
 // str converts a value to a string as JavaScript does.
 func (m *jsModule) str(at jsread.Node, v any) string {
+	if text, ok := v.(string); ok {
+		return text
+	}
 	if m.customized(v) {
 		v = simpleValue(m, at, v, "string")
 	}
@@ -2642,7 +2624,7 @@ func textOfFunction(v any) (text string, ok bool) {
 		return f.m.file.Text(f.fn), true
 	case *jsNative:
 		if f.name == bareValue && f.f != nil {
-			text = f.f.BareValueText()
+			text = BareValueText(f.f)
 			return text, text != ""
 		} else if !f.v8 {
 			return "", false

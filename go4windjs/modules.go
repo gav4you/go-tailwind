@@ -44,6 +44,7 @@ type module struct {
 	saysES     bool                // see jsmodule.SaysES
 	loader     loader              // node: then compiled says that it is an ES module
 	forRequire *goja.Object        // what require() gives for an ES module in Node
+	forImport  *goja.Object        // see namespaceOf
 	imports    map[string][]string // the names that such a module imports, by module
 	loaded     bool
 	uses       map[string]string // the files that it has found, by the names that it has for them
@@ -79,15 +80,15 @@ func (e *engine) require(from *module, name string) goja.Value {
 		e.notFound(from, name)
 	}
 	m := e.modules[file]
-	if m == nil && from.loader != node && e.readFile.IsForNode(file, src) {
+	if m == nil && from.loader != node && e.finder.IsForNode(file, src) {
 		// jiti hands the name to Node, which does not find a file without its extension .cjs
-		if found, _ := e.readFile.RequireOlder(filepath.Dir(from.file), name); found == file {
-			m = e.tryNode(file, src)
+		if found, _ := e.finder.RequireOlder(filepath.Dir(from.file), name); found == file {
+			m = e.tryNode(file, src, false)
 		}
 	}
 	if m == nil {
 		by := from.loader
-		if by == node && e.trying == 0 && !e.readFile.IsForNode(file, src) {
+		if by == node && e.trying == 0 && !e.finder.IsForNode(file, src) {
 			by = jiti // for createRequire() in a file that jiti runs. Later versions of Node can do it
 		}
 		m = e.load(file, src, by)
@@ -133,19 +134,19 @@ func (e *engine) find(from *module, name string, isImport bool) (file string, sr
 	dir := filepath.Dir(from.file)
 	switch {
 	case !e.v4:
-		if file, ok := e.readFile.BaseStyles(dir, name); ok {
+		if file, ok := e.finder.BaseStyles(dir, name); ok {
 			return file, []byte(tailwind.Preflight())
 		}
 		if from.loader == node {
-			return e.readFile.RequireOlder(dir, name)
+			return e.finder.RequireOlder(dir, name)
 		}
-		return e.readFile.Find(dir, name)
+		return e.finder.Find(dir, name)
 	case from.loader != node:
-		return e.readFile.Find4(dir, name, isImport)
+		return e.finder.Find4(dir, name, isImport)
 	case isImport:
-		return e.readFile.Import(dir, name)
+		return e.finder.Import(dir, name)
 	}
-	return e.readFile.Require(dir, name)
+	return e.finder.Require(dir, name)
 }
 
 func (e *engine) notFound(from *module, name string) {
@@ -197,6 +198,9 @@ func (e *engine) load(file string, src []byte, by loader) *module {
 		all := e.function("", func(c goja.FunctionCall) goja.Value { return e.all(m, c.Argument(0), c.Argument(2)) })
 		_, err := f(m.exports(), m.exports(), require, m.object, e.vm.ToValue(filepath.ToSlash(file)), e.vm.ToValue(dir), e.importMeta(m), all, own)
 		if err != nil {
+			if by == node && e.v4 {
+				e.failed[file] = err // see byNode
+			}
 			panic(err)
 		}
 		e.sortExports(m)
@@ -255,7 +259,9 @@ func (e *engine) compile(m *module, id, src string) goja.Value {
 	}
 	switch ext := filepath.Ext(m.file); {
 	case m.loader == node && e.v4:
-		m.compiled = e.isNodeES(m, src)
+		if m.compiled = e.isNodeES(m.file, src); !m.compiled && isTypeScript(m.file) && looksES(withoutTypes(src)) {
+			e.throw("Cannot use import statement outside a module")
+		}
 	case m.loader == node:
 		if ext == ".mjs" || ext == ".js" && e.packageType(m.file) == "module" {
 			err := e.newError("require() of ES Module " + m.name + " not supported.")
@@ -347,13 +353,22 @@ func (e *engine) compileES(m *module, id, src string) goja.Value {
 		}
 	}
 	tsconfig := `{}`
-	if e.hasTypes(m) || m.compiled && m.loader != node {
+	// The loader of Tailwind 3 has two compilers. Sucrase, which leaves out types in each file, does
+	// not know import.meta
+	bySucrase := !e.v4 && m.loader != node && m.compiled && !strings.Contains(src, "import.meta")
+	if e.hasTypes(m) || bySucrase {
 		loader = api.LoaderTS
 	}
-	if m.loader == node {
+	text, places := src, marks{}
+	switch {
+	case m.loader == node:
 		tsconfig = onlyTypes
+	case bySucrase:
+		text, places = m.mark(src)
+	case loader == api.LoaderTS:
+		text = m.forBabel(src, e.v4)
 	}
-	r := api.Transform(src, api.TransformOptions{
+	r := api.Transform(text, api.TransformOptions{
 		Loader:         loader,
 		Format:         api.FormatCommonJS,
 		Target:         api.ES2022,
@@ -380,10 +395,10 @@ func (e *engine) compileES(m *module, id, src string) goja.Value {
 		}
 		panic(err)
 	}
-	code := string(r.Code)
+	code := places.put(string(r.Code))
 	if m.compiled && !strings.Contains(src, "__toESM") { // a bundle has the same functions itself
 		code = moduleFuncs.Replace(code)
-		if !e.v4 && !strings.Contains(src, "import.meta") { // Tailwind's loader uses another compiler for that
+		if bySucrase {
 			code = strings.Replace(code, "target = mod != null ?", `target = typeof mod == "string" ? { ...mod } : mod != null ?`, 1)
 			if defaultFrom.MatchString(src) {
 				code = passOnDefaults(code, src)
@@ -394,7 +409,8 @@ func (e *engine) compileES(m *module, id, src string) goja.Value {
 		}
 		if m.loader == node {
 			code = strings.Replace(code, `__copyProps(__defProp({}, "__esModule", { value: true }), mod)`, "__copyProps({}, mod)", 1) // see all
-			m.imports, m.own = importedNames(src), ownExports(code)
+			code = lateDefault(strings.Replace(code, tooEarly, "all[name]", 1), src)
+			m.imports, m.own = importedNames(e.links[m.file].Body), ownExports(code)
 			if strings.Count(code, "\n__reExport(") > 1 { // of export * from
 				m.order = exportOrder(src)
 			}
@@ -443,10 +459,25 @@ func (m *module) syntaxError(err error) *jsread.Error {
 var moduleFuncs = strings.NewReplacer(
 	"=> (target = mod != null ?", "=> __all(mod, target = mod != null ?",
 	"{ value: mod, enumerable: true }", "{ value: mod, enumerable: true, configurable: true }",
-	"{ get: all[name], enumerable: true }", "{ get: ((get) => () => { try { return get() } catch {} })(all[name]), enumerable: true, configurable: true }",
+	"{ get: all[name], enumerable: true }", "{ get: "+tooEarly+", enumerable: true, configurable: true }",
 	"{ get: () => from[key], enumerable:", "{ get: () => from[key], configurable: true, enumerable:",
 	"(target, mod, secondTarget) => (", `(target, mod, secondTarget) => (mod = typeof mod == "string" ? { ...mod } : mod, `,
 )
+
+// tooEarly makes an export undefined that is read before the file has run. Node stops there.
+const tooEarly = "((get) => () => { try { return get() } catch {} })(all[name])"
+
+// lateDefault does the same for the default export, for which esbuild has a variable that is
+// undefined at first.
+func lateDefault(code, src string) string {
+	_, name, _ := strings.Cut(code, "\n  default: () => ")
+	name, _, _ = strings.Cut(name, "\n")
+	name = strings.TrimSuffix(name, ",")
+	if name == "" || strings.Contains(src, name) { // it is a variable of the file
+		return code
+	}
+	return strings.Replace(code, "\nvar "+name+" = ", "\nlet "+name+" = ", 1)
+}
 
 // defaultFrom matches `export { default as name } from`.
 var defaultFrom = regexp.MustCompile(`\bexport\s*\{[^{}]*\bdefault\b[^{}]*\}\s*from\b`)
@@ -680,7 +711,7 @@ func balanced(s string) string {
 // packageType is the "type" in the package.json next to or above a file.
 func (e *engine) packageType(file string) string {
 	for dir := filepath.Dir(file); ; dir = filepath.Dir(dir) {
-		if b, err := e.readFile(filepath.Join(dir, "package.json")); err == nil {
+		if b, err := e.finder.Read(filepath.Join(dir, "package.json")); err == nil {
 			var p struct{ Type any }
 			_ = json.Unmarshal(b, &p)
 			s, _ := p.Type.(string)
@@ -836,7 +867,7 @@ func (e *engine) builtin(from *module, name string) *builtin {
 	if e.v4 {
 		version = "4"
 	}
-	if from != nil && e.readFile.HasOtherTailwind(from.file, name, version) {
+	if from != nil && e.finder.HasOtherTailwind(from.file, name, version) {
 		return nil
 	}
 	if e.replaceable(from, name) {
@@ -867,7 +898,7 @@ func (e *engine) replaceable(from *module, name string) bool {
 			port = tailwind.FindPort("daisyui")
 		}
 		if port != nil {
-			_, other := port.Other(e.readFile, filepath.Dir(from.file))
+			_, other := port.Other(e.finder.Read, filepath.Dir(from.file))
 			return other
 		}
 	}

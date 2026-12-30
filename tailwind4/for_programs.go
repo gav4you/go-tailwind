@@ -280,7 +280,7 @@ func (c *Compiler) PrintVariant(variant []byte) (name string, err error) {
 	if err := json.Unmarshal(variant, &v); err != nil {
 		return "", err
 	}
-	return printVariant(v.variant()), nil
+	return c.ds.printVariant(v.variant()), nil
 }
 
 // ClassTree is ClassCSS with the rules as objects for JavaScript. It is candidatesToAst.
@@ -308,7 +308,7 @@ func CompileNodes(nodes []byte, o Options) (c *Compiler, err error) {
 	if err := json.Unmarshal(nodes, &read); err != nil {
 		return nil, err
 	}
-	return o.compile(func() []*node { return nodesOf(read) }, string(nodes)), nil
+	return o.compile(func(fixes) []*node { return nodesOf(read) }, string(nodes)), nil
 }
 
 // Nodes returns what Build returned last as objects for JavaScript. There are none if the
@@ -318,7 +318,7 @@ func (c *Compiler) Nodes() []map[string]any { return nodeObjects(c.tree) }
 // RebaseURLs changes the relative addresses in url(…) and image-set(…) of a value, which
 // start from one folder, so that they start from another.
 func RebaseURLs(value, from, to string) string {
-	return rebaseValue(value, func(url string) string { return rebase(url, from, to) })
+	return fixes{}.rebaseValue(value, func(url string) string { return rebase(url, from, to) })
 }
 
 // jsonNode is a node of a stylesheet, as Tailwind has it.

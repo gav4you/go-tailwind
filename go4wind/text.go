@@ -13,6 +13,7 @@ import (
 	"github.com/gav4you/go4wind/internal/filekind"
 	"github.com/gav4you/go4wind/internal/jsmodule"
 	"github.com/gav4you/go4wind/internal/lazyregexp"
+	"github.com/gav4you/go4wind/internal/workers"
 	"github.com/gav4you/go4wind/tailwind4"
 	"github.com/gav4you/go4wind/tailwind4/scanner"
 )
@@ -47,7 +48,7 @@ type TextOptions struct {
 // [Options.InputCSS], it reads no file but the imports in FS, starts no program and
 // runs no JavaScript, so that the texts can be from people whom you don't trust with
 // that. In CSS, @import can name files of FS, Tailwind's own stylesheets, such as
-// "tailwindcss/theme", go4wind's own "go4wind/extra.css", those of
+// "tailwindcss/theme", go4wind's own, such as "go4wind/extra.css", those of
 // [tailwind4.PackageNames], and addresses on the web, which are left to the browser, and
 // @plugin the plugins that are written in Go, which [tailwind4.PluginNames] lists. Any
 // other name is an error, and so is @config. A folder in source(…) or @source gives a
@@ -115,7 +116,7 @@ func (o TextOptions) build(res *Result) error {
 		return err
 	}
 	errs := make([]error, len(o.Content))
-	parallel(len(o.Content), func(i int) {
+	workers.Each(len(o.Content), func(i int) {
 		errs[i] = guard(func() error { return content.Set(strconv.Itoa(i)+".html", o.Content[i]) })
 	})
 	if err := errors.Join(errs...); err != nil {
@@ -160,7 +161,7 @@ func (o TextOptions) findStylesheet(id, folder string) (sheet tailwind4.Styleshe
 	}
 	switch {
 	case !strings.HasPrefix(id, "./") && !strings.HasPrefix(id, "../"):
-		return fail(", because BuildText only has go4wind/extra.css and the packages tailwindcss, " + strings.Join(tailwind4.PackageNames(), " and ") + ". The name of a file starts with ./ or ../")
+		return fail(", because BuildText only has go4wind's own stylesheets and the packages tailwindcss, " + strings.Join(tailwind4.PackageNames(), " and ") + ". The name of a file starts with ./ or ../")
 	case o.FS == nil:
 		return fail(", because TextOptions.FS is not set")
 	case !fs.ValidPath(name):

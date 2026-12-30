@@ -211,7 +211,7 @@ export function stylesheets(sheets) {
   /** Puts something in that doesn't belong there. */
   function damaged(r, css) {
     const at = r.upTo(css.length)
-    return css.slice(0, at) + r.pick(NOISE) + css.slice(at + r.upTo(1))
+    return (css.slice(0, at) + r.pick(NOISE) + css.slice(at + r.upTo(1))).toWellFormed() // a file has no halves of characters
   }
 
   return (r) => {

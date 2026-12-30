@@ -24,8 +24,22 @@ func Applied(name, src string) (all [][]Word) {
 		ext := path.Ext(name)
 		return applied(src, 0, len(src), ext == ".sass" || ext == ".styl")
 	}
+	for _, s := range StyleElements(src) {
+		all = append(all, applied(src, s.Start, s.End, s.Indented)...)
+	}
+	return all
+}
+
+// StyleElement is the stylesheet in a <style> element.
+type StyleElement struct {
+	Start, End int
+	Indented   bool // it is in Sass or Stylus, where a rule ends with its line
+}
+
+// StyleElements returns the stylesheets in a page or component.
+func StyleElements(src string) (all []StyleElement) {
 	for _, m := range styleTagRe.FindAllStringSubmatchIndex(src, -1) {
-		all = append(all, applied(src, m[4], m[5], indentedRe.MatchString(src[m[2]:m[3]]))...)
+		all = append(all, StyleElement{m[4], m[5], indentedRe.MatchString(src[m[2]:m[3]])})
 	}
 	return all
 }

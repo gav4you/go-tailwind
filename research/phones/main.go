@@ -7,7 +7,8 @@
 //
 // The page says what it shows as soon as that changes. So this can measure how long the
 // phone takes to show an edit: while someone looks at the page, after the browser was in
-// the background, and after its connection died.
+// the background, and after its connection died. And what a page says that is too wide, or that the
+// phone shows small.
 package main
 
 import (
@@ -51,7 +52,7 @@ const home = `<!doctype html>
     const says = JSON.stringify({
       text: t.textContent,
       color: getComputedStyle(document.body).color,
-      notice: document.querySelector('pre[role=alert]')?.textContent ?? '',
+      notice: document.querySelector('pre[role]')?.textContent ?? '',
       page: {{ .Visit }},
       browser: navigator.userAgent,
     });
@@ -296,6 +297,23 @@ func main() {
 	until("the app was restarted", 30*time.Second, current)
 	time.Sleep(2 * time.Second)
 	picture("page")
+	put("templates/home.html", strings.Replace(home, `<h1 id="t">`,
+		`<nav class="flex gap-6">`+strings.Repeat(`<a class="px-4 whitespace-nowrap">A link</a>`, 6)+`</nav><h1 id="t">`, 1))
+	until("a page that is too wide", 30*time.Second, func(s shown) bool { return strings.Contains(s.Notice, "wider than the window") })
+	s, _ = now()
+	fmt.Println(s.Notice)
+	time.Sleep(time.Second)
+	picture("wide")
+	edit()
+	until("and one that fits", 30*time.Second, func(s shown) bool { return current(s) && s.Notice == "" })
+	put("templates/home.html", strings.Replace(home, `<meta name="viewport" content="width=device-width">`, "", 1))
+	until("a page that it shows small", 30*time.Second, func(s shown) bool { return strings.Contains(s.Notice, "very small") })
+	s, _ = now()
+	fmt.Println(s.Notice)
+	time.Sleep(time.Second)
+	picture("small")
+	edit()
+	until("and one with the line", 30*time.Second, func(s shown) bool { return current(s) && s.Notice == "" })
 
 	for _, wait := range []time.Duration{5 * time.Second, 60 * time.Second} {
 		if p.leave == nil {

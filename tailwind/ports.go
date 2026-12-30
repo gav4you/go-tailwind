@@ -39,7 +39,11 @@ func FindPort(name string) *Port {
 // reports whether the project gets that one, and not the port. readFile is as for
 // [LoadConfigFile].
 func (p *Port) Other(readFile func(string) ([]byte, error), dir string) (version string, ok bool) {
-	version, ok = jsmodule.ReadFile(readFile).Installed(dir, p.Name)
+	return p.other(jsmodule.New(readFile), dir)
+}
+
+func (p *Port) other(finder *jsmodule.Finder, dir string) (version string, ok bool) {
+	version, ok = finder.Installed(dir, p.Name)
 	// The port of Flowbite's plugin also has the classes in its scripts, for projects
 	// without the package.
 	return version, ok && (version != p.Version || p.Name == flowbiteName)
@@ -151,11 +155,11 @@ func (m *jsModule) importOther(name string, at jsread.Node) (i *jsImported, port
 		return nil, nil
 	}
 	dir := filepath.Dir(m.path)
-	version, ok := own.Other(r.readFile, dir)
+	version, ok := own.other(r.finder, dir)
 	if !ok {
 		return nil, nil
 	}
-	p := &otherPlugin{Port: own, name: own.InProject(version), folder: jsmodule.ReadFile(r.readFile).Folder(dir, name)}
+	p := &otherPlugin{Port: own, name: own.InProject(version), folder: r.finder.Folder(dir, name)}
 	err := r.orPort(func() {
 		p.file, _ = m.findFile(name, at)
 		r.others = append(r.others, p)

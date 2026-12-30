@@ -334,7 +334,7 @@ var systemCalls = map[string][]string{
 	"notify": strings.Fields(`
 		Handle Overlapped InvalidHandle UTF16PtrFromString CreateFile CloseHandle ReadDirectoryChanges
 		CreateIoCompletionPort GetQueuedCompletionStatus PostQueuedCompletionStatus
-		InotifyInit1 InotifyAddWatch InotifyRmWatch
+		InotifyInit1 InotifyAddWatch InotifyRmWatch SizeofInotifyEvent
 		Kqueue Kevent Kevent_t SetKevent Open Close CloseOnExec Pipe Stat Stat_t Fstat Getrlimit Rlimit`),
 	"jslang": strings.Fields("Handle UTF16PtrFromString RegOpenKeyEx RegQueryValueEx RegCloseKey"),
 }

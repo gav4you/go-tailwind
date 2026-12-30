@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"errors"
 	"fmt"
+	"go/build"
 	"io/fs"
 	"maps"
 	"math/rand"
@@ -276,6 +277,22 @@ func TestLibraries(t *testing.T) {
 		{name: "front end beside the Go module", app: "web", content: []string{"./*.html", "../app/**/*.templ"}, setup: besideFrontEnd, want: "m-1 m-2 " + ofUI},
 		{name: "front end beside the Go module, Go files only", app: "web", content: []string{"./**/*.{html,go}", "../app/**/*.go"}, setup: besideFrontEnd, want: "m-1 m-2 " + ofUI},
 		{name: "front end beside the Go module, by its folder", web: []string{"../web"}, setup: besideFrontEnd, want: "m-1 m-2 " + ofUI},
+		{name: "folders that go.mod has under ignore", setup: func(t *testing.T, dir string) {
+			if !slices.Contains(build.Default.ReleaseTags, "go1.25") {
+				t.Skip("it is new in Go 1.25")
+			}
+			const unused = "package old\n\nimport _ \"example.com/ui/unused\"\n"
+			tree(t, dir, "app", app, map[string]string{
+				"go.mod":             app["go.mod"] + "\nignore ./old\n\nignore (\n\tviews/build\n\tgen\n)\n" + replaceUI + replaceTempl,
+				"main.go":            "package main\n\nimport \"example.com/app/views\"\n\nfunc main() { println(views.Home()) }\n",
+				"old/old.go":         unused,
+				"old/a/old.go":       unused,
+				"views/build/a.go":   unused,
+				"a/views/build/a.go": unused,
+				"views/gen/gen.go":   unused,
+				"views/old/old.go":   "package old\n\nimport _ \"example.com/ui/icon\"\n", // ./old is only the one at the top
+			})
+		}},
 		{name: "library open in an editor", setup: func(t *testing.T, dir string) {
 			tree(t, dir, "app", app, map[string]string{"go.mod": app["go.mod"] + replaceUI + replaceTempl})
 			// The lock Emacs makes, a link to nowhere.
@@ -587,6 +604,37 @@ func TestLibrariesWarnings(t *testing.T) {
 	if got != "m-1 m-2" || len(res.Warnings) != 1 || !strings.HasSuffix(res.Warnings[0], ": there is no go.mod to find them with") {
 		t.Errorf("no go.mod: classes %s, want m-1 m-2; warnings %q", got, res.Warnings)
 	}
+}
+
+// TestLibrariesVendoredWorkspace: go work vendor puts the packages of others beside go.work, and
+// from then on the go command only takes them from there.
+func TestLibrariesVendoredWorkspace(t *testing.T) {
+	offline(t)
+	dir := realPath(t.TempDir())
+	tree(t, dir, "ui", ui)
+	tree(t, dir, "templ", templStub)
+	tree(t, dir, "app", app)
+	tree(t, dir, "", map[string]string{"go.work": workspace})
+	o := Options{Dir: filepath.Join(dir, "app"), Content: TemplContent, ConfigPath: "../testdata/default-resolved-config.json"}
+	b := NewBuilder(o)
+	same := func(what string) []string {
+		t.Helper()
+		got, gotErr := b.Build()
+		want, wantErr := Build(o)
+		if gotErr != nil || wantErr != nil || got.CSS != want.CSS || !slices.Equal(got.Warnings, want.Warnings) {
+			t.Errorf("%s: warnings %q, error %v; a clean build has the warnings %q, error %v", what, got.Warnings, gotErr, want.Warnings, wantErr)
+		}
+		return want.Warnings
+	}
+	if w := same("without it"); len(w) > 0 {
+		t.Errorf("without it: warnings %q", w)
+	}
+	tree(t, dir, "", map[string]string{"vendor/modules.txt": "## workspace\n"})
+	if w := same("without the packages"); len(w) == 0 {
+		t.Error("without the packages: no warning")
+	}
+	remove(t, dir, "vendor")
+	same("without it again")
 }
 
 // TestLibrariesEdits: after every edit of an app and of its library, a Builder

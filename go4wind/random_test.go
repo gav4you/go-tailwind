@@ -1,14 +1,13 @@
 package go4wind
 
 import (
-	"compress/gzip"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/gav4you/go4wind/internal/cssdiff"
@@ -27,43 +26,44 @@ type randomProject struct {
 
 // TestRandomProjects builds random projects and expects what real Tailwind
 // gives for them, byte for byte. Most of those in testdata/random came out
-// wrong once. TAILWIND3_CASES names a recording of others.
+// wrong once. TAILWIND3_CASES names a recording of others, of which it may
+// refuse more.
 func TestRandomProjects(t *testing.T) {
+	var refused atomic.Int32
 	path := "../testdata/random/tailwind3.json.gz"
 	if other := os.Getenv("TAILWIND3_CASES"); other != "" {
 		path = other
+	} else {
+		t.Cleanup(func() {
+			if n := refused.Load(); n > 1 {
+				t.Errorf("go4wind can't read the config of %d projects, and before it was one", n)
+			}
+		})
 	}
-	f, err := os.Open(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer f.Close()
-	z, err := gzip.NewReader(f)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var data struct {
-		Version string
-		Cases   []randomProject
-	}
-	if err := json.NewDecoder(z).Decode(&data); err != nil {
-		t.Fatal(err)
-	}
+	var data struct{ Cases []randomProject }
+	readRecording(t, path, &data)
+	t.Parallel()
 	for _, p := range data.Cases {
 		t.Run(p.Name, func(t *testing.T) {
 			t.Parallel()
-			p.check(t)
+			p.check(t, &refused)
 		})
 	}
 }
 
-func (p *randomProject) check(t *testing.T) {
-	dir := t.TempDir()
+// files returns the files of the project by their names.
+func (p *randomProject) files() map[string]string {
 	files := map[string]string{"input.css": p.CSS, "index." + p.Extension: p.Content}
 	if p.Config != "" {
 		files["tailwind.config.js"] = strings.Replace(p.Config, "./index.html", "./index."+p.Extension, 1)
 	}
-	for name, text := range files {
+	return files
+}
+
+// check builds the project. If its config can't be read, it counts that in refused.
+func (p *randomProject) check(t *testing.T, refused *atomic.Int32) {
+	dir := t.TempDir()
+	for name, text := range p.files() {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o644); err != nil {
 			t.Fatal(err)
 		}
@@ -85,6 +85,7 @@ func (p *randomProject) check(t *testing.T) {
 		res, err := Build(Options{Dir: dir, Input: input, Content: []string{"./index." + p.Extension}, Pipeline: c.pipeline, Minify: c.minify})
 		var unsupported *tailwind.UnsupportedError
 		if errors.As(err, &unsupported) {
+			refused.Add(1)
 			t.Skip(err)
 		}
 		name := string(c.pipeline)
@@ -107,6 +108,10 @@ func (p *randomProject) check(t *testing.T) {
 			r := cssdiff.Compare(*c.want, res.CSS)
 			t.Fatalf("%s: %s\n%s\n%s", name, r.Summary(), r.Report(3), p)
 		}
+	}
+	// No tool says what go4wind check has to find in it. But it must get through.
+	if _, err := Check(Options{Dir: dir, Input: input, Content: []string{"./index." + p.Extension}}, CheckOptions{Strict: true}); err != nil && crashRe.MatchString(err.Error()) {
+		t.Fatalf("go4wind check: %v\n%s", err, p)
 	}
 }
 

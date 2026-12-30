@@ -219,14 +219,14 @@ func (l *Link) load(path, kind string, readFile func(string) ([]byte, error)) an
 // out packages.
 func (l *Link) withImports(names []string) []string {
 	seen, all := map[string]bool{}, []string{}
-	files := jsmodule.ReadFile(jsmodule.FromDisk)
+	files := jsmodule.New(jsmodule.FromDisk)
 	for len(names) > 0 {
 		name := names[0]
 		if names = names[1:]; seen[name] || isInstalled(name) {
 			continue
 		}
 		seen[name], all = true, append(all, name)
-		src, err := files(name)
+		src, err := files.Read(name)
 		if err != nil || !isScript(name) {
 			continue
 		}

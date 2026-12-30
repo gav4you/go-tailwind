@@ -88,6 +88,10 @@ module.exports = (options = {}) => {
         if (process.env.ROLLUP_WATCH === 'true') add({ type: 'dependency', file: dir })
         else add({ type: 'dir-dependency', dir, glob })
       }
+      // For webpack and Rspack: when one of these comes, it can have classes. Turbopack stops with
+      // an error if it is not in its root
+      const missing = process.env.TURBOPACK ? [] : answer.missing ?? []
+      for (const file of missing) add({ type: 'missing-dependency', file })
       // These are about the config. But Angular needs a node of the stylesheet, and
       // webpack shows its text, so it is the first directive and not the root.
       const directive = root.nodes.find(({ type }) => type === 'atrule') || root.first || root

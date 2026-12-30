@@ -369,6 +369,15 @@ func pick(on bool, a, b string) string {
 func a() string { return b() }
 func b() string { return a() }
 func c() string { return Class("bg-" + a()) }`, "..."},
+		{"a function whose name ends like it", `
+-- a.templ --
+templ Badge(color string) {
+	<p class={ "bg-" + color }></p>
+}
+templ B() {
+	@MyBadge("blue")
+	@Badge("red")
+}`, "red"},
 		{"converted", `
 -- a.templ --
 templ A(n int) {
@@ -435,6 +444,14 @@ function A({ a }) {
 	const b = ` + "`${a}`" + `
 	return <p className={"bg-" + color + "-" + b}/>
 }`, "... | ..."},
+		{"an escape", `
+-- a.tsx --
+const color = "re\u0064"
+el.className = "bg-" + color`, "..."},
+		{"two values in a row", `
+-- a.js --
+"use strict"
+el.className = "bg-" + a + b`, "..."},
 		{"svelte", `
 -- a.svelte --
 <p class="bg-{color}-500">
@@ -478,6 +495,7 @@ import "example.com/app/components"
 templ Home() {
 	<script src="/js/menu.js?v=1"></script> <!-- /js/old.js -->
 	<script type="module">import "./toast"; import x from 'vue'</script>
+	<div data-load="/js/a.js /js/b.js"></div>
 	@page("home.html", "static/app.css")
 }`)
 	for folder, want := range map[string]bool{
@@ -488,9 +506,25 @@ templ Home() {
 			t.Errorf("Imports(%q) = %v", folder, got)
 		}
 	}
+	project.Add("web/web.go", `package web
+
+//go:generate go tool goweb build --out static ./page ../shop/cart
+//go:generate go tool goweb build ./all/...
+//go:generate templ generate ./views
+// go:generate go tool goweb build ./later
+
+const about = "//go:generate go tool goweb build ./text"`)
+	for folder, want := range map[string]bool{
+		"web/page": true, "shop/cart": true, "web/all": true, "web/all/a/b": true,
+		"page": false, "web/page/a": false, "web/allin": false, "web/static": false, "web/views": false, "web/later": false, "web/text": false, "web": false,
+	} {
+		if got := project.Builds(folder); got != want {
+			t.Errorf("Builds(%q) = %v", folder, got)
+		}
+	}
 	names := project.Named(func(file string) bool { return file == "views/home.templ" })
 	for name, want := range map[string]bool{
-		"menu.js": true, "toast": true, "home.html": true, "app.css": true, "components": true, "old.js": false, "vue": false, "views": false,
+		"menu.js": true, "toast": true, "a.js": true, "b.js": true, "home.html": true, "app.css": true, "components": true, "old.js": false, "vue": false, "views": false,
 	} {
 		if names[name] != want {
 			t.Errorf("Named: %s is %v", name, names[name])

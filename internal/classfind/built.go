@@ -79,6 +79,9 @@ func (f *finder) chain(p int, joined bool) []Built {
 		} else if op != "+" {
 			return f.built(ps)
 		}
+		if !f.gluedAfter(next) {
+			ps = append(ps, piece{kind: space, start: next, end: next})
+		}
 		p = f.skipSpace(f.skipSpace(next) + 1)
 	}
 }
@@ -301,8 +304,8 @@ func (f *finder) valueOf(p piece) Value {
 	}
 	start, end := p.start, p.end
 	text := f.src[start:end]
-	if concatRe.MatchString(text) { // " + color + "
-		return f.trimmed(start+strings.IndexByte(text, '+')+1, start+strings.LastIndexByte(text, '+'))
+	if v := f.between(p); v.End > 0 {
+		return v
 	}
 	for _, d := range [...][2]string{{"${", "}"}, {"#{", "}"}, {"{{", "}}"}, {"{%", "%}"}, {"<%=", "%>"}, {"<?=", "?>"}, {"{", "}"}} {
 		if !strings.HasPrefix(text, d[0]) || !strings.HasSuffix(text, d[1]) || len(text) < len(d[0])+len(d[1]) {

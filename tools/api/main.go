@@ -35,14 +35,19 @@ const header = `# What version 1 of go4wind keeps in every release. "go run ./to
 
 // packages are those that version 1 keeps. Of one with a section "Compatibility" in
 // its documentation it keeps what that names.
-var packages = []string{"go4wind", "go4windhttp", "go4windhttp/go4winddev", "go4windjs", "go4windmerge", "tailwind", "tailwind4"}
+var packages = []string{"go4wind", "go4windcolor", "go4windhttp", "go4windhttp/go4winddev", "go4windjs", "go4windmerge", "tailwind", "tailwind4"}
 
-// commands are the functions that read the options of a command. go4windjs has those
-// of go4wind too.
+// commands are the functions that read the options of a command, without a name for one
+// that has none. go4windjs has those of go4wind too.
 var commands = []struct{ name, dir, function string }{
 	{"go4wind", "internal/cli", "runBuild"},
+	{"go4wind canonicalize", "internal/cli", "canonicalize"},
 	{"go4wind check", "internal/cli", "runCheck"},
+	{"go4wind docs", "internal/cli", ""},
 	{"go4wind init", "internal/cli", "runInit"},
+	{"go4wind lsp", "internal/cli", "serveEditor"},
+	{"go4wind mcp", "internal/cli", "serveAssistant"},
+	{"go4wind sort", "internal/cli", "sortNames"},
 	{"go4windjs migrate", "go4windjs/cmd/go4windjs", "migrate"},
 }
 
@@ -85,6 +90,10 @@ func compare(root string) (broken, now []string, err error) {
 func list(root string) ([]string, error) {
 	var lines []string
 	for _, c := range commands {
+		if c.function == "" {
+			lines = append(lines, "command "+c.name)
+			continue
+		}
 		options, err := optionsOf(filepath.Join(root, c.dir), c.function)
 		if err != nil {
 			return nil, err

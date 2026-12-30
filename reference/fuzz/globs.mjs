@@ -21,7 +21,7 @@ const FOLDERS = [...words('src app lib a b ab foo foobar (app) [slug] [...rest] 
 const NAMES = [
   ...words(`Card.tsx Card.ts Card.stories.tsx Card.spec.ts Card.test.tsx App.tsx index.html x.vue x.svelte .hidden.tsx +page.svelte _draft.tsx é.tsx 😀.tsx
     a.b.c !x.tsx @x.tsx home.templ main.go foo .env ts tsx (app).tsx [slug].tsx a.tsx b.tsx aa.tsx ab.tsx Button.d.ts x.min.js x.js $x.ts x,y.ts s.tsx l.tsx
-    a+b.tsx {x}.tsx a=b.tsx a&b.tsx 100%.tsx #x.tsx ~x.tsx ^x.tsx a;b.tsx x-1.tsx X.TSX -x.tsx`),
+    a+b.tsx {x}.tsx a=b.tsx a&b.tsx 100%.tsx #x.tsx ~x.tsx ^x.tsx a;b.tsx x-1.tsx X.TSX -x.tsx p1.tsx p2.tsx p3.ts p10.tsx p02.tsx p-1.tsx`),
   'a b.tsx',
 ]
 const LINKS = [...FOLDERS, ...words('Card.tsx x.vue é.tsx (app).tsx [slug].tsx')]
@@ -30,7 +30,15 @@ const WILD = words(`** ** ** ** * * *.tsx *.ts *.{ts,tsx} *.{js,ts,jsx,tsx} *.{h
   [^_]* [slug] [...rest] [slug].tsx [a-cs] [ab] [ab]+ Card.* *.*.tsx *.stories.* .* .*.tsx *(Card|App).{tsx,ts} Card?(.stories).tsx Card*(.stories|.test).tsx !(a|b)* *foo*
   foo* *oo ?.tsx ??.tsx *.t? C?rd.* {**,.client} {src,app} {src,app/lib} {,a} *.@(ts|tsx) *.(ts|tsx) *.+(ts|x) *+(b|c).tsx @(*.stories|App).tsx !(*) !(*.tsx) **.tsx a**
   *.!(ts|tsx) !(Card).* !(Card.*) *-!(x).ts $*.ts *,*.ts !x.tsx @x.tsx +page.svelte *.vue {*.vue,*.svelte} .{client,next} [.]client [!.]* x.min.!(css) !(*.stories|*.spec).@(ts|tsx)
-  !(+(a|b)|foo).tsx @(!(a)|b).tsx (*).tsx *[ab].tsx [A-Z]*.tsx *.{tsx,} {a,b}{a,b}.tsx {a,{b,ab}}.tsx *%* *#* *~* *&* *=*.tsx *;* a+* *-[0-9].tsx [^a-z]*.tsx *.[jt]s *.[jt]s{,x} *.?(m)js`)
+  !(+(a|b)|foo).tsx @(!(a)|b).tsx (*).tsx *[ab].tsx [A-Z]*.tsx *.{tsx,} {a,b}{a,b}.tsx {a,{b,ab}}.tsx *%* *#* *~* *&* *=*.tsx *;* a+* *-[0-9].tsx [^a-z]*.tsx *.[jt]s *.[jt]s{,x} *.?(m)js
+  p{1..3}.* p{3..1}.{ts,tsx} p{01..10}.tsx p{-1..10..2}.tsx {a..c}.tsx {a..c}* {{a..b},x}*.tsx {{x,y}}.tsx !(p{1..2}).tsx`)
+/** A range of digits or letters that char is in, or near. */
+function range(r, char) {
+  const all = words('0123456789 abcdefghijklmnopqrstuvwxyz ABCDEFGHIJKLMNOPQRSTUVWXYZ').find((all) => all.includes(char))
+  if (!all) return char
+  const near = () => all[Math.min(Math.max(all.indexOf(char) + r.pick([-3, -1, 0, 0, 1, 3]), 0), all.length - 1)]
+  return `{${near()}..${near()}${r.chance(0.2) ? r.pick(words('..2 ..-1 ..03')) : ''}}`
+}
 /** Ways to write a name in a glob that finds it, and others too: before, char and after are its parts. */
 const LIKE = [
   () => '*',
@@ -44,6 +52,7 @@ const LIKE = [
   (name, before, char, after) => `${before}[!q]${after}`,
   (name, before, char, after) => `${before}*(q|${char})${after}`,
   (name, before, char, after) => `${before}{${char}${after},q}`,
+  (name, before, char, after, r) => before + range(r, char) + after,
   (name) => `{${name},app}`,
   (name) => `@(${name}|app)`,
   (name) => `+(${name}|qu)`,
@@ -90,7 +99,7 @@ function tree(seed, index) {
     const names = r.pick(inW).split('/').slice(1)
     const change = (name) => {
       const { 0: char, index } = r.pick([...name.matchAll(/[\p{L}\p{N}]/gu)])
-      return r.pick(LIKE)(name, name.slice(0, index), char, name.slice(index + char.length))
+      return r.pick(LIKE)(name, name.slice(0, index), char, name.slice(index + char.length), r)
     }
     return names.map((name) => (r.chance(0.5) ? name : change(name))).join('/')
   }

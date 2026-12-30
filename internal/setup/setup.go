@@ -374,16 +374,16 @@ func (p *project) version(o Options) (version int, reason string) {
 		return 3, o.Config + " is a config for it"
 	case len(p.inputs[4]) > 0:
 		return 4, p.inputs[4][0] + " loads it"
-	case len(p.inputs[3]) == 0 && p.nodeBuild(4) != nil:
-		return 4, p.nodeBuild(4).Config + " is for it"
+	case len(p.inputs[3]) == 0 && p.configFor(4) != "":
+		return 4, p.configFor(4) + " is for it"
 	case p.config != "":
 		return 3, "there is " + p.config
 	case len(p.below) > 0:
 		return 3, "there is " + p.below[0]
 	case len(p.inputs[3]) > 0:
 		return 3, p.inputs[3][0] + " loads it"
-	case p.nodeBuild(3) != nil:
-		return 3, p.nodeBuild(3).Config + " is for it"
+	case p.configFor(3) != "":
+		return 3, p.configFor(3) + " is for it"
 	case p.needs3 != "":
 		return 3, p.needs3 + " asks for it"
 	}

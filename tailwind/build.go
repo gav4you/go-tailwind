@@ -142,26 +142,7 @@ func (c *Context) Build(inputCSS string, candidates []string) (out string, err e
 // process does what the plugin tailwindcss does, with what its command has right before and
 // after it. It returns the Context that it was done with.
 func (c *Context) process(root *Node, candidates []string) *Context {
-	root.src.input = true
-	root.overwrites = parsePostCSSVersion(c.opts.PostCSSVersion).before(5, 19)
-	c.warnOpen(root)
-	switch {
-	case c.opts.Around != nil && c.opts.Around.All != nil: // another plugin does it, or nobody
-	case !c.opts.PostCSS:
-		c.inlineImportsCLI(root)
-	case c.opts.InlineImports:
-		c.inlineImports(root)
-	}
-	removeAtConfig(root)
-	c.normalizeTailwindDirectives(root)
-	c.warnImports(root)
-	partitionApplyRules(root)
-	if c.opts.PostCSS && c.opts.InlineImports {
-		// The plugin prints the sheet here to see if it changed
-		// (hasContentChanged). postcss remembers the raws it infers then for
-		// nodes without their own, which are those postcss-import made.
-		Format(root)
-	}
+	c.prepare(root)
 	c = c.withPlugins(collectLayerPlugins(root))
 	c.expandTailwind(root, candidates)
 	partitionApplyRules(root)
@@ -228,6 +209,43 @@ func toSheet(root *Node) around.Sheet[*Node] {
 	note(root)
 	root.Walk(func(n *Node) bool { note(n); return true })
 	return around.Sheet[*Node]{Root: root, Sources: sources}
+}
+
+// read returns the input stylesheet as it is before the plugins get it, with what it imports
+// in place.
+func (c *Context) read(inputCSS string) *Node {
+	from := c.opts.From
+	if from != "" {
+		from = absPath(from)
+	}
+	root := parseCSSFile(inputCSS, from)
+	c.prepare(root)
+	return root
+}
+
+// prepare puts in place what the stylesheet imports, and does the rest that comes before the
+// plugins get it.
+func (c *Context) prepare(root *Node) {
+	root.src.input = true
+	root.overwrites = parsePostCSSVersion(c.opts.PostCSSVersion).before(5, 19)
+	c.warnOpen(root)
+	switch {
+	case c.opts.Around != nil && c.opts.Around.All != nil: // another plugin does it, or nobody
+	case !c.opts.PostCSS:
+		c.inlineImportsCLI(root)
+	case c.opts.InlineImports:
+		c.inlineImports(root)
+	}
+	removeAtConfig(root)
+	c.normalizeTailwindDirectives(root)
+	c.warnImports(root)
+	partitionApplyRules(root)
+	if c.opts.PostCSS && c.opts.InlineImports {
+		// The plugin prints the sheet here to see if it changed
+		// (hasContentChanged). postcss remembers the raws it infers then for
+		// nodes without their own, which are those postcss-import made.
+		Format(root)
+	}
 }
 
 // expandTailwind replaces the @tailwind directives with the generated layers

@@ -344,7 +344,10 @@ type stdioAnswer struct {
 	// Files and Globs are what the stylesheet depends on besides its own text.
 	Files []string    `json:"files"`
 	Globs []stdioGlob `json:"globs"`
-	Error *stdioError `json:"error,omitempty"`
+	// Missing has the folders and files that `source(…)` and `@source` name and that are not there
+	// yet. After a mistake it also has the files that can end that when they come.
+	Missing []string    `json:"missing,omitempty"`
+	Error   *stdioError `json:"error,omitempty"`
 
 	Version   int  `json:"version,omitempty"`   // 4, or not there
 	Unchanged bool `json:"unchanged,omitempty"` // there is nothing to do in the stylesheet
@@ -449,9 +452,8 @@ type projectKey struct{ dir, config, at string }
 // stylesheet of its own keeps up to date, and the stylesheets built with it.
 type stdioProject struct {
 	*Builder
-	base   *tailwind.Builder      // has what the stylesheets share
 	sheets map[string]*stdioSheet // those with a @tailwind rule, by file
-	said   map[string]bool        // the warnings about the config that an answer had
+	told   map[string]bool        // the warnings about the config that an answer had
 	names  []string               // the candidates in the content
 	edits  int                    // how often these were looked for again, as the content was another
 
@@ -599,8 +601,7 @@ func (s *stdio) build(req stdioRequest, a *stdioAnswer) error {
 		return err
 	}
 	if isNew {
-		p.base = tailwind.NewBuilder(p.cfg, "", tailwind.Options{})
-		p.sheets, p.said = map[string]*stdioSheet{}, map[string]bool{}
+		p.sheets, p.told = map[string]*stdioSheet{}, map[string]bool{}
 		for _, sheet := range p.layers {
 			sheet.engine = nil // which has the config of before
 		}
@@ -645,7 +646,7 @@ func (s *stdio) build(req stdioRequest, a *stdioAnswer) error {
 	case !isMain:
 		sheet = newSheet(p.layersFor(req.From), req.CSS, req.From, req.PostCSS, req.Nodes)
 	case !isSame:
-		sheet = newSheet(p.base, req.CSS, req.From, req.PostCSS, req.Nodes)
+		sheet = newSheet(p.shared(), req.CSS, req.From, req.PostCSS, req.Nodes)
 		p.newest = req.From
 		if p.layers[req.From] == nil {
 			p.layers[req.From] = sheet
@@ -671,9 +672,9 @@ func (s *stdio) build(req stdioRequest, a *stdioAnswer) error {
 			about = append(slices.Clip(about), tailwind.NoUtilities)
 		}
 	}
-	for _, w := range about {
-		if !p.said[w] {
-			p.said[w] = true
+	for _, w := range slices.Concat(about, p.said) {
+		if !p.told[w] {
+			p.told[w] = true
 			a.Warnings = append(a.Warnings, w)
 		}
 	}
@@ -727,11 +728,11 @@ func (p *stdioProject) layersFor(from string) *tailwind.Builder {
 	}
 	sheet := p.layers[main]
 	if sheet == nil {
-		return p.base
+		return p.shared()
 	}
 	p.mains[from] = main
 	if sheet.engine == nil {
-		sheet = newSheet(p.base, sheet.css, main, sheet.postcss, sheet.nodes)
+		sheet = newSheet(p.shared(), sheet.css, main, sheet.postcss, sheet.nodes)
 		p.layers[main] = sheet
 		sheet.engine.Build(nil) // its own answer has the mistakes
 	}

@@ -95,9 +95,10 @@ func (c *Context) rulesOf(classes []string) []ruleOfClass {
 }
 
 // ClassValue returns the theme's value for a class, such as "1rem" for p-4 and
-// -m-4, or "" when the class has none that is a string.
+// -m-4, or "" when the class has none that is a string. A property in brackets,
+// as in [color:red], has none either.
 func (c *Context) ClassValue(class string) string {
-	for _, mp := range c.resolveMatchedPlugins(class) {
+	for _, mp := range c.registeredPlugins(class) {
 		for _, e := range mp.plugins {
 			if e.fn == nil {
 				continue

@@ -7,7 +7,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/gav4you/go4wind/internal/jsmodule"
 	"github.com/gav4you/go4wind/internal/jsread"
 	"github.com/gav4you/go4wind/internal/lazyregexp"
 )
@@ -741,7 +740,7 @@ func (m *jsModule) postcssVersion() postcssVersion {
 	dir := filepath.Dir(m.path)
 	v, known := m.run.postcssVersions[dir]
 	if !known {
-		v = parsePostCSSVersion(jsmodule.ReadFile(m.run.readFile).Version(dir, "postcss"))
+		v = parsePostCSSVersion(m.run.finder.Version(dir, "postcss"))
 		if m.run.postcssVersions == nil {
 			m.run.postcssVersions = map[string]postcssVersion{}
 		}
@@ -752,7 +751,7 @@ func (m *jsModule) postcssVersion() postcssVersion {
 
 // postcss finds the package for the file m. A project need not have it installed.
 func (m *jsModule) postcss() (any, bool) {
-	files, dir := jsmodule.ReadFile(m.run.readFile), filepath.Dir(m.path)
+	files, dir := m.run.finder, filepath.Dir(m.path)
 	if m.run.postcssFolders == nil {
 		m.run.postcssFolders = map[string]bool{}
 	}

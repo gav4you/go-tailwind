@@ -84,7 +84,7 @@ makes all 28 packages, with the programs for 17 systems. `/tmp/npm/order.txt` ha
 
 ## Between releases
 
-GitHub shows the documentation of `main`, and people install the latest release. So what the README tells them to type first has to work with that release, and what it doesn't have yet needs a "From version 1.2 on" where it is described. [A test](tools/api/docs_test.go) finds the options, commands and names of Go that lack this. It goes by the list from step 1, so that list has to be on `main` before anything for the next version is.
+GitHub shows the documentation of `main`, and people install the latest release. So what the README tells them to type first has to work with that release, and what it doesn't have yet needs a "From version 1.2 on" where it is described. [A test](tools/api/docs_test.go) finds the options, commands and names of Go that lack this. It goes by the list from step 1, so that list has to be on `main` before anything for the next version is. A page about something new can say it once, in its first lines.
 
 ## Licences
 

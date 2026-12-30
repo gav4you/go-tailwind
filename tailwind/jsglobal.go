@@ -147,7 +147,7 @@ func (m *jsModule) importLater(c *jsCall) (result any) {
 	if _, ok := m.builtin(name); ok || jsmodule.IsNode(name) {
 		return nil
 	}
-	if _, src := m.findIn(filepath.Dir(m.path), name, at, false); src == nil {
+	if _, src, _ := m.findIn(filepath.Dir(m.path), name, at, false); src == nil {
 		m.notFound(name, at)
 	}
 	return nil

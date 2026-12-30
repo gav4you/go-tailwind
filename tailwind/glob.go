@@ -27,6 +27,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -36,13 +37,15 @@ import (
 	"github.com/gav4you/go4wind/internal/workers"
 )
 
-// expandBraces expands {a,b} alternatives (nested allowed).
+// expandBraces expands alternatives such as {a,b} and ranges such as {1..3} (nested allowed).
 func expandBraces(p string) []string {
 	depth, start := 0, -1
 	for i := 0; i < len(p); i++ {
 		switch p[i] {
 		case '\\':
 			i++
+		case '[':
+			i = endOfBracket(p, i)
 		case '{':
 			if depth == 0 {
 				start = i
@@ -57,7 +60,15 @@ func expandBraces(p string) []string {
 				inner := p[start+1 : i]
 				alts := splitBraceAlts(inner)
 				if len(alts) < 2 {
-					continue
+					alts = expandRange(inner)
+				}
+				if alts == nil { // braces like these stay, but there can be others in them
+					if alts = expandBraces(inner); len(alts) == 1 && alts[0] == inner {
+						continue
+					}
+					for i, a := range alts {
+						alts[i] = "{" + a + "}"
+					}
 				}
 				var out []string
 				for _, a := range alts {
@@ -77,6 +88,8 @@ func splitBraceAlts(s string) []string {
 		switch s[i] {
 		case '\\':
 			i++
+		case '[':
+			i = endOfBracket(s, i)
 		case '{':
 			depth++
 		case '}':
@@ -89,6 +102,79 @@ func splitBraceAlts(s string) []string {
 		}
 	}
 	return append(out, s[last:])
+}
+
+// endOfBracket returns where the bracket at i is closed, or i if it isn't. Braces and commas between
+// the two are characters like others.
+func endOfBracket(p string, i int) int {
+	depth := 0
+	for j := i; j < len(p); j++ {
+		switch p[j] {
+		case '\\':
+			j++
+		case '[':
+			depth++
+		case ']':
+			if depth--; depth == 0 {
+				return j
+			}
+		}
+	}
+	return i
+}
+
+// expandRange returns what a range in braces stands for, such as 1..3, 3..1, 01..12, a..e or
+// 0..100..25, as fill-range 7.1.1 does. Tailwind stops at more than 1,000 numbers. For all others it
+// returns nil: fast-glob makes something of them too, but nobody can want that. {A..z} has [ and ] in
+// it, and {1.5..3} is any of the characters in it.
+func expandRange(text string) (parts []string) {
+	m := rangeRe.FindStringSubmatch(text)
+	if m == nil {
+		return nil
+	}
+	step := 1
+	if m[7] != "" {
+		n, err := strconv.Atoi(m[7])
+		if err != nil {
+			return nil
+		}
+		step = max(n, -n, 1)
+	}
+	if m[1] == "" { // letters
+		from, to := (m[3] + m[5])[0], (m[4] + m[6])[0]
+		for _, n := range steps(int(from), int(to), step) {
+			parts = append(parts, string(rune(n)))
+		}
+		return parts
+	}
+	from, err1 := strconv.Atoi(m[1])
+	to, err2 := strconv.Atoi(m[2])
+	if err1 != nil || err2 != nil {
+		return nil
+	}
+	width := 0 // if one of the numbers starts with a zero, all get the length of the longest
+	if slices.ContainsFunc([]string{m[1], m[2], m[7]}, paddedRe.MatchString) {
+		width = max(len(m[1]), len(m[2]), len(m[7]), 1)
+	}
+	for _, n := range steps(from, to, step) {
+		parts = append(parts, fmt.Sprintf("%0*d", width, n))
+	}
+	return parts
+}
+
+// steps lists the numbers of a range, up or down, or none if they are too many.
+func steps(from, to, step int) (numbers []int) {
+	length := max(from, to) - min(from, to)
+	if length < 0 || length/step >= 1000 {
+		return nil
+	}
+	if from > to {
+		step = -step
+	}
+	for i := range length/max(step, -step) + 1 {
+		numbers = append(numbers, from+i*step)
+	}
+	return numbers
 }
 
 // slashGlob returns a content glob of a config file as Tailwind reads it. It may have
@@ -216,8 +302,8 @@ func globInfo(dir string, patterns []string, sizes bool) ([]FileInfo, error) {
 	}
 	for _, raw := range patterns {
 		for _, p := range expandBraces(literalBrackets(strings.TrimRight(filepath.ToSlash(raw), "/"))) {
-			if braceRangeRe.MatchString(p) {
-				return nil, fmt.Errorf("content pattern %q: a range such as {1..3} is not supported, write {1,2,3}", raw)
+			if braceRangeRe.MatchString(globBracketRe.ReplaceAllString(p, "x")) { // one that expandRange leaves
+				return nil, fmt.Errorf("content pattern %q: the range in it has too many parts, or no numbers or letters at its ends, as in {1..3} and {a..e}", raw)
 			}
 			negated := isNegated(p)
 			if negated {
@@ -279,6 +365,39 @@ func globInfo(dir string, patterns []string, sizes bool) ([]FileInfo, error) {
 	return out, nil
 }
 
+// MatchGlobs returns a function that reports whether one of the globs, which are relative to
+// dir, matches a file. It takes the absolute path of the file, which does not have to be
+// there. Here a wildcard matches names that start with a dot too.
+func MatchGlobs(dir string, patterns []string) (func(file string) bool, error) {
+	var globs []*glob
+	for _, raw := range patterns {
+		for _, p := range expandBraces(literalBrackets(filepath.ToSlash(raw))) {
+			if braceRangeRe.MatchString(p) {
+				return nil, fmt.Errorf("pattern %q: a range such as {1..3} is not supported, write {1,2,3}", raw)
+			}
+			base, rest := globStart(dir, p)
+			g, err := newGlob(base, rest, true)
+			if err != nil {
+				return nil, fmt.Errorf("pattern %q: %w", raw, err)
+			}
+			globs = append(globs, g)
+		}
+	}
+	return func(file string) bool {
+		return slices.ContainsFunc(globs, func(g *glob) bool {
+			rest, ok := strings.CutPrefix(filepath.ToSlash(file), filepath.ToSlash(g.root))
+			if !ok {
+				return false
+			}
+			states := g.skipAny(1)
+			for name := range strings.SplitSeq(strings.Trim(rest, "/"), "/") {
+				states = g.step(states, name)
+			}
+			return g.matched(states)
+		})
+	}, nil
+}
+
 // isNegated reports whether a pattern leaves files out. "!(a|b)" doesn't: it is
 // a pattern of its own.
 func isNegated(p string) bool { return strings.HasPrefix(p, "!") && !strings.HasPrefix(p, "!(") }
@@ -310,7 +429,11 @@ func splitQuestionMark(base string, rest []string, negated bool) (string, []stri
 	return base, append(names, rest...)
 }
 
-var braceRangeRe = lazyregexp.New(`(^|[^\\])\{[^{},/]*\.\.[^{},/]*\}`)
+var (
+	braceRangeRe = lazyregexp.New(`\{[^{},/]*\.\.[^{},/]*\}`)
+	rangeRe      = lazyregexp.New(`^(?:(-?[0-9]+)\.\.(-?[0-9]+)|([a-z])\.\.([a-z])|([A-Z])\.\.([A-Z]))(?:\.\.(-?[0-9]+))?$`)
+	paddedRe     = lazyregexp.New(`^-?0[0-9]`)
+)
 
 func newGlob(base string, rest []string, dot bool) (*glob, error) {
 	g := &glob{root: filepath.VolumeName(base), dot: dot}

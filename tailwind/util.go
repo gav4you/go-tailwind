@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/gav4you/go4wind/internal/culori"
 	"github.com/gav4you/go4wind/internal/jsmath"
 	"github.com/gav4you/go4wind/internal/lazyregexp"
 )
@@ -644,7 +645,7 @@ func parseColor(value string, loose bool) *parsedColor {
 	if value == "transparent" {
 		return &parsedColor{mode: "rgb", color: []string{"0", "0", "0"}, alpha: "0", hasAlpha: true}
 	}
-	if c, ok := namedColors[value]; ok {
+	if c, ok := culori.Names[value]; ok {
 		return &parsedColor{mode: "rgb", color: []string{strconv.Itoa(c[0]), strconv.Itoa(c[1]), strconv.Itoa(c[2])}}
 	}
 	if parts := hexParts(value); parts != nil {

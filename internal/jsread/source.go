@@ -5,9 +5,9 @@ import (
 	"slices"
 )
 
-// Source is what a compiler has to know of a file that the tree doesn't say: where the syntax
+// Record is what a compiler has to know of a file that the tree doesn't say: where the syntax
 // of TypeScript and of ES modules is.
-type Source struct {
+type Record struct {
 	Cuts    []Cut
 	Inserts []Insert // in the order in which they were found
 	Modules []ModuleStatement
@@ -46,7 +46,7 @@ type ModuleStatement struct {
 }
 
 // ParseSource is Parse for a compiler.
-func ParseSource(name, src string) (*File, *Source, error) { return parse(name, src, nil, true) }
+func ParseSource(name, src string) (*File, *Record, error) { return parse(name, src, nil, true) }
 
 func (p *parser) cut(start, end int, mark byte) {
 	if p.records && end > start {

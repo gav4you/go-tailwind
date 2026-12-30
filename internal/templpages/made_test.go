@@ -410,16 +410,18 @@ func handle(w http.ResponseWriter, r *http.Request) { `+code+` }`)
 	}
 }
 
+// inMain is the file with the Go code of these tests, up to where that starts.
+const inMain = "-- main.go --\npackage main\n\nimport (\n\t\"net/http\"\n\n\t\"example.com/shop/views\"\n)\n"
+
 // goPages returns the pages that there are because of some code.
 func goPages(t *testing.T, code string) string {
 	t.Helper()
-	const head = "-- main.go --\npackage main\n\nimport (\n\t\"net/http\"\n\n\t\"example.com/shop/views\"\n)\n"
 	alone := map[string]bool{}
 	for _, page := range strings.Split(texts(pagesOf(t, views)), "\n") {
 		alone[page] = true
 	}
 	var all []string
-	for _, page := range strings.Split(texts(pagesOf(t, views+head+code+"\n")), "\n") {
+	for _, page := range strings.Split(texts(pagesOf(t, views+inMain+code+"\n")), "\n") {
 		if !alone[page] {
 			all = append(all, page)
 		}

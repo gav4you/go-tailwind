@@ -311,7 +311,7 @@ func (w *script) fields(o *tailwind.Obj) {
 	for name, v := range o.All() {
 		switch name {
 		case "__BARE_VALUE__": // go4wind knows it by the section
-			w.line("__BARE_VALUE__: bare("+text(w.section)+", "+text(nodejs.BareValueOf(w.section).BareValueText())+"),", "\n")
+			w.line("__BARE_VALUE__: bare("+text(w.section)+", "+text(tailwind.BareValueText(nodejs.BareValueOf(w.section)))+"),", "\n")
 		case "...":
 			w.line("...theme("+text(v.(string))+"),", "\n")
 		default:

@@ -20,10 +20,11 @@ func FuzzMerge(f *testing.F) {
 		`.a{--tw-x:1;x:var(--tw-x) var(--tw-y)}.b{--tw-y:1;x:var(--tw-x) var(--tw-y)}.c{x:none}.d{--tw-x:2;--tw-y:2;x:var(--tw-x)}`,
 	} {
 		f.Add(css, "p-2 p-4 a b a", 3)
+		f.Add(css, "p-2\u00a0p-4 a\u0085b\va\u3000", 1)
 	}
 	f.Fuzz(func(t *testing.T, css, list string, at int) {
 		m := New(css)
-		words := strings.Fields(list + " " + strings.Join(names(m), " "))
+		words := strings.FieldsFunc(list+" "+strings.Join(names(m), " "), isSpace)
 		once := m.Merge(words...)
 		if twice := m.Merge(once); twice != once {
 			t.Errorf("%q became %q, and then %q", words, once, twice)
@@ -35,7 +36,7 @@ func FuzzMerge(f *testing.F) {
 			}
 		}
 		i, gone := 0, len(words)
-		for word := range strings.FieldsSeq(once) {
+		for word := range strings.FieldsFuncSeq(once, isSpace) {
 			n := slices.Index(words[i:], word)
 			if n < 0 {
 				t.Fatalf("%q is not in the order of %q", once, words)

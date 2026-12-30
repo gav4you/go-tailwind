@@ -48,7 +48,6 @@ type lexer struct {
 type failure struct {
 	offset int
 	msg    string
-	final  bool // try must not go on after it
 }
 
 func (l *lexer) fail(offset int, msg string) { panic(&failure{offset: offset, msg: msg}) }

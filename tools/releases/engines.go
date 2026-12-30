@@ -129,8 +129,10 @@ var engines = []engine{
 			{{file: "plugins.mjs"}},
 			{{file: "daisyui.mjs"}},
 			{{file: "packages.mjs"}},
-			// Stops when Tailwind has got one of the classes itself
+			// These stop when Tailwind has got one of the classes itself
 			{{file: "extra.mjs"}},
+			{{file: "typography.mjs"}},
+			{{file: "switched-off.mjs"}},
 		},
 		names:    []string{"reference/tailwind4/package.json", "reference/tailwind4/lib.mjs", "tailwind4/*.go"},
 		ported:   []string{"packages/tailwindcss/src", "packages/@tailwindcss-node/src", "packages/@tailwindcss-cli/src", "packages/@tailwindcss-postcss/src", "packages/@tailwindcss-vite/src", "packages/@tailwindcss-webpack/src", "packages/@tailwindcss-turbopack/src", "packages/tailwindcss/index.css", "packages/tailwindcss/preflight.css", "packages/tailwindcss/theme.css", "packages/tailwindcss/utilities.css", "crates"},
@@ -170,6 +172,7 @@ var otherScripts = map[string]string{
 	"reference/export-daisyui.cjs":             "is about daisyUI",
 	"reference/tailwind4/export-daisyui.mjs":   "is about daisyUI",
 	"reference/tailwind4/export-packages.mjs":  "is about tw-animate-css and shadcn",
+	"reference/tailwind4/fixes.mjs":            "needs its patch to fit the new version first, see research/tailwind-next.md",
 	"reference/export-flowbite.cjs":            "is about Flowbite",
 	// From Tailwind's next release on they belong to its engine, see "Shorter class names" in
 	// tailwind4/NOTES.md
@@ -177,4 +180,8 @@ var otherScripts = map[string]string{
 	"reference/tailwind4/harvest-canonicalize.mjs": "needs corrections of Tailwind that are in no release yet",
 	"reference/make-merge-fixtures.cjs":            "is about tailwind-merge",
 	"reference/make-prettier-fixtures.mjs":         "is about Prettier and its plugin for Tailwind",
+	"reference/tailwind4/make-line-fixtures.mjs":   "is about a plugin for ESLint",
+	"reference/make-editor-fixtures.mjs":           "is about Tailwind's language server",
+	"reference/make-calc-fixtures.mjs":             "is about css-calc, which Tailwind's language server uses",
+	"reference/make-mcp-fixtures.mjs":              "is about the Model Context Protocol",
 }

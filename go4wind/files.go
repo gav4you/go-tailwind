@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/gav4you/go4wind/internal/jsmodule"
+	"github.com/gav4you/go4wind/internal/workers"
 	"github.com/gav4you/go4wind/tailwind4/scanner"
 )
 
@@ -53,7 +54,7 @@ func statFile(path string) entry {
 func statAll(paths []string) []entry {
 	entries := make([]entry, len(paths))
 	const some = 100 // for one goroutine
-	parallel((len(paths)+some-1)/some, func(part int) {
+	workers.Each((len(paths)+some-1)/some, func(part int) {
 		for i := part * some; i < min((part+1)*some, len(paths)); i++ {
 			entries[i] = stat(paths[i])
 		}
@@ -142,6 +143,16 @@ func (d deps) read(path string) ([]byte, error) {
 		return nil, &fs.PathError{Op: "read", Path: path, Err: syscall.EISDIR}
 	}
 	return data, err
+}
+
+// clone returns a copy, which can find out about other changes.
+func (d deps) clone() deps {
+	c := make(deps, len(d))
+	for path, s := range d {
+		own := *s
+		c[path] = &own
+	}
+	return c
 }
 
 // has reports whether a file is one of these, also when they have it by another

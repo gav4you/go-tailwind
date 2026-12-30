@@ -124,7 +124,7 @@ export function compiledClassNames(count, seed) {
   }))
 }
 
-if (process.argv[1]?.endsWith('/tailwind4.mjs')) {
+if (process.argv[1]?.endsWith('tailwind4.mjs')) {
   const [, , count, seed, out] = process.argv
   fs.writeFileSync(out, gzipSync(JSON.stringify({ version: VERSION, cases: await compiledClassNames(+count, +seed) })))
 }

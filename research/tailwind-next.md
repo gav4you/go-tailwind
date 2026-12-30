@@ -17,12 +17,27 @@ When both are merged, this page can go.
 4. **Change the version in the documentation:** `git grep -F 4.3.5`. Leave it where it is part of a measurement with a date, as in most of `research/`. In `NOTES.md`, "What differs from @tailwindcss/webpack" has a line about `@variant` that npm's loader does right in the next version.
 5. **Add the lines for the changelog** from below.
 6. **Try addresses between two drives** on a real Windows computer ([20683](https://github.com/tailwindlabs/tailwindcss/pull/20683)): a stylesheet on `C:` that imports one on `D:` with `url(./a.png)` in it. So far that was only compared as text.
-7. **Update [the scorecard](scorecard/README.md)** ("Keeping up") and [STATUS.md](../STATUS.md).
-8. **Tell the owner that it can be merged,** when the checks pass. Until step 2 some are red, because they compare with 4.3.5: "Compare with Tailwind 4", "Node" and "Bun". That is expected.
+7. **Fit [the corrections](#corrections-that-go4wind-has-already)** behind `go4wind/fixes.css` to the release.
+8. **Update [the scorecard](scorecard/README.md)** ("Keeping up") and [STATUS.md](../STATUS.md).
+9. **Tell the owner that it can be merged,** when the checks pass. Until step 2 some are red, because they compare with 4.3.5: "Compare with Tailwind 4", "Node" and "Bun". That is expected.
 
-For version 3 it is the same on the branch of #249, with `update 3.4.20`. Its red checks are "Compare with Tailwind 3" and "Node". Then also run `node export-flowbite.cjs` in `reference/`, because the list of the classes in Flowbite's scripts gets shorter by one. If [#244](https://github.com/gav4you/go-tailwind/pull/244) is merged first, `testdata/tailwind3/classes.json.gz` is in conflict: take either one, since `update` writes it again. #248 and [#251](https://github.com/gav4you/go-tailwind/pull/251) both change the list `otherScripts` in `tools/releases/engines.go`: keep the lines of both. Nothing else is in conflict.
+For version 3 it is the same on the branch of #249, with `update 3.4.20`. Its red checks are "Compare with Tailwind 3" and "Node". Then also run `node export-flowbite.cjs` in `reference/`, because the list of the classes in Flowbite's scripts gets shorter by one. If [#244](https://github.com/gav4you/go-tailwind/pull/244) is merged first, `testdata/tailwind3/classes.json.gz` is in conflict: take either one, since `update` writes it again. #248 and [#251](https://github.com/gav4you/go-tailwind/pull/251) both change the list `otherScripts` in `tools/releases/engines.go`: keep the lines of both.
+
+Since 30 December 2026 #248 is in conflict with `main` in more files. In `candidate.go`, `compat_variants.go`, `nesting.go`, `segment.go`, `tree.go` and `urls.go` of `tailwind4` that comes from the corrections: functions of `main` belong to `fixes` now, as in `f.isValidArbitrary(value)`, and some of them have one more argument on the branch. Keep both, as in `f.isValidArbitrary(value, false)`.
 
 Whoever has a plugin file for Vite, PostCSS or webpack from `go4wind` gets the corrections for these only by writing it again.
+
+## Corrections that go4wind has already
+
+`@import "go4wind/fixes.css"` corrects 43 mistakes of Tailwind 4.3.5, 38 of them as in pull requests that were open then ([CREDITS.md](../CREDITS.md#tailwind4-mit) lists these). [The notes](../tailwind4/NOTES.md#corrected-mistakes) say how that works. So with each release:
+
+1. **Look which of them it has.** Tailwind's changelog names the pull requests, but some mistakes may be corrected in another one. `go run ./scorecard reports` ([how](scorecard/README.md#measure-it-again)) builds a small case for most of them.
+2. **Take away the condition** in the Go code, such as `if f.corrected`: a search for the number finds it. What is behind it is for everybody now. What Tailwind has released can differ from the pull request, and then the release is right.
+3. **Take its line out of [docs/fixes.md](../docs/fixes.md),** and its case out of `TestFixes` in `tailwind4/fixes_test.go`.
+4. **Fit `reference/tailwind4/fixes.patch` to the release.** In a checkout of Tailwind at the new tag: `git apply --3way fixes.patch`, correct what is in conflict, drop what the release has, run Tailwind's own tests, and write the patch again with `git diff <tag> -- packages/tailwindcss`.
+5. **Record what it gives:** `node fixes.mjs <checkout>` in `reference/tailwind4/`. Until then `TestFixesRecorded` compares with the version before, and can fail.
+
+If the time is short, a release can come out without steps 4 and 5: `go4wind` without the import has nothing to do with them.
 
 ## What was compared
 

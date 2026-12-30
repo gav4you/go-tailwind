@@ -97,13 +97,16 @@ func (c Case) Check() (r Result) {
 }
 
 // Test fails t when the build is not the same as Tailwind's, unless that is a
-// known gap.
+// known gap. All configs and plugins in testdata can be read. New random ones,
+// which TAILWIND4_CONFIGS names, can have something that go4wind refuses.
 func (c Case) Test(t testing.TB) {
 	t.Helper()
 	r := c.Check()
 	switch {
-	case r.Unread != "":
+	case r.Unread != "" && os.Getenv("TAILWIND4_CONFIGS") != "":
 		t.Skipf("%s needs a JavaScript engine", r.Unread)
+	case r.Unread != "":
+		t.Errorf("%s needs a JavaScript engine", r.Unread)
 	case c.Gap != "" && len(r.Differences) > 0:
 		t.Skipf("known: %s", c.Gap)
 	case c.Gap != "":
