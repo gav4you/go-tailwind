@@ -161,6 +161,15 @@ The goal is the same CSS, so these are the same as in 4.3.5. Each but the last h
 - The scanner takes a file in a pattern for a folder when the root of the file system has a folder of that name. If `src/etc` is a file, `@source "./src/etc"` searches all of `src`.
 - The command also scans the file that it wrote before, unless git ignores it or the stylesheet has `@source not` for it. A variable of the theme that is in that file stays in it, also when nothing else uses it any more.
 
+**Mistakes that people have reported to Tailwind,** 45 of them, are [on the scorecard](../research/scorecard/gaps.md#tailwinds-known-mistakes). To see who meets one, 819 stylesheets for Tailwind 4 of 553 public projects were built, and each mistake was looked for in the stylesheets, the configs, the class names and the CSS. What a search found was then looked at by hand, since most of it was something else.
+
+- **In 6 projects a page looks different** because of one. In two, a `--spacing-md` of 16 pixels takes the place of the width behind `max-w-md`. In two, a utility of their own with `background` or `border` wins against `bg-background` or `border-border` on the same element. In one, a shadow that starts with its color is taken for a color. And in one, keyframes of its own named `pulse` lose against those of the theme.
+- **In 3 more** only browsers without `color-mix()` show something else, and Tailwind 4 isn't made for these.
+- **Not counted** are five that depend on the browser or the page. Four of them take [a line in the stylesheet](../docs/config.md#common-surprises-with-tailwind-4). These lines were tried in Chrome 159, on a computer and on a device that says it has no mouse. Of 349 dialogs in 78 projects at most 3 open in the corner, because everybody sees that at once. The fifth is a hidden caption of a table that shows in Firefox, which 40 projects could have.
+- **So they stay,** also behind a switch: that would be about 40 places where the port differs from Tailwind, each until Tailwind corrects it, for one project in a hundred.
+
+Tailwind has corrected one of the reported ones already: until 4.3.3, [`group-has-*`](https://github.com/tailwindlabs/tailwindcss/issues/20741) had a `*` as the last part of its selector. When a paragraph was added to a group with 2,000 elements, Chrome worked out the styles of 2,007 again. With the selector since 4.3.4 it does so for 2.
+
 ## In a shadow root
 
 Tailwind has nothing for this ([issue 15005](https://github.com/tailwindlabs/tailwindcss/issues/15005)). A class such as `ring-2` sets one variable and uses four others in its `box-shadow`. These have their values from `@property`, which does nothing in the stylesheet of a shadow root. Without them the whole declaration is not valid. The specification [has changed since](https://github.com/w3c/css-houdini-drafts/pull/1085), so that such a rule counts for the whole page, but Chrome 159 still passes over it.

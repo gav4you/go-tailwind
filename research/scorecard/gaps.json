@@ -2,7 +2,7 @@
 	"made": "2026-12-28",
 	"areas": [
 		{"id": "css", "name": "New CSS without classes", "about": "CSS that browsers have, and for which Tailwind 4.3.5 has no class. In both, most of it can be written out, as in [text-box:trim-both]. Any class of our own is new CSS for a name that Tailwind passes over, so a project would switch these on."},
-		{"id": "mistakes", "name": "Tailwind's known mistakes", "about": "Open reports and corrections in Tailwind's repository that touch the CSS, each tried with Tailwind 4.3.5 and with go4wind. go4wind writes the same bytes, so it has the same mistake. A correction ahead of Tailwind is something to switch on, until Tailwind releases it."},
+		{"id": "mistakes", "name": "Tailwind's known mistakes", "about": "Open reports and corrections in Tailwind's repository that touch the CSS, each tried with Tailwind 4.3.5 and with go4wind. go4wind writes the same bytes, so it has the same mistake. The number of projects says in how many of 553 public ones a page looks different because of it. A correction ahead of Tailwind is something to switch on, until Tailwind releases it."},
 		{"id": "finding", "name": "Finding class names", "about": "Which files are read, and what becomes of class names that no file has in full."},
 		{"id": "check", "name": "Telling you what is wrong", "about": "What somebody finds out about mistakes in the pages without looking at each one. Tailwind has a part of this in its extension for editors and nothing on the command line."},
 		{"id": "build", "name": "Building and watching", "about": "What a build can write, and whether each save arrives."},
@@ -637,6 +637,7 @@
 			"how": "Same CSS as Tailwind, mistake included",
 			"work": "small",
 			"switch": true,
+			"projects": [1, 553],
 			"sources": ["pull 20886"],
 			"checked": "tried"
 		},
@@ -649,6 +650,7 @@
 			"how": "Same CSS as Tailwind, mistake included",
 			"work": "small",
 			"switch": true,
+			"projects": [0, 553],
 			"sources": ["pull 20875"],
 			"checked": "tried"
 		},
@@ -661,6 +663,7 @@
 			"how": "Same CSS as Tailwind, mistake included",
 			"work": "small",
 			"switch": true,
+			"projects": [0, 553],
 			"sources": ["issue 20860", "pull 20861"],
 			"checked": "tried"
 		},
@@ -673,6 +676,7 @@
 			"how": "Same CSS as Tailwind, mistake included",
 			"work": "small",
 			"switch": true,
+			"projects": [0, 553],
 			"sources": ["pull 20859"],
 			"checked": "tried"
 		},
@@ -686,6 +690,7 @@
 			"work": "small",
 			"switch": true,
 			"votes": 1,
+			"projects": [0, 553],
 			"sources": ["pull 20445"],
 			"checked": "tried"
 		},
@@ -699,6 +704,7 @@
 			"work": "small",
 			"switch": true,
 			"votes": 1,
+			"projects": [0, 553],
 			"sources": ["pull 20609"],
 			"checked": "tried"
 		},
@@ -712,6 +718,7 @@
 			"work": "small",
 			"switch": true,
 			"votes": 1,
+			"projects": [3, 553],
 			"sources": ["pull 20606"],
 			"checked": "tried"
 		},
@@ -725,6 +732,7 @@
 			"work": "small",
 			"switch": true,
 			"votes": 1,
+			"projects": [0, 553],
 			"sources": ["pull 20735"],
 			"checked": "tried"
 		},
@@ -737,6 +745,7 @@
 			"how": "Same CSS as Tailwind, mistake included",
 			"work": "small",
 			"switch": true,
+			"projects": [0, 553],
 			"sources": ["pull 20788"],
 			"checked": "tried"
 		},
@@ -749,6 +758,7 @@
 			"how": "Same CSS. The port of the next version corrects a part of it",
 			"work": "small",
 			"switch": true,
+			"projects": [0, 553],
 			"sources": ["pull 20784"],
 			"checked": "tried"
 		},
@@ -761,6 +771,7 @@
 			"how": "Same CSS as Tailwind, mistake included",
 			"work": "small",
 			"switch": true,
+			"projects": [0, 553],
 			"sources": ["pull 20789"],
 			"checked": "tried"
 		},
@@ -773,6 +784,7 @@
 			"how": "Same CSS as Tailwind, mistake included",
 			"work": "small",
 			"switch": true,
+			"projects": [0, 553],
 			"sources": ["pull 20887"],
 			"checked": "tried"
 		},
@@ -786,6 +798,7 @@
 			"work": "small",
 			"switch": true,
 			"votes": 1,
+			"projects": [2, 553],
 			"sources": ["issue 19722", "pull 20394"],
 			"checked": "tried"
 		},
@@ -798,6 +811,7 @@
 			"how": "Same CSS as Tailwind, mistake included",
 			"work": "small",
 			"switch": true,
+			"projects": [0, 553],
 			"sources": ["pull 20832"],
 			"checked": "tried"
 		},
@@ -810,6 +824,7 @@
 			"how": "Same CSS as Tailwind, mistake included",
 			"work": "small",
 			"switch": true,
+			"projects": [0, 553],
 			"sources": ["pull 20829"],
 			"checked": "tried"
 		},
@@ -822,6 +837,7 @@
 			"how": "Same CSS as Tailwind, mistake included",
 			"work": "small",
 			"switch": true,
+			"projects": [1, 553],
 			"sources": ["pull 20834"],
 			"checked": "tried"
 		},
@@ -835,6 +851,7 @@
 			"work": "small",
 			"switch": true,
 			"votes": 1,
+			"projects": [0, 553],
 			"sources": ["pull 20598"],
 			"checked": "tried"
 		},
@@ -848,6 +865,7 @@
 			"work": "small",
 			"switch": true,
 			"votes": 1,
+			"projects": [0, 553],
 			"sources": ["pull 20604"],
 			"checked": "tried"
 		},
@@ -861,6 +879,7 @@
 			"work": "medium",
 			"switch": true,
 			"votes": 1,
+			"projects": [0, 553],
 			"sources": ["issue 18102"],
 			"checked": "tried"
 		},
@@ -874,6 +893,7 @@
 			"work": "medium",
 			"switch": true,
 			"votes": 52,
+			"projects": [0, 553],
 			"sources": ["issue 15045"],
 			"checked": "tried"
 		},
@@ -900,6 +920,7 @@
 			"work": "small",
 			"switch": true,
 			"votes": 2,
+			"projects": [0, 553],
 			"sources": ["pull 20555"],
 			"checked": "tried"
 		},
@@ -912,6 +933,7 @@
 			"how": "Same CSS as Tailwind, mistake included",
 			"work": "small",
 			"switch": true,
+			"projects": [2, 553],
 			"sources": ["pull 20833"],
 			"checked": "tried"
 		},
@@ -924,6 +946,7 @@
 			"how": "Same CSS as Tailwind, mistake included",
 			"work": "small",
 			"switch": true,
+			"projects": [0, 553],
 			"sources": ["pull 20828"],
 			"checked": "tried"
 		},
@@ -936,6 +959,7 @@
 			"how": "Same CSS as Tailwind, mistake included",
 			"work": "small",
 			"switch": true,
+			"projects": [0, 553],
 			"sources": ["pull 20835"],
 			"checked": "tried"
 		},
@@ -948,6 +972,7 @@
 			"how": "Same CSS, but go4wind check names the class that gets none",
 			"work": "small",
 			"switch": true,
+			"projects": [0, 553],
 			"sources": ["pull 20827"],
 			"checked": "tried"
 		},
@@ -961,19 +986,8 @@
 			"work": "small",
 			"switch": true,
 			"votes": 1,
+			"projects": [0, 553],
 			"sources": ["pull 20664"],
-			"checked": "tried"
-		},
-		{
-			"area": "mistakes",
-			"section": "Order, layers and selectors",
-			"need": "group-has-* makes pages slow, because of a star in its selector",
-			"tailwind": "Reported, open",
-			"go4wind": "no",
-			"how": "Same CSS as Tailwind, mistake included",
-			"work": "small",
-			"switch": true,
-			"sources": ["issue 20741"],
 			"checked": "tried"
 		},
 		{
@@ -986,6 +1000,7 @@
 			"work": "small",
 			"switch": true,
 			"votes": 1,
+			"projects": [0, 553],
 			"sources": ["pull 20732"],
 			"checked": "tried"
 		},
@@ -998,6 +1013,7 @@
 			"how": "Same CSS as Tailwind, mistake included",
 			"work": "small",
 			"switch": true,
+			"projects": [0, 553],
 			"sources": ["pull 20853"],
 			"checked": "tried"
 		},
@@ -1010,6 +1026,7 @@
 			"how": "Same CSS as Tailwind, mistake included",
 			"work": "small",
 			"switch": true,
+			"projects": [0, 553],
 			"sources": ["pull 20783"],
 			"checked": "tried"
 		},
@@ -1022,6 +1039,7 @@
 			"how": "Same CSS as Tailwind, mistake included",
 			"work": "small",
 			"switch": true,
+			"projects": [0, 553],
 			"sources": ["pull 20766"],
 			"checked": "tried"
 		},
@@ -1035,6 +1053,7 @@
 			"work": "small",
 			"switch": true,
 			"votes": 1,
+			"projects": [0, 553],
 			"sources": ["pull 20738"],
 			"checked": "tried"
 		},
@@ -1048,6 +1067,7 @@
 			"work": "small",
 			"switch": true,
 			"votes": 1,
+			"projects": [0, 553],
 			"sources": ["pull 20630"],
 			"checked": "tried"
 		},
@@ -1061,6 +1081,7 @@
 			"work": "small",
 			"switch": true,
 			"votes": 2,
+			"projects": [0, 553],
 			"sources": ["issue 19250", "pull 19254"],
 			"checked": "tried"
 		},
@@ -1073,6 +1094,7 @@
 			"how": "Same CSS as Tailwind, mistake included",
 			"work": "small",
 			"switch": true,
+			"projects": [0, 553],
 			"sources": ["pull 20825"],
 			"checked": "tried"
 		},
@@ -1085,6 +1107,7 @@
 			"how": "Same CSS as Tailwind, mistake included",
 			"work": "small",
 			"switch": true,
+			"projects": [0, 553],
 			"sources": ["pull 20872"],
 			"checked": "tried"
 		},
@@ -1097,6 +1120,7 @@
 			"how": "Same CSS as Tailwind, mistake included",
 			"work": "small",
 			"switch": true,
+			"projects": [0, 553],
 			"sources": ["pull 20830"],
 			"checked": "tried"
 		},
@@ -1109,6 +1133,7 @@
 			"how": "Same CSS as Tailwind, mistake included",
 			"work": "small",
 			"switch": true,
+			"projects": [0, 553],
 			"sources": ["pull 20826"],
 			"checked": "tried"
 		},
@@ -1118,7 +1143,7 @@
 			"need": "Margins on web components are reset from outside",
 			"tailwind": "Reported, open",
 			"go4wind": "no",
-			"how": "Same CSS as Tailwind, mistake included",
+			"how": "Same CSS. One line in the stylesheet turns it back",
 			"work": "small",
 			"switch": true,
 			"votes": 17,
@@ -1131,7 +1156,7 @@
 			"need": "A popover is no longer in the middle",
 			"tailwind": "Reported, open",
 			"go4wind": "no",
-			"how": "Same CSS as Tailwind, mistake included",
+			"how": "Same CSS. One line in the stylesheet turns it back",
 			"work": "small",
 			"switch": true,
 			"votes": 1,
@@ -1157,7 +1182,7 @@
 			"need": "Fields have no background since version 4",
 			"tailwind": "Reported, open",
 			"go4wind": "no",
-			"how": "Same CSS as Tailwind, mistake included",
+			"how": "Same CSS. One line in the stylesheet turns it back",
 			"work": "small",
 			"switch": true,
 			"votes": 10,
@@ -1192,6 +1217,7 @@
 			"go4wind": "no",
 			"how": "Same CSS as Tailwind, mistake included",
 			"work": "small",
+			"projects": [0, 553],
 			"sources": ["pull 20797"],
 			"checked": "tried"
 		},
@@ -2650,7 +2676,7 @@
 		{"what": "Types for TypeScript, and class names in JavaScript tools such as Twin or classnames", "why": "They belong to JavaScript. A project that needs them has Node and Tailwind there"},
 		{"what": "React Native and other apps without CSS", "why": "They need a runtime for each system, not a stylesheet"},
 		{"what": "Tailwind's paid components, its website and its documentation", "why": "They are not part of the program. go4wind has documentation of its own"},
-		{"what": "Wishes that Tailwind has met since, such as field-sizing, scrollbar classes or @starting-style", "why": "go4wind has them too, because it writes the same CSS"},
+		{"what": "Wishes that Tailwind has met since, such as field-sizing, scrollbar classes or @starting-style, and mistakes that it has corrected, such as the slow selector of group-has-*", "why": "go4wind has them too, because it writes the same CSS"},
 		{
 			"what": "CSS without cascade layers, for pages that also have an old stylesheet",
 			"why": "Tailwind has three ways for it, and so has go4wind. [The documentation](../../docs/config.md#next-to-another-stylesheet) says which one to take, and the notes how each was measured"

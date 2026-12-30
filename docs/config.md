@@ -221,6 +221,23 @@ Put the `@import url("https://…")` of a font at the top, above `@import "tailw
 
 End each `@import` with a semicolon. Without one, it goes on with the rule after it, and browsers pass over all that it imports. After `@import "tailwindcss"` that is all of Tailwind's CSS, so the page has no styles. From version 1.2 on, `go4wind` warns about that too, also with Tailwind 3.
 
+## Common surprises with Tailwind 4
+
+People have reported these to Tailwind. `go4wind` writes the same CSS, so they are the same here. One line in your stylesheet, below `@import "tailwindcss";`, turns each of them around, and the classes on an element still win against it:
+
+| What you see | What to write |
+|---|---|
+| A `<dialog>` opens in the upper left corner | `@layer base { dialog { margin: auto; } }` |
+| Text fields are see-through, so they aren't white on a colored page | `@layer base { input, select, textarea { background-color: revert; } }` |
+| A web component, here `<my-box>`, has no margin, padding or border, although it sets them with `:host` | `@layer base { my-box { margin: revert-layer; padding: revert-layer; border: revert-layer; } }` |
+| `hover:` does nothing on some laptops that can also be a tablet, although they have a mouse | `@custom-variant hover (&:hover);` |
+
+- **Something with `popover`** opens in the corner too. Give it `m-auto` if it belongs in the middle.
+- **`background-color: revert`** is the browser's own color for each kind of field, as with Tailwind 3. On a page with `color-scheme: dark` it is a dark one. An `<input type="submit">` gets the browser's gray, unless it has a class such as `bg-white`.
+- **On a phone,** the styles of `hover:` stay after a tap with that last line, until the next one.
+
+[Tailwind's guide](https://tailwindcss.com/docs/upgrade-guide) has most of what else is different from version 3.
+
 ## Next to another stylesheet
 
 Tailwind 4's classes are all in a layer, and every rule in no layer wins against them. So they lose against another stylesheet that your pages load, such as Bootstrap, Pico or an older one of your own: next to Pico, `text-white` has no effect on a link, and `mb-8` none on a paragraph. Load that stylesheet in a layer too, in place of its `<link>`:

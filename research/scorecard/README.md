@@ -32,7 +32,7 @@ An area is something to work on for a while and then leave behind at 100%, or as
 
 ### Beating Tailwind: 31.9%
 
-221 gaps are on the list, made on 2026-12-28. go4wind fills 65 of them. The list can never be complete.
+220 gaps are on the list, made on 2026-12-28. go4wind fills 65 of them. The list can never be complete.
 
 | Area | Score | Before | With what waits | Weakest section |
 |---|---:|---:|---:|---|
