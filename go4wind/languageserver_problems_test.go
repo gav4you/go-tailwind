@@ -464,6 +464,47 @@ source.sortClasses.go4wind: Sort all class names
 	want(c.repairs("page.html", text, "2:12-12"), "")
 	c.write("page.html", `<p class="flex p-2"></p>`)
 	want(c.repairs("page.html", text, "1:1-1", "source"), "")
+
+	// With lines of at most 20 characters
+	c = startEditor(t, Options{}, c.dir, allCapabilities, nil, 20)
+	text = "templ A() {\n\t<p class=\"flex p-2\"></p>\n\t<p class=\"p-2 flex\"></p>\n}\n"
+	c.open("a.templ", "templ", text)
+	want(c.repairs("a.templ", text, "2:13-13", "refactor"), `
+refactor.rewrite.sortClasses: Wrap the class names
+templ A() {
+	<p
+		class="
+			flex p-2
+		"></p>
+	<p class="p-2 flex"></p>
+}
+
+`)
+	want(c.repairs("a.templ", text, "3:13-13", "refactor"), `
+refactor.rewrite.sortClasses: Sort the class names
+templ A() {
+	<p class="flex p-2"></p>
+	<p
+		class="
+			flex p-2
+		"></p>
+}
+
+`)
+	want(c.repairs("a.templ", text, "1:1-1", "source"), `
+source.sortClasses.go4wind: Sort and wrap all class names
+templ A() {
+	<p
+		class="
+			flex p-2
+		"></p>
+	<p
+		class="
+			flex p-2
+		"></p>
+}
+
+`)
 }
 
 func TestEditorLevels(t *testing.T) {

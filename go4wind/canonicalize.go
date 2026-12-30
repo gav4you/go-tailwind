@@ -41,9 +41,10 @@ type CanonicalizeResult struct {
 type Change struct {
 	File   string `json:"file"`
 	Line   int    `json:"line"`
-	Column int    `json:"column"` // counted in characters, from 1
-	Old    string `json:"old"`    // only those that go, with spaces between them
-	New    string `json:"new"`    // what comes in their place
+	Column int    `json:"column"`          // counted in characters, from 1
+	Old    string `json:"old"`             // only those that go, with spaces between them
+	New    string `json:"new"`             // what comes in their place
+	Lines  int    `json:"lines,omitempty"` // that the list goes over now, or 0 where it stays on its line, for [Sort] with Wrap
 }
 
 // String returns "file:line:column: message", which editors turn into a link.

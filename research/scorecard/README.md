@@ -41,7 +41,7 @@ An area is something to work on for a while and then leave behind at 100%, or as
 | [Finding class names](gaps.md#finding-class-names) | 62.5% | 62.5% | 73.6% | Files that should not be read, 50% |
 | [Telling you what is wrong](gaps.md#telling-you-what-is-wrong) | 56.2% | 52% |  | Pages that some people cannot use, 34.6% |
 | [Building and watching](gaps.md#building-and-watching) | 44.2% | 36.1% | 45.4% | What a build can write, 16.6% |
-| [Writing and sharing classes](gaps.md#writing-and-sharing-classes) | 12.5% | 12.5% |  | Shorter to write, 0% |
+| [Writing and sharing classes](gaps.md#writing-and-sharing-classes) | 12.5% | 12.5% | 32.9% | Shorter to write, 0% |
 | [Themes and design](gaps.md#themes-and-design) | 2.7% | 2.7% |  | Colors and tokens, 0% |
 | [Where the CSS is used](gaps.md#where-the-css-is-used) | 33.3% | 16.6% |  | Mails, pictures and terminals, 0% |
 | [Safe and everywhere](gaps.md#safe-and-everywhere) | 38.8% | 38.8% |  | Getting it, 12.5% |

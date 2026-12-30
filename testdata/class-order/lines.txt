@@ -1,0 +1,572 @@
+How go4wind sort -wrap breaks lists into lines, see TestSortWrap in package go4wind. The number
+is how many characters a line can have.
+
+== a.html, 60: a list that is too long, one with room, and one that has room now ==
+<div class="flex flex-col gap-4 rounded-lg border bg-white p-6 hover:shadow-md dark:bg-gray-800">
+  <p class="flex p-4">There is room.</p>
+  <p class="
+    flex
+    p-4
+  ">There was none before.</p>
+</div>
+---->
+<div class="
+  flex flex-col gap-4 rounded-lg border bg-white p-6
+  hover:shadow-md
+  dark:bg-gray-800
+">
+  <p class="flex p-4">There is room.</p>
+  <p class="flex p-4">There was none before.</p>
+</div>
+
+== a.html, 60: names with the same variants on a line of their own, as many as fit ==
+<div class="hover:bg-red-500 dark:hover:bg-red-600 dark:bg-gray-800 hover:underline flex items-center justify-between gap-4 rounded-lg p-4 md:p-6 md:flex-row dark:text-white">
+---->
+<div class="
+  flex items-center justify-between gap-4 rounded-lg p-4
+  hover:bg-red-500 hover:underline
+  md:flex-row md:p-6
+  dark:bg-gray-800 dark:text-white
+  dark:hover:bg-red-600
+">
+
+== a.html, 60: other attributes, and an attribute on its own line ==
+<form>
+    <button type="submit" class="inline-flex items-center rounded-md px-4 py-2 text-white hover:underline" disabled>OK</button>
+    <input
+        type="text"
+        class='block w-full rounded-md border-gray-300 px-3 py-2 focus:border-blue-500'
+        name="q"
+    />
+</form>
+---->
+<form>
+    <button type="submit" class="
+        inline-flex items-center rounded-md px-4 py-2
+        text-white
+        hover:underline
+    " disabled>OK</button>
+    <input
+        type="text"
+        class='
+            block w-full rounded-md border-gray-300 px-3
+            py-2
+            focus:border-blue-500
+        '
+        name="q"
+    />
+</form>
+
+== a.html, 60: a name that is longer than a line, alone and with others ==
+<p class="bg-[url('/images/a-name-that-is-longer-than-a-whole-line.png')]">
+<p class="flex bg-[url('/images/a-name-that-is-longer-than-a-whole-line.png')] p-4">
+---->
+<p class="bg-[url('/images/a-name-that-is-longer-than-a-whole-line.png')]">
+<p class="
+  flex
+  bg-[url('/images/a-name-that-is-longer-than-a-whole-line.png')]
+  p-4
+">
+
+== a.html, 60: names that are none of Tailwind's ==
+<ul class="card  card--wide">
+<ul class="card card--wide card--with-a-long-name and-another-one  and-a-third-one">
+<ul class="
+  card
+  card--wide
+">
+---->
+<ul class="card  card--wide">
+<ul class="
+  card card--wide card--with-a-long-name and-another-one
+  and-a-third-one
+">
+<ul class="card card--wide">
+
+== a.html, 60: lines that somebody has broken in another way ==
+<div class="flex flex-col gap-4
+            rounded-lg border bg-white p-6
+            hover:shadow-md dark:bg-gray-800">
+<div
+  class="flex
+         p-4"
+>
+---->
+<div class="
+  flex flex-col gap-4 rounded-lg border bg-white p-6
+  hover:shadow-md
+  dark:bg-gray-800
+">
+<div
+  class="flex p-4"
+>
+
+== a.html, 60: a tag in a text, in a script and in a comment ==
+<p>A long text comes before <b class="flex items-center rounded-md font-medium text-gray-900">this</b></p>
+<script>
+  row.innerHTML = "<td class='whitespace-nowrap px-3 py-4 text-sm text-gray-500'>";
+  row.innerHTML = `<td class="whitespace-nowrap px-3 py-4 text-sm text-gray-500">`;
+  row.innerHTML = 'a <td class="whitespace-nowrap px-3 py-4 text-sm text-gray-500">';
+  row.innerHTML = "<td></td>\
+    <td class='whitespace-nowrap px-3 py-4 text-sm text-gray-500'>";
+</script>
+<p>Here we don't end <b class="flex items-center rounded-md font-medium text-gray-900">it</b></p>
+<a title="a" data-text='a text that goes on
+in the next line'><b class="flex items-center rounded-md font-medium text-gray-900">it</b></a>
+---->
+<p>A long text comes before <b class="
+  flex items-center rounded-md font-medium text-gray-900
+">this</b></p>
+<script>
+  row.innerHTML = "<td class='px-3 py-4 text-sm whitespace-nowrap text-gray-500'>";
+  row.innerHTML = `<td class="
+    px-3 py-4 text-sm whitespace-nowrap text-gray-500
+  ">`;
+  row.innerHTML = 'a <td class="px-3 py-4 text-sm whitespace-nowrap text-gray-500">';
+  row.innerHTML = "<td></td>\
+    <td class='px-3 py-4 text-sm whitespace-nowrap text-gray-500'>";
+</script>
+<p>Here we don't end <b class="
+  flex items-center rounded-md font-medium text-gray-900
+">it</b></p>
+<a title="a" data-text='a text that goes on
+in the next line'><b class="
+  flex items-center rounded-md font-medium text-gray-900
+">it</b></a>
+
+== a.html, 60: what a template fills in is a part of its own ==
+<a href="{{ .Link }}" class="flex items-center {{ .Color }} gap-x-3 rounded-md p-2 text-sm hover:underline {{ if .IsOn }}bg-gray-50 text-indigo-600{{ else }}text-gray-700{{ end }}">
+<a class="flex {{ .Color }} p-2">
+<a class="{{ if .IsOn }}bg-gray-50 p-4{{ end }}
+          {{ if .IsOff }}
+            bg-gray-50
+          {{ end }} flex items-center rounded-md p-2 text-sm">
+---->
+<a href="{{ .Link }}" class="
+  flex items-center
+  {{ .Color }}
+  gap-x-3 rounded-md p-2 text-sm
+  hover:underline
+  {{ if .IsOn }}bg-gray-50 text-indigo-600{{ else }}text-gray-700{{ end }}
+">
+<a class="flex {{ .Color }} p-2">
+<a class="{{ if .IsOn }}bg-gray-50 p-4{{ end }}
+          {{ if .IsOff }}
+            bg-gray-50
+          {{ end }} flex items-center rounded-md p-2 text-sm">
+
+== a.html, 60: blocks of templates ==
+<a class="flex items-center {{ if eq .Kind "wide" }}w-full{{ end }} rounded-md px-4 py-2 text-sm font-medium">
+<a class="flex items-center {{- if .IsOn -}} p-4 m-4 {{- end -}} rounded-md px-4 py-2 text-sm font-medium">
+<a class="flex items-center {{#if on}}p-4 m-4{{/if}} rounded-md px-4 py-2 text-sm font-medium">
+<a class="flex items-center {{^on}}p-4 m-4{{/on}} rounded-md px-4 py-2 text-sm font-medium">
+<a class="flex items-center {{ withSize .Size }} rounded-md {{ endpoint }} px-4 py-2 text-sm font-medium">
+<a class="p-4 flex text-{{ with $c := .Color }}{{ $c }}{{ end }} items-center {{ .Size }} {{ .Color }} rounded-md px-4 py-2 text-sm">
+<a class="p-4 flex {{ .Color }} card  card--wide">
+---->
+<a class="
+  flex items-center
+  {{ if eq .Kind "wide" }}w-full{{ end }}
+  rounded-md px-4 py-2 text-sm font-medium
+">
+<a class="
+  flex items-center
+  {{- if .IsOn -}} m-4 p-4 {{- end -}}
+  rounded-md px-4 py-2 text-sm font-medium
+">
+<a class="
+  flex items-center
+  {{#if on}}m-4 p-4{{/if}}
+  rounded-md px-4 py-2 text-sm font-medium
+">
+<a class="
+  flex items-center
+  {{^on}}p-4 m-4{{/on}}
+  rounded-md px-4 py-2 text-sm font-medium
+">
+<a class="
+  flex items-center
+  {{ withSize .Size }}
+  rounded-md
+  {{ endpoint }}
+  px-4 py-2 text-sm font-medium
+">
+<a class="
+  flex p-4 text-{{ with $c := .Color }}{{ $c }}{{ end }}
+  items-center
+  {{ .Size }}
+  {{ .Color }}
+  rounded-md px-4 py-2 text-sm
+">
+<a class="flex p-4 {{ .Color }} card card--wide">
+
+== a.html, 60: blocks that go on outside of the attribute ==
+<a class="p-4 flex items-center rounded-md px-4 py-2 text-sm font-medium {{ if .IsOn }}w-full">
+<a class="p-4 flex items-center {{ end }} rounded-md px-4 py-2 text-sm font-medium {{ if .IsOn }}w-full">
+---->
+<a class="flex items-center rounded-md p-4 px-4 py-2 text-sm font-medium {{ if .IsOn }}w-full">
+<a class="flex items-center p-4 {{ end }} rounded-md px-4 py-2 text-sm font-medium {{ if .IsOn }}w-full">
+
+== a.html, 60: the lines in a list say nothing about the others ==
+<ul CLASS="flex items-center rounded-md px-4 py-2 text-sm font-medium">
+  <li class="flex
+      {{ .Color }}
+          {{ .Size }}">
+---->
+<ul CLASS="
+  flex items-center rounded-md px-4 py-2 text-sm font-medium
+">
+  <li class="flex {{ .Color }} {{ .Size }}">
+
+== a.html, 60: something else than class names stays on its line ==
+<p class="flex items-center <?= $color ?> rounded-md px-4 py-2 text-sm font-medium text-white">
+<p class="flex items-center %s rounded-md px-4 py-2 text-sm font-medium text-white bg-blue-600">
+<p title="class='flex items-center rounded-md px-4 py-2 text-sm font-medium text-white'">
+<pre>&lt;p class="flex items-center rounded-md px-4 py-2 text-sm font-medium text-white"&gt;</pre>
+---->
+<p class="flex items-center <?= $color ?> rounded-md px-4 py-2 text-sm font-medium text-white">
+<p class="flex items-center %s rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white">
+<p title="class='flex items-center rounded-md px-4 py-2 text-sm font-medium text-white'">
+<pre>&lt;p class="flex items-center rounded-md px-4 py-2 text-sm font-medium text-white"&gt;</pre>
+
+== a.html, 60: a selector goes by how the attribute starts ==
+<style>[class^="icon-"] { width: 1em }</style>
+<i class="icon-home flex items-center rounded-md px-4 py-2 text-sm font-medium text-white"></i>
+<i class="flex items-center rounded-md px-4 py-2 text-sm font-medium text-white shadow-lg"></i>
+---->
+<style>[class^="icon-"] { width: 1em }</style>
+<i class="icon-home flex items-center rounded-md px-4 py-2 text-sm font-medium text-white"></i>
+<i class="
+  flex items-center rounded-md px-4 py-2 text-sm font-medium
+  text-white shadow-lg
+"></i>
+
+== a.templ, 60: the attribute gets a line of its own ==
+package views
+
+templ Card(title string, on bool) {
+	<div class="flex flex-col gap-4 rounded-lg border bg-white p-6 hover:shadow-md">
+		<h2 id="title" class="text-lg font-semibold">{ title }</h2>
+		<button type="button" class="inline-flex items-center rounded-md px-4 py-2 text-white" onclick="x()">OK</button>
+		<p
+			if on {
+				class="flex flex-col gap-4 rounded-lg border bg-white p-6 text-sm"
+			}
+		>a</p>
+		<p if on { class="flex flex-col gap-4 rounded-lg border bg-white p-6 text-sm" }>b</p>
+		<p class="
+			flex
+			p-4
+		">c</p>
+		<p
+			if on {
+				id="d" class="flex flex-col gap-4 rounded-lg border bg-white p-6 text-sm"
+			}
+		>d</p>
+		<p id="e" title="a long text about something" class="p-4 flex"><b class="p-4 flex">e</b></p>
+	</div>
+}
+---->
+package views
+
+templ Card(title string, on bool) {
+	<div
+		class="
+			flex flex-col gap-4 rounded-lg border bg-white
+			p-6
+			hover:shadow-md
+		">
+		<h2 id="title" class="text-lg font-semibold">{ title }</h2>
+		<button type="button"
+			class="
+				inline-flex items-center rounded-md px-4
+				py-2 text-white
+			" onclick="x()">OK</button>
+		<p
+			if on {
+				class="
+					flex flex-col gap-4 rounded-lg border
+					bg-white p-6 text-sm
+				"
+			}
+		>a</p>
+		<p if on {
+				class="
+					flex flex-col gap-4 rounded-lg border
+					bg-white p-6 text-sm
+				" }>b</p>
+		<p class="flex p-4">c</p>
+		<p
+			if on {
+				id="d"
+				class="
+					flex flex-col gap-4 rounded-lg border
+					bg-white p-6 text-sm
+				"
+			}
+		>d</p>
+		<p id="e" title="a long text about something"
+			class="flex p-4"><b class="flex p-4">e</b></p>
+	</div>
+}
+
+== a.templ, 60: expressions and code stay on their lines ==
+package views
+
+templ Card(on bool) {
+	<div class={ "flex flex-col gap-4 rounded-lg border bg-white p-6 text-sm", templ.KV("flex", on) }>
+	@button(templ.Attributes{"class": "flex flex-col gap-4 rounded-lg border bg-white p-6 text-sm"})
+	{{ row := "<td class='flex flex-col gap-4 rounded-lg border bg-white p-6 text-sm'>" }}
+	<script>
+		cell.innerHTML = '<div class="flex flex-col gap-4 rounded-lg"><p class="flex flex-col gap-4 rounded-lg border">' + text;
+		cell.innerHTML = text.replace(/"/g, "<b class='flex flex-col gap-4 rounded-lg border bg-white'>");
+		cell.innerHTML = text.replace(/['"]/g, "<b class='flex flex-col gap-4 rounded-lg border bg-white'>");
+		cell.innerHTML = text.replace(/["']/g, "<b class='flex flex-col gap-4 rounded-lg border bg-white'>");
+		cell.innerHTML = text.replace(/["]/g, "<b class='flex flex-col gap-4 rounded-lg border bg-white'>");
+		cell.innerHTML = text.replace(/[^"]/g, "<b class='flex flex-col gap-4 rounded-lg border bg-white'>");
+	</script>
+}
+
+const all = "flex flex-col gap-4 rounded-lg border bg-white p-6 text-sm hover:underline"
+---->
+The same.
+
+== a.templ, 60: nothing has a level yet ==
+package views
+
+templ Card() {
+<div class="flex flex-col gap-4 rounded-lg border bg-white p-6 text-sm"></div>
+}
+---->
+package views
+
+templ Card() {
+<div
+	class="
+		flex flex-col gap-4 rounded-lg border bg-white p-6
+		text-sm
+	"></div>
+}
+
+== a.go, 60: pages in raw strings ==
+package views
+
+const page = `
+<div class="flex flex-col gap-4 rounded-lg border bg-white p-6 text-sm">
+	<p class="flex flex-col gap-4 rounded-lg border bg-white p-6 text-sm">
+</div>`
+
+var row = "<td class='flex flex-col gap-4 rounded-lg border bg-white p-6 text-sm'>"
+
+func cell(color string) string {
+	return fmt.Sprintf(`<td class="flex flex-col gap-4 rounded-lg border %s p-6 text-sm">`, color) +
+		`<td class="flex flex-col gap-4 rounded-lg border bg-white p-6 text-sm">`
+}
+
+func table(cells string) string {
+	return "<div class='flex flex-col gap-4 rounded-lg'><table class='flex flex-col gap-4 rounded-lg border bg-white'>" +
+		strings.ReplaceAll(cells, `"`, "<b class='flex flex-col gap-4 rounded-lg border bg-white'>")
+}
+---->
+package views
+
+const page = `
+<div class="
+	flex flex-col gap-4 rounded-lg border bg-white p-6
+	text-sm
+">
+	<p class="
+		flex flex-col gap-4 rounded-lg border bg-white p-6
+		text-sm
+	">
+</div>`
+
+var row = "<td class='flex flex-col gap-4 rounded-lg border bg-white p-6 text-sm'>"
+
+func cell(color string) string {
+	return fmt.Sprintf(`<td class="flex flex-col gap-4 rounded-lg border %s p-6 text-sm">`, color) +
+		`<td class="
+			flex flex-col gap-4 rounded-lg border bg-white
+			p-6 text-sm
+		">`
+}
+
+func table(cells string) string {
+	return "<div class='flex flex-col gap-4 rounded-lg'><table class='flex flex-col gap-4 rounded-lg border bg-white'>" +
+		strings.ReplaceAll(cells, `"`, "<b class='flex flex-col gap-4 rounded-lg border bg-white'>")
+}
+
+== a_test.go, 60: a test can say what a page has to look like ==
+package views
+
+const want = `<div class="flex flex-col gap-4 rounded-lg border bg-white p-6 text-sm">`
+---->
+The same.
+
+== a.tsx, 60: strings, templates and calls ==
+export function Card() {
+  return (
+    <div className="flex flex-col gap-4 rounded-lg border bg-white p-6 text-sm">
+      <p className={`flex flex-col gap-4 rounded-lg border bg-white p-6 text-sm`}>a</p>
+      <p className={"flex flex-col gap-4 rounded-lg border bg-white p-6 text-sm"}>b</p>
+      <p className={`flex flex-col gap-4 rounded-lg border ${color} bg-white p-6 text-sm`}>c</p>
+      <p className={cn("flex flex-col gap-4 rounded-lg border bg-white p-6 text-sm", on && "p-4")}>d</p>
+    </div>
+  );
+}
+---->
+export function Card() {
+  return (
+    <div className="
+      flex flex-col gap-4 rounded-lg border bg-white p-6
+      text-sm
+    ">
+      <p className={`
+        flex flex-col gap-4 rounded-lg border bg-white p-6
+        text-sm
+      `}>a</p>
+      <p className={"flex flex-col gap-4 rounded-lg border bg-white p-6 text-sm"}>b</p>
+      <p className={`flex flex-col gap-4 rounded-lg border ${color} bg-white p-6 text-sm`}>c</p>
+      <p className={cn("flex flex-col gap-4 rounded-lg border bg-white p-6 text-sm", on && "p-4")}>d</p>
+    </div>
+  );
+}
+
+== a.tsx, 60: a comment is no level, and a text with a tag is no list ==
+/**
+ * A card
+ */
+/**
+ * and its title
+ */
+/**
+ * and more
+ */
+export const Card = () => (
+  <div className="flex flex-col gap-4 rounded-lg border bg-white p-6 text-sm" />
+);
+const cells = ['', 'a'].map((text) => <p className="flex flex-col gap-4 rounded-lg border bg-white p-6 text-sm" />);
+const quote = <p className={`flex flex-col gap-4 rounded-lg border bg-white p-6 before:content-['\\201C']`} />;
+const label = { className: "a text with <b class='p-4 flex'> in it" };
+---->
+/**
+ * A card
+ */
+/**
+ * and its title
+ */
+/**
+ * and more
+ */
+export const Card = () => (
+  <div className="
+    flex flex-col gap-4 rounded-lg border bg-white p-6
+    text-sm
+  " />
+);
+const cells = ['', 'a'].map((text) => <p className="
+  flex flex-col gap-4 rounded-lg border bg-white p-6 text-sm
+" />);
+const quote = <p className={`flex flex-col gap-4 rounded-lg border bg-white p-6 before:content-['\\201C']`} />;
+const label = { className: "a text with <b class='p-4 flex'> in it" };
+
+== a.vue, 60: bindings stay on their lines ==
+<template>
+  <div class="flex flex-col gap-4 rounded-lg border bg-white p-6" :class="{ 'flex flex-col gap-4 rounded-lg border bg-white p-6': on }">
+    <p :class="['flex flex-col gap-4 rounded-lg border bg-white p-6 text-sm', { flex: on }]">a</p>
+  </div>
+</template>
+
+<style>
+.a {
+  @apply flex flex-col gap-4 rounded-lg border bg-white p-6;
+}
+</style>
+---->
+<template>
+  <div class="
+    flex flex-col gap-4 rounded-lg border bg-white p-6
+  " :class="{ 'flex flex-col gap-4 rounded-lg border bg-white p-6': on }">
+    <p :class="['flex flex-col gap-4 rounded-lg border bg-white p-6 text-sm', { flex: on }]">a</p>
+  </div>
+</template>
+
+<style>
+.a {
+  @apply flex flex-col gap-4 rounded-lg border bg-white p-6;
+}
+</style>
+
+== a.svelte, 60: a list with something in braces stays on its line ==
+<div class="flex flex-col gap-4 rounded-lg border bg-white p-6 text-sm">
+  <p class="flex flex-col gap-4 {on ? 'border' : ''} rounded-lg bg-white p-6 text-sm">a</p>
+</div>
+---->
+<div class="
+  flex flex-col gap-4 rounded-lg border bg-white p-6 text-sm
+">
+  <p class="flex flex-col gap-4 {on ? 'border' : ''} rounded-lg bg-white p-6 text-sm">a</p>
+</div>
+
+== a.css, 60: in a stylesheet ==
+@layer components {
+  .btn {
+    color: red;
+    @apply inline-flex items-center rounded-md px-4 py-2 hover:underline focus:outline-none;
+  }
+  .small { @apply inline-flex items-center rounded-md px-4 py-2 text-sm font-medium; }
+  .important {
+    @apply inline-flex items-center rounded-md px-4 py-2 text-sm font-medium !important;
+  }
+  .short {
+    @apply
+      flex
+      p-4
+    ;
+  }
+  .with-comment {
+    @apply inline-flex items-center /* in a row */ rounded-md px-4 py-2 text-sm font-medium;
+  }
+  .last {
+    @apply inline-flex items-center rounded-md px-4 py-2 text-sm font-medium
+  }
+}
+---->
+@layer components {
+  .btn {
+    color: red;
+    @apply
+      inline-flex items-center rounded-md px-4 py-2
+      hover:underline
+      focus:outline-none
+    ;
+  }
+  .small { @apply inline-flex items-center rounded-md px-4 py-2 text-sm font-medium; }
+  .important {
+    @apply inline-flex items-center rounded-md px-4 py-2 text-sm font-medium !important;
+  }
+  .short {
+    @apply flex p-4;
+  }
+  .with-comment {
+    @apply inline-flex items-center /* in a row */ rounded-md px-4 py-2 text-sm font-medium;
+  }
+  .last {
+    @apply inline-flex items-center rounded-md px-4 py-2 text-sm font-medium
+  }
+}
+
+== a.md, 60: lines say something in other files ==
+<div class="flex flex-col gap-4 rounded-lg border bg-white p-6 text-sm">a</div>
+---->
+The same.
+
+== a.pug, 60: lines say something in other files ==
+div(class="flex flex-col gap-4 rounded-lg border bg-white p-6 text-sm")
+---->
+The same.
+
+== a.php, 60: lines say something in other files ==
+<?php echo '<div class="flex flex-col gap-4 rounded-lg border bg-white p-6 text-sm">'; ?>
+---->
+The same.
