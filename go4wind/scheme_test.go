@@ -57,7 +57,7 @@ func (s schemeCase) run(t *testing.T) {
 		var got strings.Builder
 		for line := range strings.Lines(problems(t, Options{Dir: p.Dir, Input: filepath.Join(p.Dir, "in.css")}, CheckOptions{})) {
 			if strings.Contains(line, "Chrome and Edge") {
-				got.WriteString(strings.ReplaceAll(line, filepath.ToSlash(p.Dir)+"/", ""))
+				got.WriteString(strings.ReplaceAll(line, p.Dir+string(filepath.Separator), ""))
 			}
 		}
 		wanted := strings.NewReplacer("LIST ", listSays, "ICON ", iconSays, "PAGE ", pageSays, "FIELD ", fieldSays, "OWN ", ownSays).Replace(s.want)
