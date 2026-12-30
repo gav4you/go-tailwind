@@ -229,6 +229,17 @@ in the next line'><b class="
 <p title="class='flex items-center rounded-md px-4 py-2 text-sm font-medium text-white'">
 <pre>&lt;p class="flex items-center rounded-md px-4 py-2 text-sm font-medium text-white"&gt;</pre>
 
+== a.html, 60: a list with code in it stays as it is, and the others don't ==
+<p class="p-4 [[if .Wide]] flex [[end]] flex-col gap-4 rounded-lg border bg-white text-sm">
+<p class="p-4 @if($on) flex @endif">
+<p class="p-4 flex flex-col gap-4 rounded-lg border bg-white text-sm">
+---->
+<p class="p-4 [[if .Wide]] flex [[end]] flex-col gap-4 rounded-lg border bg-white text-sm">
+<p class="p-4 @if($on) flex @endif">
+<p class="
+  flex flex-col gap-4 rounded-lg border bg-white p-4 text-sm
+">
+
 == a.html, 60: a selector goes by how the attribute starts ==
 <style>[class^="icon-"] { width: 1em }</style>
 <i class="icon-home flex items-center rounded-md px-4 py-2 text-sm font-medium text-white"></i>

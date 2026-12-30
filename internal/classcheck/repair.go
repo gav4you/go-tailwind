@@ -26,7 +26,10 @@ func (c *Checker) repair(class string) Finding {
 		}
 	}
 	if plain := strings.Trim(class, ",;.:'\"`"); plain != class {
-		try(plain)
+		before, after, _ := strings.Cut(class, plain)
+		if !strings.Contains(before+after, ":") || c.has(plain) { // kind: is a key, and :host a selector
+			try(plain)
+		}
 		return f
 	}
 
@@ -51,6 +54,9 @@ func (c *Checker) repair(class string) Finding {
 			continue
 		}
 		rest := name[i+1:]
+		if !c.has(rest) {
+			continue // open-issues is no open:issues, whatever the project has for issues
+		}
 		if try(c.join(append(variants, name[:i]), rest)); len(f.Suggestions) > 0 {
 			f.Likely = r != '-' || !nouns[rest] // first-block can be a name
 			return f
