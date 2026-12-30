@@ -21,7 +21,7 @@ const BOTH = {
   'postcss-selector-parser': '^6.1.6', 'tailwindcss-animate': '^1.0.7', 'tailwindcss-view-transitions': '^0.1.1',
 }
 const VERSIONS = {
-  3: { ...BOTH, daisyui: '^4.12.24', flowbite: '2.5.2', 'postcss-nested': '6.2.0', 'tailwind-scrollbar': '3.1.0', tailwindcss: 'npm:@go4wind/tailwindcss@3.4.19' },
+  3: { ...BOTH, daisyui: '^4.12.24', flowbite: '2.5.2', 'postcss-nested': '6.2.0', 'tailwind-scrollbar': '3.1.0', 'tailwindcss-rtl': '^0.9.0', tailwindcss: 'npm:@go4wind/tailwindcss@3.4.19' },
   4: { ...BOTH, daisyui: '^5.8.3', flowbite: '^5.0.0', 'tailwind-scrollbar': '^4.0.2', tailwindcss: 'npm:@go4wind/tailwindcss@4.3.5' },
 }
 
