@@ -209,15 +209,7 @@ func Check(o Options, co CheckOptions) (res CheckResult, err error) {
 	if err != nil {
 		return res, err
 	}
-	c.others = &others{missing: c.missing}
-	c.contrary = contrary{files: map[string][]string{}, names: map[string]bool{}, seen: map[string]bool{}}
-	c.fields = fields{names: map[string]bool{}, seen: map[string]bool{}}
-	c.cuts = cuts{names: map[string]bool{}, seen: map[placed]bool{}, inFiles: inFiles{}}
-	c.hovers = hovers{names: map[string]bool{}, seen: map[placed]bool{}, inFiles: inFiles{}}
-	c.tabs = tabs{names: map[string]bool{}, seen: map[placed]bool{}, inFiles: inFiles{}}
-	c.sources = map[string]string{}
-	c.merger, c.selectors = sync.OnceValue(c.missing.newMerger), map[string][][]compound{}
-	c.forbid, c.allow = c.rules(co.Forbid), c.rules(co.Ignore)
+	c.start(co)
 	project := files
 	if len(co.Files) > 0 { // which can be parts of pages with others
 		project = b.ownFiles(b.found.files)
@@ -332,6 +324,25 @@ func Check(o Options, co CheckOptions) (res CheckResult, err error) {
 	return res, err
 }
 
+// start makes a new checker ready.
+func (c *checker) start(co CheckOptions) {
+	c.others = &others{missing: c.missing}
+	c.merger, c.selectors = sync.OnceValue(c.missing.newMerger), map[string][][]compound{}
+	c.forbid, c.allow = c.rules(co.Forbid), c.rules(co.Ignore)
+	c.startAnew()
+}
+
+// startAnew has the rules forget what they have seen.
+func (c *checker) startAnew() {
+	c.contrary = contrary{files: map[string][]string{}, names: map[string]bool{}, seen: map[string]bool{}}
+	c.fields = fields{names: map[string]bool{}, seen: map[string]bool{}}
+	c.cuts = cuts{names: map[string]bool{}, seen: map[placed]bool{}, inFiles: inFiles{}}
+	c.hovers = hovers{names: map[string]bool{}, seen: map[placed]bool{}, inFiles: inFiles{}}
+	c.tabs = tabs{names: map[string]bool{}, seen: map[placed]bool{}, inFiles: inFiles{}}
+	c.themes = themes{}
+	c.sources, c.causes = map[string]string{}, nil
+}
+
 // byPlace compares the places of two problems in the same file.
 func byPlace(a, b Problem) int { return cmp.Or(a.Line-b.Line, a.Column-b.Column) }
 
@@ -429,6 +440,9 @@ func (b *Builder) tryInput() (css string, err error) {
 	}
 	opts := b.o.engineOptions()
 	opts.Autoprefixer = false
+	if b.unsaved != nil {
+		opts.ReadFile = b.readSheet
+	}
 	css, err = tailwind.BuildWith(b.cfg, b.css, nil, opts)
 	if err != nil && notFoundRe.MatchString(err.Error()) {
 		opts.PostCSS = true // it leaves the imports alone
@@ -441,9 +455,13 @@ var notFoundRe = lazyregexp.New(`^Failed to find '[^.]`)
 
 // checker4 is checker3 for Tailwind 4.
 func (b *Builder) checker4(co CheckOptions) (c *checker, files []string, err error) {
-	b.input = deps{}
-	if err := b.compile(); err != nil {
-		return nil, nil, err
+	if b.engine == nil {
+		b.input = deps{}
+		if err := b.compile(); err != nil {
+			return nil, nil, err
+		}
+	} else { // for an editor, which has checked with it before
+		b.compiled().Forget()
 	}
 	if b.o.Content != nil {
 		return nil, nil, errors.New("go4wind: Tailwind 4 has no content globs, so name the files to check in place of them")
@@ -516,6 +534,7 @@ func (b *Builder) ownFiles(scanned []string) []string {
 
 type checker struct {
 	*classcheck.Checker
+	find      func(name, src string) []classfind.List // as an editor finds the lists, or nil
 	strict    bool
 	separator string
 	build     func(classes []string) (string, error) // their CSS
@@ -597,7 +616,11 @@ func (l list) isClasses() bool {
 // lists returns the lists of classes in a file.
 func (c *checker) lists(file, src string) []list {
 	var out []list
-	for _, found := range classfind.Find(file, src) {
+	find := classfind.Find
+	if c.find != nil {
+		find = c.find
+	}
+	for _, found := range find(file, src) {
 		l := list{List: found}
 		if l.Kind != classfind.Attr {
 			l.Words = slices.DeleteFunc(l.Words, func(w classfind.Word) bool {
@@ -627,8 +650,43 @@ func (c *checker) lists(file, src string) []list {
 	return out
 }
 
+// atPlace is a problem at a place in a file.
+type atPlace struct {
+	pos int
+	Problem
+	kind  problemKind
+	cause classcheck.Cause
+}
+
+type problemKind int
+
+const (
+	isUnknown problemKind = iota
+	isForbidden
+	isMissing // from the stylesheet
+	isForReact
+)
+
 // check returns the problems in a file and how many classes it has.
 func (c *checker) check(d *doc) (problems []Problem, classes int) {
+	all, classes := c.look(d)
+	line, start, at := 1, 0, 0
+	for _, p := range all {
+		for ; at < p.pos; at++ {
+			if d.src[at] == '\n' {
+				line, start = line+1, at+1
+			}
+		}
+		p.Line, p.Column = line, utf8.RuneCountInString(d.src[start:p.pos])+1
+		problems = append(problems, p.Problem)
+		c.causes = append(c.causes, p.cause)
+	}
+	return problems, classes
+}
+
+// look has all rules look at a file. It returns the problems that need nothing else, in the
+// order of their places, and how many classes the file has.
+func (c *checker) look(d *doc) (all []atPlace, classes int) {
 	file, src := d.file, d.src
 	lists := c.lists(file, src)
 	c.unlayered.look(c, d, lists)
@@ -646,24 +704,18 @@ func (c *checker) check(d *doc) (problems []Problem, classes int) {
 	}
 	mostExist := utilities >= 5 && exist*5 >= classes*4
 
-	type found struct {
-		pos int
-		Problem
-		cause classcheck.Cause
-	}
-	var all []found
 	if strings.Contains(src, className) {
 		_, elements := c.boxes(d)
 		for _, b := range elements {
 			if pos, p, ok := c.unknownAttr(b); ok {
-				all = append(all, found{pos: pos, Problem: p})
+				all = append(all, atPlace{pos: pos, Problem: p, kind: isForReact})
 			}
 		}
 	}
 	for _, l := range lists {
 		for _, b := range l.Built {
 			if p, ok := c.missing.name(c, file, src, b); ok {
-				all = append(all, found{pos: b.Pos, Problem: p})
+				all = append(all, atPlace{pos: b.Pos, Problem: p, kind: isMissing})
 			}
 		}
 		for i := 0; i < len(l.Words); i++ {
@@ -698,30 +750,17 @@ func (c *checker) check(d *doc) (problems []Problem, classes int) {
 			if !ok && (c.isPartOf(class, f.Suggestions) || c.others.has(file, class, f)) {
 				continue
 			}
-			all = append(all, found{w.Pos, Problem{Class: class, Message: c.message(class, f), Suggestions: f.Suggestions}, f.Cause})
+			all = append(all, atPlace{pos: w.Pos, Problem: Problem{Class: class, Message: c.message(class, f), Suggestions: f.Suggestions}, cause: f.Cause})
 		}
 		for _, w := range slices.Concat(l.Words, l.properties) {
 			if pattern, ok := c.forbidden(w.Text); ok && !isCode(w.Text) {
-				all = append(all, found{pos: w.Pos, Problem: Problem{Class: w.Text, Message: `"` + w.Text + `" is forbidden by "` + pattern + `"`}})
+				all = append(all, atPlace{pos: w.Pos, Problem: Problem{Class: w.Text, Message: `"` + w.Text + `" is forbidden by "` + pattern + `"`}, kind: isForbidden})
 			}
 		}
 	}
-	slices.SortStableFunc(all, func(a, b found) int { return a.pos - b.pos })
-	line, start, at := 1, 0, 0
-	for i, p := range all {
-		if i > 0 && p.pos == all[i-1].pos {
-			continue // it is in two lists, or unknown and forbidden
-		}
-		for ; at < p.pos; at++ {
-			if src[at] == '\n' {
-				line, start = line+1, at+1
-			}
-		}
-		p.Line, p.Column = line, utf8.RuneCountInString(src[start:p.pos])+1
-		problems = append(problems, p.Problem)
-		c.causes = append(c.causes, p.cause)
-	}
-	return problems, classes
+	slices.SortStableFunc(all, func(a, b atPlace) int { return a.pos - b.pos })
+	// It can be in two lists, or unknown and forbidden
+	return slices.CompactFunc(all, func(a, b atPlace) bool { return a.pos == b.pos }), classes
 }
 
 // hasFamily reports whether a class is one of a set that is not Tailwind's,

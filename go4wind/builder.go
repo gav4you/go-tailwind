@@ -64,6 +64,8 @@ type Builder struct {
 	listed  time.Time          // when loadContent last began
 	renewed bool               // the input CSS or the config was loaded since then
 
+	unsaved func(path string) (text string, ok bool) // the stylesheets that an editor has open, or nil
+
 	stale     bool                // something changed since the last build
 	engine    engine              // for cfg and css, nil when either changed
 	warnings  []string            // of the engine's last build
@@ -282,15 +284,27 @@ func (b *Builder) loadInput() error {
 		return b.cssErr
 	}
 	b.input, b.engine, b.stale = deps{}, nil, true
-	if b.css, b.cssErr = b.o.loadInput(b.input.read); b.cssErr != nil {
+	if b.css, b.cssErr = b.o.loadInput(b.readSheet); b.cssErr != nil {
 		return b.cssErr
 	}
-	at, err := tailwind.AtConfig(b.css, b.o.engineOptions().From, b.input.read)
+	at, err := tailwind.AtConfig(b.css, b.o.engineOptions().From, b.readSheet)
 	if err == nil && at != b.at {
 		b.at, b.config = at, nil
 	}
 	b.cssErr = err
 	return err
+}
+
+// readSheet reads a file that the stylesheet is made from, as it is in an editor that has it
+// open.
+func (b *Builder) readSheet(path string) ([]byte, error) {
+	data, err := b.input.read(path)
+	if b.unsaved != nil {
+		if text, ok := b.unsaved(path); ok {
+			return []byte(text), nil
+		}
+	}
+	return data, err
 }
 
 // loadConfig also says whether the config is a new one.

@@ -84,13 +84,18 @@ func (m *missing) written() map[string]bool {
 	m.words = map[string]bool{}
 	for _, file := range m.scanned {
 		text, _ := os.ReadFile(file)
-		for _, w := range strings.FieldsFunc(string(text), func(r rune) bool { return r <= ' ' || strings.ContainsRune("\"'`", r) }) {
-			if len(w) <= maxClass && !strings.ContainsAny(w, "{}$<>") && (!strings.Contains(w, "%") || strings.Contains(w, "[")) { // not bg-${color} or bg-%s
-				m.words[w] = true
-			}
-		}
+		addWords(m.words, string(text))
 	}
 	return m.words
+}
+
+// addWords adds those of a text that can be classes.
+func addWords(words map[string]bool, text string) {
+	for _, w := range strings.FieldsFunc(text, func(r rune) bool { return r <= ' ' || strings.ContainsRune("\"'`", r) }) {
+		if len(w) <= maxClass && !strings.ContainsAny(w, "{}$<>") && (!strings.Contains(w, "%") || strings.Contains(w, "[")) { // not bg-${color} or bg-%s
+			words[w] = true
+		}
+	}
 }
 
 const maxClass = 1 << 8
