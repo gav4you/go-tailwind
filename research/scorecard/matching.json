@@ -348,20 +348,19 @@
 					"name": "Editors",
 					"counts": "abilities of its language server",
 					"list": [
-						{"name": "problems while typing", "has": "partly"},
-						{"name": "suggestions", "has": "no"},
-						{"name": "the CSS of a class under the mouse", "has": "no"},
-						{"name": "colors next to class names", "has": "no"},
-						{"name": "repairs for problems", "has": "no"},
-						{"name": "links to files", "has": "no"},
-						{"name": "sorting", "has": "no"},
+						{"name": "problems while typing", "has": "yes"},
+						{"name": "suggestions", "has": "yes"},
+						{"name": "the CSS of a class under the mouse", "has": "yes"},
+						{"name": "colors next to class names", "has": "yes"},
+						{"name": "repairs for problems", "has": "yes"},
+						{"name": "links to files", "has": "yes"},
+						{"name": "sorting", "has": "yes"},
 						{"name": "highlighting of `@theme` and the like", "has": "no"}
 					],
 					"full": "Suggestions; the CSS of a class; colors; problems; repairs; links to files; sorting; the CSS above a list",
-					"missing": "`go4wind check` finds problems, but not while somebody types. `go4wind lsp` has the rest, but for the highlighting, which is a part of Tailwind's extension for Visual Studio Code and not of its server",
+					"missing": "The highlighting, which is a part of Tailwind's extension for Visual Studio Code and not of its server",
 					"work": "medium",
 					"how": "The list below, against its code",
-					"waiting": {"have": 7, "pulls": [273]},
 					"measured": "2026-12-30"
 				},
 				{
@@ -390,17 +389,16 @@
 						{"name": "`printCandidate`", "has": "no"},
 						{"name": "`printVariant`", "has": "no"},
 						{"name": "`getVariantOrder`", "has": "no"},
-						{"name": "`resolveThemeValue`", "has": "no"},
+						{"name": "`resolveThemeValue`", "has": "yes"},
 						{"name": "`trackUsedVariables`", "has": "no"},
 						{"name": "`canonicalizeCandidates`", "has": "yes"},
-						{"name": "`candidatesToCss`", "has": "no"},
+						{"name": "`candidatesToCss`", "has": "yes"},
 						{"name": "`candidatesToAst`", "has": "no"}
 					],
 					"full": "Each has its counterpart in Go",
-					"missing": "CSS of one class, its parts, and values of the theme. `tailwind4.Editor` has the CSS and the values",
+					"missing": "The parts of a class, and the CSS as a tree. `tailwind4.Editor` has the CSS of one class and the values of the theme",
 					"work": "small",
 					"how": "Count of the functions in `design-system.ts`",
-					"waiting": {"have": 6, "pulls": [273]},
 					"measured": "2026-12-30"
 				}
 			]

@@ -207,7 +207,7 @@ What people need and Tailwind doesn't give them, and whether go4wind does. Made 
 
 ## Telling you what is wrong
 
-**53.4%.** What somebody finds out about mistakes in the pages without looking at each one. Tailwind has a part of this in its extension for editors and nothing on the command line.
+**56.2%.** What somebody finds out about mistakes in the pages without looking at each one. Tailwind has a part of this in its extension for editors and nothing on the command line.
 
 ### Classes that do not exist: 100%
 
@@ -245,14 +245,14 @@ What people need and Tailwind doesn't give them, and whether go4wind does. Made 
 | A button without a focus outline | No | yes | With what to write | 2 |  | [Q116](../questions/116-which-elements-lose-the-browser-s-focus-outline.md), 57 of 949 projects |
 | A button that only shows under the mouse | No | yes | With the class for phones and the keyboard | 1 |  | [Q115](../questions/115-which-elements-only-show-under-the-mouse-so-that.md), 28 of 949 projects |
 
-### From the finding to the repair: 66.6%
+### From the finding to the repair: 88.8%
 
 | What people need | Tailwind | go4wind | How | Counts | Work | Source |
 |---|---|---|---|---:|---|---|
-| Repair what was found, all at once | Wished for the editor | no | In an editor, `go4wind lsp` repairs all of a file at once, also at each save. Built in [#273](https://github.com/gav4you/go-tailwind/pull/273), not merged yet | 2 | medium | [discussion 19323](https://github.com/tailwindlabs/tailwindcss/discussions/19323), [Q107](../questions/107-could-go4wind-check-correct-what-it-finds-by.md), 29 votes |
 | Write the report of a wrong stylesheet by itself | No | no | A command that collects what is needed, without the texts of the pages | 1 | small | [Q73](../questions/073-what-does-somebody-need-to-report-a-wrong.md) |
 | Show each finding at its line in a pull request | No | yes | By itself, in a workflow on GitHub | 3 |  | [Q105](../questions/105-where-should-what-go4wind-check-finds-show-up-in.md), 380 of 1,303 projects |
 | Rules of a team, such as no free values | No | yes | -forbid | 2 |  | [Q63](../questions/063-do-teams-have-rules-about-which-classes-to-use.md), 35 of 950 projects |
+| Repair what was found, all at once | Wished for the editor | yes | In an editor, `go4wind lsp` repairs all of a file at once, also at each save | 2 |  | [discussion 19323](https://github.com/tailwindlabs/tailwindcss/discussions/19323), [Q107](../questions/107-could-go4wind-check-correct-what-it-finds-by.md), 29 votes |
 | Say which cause most findings have | No | yes | In the last lines | 1 |  | [Q108](../questions/108-does-somebody-with-hundreds-of-findings-from.md) |
 
 ## Building and watching
@@ -415,27 +415,27 @@ What people need and Tailwind doesn't give them, and whether go4wind does. Made 
 
 ## Editors and AI assistants
 
-**17.3%.** Wishes for the tools around Tailwind, beyond the ones that it has.
+**59%.** Wishes for the tools around Tailwind, beyond the ones that it has.
 
-### Editors: 5%
+### Editors: 50%
 
 | What people need | Tailwind | go4wind | How | Counts | Work | Source |
 |---|---|---|---|---:|---|---|
 | Hide or fold long class lists | No | no | Needs an extension of our own, or a part in a language server | 3 | medium | [discussion 7922](https://github.com/tailwindlabs/tailwindcss/discussions/7922), [tailwind-fold](https://github.com/stivoat/tailwind-fold), 65 votes, 135 stars |
 | Colors for the parts of a class name | No | no | Comes with a language server | 2 | medium | [discussion 10093](https://github.com/tailwindlabs/tailwindcss/discussions/10093), 25 votes |
-| Suggestions for your own classes in @layer | No | no | `go4wind lsp` suggests them, and all others that a stylesheet of the project has. Built in [#273](https://github.com/gav4you/go-tailwind/pull/273), not merged yet | 2 | medium | [discussion 7259](https://github.com/tailwindlabs/tailwindcss/discussions/7259), 30 votes |
-| A server that takes little memory | Up to 4 GB reported | no | `go4wind lsp`: 90 MB in a small project, where Tailwind's takes 700, and 140 MB in one with 6,700 files. Built in [#273](https://github.com/gav4you/go-tailwind/pull/273), not merged yet | 1 | large | [intellisense 1553](https://github.com/tailwindlabs/tailwindcss-intellisense/issues/1553), 16 votes |
-| Suggestions sorted by size, not by letters | By letters since version 4 | no | `go4wind lsp`, with the names that projects use most before the others. Built in [#273](https://github.com/gav4you/go-tailwind/pull/273), not merged yet | 1 | small | [intellisense 1181](https://github.com/tailwindlabs/tailwindcss-intellisense/issues/1181), 13 votes |
-| Problems in the pages in the editor, for templ and Go | After some settings, and fewer problems | partly | A task that lists what `go4wind check` finds. `go4wind lsp` shows them while somebody types, without settings. Built in [#273](https://github.com/gav4you/go-tailwind/pull/273), not merged yet | 1 | medium | [Q7](../questions/007-what-is-missing-in-editors-for-class-names-in.md) |
+| Suggestions for your own classes in @layer | No | yes | `go4wind lsp` suggests them, and all others that a stylesheet of the project has | 2 |  | [discussion 7259](https://github.com/tailwindlabs/tailwindcss/discussions/7259), 30 votes |
+| A server that takes little memory | Up to 4 GB reported | yes | `go4wind lsp`: 90 MB in a small project, where Tailwind's takes 700, and 140 MB in one with 6,700 files | 1 |  | [intellisense 1553](https://github.com/tailwindlabs/tailwindcss-intellisense/issues/1553), 16 votes |
+| Suggestions sorted by size, not by letters | By letters since version 4 | yes | `go4wind lsp`, with the names that projects use most before the others | 1 |  | [intellisense 1181](https://github.com/tailwindlabs/tailwindcss-intellisense/issues/1181), 13 votes |
+| Problems in the pages in the editor, for templ and Go | After some settings, and fewer problems | yes | A task that lists what `go4wind check` finds. `go4wind lsp` shows them while somebody types, without settings | 1 |  | [Q7](../questions/007-what-is-missing-in-editors-for-class-names-in.md) |
 
-### AI assistants: 54.5%
+### AI assistants: 86.3%
 
 | What people need | Tailwind | go4wind | How | Counts | Work | Source |
 |---|---|---|---|---:|---|---|
-| A server that assistants can ask about classes (MCP) | Wished for, for its paid components | no | `go4wind mcp` says what a class does and whether it exists, finds classes for some CSS, shows the theme and checks files. Built in [#274](https://github.com/gav4you/go-tailwind/pull/274), not merged yet | 2 | medium | [discussion 19737](https://github.com/tailwindlabs/tailwindcss/discussions/19737), 27 votes |
-| The documentation in one file | Wished for | partly | A short text for AGENTS.md. `go4wind docs` prints all pages in one text, or the part that is asked for, as they are for the version in use. Built in [#275](https://github.com/gav4you/go-tailwind/pull/275), not merged yet | 3 | small | [discussion 14677](https://github.com/tailwindlabs/tailwindcss/discussions/14677), [discussion 18256](https://github.com/tailwindlabs/tailwindcss/discussions/18256), 121 votes |
 | Skills or rules for assistants | Wished for | partly | The same short text | 3 | small | [general](https://github.com/tailwindlabs/tailwindcss/discussions/categories/general?discussions_q=is%3Aopen+sort%3Atop), [Q35](../questions/035-what-do-projects-tell-ai-assistants-about.md), 66 votes |
+| The documentation in one file | Wished for | yes | A short text for AGENTS.md. `go4wind docs` prints all pages in one text, or the part that is asked for, as they are for the version in use | 3 |  | [discussion 14677](https://github.com/tailwindlabs/tailwindcss/discussions/14677), [discussion 18256](https://github.com/tailwindlabs/tailwindcss/discussions/18256), 121 votes |
 | An assistant finds its own mistakes with one command | No | yes | go4wind check and -diff | 3 |  | [Q35](../questions/035-what-do-projects-tell-ai-assistants-about.md), 75 of 81 projects |
+| A server that assistants can ask about classes (MCP) | Wished for, for its paid components | yes | `go4wind mcp` says what a class does and whether it exists, finds classes for some CSS, shows the theme and checks files | 2 |  | [discussion 19737](https://github.com/tailwindlabs/tailwindcss/discussions/19737), 27 votes |
 
 ## Go apps
 
