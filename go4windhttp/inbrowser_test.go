@@ -482,6 +482,11 @@ func (w *walk) open(path string) error {
 	w.want, w.leaving = "GET "+path, ""
 	command, in := "/url", map[string]any{"url": "http://" + w.app.addr + path}
 	if err == nil && is == path {
+		if w.app.boost != "" {
+			// If htmx or Turbo adds an entry to the history in the moment in which the page loads
+			// again, Chrome and the page have two opinions on which one it is.
+			time.Sleep(w.app.slow + pulse/5)
+		}
 		command, in = "/refresh", map[string]any{}
 		w.note("load %s again", path)
 	} else {
