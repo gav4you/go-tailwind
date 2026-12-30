@@ -203,6 +203,7 @@ This is the order among the open questions. [The scorecard](scorecard/README.md#
 <!-- open -->
 | | Question | Score | Reach | Impact | Effort | Where it came from |
 |---|---|---|---|---|---|---|
+| Q133 | [Can projects that are built with Node use go4wind in place of Tailwind's packages, and what do they gain?](questions/133-can-node-projects-use-go4wind-in-place-of-tailwind.md) (now) | 4.0 | 5 | 4 | 5 | the owner, on 29 December 2026: Node programs would give the best measure of go4wind, with all the work staying in Go |
 | Q125 | [Which elements with sticky never stick, and can go4wind check say so?](questions/125-which-elements-with-sticky-never-stick-and-can.md) | 4.5 | 3 | 3 | 2 | questions 115 and 116: mistakes that only show in a state that the author doesn't look at, here a page that is longer than the screen |
 | Q100 | [Can a stranger move a project to go4wind with nothing but the documentation?](questions/100-can-a-stranger-move-a-project-to-go4wind-with.md) | 4.0 | 5 | 4 | 5 | The lab: everybody who tried go4wind so far knew it. It needs a published version and a person |
 | Q119 | [Do Windows Defender, SmartScreen or Smart App Control stop a go4wind that was downloaded or compiled, and what helps?](questions/119-do-windows-defender-smartscreen-or-smart-app.md) | 4.0 | 3 | 4 | 3 | looking for what stands between a download and the first build, once version 1 is out |
