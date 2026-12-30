@@ -49,7 +49,16 @@ func compileGlob(glob string) (matches func(path string) bool, err error) {
 	if err != nil {
 		return nil, err
 	}
-	return func(path string) bool { return re.MatchString(bytesAsRunes(path)) }, nil
+	needs, text := "", "" // the longest text that each of its paths has
+	for _, t := range tokens {
+		if text += t.text; t.text == "" {
+			text = ""
+		}
+		if len(text) > len(needs) {
+			needs = text
+		}
+	}
+	return func(path string) bool { return strings.Contains(path, needs) && re.MatchString(bytesAsRunes(path)) }, nil
 }
 
 // simpleGlob does without a regular expression for a name, for a path, and for
@@ -87,13 +96,14 @@ func simpleGlob(tokens []token) func(path string) bool {
 		return nil
 	}
 	return func(path string) bool {
+		rest, ok := strings.CutSuffix(path, end) // most paths don't have it
+		if !ok {
+			return false
+		}
 		if anywhere {
-			path = path[strings.LastIndexByte(path, '/')+1:]
+			rest = rest[strings.LastIndexByte(rest, '/')+1:]
 		}
-		rest, ok := strings.CutPrefix(path, start)
-		if ok {
-			rest, ok = strings.CutSuffix(rest, end)
-		}
+		rest, ok = strings.CutPrefix(rest, start)
 		return ok && !strings.Contains(rest, "/")
 	}
 }

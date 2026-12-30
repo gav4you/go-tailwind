@@ -225,7 +225,7 @@ const (
 // An ignoreFile is an ignore file in a folder, followed by those in the
 // folders above.
 type ignoreFile struct {
-	rules rules
+	rules *ignoreList
 	above *ignoreFile
 
 	// The path that the rules are about is this prefix and the path from this
