@@ -115,6 +115,14 @@ It goes when the page fits. If something else is too wide as well, it says so, a
 
 A phone shows all of a page very small when its `<head>` lacks `<meta name="viewport" content="width=device-width, initial-scale=1">`. Then `md:flex` is on, and nobody can read the text. Such a page says that too, and [`go4wind check`](check.md) finds it in your templates.
 
+An iPhone makes the whole page larger when someone taps a field to write in whose text is smaller than 16 pixels, as with `text-sm`, and leaves it so. No other phone does that, and no browser on a computer, so it is easy to miss. The page says so when you tap such a field, on each phone, and also in Chrome on a computer while it acts as one:
+
+    On an iPhone the page gets larger when someone taps this field, and stays so, because its text has 14 pixels and not 16:
+
+    <input name="email" class="w-full border text-sm">
+
+    With "text-base md:text-sm" in place of "text-sm" it stays as it is.
+
 [`examples/webapp`](../examples/webapp) does both, with Tailwind 4. Try it with `go run . -dev` in that folder, then edit `templates/index.html` or `input.css`.
 
 Good to know:
