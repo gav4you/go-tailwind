@@ -349,6 +349,8 @@ func (c *Checker) judge(class string) Finding {
 		f.Suggestions = []string{name}
 	} else if instead, ok := c.ambiguous(name); ok {
 		f = Finding{Likely: true, Reason: "has no CSS, because several utilities have this name", Suggestions: instead}
+	} else if property, _ := cutModifier(name); c.version == 3 && property != name && property[0] == '[' && c.has(property) {
+		f = Finding{Likely: true, Reason: "has no CSS, because Tailwind 3 takes no / after a property in brackets", Suggestions: []string{property}}
 	} else {
 		f = c.judgeName(name, f.Likely)
 	}

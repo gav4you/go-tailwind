@@ -49,6 +49,12 @@ With Tailwind 3 a color only takes an opacity when the config says where it goes
 
 If the variable holds a color, write `color-mix(in srgb, var(--brand) calc(<alpha-value> * 100%), transparent)` in the config. If it holds only the numbers, such as `16 185 129`, write `rgb(var(--brand) / <alpha-value>)`.
 
+A property in brackets takes no opacity at all with Tailwind 3. Only Tailwind 4 has CSS for `[color:red]/50`:
+
+    views/button.templ:7:15: "[color:red]/50" has no CSS, because Tailwind 3 takes no / after a property in brackets; did you mean "[color:red]"?
+
+Write `text-[red]/50` there, or put the opacity into the value, as in `[color:rgb(255_0_0/0.5)]`.
+
 When there are more than 20 problems, the last lines say what most of them have in common:
 
     go4wind: 41 of the 48 problems have one cause: the theme in input.css lacks the colors "muted", "border" and "card"
