@@ -334,15 +334,13 @@
 					"counts": "abilities",
 					"list": [
 						{"name": "the order of the class names", "has": "yes"},
-						{"name": "in HTML and templ", "has": "no"},
-						{"name": "in Go and JavaScript", "has": "no"},
-						{"name": "in functions such as `cn()`", "has": "no"},
-						{"name": "in `@apply`", "has": "no"},
-						{"name": "without spaces and duplicates", "has": "no"}
+						{"name": "in HTML and templ", "has": "yes"},
+						{"name": "in Go and JavaScript", "has": "yes"},
+						{"name": "in functions such as `cn()`", "has": "yes"},
+						{"name": "in `@apply`", "has": "yes"},
+						{"name": "without spaces and duplicates", "has": "yes"}
 					],
 					"full": "Order of the class names; in HTML and templ; in Go and JavaScript; in functions; in `@apply`; spaces and duplicates removed",
-					"missing": "Everything that changes files. The order itself is there, as part of the tool that shortens",
-					"work": "medium",
 					"how": "The list below, against its code",
 					"measured": "2026-12-29"
 				},
@@ -504,14 +502,14 @@
 				},
 				{
 					"name": "Tailwind's tests of whole builds",
-					"counts": "tests",
-					"have": 106,
-					"of": 190,
-					"full": "Each passes with go4wind in place of its package",
-					"missing": "Those for the command and for PostCSS have not been tried",
-					"work": "medium",
-					"how": "Those for Vite, webpack and Turbopack pass, see [NOTES.md](../../NOTES.md)",
-					"measured": "2026-12-28"
+					"counts": "tests, with those that a loop makes",
+					"have": 206,
+					"of": 207,
+					"full": "Each passes with go4wind in place of Tailwind's package",
+					"missing": "In one a plugin writes a line with `console.log()`, which only go4windjs shows",
+					"work": "small",
+					"how": "`reference/tailwind4/whole-builds.mjs`. It changes what ten of them expect, where go4wind differs [on purpose](../../NOTES.md#tailwinds-tests-of-whole-builds)",
+					"measured": "2026-12-29"
 				},
 				{
 					"name": "Planted mistakes",

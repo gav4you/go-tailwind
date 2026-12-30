@@ -21,7 +21,7 @@ It builds once and exits, unless you add `-watch`. If `go4wind` is [in your `go.
 | `-cwd` | The folder to work in, if it is not the current one. The paths in the other options start there. |
 | `-tailwind` | The version of Tailwind, 3 or 4. Default: the one that the project [is written for](config.md#tailwind-3-or-4). |
 | `-frontend` | Folders of Node front ends, separated by commas, to scan together with the Go files and templates, see [Node front ends](front-ends.md#a-go-back-end-with-a-node-front-end). |
-| `-no-libraries` | Leave out the [component libraries](go.md#component-libraries) that your files import. |
+| `-no-libraries` | Leave out the [component libraries](go.md#component-libraries) that your files import, and never start the `go` command. |
 | `-plugins` | Plugins to turn on besides the config's, separated by commas: those [that are part of go4wind](config.md#plugins). |
 | `-no-autoprefixer` | Leave out the vendor prefixes that Tailwind 3's command adds. |
 | `-pipeline` | `cli` (default), `postcss` or `next`, see below. |
@@ -31,6 +31,7 @@ It builds once and exits, unless you add `-watch`. If `go4wind` is [in your `go.
 | `-postcss-plugin` | Write the PostCSS plugin for a [Node build](front-ends.md#in-a-node-build), and exit. |
 | `-vite-plugin` | Write the plugin for [Vite](front-ends.md#in-a-node-build) with Tailwind 4, and exit. |
 | `-webpack-loader` | From version 1.2 on: write the loader for [webpack, Rspack, Rsbuild and Turbopack](front-ends.md#in-a-node-build) with Tailwind 4, and exit. |
+| `-bun-plugin` | From version 1.2 on: write the plugin for [Bun's bundler and esbuild](front-ends.md#in-a-node-build) with Tailwind 4, and exit. |
 | `-version`, `-help` | Print the versions of `go4wind` and of Tailwind, or all options. |
 
 Two dashes work as well: `--minify`.
@@ -55,6 +56,7 @@ With `-watch`, `go4wind` keeps running. Each time you save a content file, the c
 - The system tells `go4wind` about a save. Where it doesn't, as on network drives, in some containers and for files on a Windows drive in WSL, `go4wind` finds the save by itself. That takes about 0.1 seconds, and up to half a second with thousands of files.
 - It follows [component libraries](go.md#component-libraries) too: a new import, another version in `go.mod`, and edits in a library that you work on beside the app.
 - After an error, such as an unknown class in `@apply`, the last good stylesheet stays and `go4wind` goes on.
+- From version 1.2 on, what it says about a build ends with `Done in`, as in `go4wind: page.html: wrote static/app.css. Done in 4ms`, also after an error. So an editor or a script that waits for these words from Tailwind's command works with `go4wind` too.
 - The file is written only when the CSS changed. Stop with Ctrl-C.
 - Start it as `go4wind` or [`go tool go4wind`](../README.md#install), not with `go run`: a script or a container that ends `go run` leaves `go4wind` running.
 

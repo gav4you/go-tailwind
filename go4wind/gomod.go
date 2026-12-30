@@ -51,9 +51,20 @@ const (
 // newGoApp returns the app below dir in the module at root. It returns nil when
 // more than go.mod counts, so that the go command has to be asked.
 func newGoApp(dir, root string, readFile func(string) ([]byte, error)) *goApp {
+	a, isVendored := readGoApp(dir, root, readFile)
+	if isVendored {
+		return nil
+	}
+	return a
+}
+
+// readGoApp is newGoApp for an app whose packages can be in a vendor folder too. The
+// modules it returns are those without that folder.
+func readGoApp(dir, root string, readFile func(string) ([]byte, error)) (a *goApp, isVendored bool) {
 	text, err := readFile(filepath.Join(root, "go.mod"))
 	readFile(filepath.Join(root, "go.sum"))
 	_, notVendored := readFile(filepath.Join(root, "vendor", "modules.txt"))
+	isVendored = notVendored == nil
 	work := readUpwards(root, "go.work", readFile)
 	if work != "" {
 		readFile(filepath.Join(work, "go.work.sum"))
@@ -61,20 +72,20 @@ func newGoApp(dir, root string, readFile func(string) ([]byte, error)) *goApp {
 	}
 	setting := goenv.Settings()
 	file, ok := parseGoMod(text)
-	if err != nil || !ok || notVendored == nil || version.Compare(file.version, "go1.17") < 0 || setting("GO111MODULE") == "off" {
-		return nil
+	if err != nil || !ok || version.Compare(file.version, "go1.17") < 0 || setting("GO111MODULE") == "off" {
+		return nil, isVendored
 	}
 	if in := setting("GOWORK"); in != "off" && (in != "" || work != "") {
-		return nil
+		return nil, isVendored
 	}
 	for _, flag := range []string{"-mod=", "-modfile", "-overlay", "-tags"} {
 		if strings.Contains(setting("GOFLAGS"), flag) {
-			return nil
+			return nil, isVendored
 		}
 	}
 
 	cache := goenv.ModuleCache(setting)
-	a := &goApp{dir: dir, root: root, modules: map[string]*module{}, ignore: file.ignore}
+	a = &goApp{dir: dir, root: root, modules: map[string]*module{}, ignore: file.ignore}
 	for _, r := range file.requires {
 		m := &module{goModule: goModule{Path: r.name, Version: r.version}}
 		if r.version != "" {
@@ -88,7 +99,7 @@ func newGoApp(dir, root string, readFile func(string) ([]byte, error)) *goApp {
 	}
 	a.home = &module{goModule: goModule{Path: file.path, Dir: root}}
 	a.modules[file.path] = a.home
-	return a
+	return a, isVendored
 }
 
 // packages lists the packages of the app, and those that they import and that
@@ -334,12 +345,18 @@ func (m *module) find(path string) *goPackage {
 	if !m.fixed() && inOtherModule(p.Dir, m.Dir) {
 		return nil
 	}
-	// The go command keeps this file while it unpacks a module.
-	if _, err := os.Stat(strings.TrimSuffix(m.GoMod, ".mod") + ".partial"); m.fixed() && err == nil {
+	if m.isUnpacking() {
 		return nil
 	}
 	p.read()
 	return p
+}
+
+// isUnpacking reports whether the go command is putting the module into the module
+// cache. It keeps a file there as long as not everything of the module is.
+func (m *module) isUnpacking() bool {
+	_, err := os.Stat(strings.TrimSuffix(m.GoMod, ".mod") + ".partial")
+	return m.fixed() && err == nil
 }
 
 // read finds out what the files in the package's folder import. It returns false

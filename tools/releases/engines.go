@@ -72,6 +72,7 @@ var engines = []engine{
 		record: [][]script{
 			{{file: "harvest-tailwind-tests.cjs", source: true}},
 			{{file: "make-class-fixtures.cjs"}},
+			{{file: "make-order-fixtures.cjs"}},
 			{{file: "make-tailwind-full.cjs"}},
 			// The third reads what the other two write
 			{{file: "make-apply-fixtures.cjs"}, {file: "make-variant-fixture.cjs"}, {file: "make-settings-fixtures.cjs"}},
@@ -117,7 +118,7 @@ var engines = []engine{
 		data:    []script{{file: "export-data.mjs"}},
 		record: [][]script{
 			// Each reads what the ones before it write
-			{{file: "harvest-tests.mjs", source: true}, {file: "make-fixtures.mjs"}, {file: "make-optimize-fixtures.mjs"}, {file: "make-postcss-fixtures.mjs", compares: true}, {file: "make-vite-fixtures.mjs", compares: true}, {file: "make-webpack-fixtures.mjs", compares: true}},
+			{{file: "harvest-tests.mjs", source: true}, {file: "make-fixtures.mjs"}, {file: "make-optimize-fixtures.mjs"}, {file: "make-postcss-fixtures.mjs", compares: true}, {file: "make-vite-fixtures.mjs", compares: true}, {file: "make-webpack-fixtures.mjs", compares: true}, {file: "make-bun-fixtures.mjs", compares: true}},
 			// The same random stylesheets as before
 			{{file: "any-css.mjs", args: []string{"../../testdata/lightningcss/examples.json.gz", "../../testdata/random/lightningcss.json.gz"}}},
 			{{file: "make-scanner-fixtures.mjs", source: true}},
@@ -171,4 +172,5 @@ var otherScripts = map[string]string{
 	"reference/tailwind4/canonicalize.mjs":         "needs corrections of Tailwind that are in no release yet",
 	"reference/tailwind4/harvest-canonicalize.mjs": "needs corrections of Tailwind that are in no release yet",
 	"reference/make-merge-fixtures.cjs":            "is about tailwind-merge",
+	"reference/make-prettier-fixtures.mjs":         "is about Prettier and its plugin for Tailwind",
 }

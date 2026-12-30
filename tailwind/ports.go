@@ -244,16 +244,17 @@ func (r *jsRun) exportedOther(v any) *otherPlugin {
 		return nil
 	}
 	for _, p := range r.others {
-		m := r.modules[p.file]
-		if m == nil {
-			continue
-		}
-		exports := m.exported()
-		if id == identity(exports) {
-			return p
-		}
-		if o, ok := exports.(*Obj); ok && id == identity(r.get(o, "default")) {
-			return p
+		for _, m := range []*jsModule{r.modules[p.file], r.natives[p.file]} {
+			if m == nil {
+				continue
+			}
+			exports := m.exported()
+			if id == identity(exports) {
+				return p
+			}
+			if o, ok := exports.(*Obj); ok && id == identity(r.get(o, "default")) {
+				return p
+			}
 		}
 	}
 	return nil

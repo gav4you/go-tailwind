@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"strings"
 	"testing"
 
@@ -14,6 +15,9 @@ import (
 // commands print elsewhere.
 func TestMain(m *testing.M) {
 	os.Unsetenv("GITHUB_ACTIONS")
+	// Those of canonicalize go through all class names, many of them at the same time. Without
+	// a limit, Go lets the garbage of that grow to more than 9 GB
+	debug.SetMemoryLimit(1 << 30)
 	os.Exit(m.Run())
 }
 
