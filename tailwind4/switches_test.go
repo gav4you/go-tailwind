@@ -82,11 +82,11 @@ func TestThemeSwitchAlone(t *testing.T) {
 
 // TestOwnStylesheets: a name that go4wind doesn't have says which there are.
 func TestOwnStylesheets(t *testing.T) {
-	for _, id := range []string{"go4wind/extra", "go4wind/fixes", "go4wind/theme", "go4wind/shadow-root"} {
+	for _, id := range []string{"go4wind/extra", "go4wind/fixes", "go4wind/theme", "go4wind/shadow-root", "go4wind/typography"} {
 		compiled(t, defaultInput+`@import "`+id+`";`)
 		compiled(t, defaultInput+`@import "`+id+`.css";`)
 	}
-	const want = "There is no stylesheet `go4wind/themes.css`. This version of go4wind has `go4wind/extra.css`, `go4wind/fixes.css`, `go4wind/preflight.css`, `go4wind/shadow-root.css` and `go4wind/theme.css`"
+	const want = "There is no stylesheet `go4wind/themes.css`. This version of go4wind has `go4wind/extra.css`, `go4wind/fixes.css`, `go4wind/preflight.css`, `go4wind/shadow-root.css`, `go4wind/theme.css` and `go4wind/typography.css`"
 	if _, err := Compile(`@import "go4wind/themes.css";`, Options{Base: t.TempDir(), LoadStylesheet: LoadFile}); err == nil || err.Error() != want {
 		t.Errorf("%v\nwant %s", err, want)
 	}

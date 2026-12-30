@@ -101,6 +101,7 @@ The documentation is in the command, for the version that the project has:
 | Vite, Next.js and other front ends | `front-ends` |
 | Moving a project away from Node | `moving` |
 | More classes than Tailwind has | `extra-classes` |
+| A look for articles and what comes out of Markdown | `typography` |
 | One color with a value for light and one for dark | `themes` |
 | The colors and sizes of the theme for a mail, an image or a chart | `themes#the-theme-in-a-program` |
 | Correcting what Tailwind 4 gets wrong | `fixes` |
