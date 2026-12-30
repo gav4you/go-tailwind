@@ -433,7 +433,10 @@ func (b *Builder) checker3(co CheckOptions) (c *checker, files []string, err err
 // stops a build with Tailwind 3. No class is in a stylesheet then. A bundler can have
 // Sass for it, though, and its own way to find what is imported, as with
 // ~bootstrap/scss/grid.
-func (b *Builder) tryInput() (css string, err error) {
+func (b *Builder) tryInput() (css string, err error) { return b.inputWith(nil) }
+
+// inputWith is tryInput with some classes.
+func (b *Builder) inputWith(classes []string) (css string, err error) {
 	switch filepath.Ext(b.o.inputName()) {
 	case ".scss", ".sass", ".less", ".styl":
 		return b.css, nil
@@ -443,10 +446,10 @@ func (b *Builder) tryInput() (css string, err error) {
 	if b.unsaved != nil {
 		opts.ReadFile = b.readSheet
 	}
-	css, err = tailwind.BuildWith(b.cfg, b.css, nil, opts)
+	css, err = tailwind.BuildWith(b.cfg, b.css, classes, opts)
 	if err != nil && notFoundRe.MatchString(err.Error()) {
 		opts.PostCSS = true // it leaves the imports alone
-		css, err = tailwind.BuildWith(b.cfg, b.css, nil, opts)
+		css, err = tailwind.BuildWith(b.cfg, b.css, classes, opts)
 	}
 	return css, b.explain3(err)
 }

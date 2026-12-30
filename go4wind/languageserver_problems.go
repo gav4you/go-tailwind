@@ -68,15 +68,7 @@ func (s *editorServer) look(d *editorDoc) {
 		s.finder.want(j)
 		return
 	}
-	if j.project.system != nil {
-		for _, p := range j.project.system.Problems(parsed, d.folder()) {
-			if canBeInGo(p, j.text) {
-				j.inGo = append(j.inGo, p)
-			} else {
-				j.sure = append(j.sure, p)
-			}
-		}
-	}
+	j.lookInside(parsed)
 	if filekind.IsStylesheet(j.name) && d.file != "" && !isPreprocessed(d.file) && j.project.sheets[realFile(d.file)] {
 		j.unsaved = map[string]string{}
 		for _, other := range s.docs {
@@ -192,14 +184,6 @@ func (s *editorServer) diagnostic(d *editorDoc, p intellisense.Problem) lsp.Diag
 
 // ---- projects ----
 
-// logOnce is log for what can go wrong in the same way each time.
-func (s *editorServer) logOnce(err error) {
-	if err != nil && !s.logged[err.Error()] {
-		s.logged[err.Error()] = true
-		s.log(err)
-	}
-}
-
 // reloaded is called when a project was loaded again.
 func (s *editorServer) reloaded(p *editorProject) {
 	s.finder.changed(p, 0)
@@ -230,7 +214,7 @@ func (s *editorServer) wasBuilt(p *editorProject, own map[string]string, err err
 			m.file, m.line, m.column = cmp.Or(p.o.Input, p.o.ConfigPath), 1, 1
 		}
 		if uri := lsp.URIOf(m.file); m.file == "" {
-			s.logOnce(err)
+			s.reportOnce(err)
 		} else if s.docs[uri] == nil && s.severity(buildError) != 0 {
 			p.wrong = uri
 			raw, _ := os.ReadFile(m.file)
@@ -391,7 +375,7 @@ func (s *editorServer) unsorted(d *editorDoc) []sorting {
 		if name := s.document(d).Name; isWritten(name, []byte(d.text.Content)) {
 			var err error
 			d.unsorted.lists, err = p.sorter.lists(filepath.ToSlash(name), d.text.Content)
-			s.logOnce(err)
+			s.reportOnce(err)
 		}
 	}
 	return d.unsorted.lists

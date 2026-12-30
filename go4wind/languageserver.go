@@ -45,7 +45,7 @@ func LanguageServer(o Options, co CheckOptions, in io.Reader, out io.Writer) err
 // editorServer is a language server. One goroutine does all the work, in the order in which
 // the messages come. Others only read them, wait, or check a project.
 type editorServer struct {
-	o    Options
+	projectSearch
 	co   CheckOptions
 	conn *lsp.Conn
 	work chan func() // for the goroutine that does it
@@ -53,21 +53,13 @@ type editorServer struct {
 	mu      sync.Mutex
 	pending map[string]bool // the requests that have no answer yet, and whether they are cancelled
 
-	client      lsp.Client
-	inBytes     bool // positions count bytes
-	isVSCode    bool
-	settings    editorSettings
-	folders     []string
-	docs        map[string]*editorDoc // by URI
-	projects    []*editorProject
-	searched    time.Time                 // when the projects were last looked for
-	searchPause time.Duration             // how long to wait before that is done again for a document without one
-	files       projectFiles              // that they were found by
-	own         map[string]*editorProject // of single stylesheets, by their real paths
+	client   lsp.Client
+	inBytes  bool // positions count bytes
+	isVSCode bool
+	docs     map[string]*editorDoc // by URI
 
 	suggesting *intellisense.System // of the last suggestions
 	finder     *problemFinder
-	logged     map[string]bool // what went wrong while it looked
 
 	asked    int // our own requests
 	answers  map[string]func(json.RawMessage)
@@ -84,10 +76,11 @@ type editorServer struct {
 
 func newEditorServer(o Options, co CheckOptions, in io.Reader, out io.Writer) *editorServer {
 	s := &editorServer{
-		o: o, co: co, conn: lsp.NewConn(in, out), work: make(chan func(), 64), pending: map[string]bool{}, settings: defaultEditorSettings(),
-		docs: map[string]*editorDoc{}, own: map[string]*editorProject{}, answers: map[string]func(json.RawMessage){}, stop: make(chan struct{}), logged: map[string]bool{},
+		projectSearch: newProjectSearch(o), co: co, conn: lsp.NewConn(in, out), work: make(chan func(), 64), pending: map[string]bool{},
+		docs: map[string]*editorDoc{}, answers: map[string]func(json.RawMessage){}, stop: make(chan struct{}),
 	}
 	s.finder = newProblemFinder(s)
+	s.report, s.onSearch, s.onLoad = s.log, func() { s.finder.keep(s.allProjects()) }, s.reloaded
 	return s
 }
 
@@ -331,15 +324,6 @@ func (s *editorServer) initialize(p lsp.InitializeParams) (any, error) {
 	return res, nil
 }
 
-// addFolder adds a folder to those that are open, and says if it wasn't one of them.
-func (s *editorServer) addFolder(folder string) bool {
-	if folder == "" || slices.Contains(s.folders, filepath.Clean(folder)) {
-		return false
-	}
-	s.folders = append(s.folders, filepath.Clean(folder))
-	return true
-}
-
 // initialized asks the editor for its settings, and to say when files change.
 func (s *editorServer) initialized() {
 	var registrations []any
@@ -567,7 +551,7 @@ type editorDoc struct {
 	unsorted outOfOrder
 
 	project  *editorProject // that it belongs to, or nil
-	searched time.Time      // when that was found out: as editorServer.searched then
+	searched time.Time      // when that was found out: as projectSearch.searched then
 }
 
 func (s *editorServer) didOpen(p lsp.DidOpenParams) {
@@ -650,7 +634,7 @@ func (s *editorServer) didChangeWorkspaceFolders(p lsp.WorkspaceFoldersParams) {
 }
 
 // document returns what intellisense makes of the text of a document.
-func (s *editorServer) document(d *editorDoc) *intellisense.Document {
+func (s *projectSearch) document(d *editorDoc) *intellisense.Document {
 	if d.parsed == nil {
 		name := filepath.ToSlash(cmp.Or(d.file, d.uri))
 		language := d.language
@@ -718,31 +702,22 @@ func (s *editorServer) aboutOwn(system *intellisense.System, class string) strin
 	} else if b, err := jsmodule.FromDisk(file); err == nil {
 		text = string(b)
 	}
-	var rules []*tailwind4.TreeNode
-	if filekind.IsStylesheet(file) {
-		rules = intellisense.RulesFor(class, text)
-	} else {
-		for _, style := range styleRe.FindAllStringSubmatch(text, -1) {
-			rules = append(rules, intellisense.RulesFor(class, style[1])...)
-		}
-	}
 	about := "In `" + s.nameOf(file) + "`"
-	if len(rules) > 0 {
+	if rules := ownRules(class, file, text); len(rules) > 0 {
 		about = "```css\n" + system.Values.CSS(rules, system.Indent) + "\n```\n" + about
 	}
 	return about
 }
 
-// nameOf returns the name of a file for people, who know it by the folder that is open.
-func (s *editorServer) nameOf(file string) string {
-	for _, folder := range s.folders {
-		for _, folder := range []string{folder, realFile(folder)} {
-			if name, err := filepath.Rel(folder, file); err == nil && filepath.IsLocal(name) {
-				return filepath.ToSlash(name)
-			}
-		}
+// ownRules returns the rules that a stylesheet, or a page with style elements, has for a class.
+func ownRules(class, file, text string) (rules []*tailwind4.TreeNode) {
+	if filekind.IsStylesheet(file) {
+		return intellisense.RulesFor(class, text)
 	}
-	return filepath.ToSlash(file)
+	for _, style := range styleRe.FindAllStringSubmatch(text, -1) {
+		rules = append(rules, intellisense.RulesFor(class, style[1])...)
+	}
+	return rules
 }
 
 // markup returns a text in the format that the editor likes best.

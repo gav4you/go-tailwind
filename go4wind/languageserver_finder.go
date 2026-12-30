@@ -69,6 +69,20 @@ type toLook struct {
 	unsaved map[string]string
 }
 
+// lookInside finds the problems that show in the document alone.
+func (j *toLook) lookInside(parsed *intellisense.Document) {
+	if j.project.system == nil {
+		return
+	}
+	for _, p := range j.project.system.Problems(parsed, j.doc.folder()) {
+		if canBeInGo(p, j.text) {
+			j.inGo = append(j.inGo, p)
+		} else {
+			j.sure = append(j.sure, p)
+		}
+	}
+}
+
 // isOff reports whether the settings turn a rule off.
 func (j *toLook) isOff(code string) bool { return j.severities[code] == "ignore" }
 
@@ -252,7 +266,7 @@ func (f *problemFinder) look(j *toLook) {
 	})
 	f.server.do(func() {
 		for _, err := range errs {
-			f.server.logOnce(err)
+			f.server.reportOnce(err)
 		}
 		f.server.found(j, problems)
 	})

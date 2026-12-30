@@ -22,7 +22,59 @@ import (
 	"github.com/gav4you/go4wind/tailwind4/scanner"
 )
 
-// This file finds the projects in the folders of an editor, and loads them.
+// This file finds the projects in some folders, such as those of an editor, and loads them.
+
+// projectSearch finds the projects and keeps them.
+type projectSearch struct {
+	o           Options
+	settings    editorSettings
+	folders     []string
+	projects    []*editorProject
+	searched    time.Time                 // when the projects were last looked for
+	searchPause time.Duration             // how long to wait before that is done again for a document without one
+	longest     time.Duration             // that it can take in one folder
+	wasCut      bool                      // it took longer than that
+	files       projectFiles              // that they were found by
+	own         map[string]*editorProject // of single stylesheets, by their real paths
+
+	report   func(what any)  // tells people what went wrong
+	reported map[string]bool // once
+	onSearch func()          // called when the projects were looked for
+	onLoad   func(p *editorProject)
+}
+
+func newProjectSearch(o Options) projectSearch {
+	return projectSearch{o: o, settings: defaultEditorSettings(), longest: longestSearch, own: map[string]*editorProject{}, reported: map[string]bool{}}
+}
+
+// reportOnce is for what can go wrong in the same way each time.
+func (s *projectSearch) reportOnce(err error) {
+	if err != nil && !s.reported[err.Error()] {
+		s.reported[err.Error()] = true
+		s.report(err)
+	}
+}
+
+// addFolder adds a folder to those that are searched, and says if it wasn't one of them.
+func (s *projectSearch) addFolder(folder string) bool {
+	if folder == "" || slices.Contains(s.folders, filepath.Clean(folder)) {
+		return false
+	}
+	s.folders = append(s.folders, filepath.Clean(folder))
+	return true
+}
+
+// nameOf returns the name of a file for people, who know it by the folder that is open.
+func (s *projectSearch) nameOf(file string) string {
+	for _, folder := range s.folders {
+		for _, folder := range []string{folder, realFile(folder)} {
+			if name, err := filepath.Rel(folder, file); err == nil && filepath.IsLocal(name) {
+				return filepath.ToSlash(name)
+			}
+		}
+	}
+	return filepath.ToSlash(file)
+}
 
 // editorProject is a stylesheet that loads Tailwind 4, or a config for Tailwind 3 with the
 // stylesheet that it is for, and what an editor needs of them.
@@ -57,7 +109,7 @@ func (p *editorProject) isFor(o Options) bool {
 }
 
 // allProjects returns the projects, with those of single stylesheets.
-func (s *editorServer) allProjects() []*editorProject {
+func (s *projectSearch) allProjects() []*editorProject {
 	return slices.AppendSeq(slices.Clone(s.projects), maps.Values(s.own))
 }
 
@@ -68,7 +120,7 @@ func (o Options) isPinned() bool {
 
 // projectOf returns the project that a document belongs to, as its files are now. It is nil
 // if there is none.
-func (s *editorServer) projectOf(d *editorDoc) *editorProject {
+func (s *projectSearch) projectOf(d *editorDoc) *editorProject {
 	if s.searched.IsZero() || d.project == nil && time.Since(s.searched) > s.searchPause {
 		s.findProjects()
 	}
@@ -81,7 +133,7 @@ func (s *editorServer) projectOf(d *editorDoc) *editorProject {
 	return d.project
 }
 
-func (s *editorServer) findProjectOf(d *editorDoc) *editorProject {
+func (s *projectSearch) findProjectOf(d *editorDoc) *editorProject {
 	if s.o.isPinned() {
 		return s.projects[0]
 	}
@@ -153,7 +205,7 @@ func (p *editorProject) canName() bool {
 }
 
 // bestOf returns the project whose sources fit a file best, or else the one that is nearest.
-func (s *editorServer) bestOf(projects []*editorProject, file string) *editorProject {
+func (s *projectSearch) bestOf(projects []*editorProject, file string) *editorProject {
 	folder := filepath.Dir(file)
 	far := func(p *editorProject) int { return distance(folder, filepath.Dir(p.main())) }
 	projects = slices.SortedFunc(slices.Values(projects), func(a, b *editorProject) int {
@@ -184,7 +236,7 @@ func (p *editorProject) main() string { return cmp.Or(p.o.Input, p.o.ConfigPath,
 //
 // With a mistake in a project nobody knows its sources. They are those from before it then, or
 // what is next to its stylesheet: classes of another project would not be right.
-func (s *editorServer) covers(p *editorProject, file string) int {
+func (s *projectSearch) covers(p *editorProject, file string) int {
 	s.load(p)
 	if p.err == nil && p.sources == nil {
 		p.sources = p.findSources()
@@ -238,7 +290,7 @@ var referenceRe = lazyregexp.New(`(?m)^\s*@reference\s+["']`)
 
 // ownProject returns the project of a stylesheet that nothing imports and that names the one
 // with its theme, as those of components do.
-func (s *editorServer) ownProject(d *editorDoc, file string) *editorProject {
+func (s *projectSearch) ownProject(d *editorDoc, file string) *editorProject {
 	if !filekind.IsStylesheet(file) || !referenceRe.MatchString(d.text.Content) {
 		return nil
 	}
@@ -260,7 +312,7 @@ func (s *editorServer) ownProject(d *editorDoc, file string) *editorProject {
 }
 
 // load reads the files of a project if they are new or have changed.
-func (s *editorServer) load(p *editorProject) {
+func (s *projectSearch) load(p *editorProject) {
 	const again = time.Second
 	if p.b != nil {
 		if time.Since(p.looked) < again {
@@ -283,7 +335,7 @@ func (s *editorServer) load(p *editorProject) {
 		system.SetOwn(p.own)
 		s.settings.applyTo(system)
 	}
-	s.reloaded(p)
+	s.onLoad(p)
 }
 
 // isOld reports whether the files that a stylesheet and its config come from are not as they
@@ -419,16 +471,16 @@ const longestSearch = 10 * time.Second
 var errTooLong = errors.New("it has too many files")
 
 // findProjects looks for the projects in the folders.
-func (s *editorServer) findProjects() {
+func (s *projectSearch) findProjects() {
 	start := time.Now()
 	old := s.allProjects()
-	s.projects, s.files = nil, projectFiles{sheets: map[string]sheetInfo{}, configs: map[string]bool{}}
+	s.projects, s.files, s.wasCut = nil, projectFiles{sheets: map[string]sheetInfo{}, configs: map[string]bool{}}, false
 	if s.o.isPinned() {
 		s.projects = []*editorProject{{o: s.o, dir: realFile(cmp.Or(s.o.Dir, "."))}}
 	} else {
 		for _, folder := range s.folders {
 			if excludes, err := tailwind.MatchGlobs(realFile(folder), s.settings.Tailwind.Files.Exclude); err != nil {
-				s.logOnce(fmt.Errorf("go4wind can't use the setting tailwindCSS.files.exclude: %w", err))
+				s.reportOnce(fmt.Errorf("go4wind can't use the setting tailwindCSS.files.exclude: %w", err))
 			} else {
 				s.files.excludes = append(s.files.excludes, excludes)
 			}
@@ -437,13 +489,13 @@ func (s *editorServer) findProjects() {
 				if !copied {
 					s.files.add(file)
 				}
-				if time.Since(start) > longestSearch {
+				if time.Since(start) > s.longest {
 					return errTooLong
 				}
 				return nil
 			})
-			if err == errTooLong {
-				s.log("go4wind has not looked for projects in all of " + folder + ", because it has too many files. The options -input and -config can name the one to use")
+			if s.wasCut = s.wasCut || err == errTooLong; err == errTooLong {
+				s.report("go4wind has not looked for projects in all of " + folder + ", because it has too many files. The options -input and -config can name the one to use")
 			}
 		}
 		s.projects = s.files.projects(s)
@@ -463,12 +515,12 @@ func (s *editorServer) findProjects() {
 	}
 	s.searched = time.Now()
 	s.searchPause = max(5*time.Second, 20*s.searched.Sub(start))
-	s.finder.keep(s.allProjects())
+	s.onSearch()
 }
 
 // projects returns the projects that the files make, in the order of their folders. Those that
 // a setting names are in its order.
-func (f projectFiles) projects(s *editorServer) []*editorProject {
+func (f projectFiles) projects(s *projectSearch) []*editorProject {
 	if len(s.settings.named) == 0 {
 		all := f.from(s, f.starts(), slices.Sorted(maps.Keys(f.configs)), false)
 		slices.SortStableFunc(all, func(a, b *editorProject) int { return cmp.Compare(a.main(), b.main()) })
@@ -486,7 +538,7 @@ func (f projectFiles) projects(s *editorServer) []*editorProject {
 				_, err = os.Stat(file)
 			}
 			if err != nil {
-				s.logOnce(fmt.Errorf("go4wind can't use %q in the setting tailwindCSS.experimental.configFile: %w", n.file, err))
+				s.reportOnce(fmt.Errorf("go4wind can't use %q in the setting tailwindCSS.experimental.configFile: %w", n.file, err))
 				continue
 			}
 			var starts, configs []string
@@ -509,7 +561,7 @@ func (f projectFiles) projects(s *editorServer) []*editorProject {
 
 // from returns the projects of these stylesheets and configs. isNamed says that somebody named
 // them.
-func (f projectFiles) from(s *editorServer, starts, configs []string, isNamed bool) (all []*editorProject) {
+func (f projectFiles) from(s *projectSearch, starts, configs []string, isNamed bool) (all []*editorProject) {
 	add := func(o Options, sheets []string) {
 		for _, p := range all {
 			if p.isFor(o) {
@@ -703,7 +755,7 @@ func (f projectFiles) nearestConfig(file string) string {
 
 // folderOf returns the folder of the project that a file is in: the next one further up with
 // a go.mod, a package.json or a git repository, or else the one that is open in the editor.
-func (s *editorServer) folderOf(file string) string {
+func (s *projectSearch) folderOf(file string) string {
 	dir, last := filepath.Dir(file), ""
 	for _, folder := range s.folders {
 		if folder = realFile(folder); isInFolder(realFile(file), folder) && len(folder) > len(last) {
