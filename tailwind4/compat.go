@@ -29,6 +29,10 @@ type ModuleRequest struct {
 	// ReadFile is what the files of the module are read with, by their absolute
 	// path. nil means os.ReadFile.
 	ReadFile func(string) ([]byte, error)
+
+	// Tailwind3 says that the project still has version 3, so that `tailwindcss/colors` and
+	// `tailwindcss/defaultTheme` are those of version 3. An upgrade reads configs this way.
+	Tailwind3 bool
 }
 
 // Module is a plugin or a config.

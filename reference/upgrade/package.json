@@ -1,0 +1,13 @@
+{
+  "name": "go4wind-reference-upgrade",
+  "private": true,
+  "description": "Tailwind's own upgrade tool, to compare go4wind upgrade with",
+  "type": "module",
+  "dependencies": {
+    "@tailwindcss/upgrade": "4.3.5",
+    "emoji-regex": "10.6.0",
+    "esbuild": "0.28.2",
+    "get-east-asian-width": "1.6.0",
+    "narrow-emojis": "0.0.3"
+  }
+}
