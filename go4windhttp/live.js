@@ -261,7 +261,7 @@
   // too wide. The widths have to be the same twice, because a page moves while it loads.
   let last = ''; // what this found when it looked last
   let known = ''; // what the hint is about
-  let trial; // the stylesheet for what whyWide tries
+  let still, trial; // the stylesheets of whyWide
   function look() {
     const view = document.scrollingElement;
     const width = view?.clientWidth, over = view?.scrollWidth - width;
@@ -317,30 +317,42 @@
     const isBox = (s) => !/inline$|contents/.test(s.display);
     measure(body);
 
-    // All rules to try stand in one stylesheet, and each counts while its number is in an attribute of
-    // <html>. After a change of a stylesheet Safari reads all of them again, and that takes much longer.
-    const sheets = document.adoptedStyleSheets.filter((s) => s !== trial);
+    // Two stylesheets for the time of the look: in one is what always counts, in the other what is tried.
+    // After a change of a stylesheet Safari reads all of the page's CSS again, and that takes much longer
+    // than the rest. There an attribute of <html> has the numbers of the rules that count.
+    const sheets = document.adoptedStyleSheets.filter((s) => s !== still && s !== trial);
+    still ??= new CSSStyleSheet();
     trial ??= new CSSStyleSheet();
-    trial.replaceSync(['', ' *', ' ::before', ' ::after'].map((s) => ':root[data-go4wind]' + s) + ' { transition: none !important }');
-    document.adoptedStyleSheets = [...sheets, trial];
+    const all = (root) => [root, `${root} *`, `${root} ::before`, `${root} ::after`].join();
+    still.replaceSync(`${all(isSafari ? ':root[data-go4wind]' : ':root')} { transition: none !important }
+      ${all(':root[data-go4wind=anew]')} { align-self: start !important; align-items: start !important }`);
+    trial.replaceSync('');
+    document.adoptedStyleSheets = [...sheets, still, trial];
+    const mark = (name, value) => (value === undefined ? root.removeAttribute(name) : root.setAttribute(name, value));
+    if (isSafari) mark('data-go4wind', '');
     const numbers = new Map();
     const learn = (rules) => {
       for (const r of rules) {
-        if (numbers.has(r)) continue;
+        if (!isSafari || numbers.has(r)) continue;
         numbers.set(r, numbers.size);
-        trial.insertRule(r.replaceAll(':root', `:root[data-go4wind~="${numbers.get(r)}"]`), trial.cssRules.length);
+        trial.insertRule(r.replaceAll(':root', `:root[data-go4wind-try~="${numbers.get(r)}"]`), trial.cssRules.length);
       }
     };
     const set = (rules) => {
       learn(rules);
-      root.dataset.go4wind = rules.map((r) => numbers.get(r)).join(' ');
+      if (isSafari) mark('data-go4wind-try', rules.map((r) => numbers.get(r)).join(' '));
+      else trial.replaceSync(rules.join('\n'));
       return view.scrollWidth - view.clientWidth;
     };
     // Safari keeps some of what it measured in the try before: the height of what is stretched in a row or a
     // grid, and how far something absolute reaches. It measures all of it again when nothing was stretched.
     let isAnew = false;
     const layout = (rules) => {
-      if (isAnew) set([...rules, rule(':root *, :root ::before, :root ::after', 'align-self: start; align-items: start')]);
+      if (isAnew) {
+        mark('data-go4wind', 'anew');
+        set(rules);
+        mark('data-go4wind', '');
+      }
       return set(rules);
     };
     const pathTo = (e) => (e === body ? ':root > body' : `${pathTo(e.parentElement)} > ${CSS.escape(e.localName)}:nth-child(${index.get(e)})`);
@@ -389,14 +401,14 @@
 
       // Tries what helps, and takes what helps the whole page most. Only if nothing does, words may
       // break, or this part alone may move to the side.
-      const all = tooMuch([]);
+      const now = tooMuch([]);
       const cures = path.slice(0, 8).flatMap((e, i) => curesFor(e, i, path[0]));
       learn(cures.flatMap((c) => c.rules));
       const isWhole = (e) => css(e).overflowX !== 'visible' || !isBox(css(e)) || e.scrollWidth < e.clientWidth + 2;
       const find = (isLast) => {
         for (const rules of inside.length ? [beside, [...beside, ...inside]] : [beside]) {
           const good = cures.filter((c) => c.isLast === isLast && !isLate() && fits([...rules, ...c.rules]) && (!/width/.test(c.rules) || isWhole(c.e)));
-          if (good.length) return good.map((c) => ({ ...c, away: rules, now: tooMuch(c.rules) })).filter((c) => c.now <= all);
+          if (good.length) return good.map((c) => ({ ...c, away: rules, now: tooMuch(c.rules) })).filter((c) => c.now <= now);
         }
         return [];
       };
@@ -425,21 +437,24 @@
       return nameOf(path[0]) + (css(path[0]).position === 'absolute' ? '\n\nNothing makes room for it, because it is absolute.' : '');
     } finally {
       set([]); // so that all is back in its place before anything moves slowly again
-      delete root.dataset.go4wind;
-      back();
-      if (!isSafari) {
-        document.adoptedStyleSheets = sheets;
-      } else if ([...boxes].some(isMoved)) { // by something that it still keeps, until it draws the page from nothing
+      const end = () => {
+        mark('data-go4wind-try');
+        mark('data-go4wind');
+        back();
+      };
+      if (!isSafari) document.adoptedStyleSheets = sheets;
+      end();
+      if (isSafari && [...boxes].some(isMoved)) { // by something that it still keeps, until it draws the page from nothing
         const animations = () => document.getAnimations().filter((a) => a.animationName);
         const running = animations().map((a) => [a, a.currentTime]);
+        mark('data-go4wind', '');
         set([rule(':root', 'display: none')]);
-        delete root.dataset.go4wind;
+        end();
         for (const a of animations()) { // they go on, and what has ended does not begin again
           const old = running.find(([b]) => ['target', 'pseudoElement'].every((k) => a.effect[k] === b.effect[k]) && a.animationName === b.animationName);
           if (old) a.currentTime = old[1];
           else a.cancel();
         }
-        back();
       }
     }
 

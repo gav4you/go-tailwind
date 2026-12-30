@@ -44,7 +44,7 @@ jobs:
             edge) driver=$(command -v msedgedriver || ls "$EDGEWEBDRIVER"/msedgedriver* /c/SeleniumWebDrivers/EdgeDriver/msedgedriver.exe 2>/dev/null | head -1) ;;
             safari) driver=safaridriver; sudo safaridriver --enable ;;
             webkit)
-              sudo apt-get update -q && sudo apt-get install -q -y webkit2gtk-driver xvfb
+              sudo apt-get update -q && sudo apt-get install -q -y webkitgtk-webdriver xvfb
               driver=/usr/bin/WebKitWebDriver
               echo WEBKIT_DISABLE_COMPOSITING_MODE=1 >> "$GITHUB_ENV" ;;
           esac
