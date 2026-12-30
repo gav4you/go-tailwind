@@ -53,6 +53,9 @@ const HUNTS = {
   reading: { title: 'Tailwind 4: imports of plugins and configs, without an engine', script: '../tailwind4/loading.mjs', count: 1500, cases: 'projects', pkg: 'tailwind4', test: 'TestLoading', variable: 'TAILWIND4_LOADING' },
   plugin3: { title: 'Tailwind 3: the plugin for PostCSS', script: 'tailwind3.mjs', count: 2000, cases: 'cases', builders: ['make-postcss-plugin-fixtures.cjs'], variable: 'TAILWIND3_CASES' },
   plugins4: { title: 'Tailwind 4: the plugins for PostCSS, Vite, webpack, Bun and esbuild', script: '../tailwind4/stylesheets.mjs', count: 6000, cases: 'cases', builders: ['tailwind4/make-postcss-fixtures.mjs', 'tailwind4/make-vite-fixtures.mjs', 'tailwind4/make-webpack-fixtures.mjs', 'tailwind4/make-bun-fixtures.mjs'], variable: 'TAILWIND4_STYLESHEETS' },
+  order3: { title: 'Tailwind 3: the order of class names', script: '../make-order-fixtures.cjs', count: 2000, cases: 'cases', pkg: 'tailwind', test: 'TestClassOrder', variable: 'GO4WIND_CLASS_ORDER' },
+  order4: { title: 'Tailwind 4: the order of class names', script: '../tailwind4/class-order.mjs', count: 5000, cases: 'cases', pkg: 'tailwind4', test: 'TestClassOrder', variable: 'GO4WIND_CLASS_ORDER' },
+  sorted: { title: 'go4wind sort: files', script: '../make-prettier-fixtures.mjs', count: 150, cases: 'files', pkg: 'go4wind', test: 'TestSortPrettier', variable: 'GO4WIND_SORTED' },
   commands: { title: 'Command lines', script: 'commands.mjs', count: 1000, cases: 'commands', pkg: 'cmd/go4wind', test: 'TestRandomCommands', variable: 'COMMAND_CASES' },
   programs: { title: 'Configs: programs', script: 'programs.mjs', count: 20000, cases: 'cases', pkg: ['tailwind', 'go4windjs'], test: 'TestConfigPrograms', variable: 'CONFIG_PROGRAMS' },
   browser: { title: 'go4wind check: what a browser says', pkg: 'go4wind', test: 'TestInBrowser', seed: 'BROWSER_SEED' },
@@ -133,7 +136,8 @@ function compare(result, seed) {
     }
   }
   let failed = attempt()
-  result.compared += JSON.parse(gunzipSync(fs.readFileSync(recording)))[cases].length
+  const recorded = JSON.parse(gunzipSync(fs.readFileSync(recording)))[cases]
+  result.compared += recorded.reduce((sum, c) => sum + (c.lists?.length ?? 1), 0) // a config can have many lists of class names
   // The real tools make mistakes too: in one of 128 processes, lightningcss
   // takes a rule for a repetition of another and drops it. So look twice.
   if (failed) failed = attempt()
