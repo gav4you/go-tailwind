@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/gav4you/go4wind/internal/jsmodule"
 	"github.com/gav4you/go4wind/internal/jsread"
 )
 
@@ -179,7 +180,7 @@ const no = () => false, yes = () => true, id = x => x, order = (a, b) => b - a
 	for i, call := range calls {
 		fmt.Fprintf(&src, "exports.f%d = () => { %s }\n", i, call)
 	}
-	r := &jsRun{modules: map[string]*jsModule{}, readFile: func(string) ([]byte, error) { return nil, fs.ErrNotExist }}
+	r := &jsRun{modules: map[string]*jsModule{}, finder: jsmodule.New(func(string) ([]byte, error) { return nil, fs.ErrNotExist })}
 	m := r.load("steps.cjs", "steps.cjs", []byte(src.String()), true)
 	steps := make([]int, len(calls))
 	for i := range calls {

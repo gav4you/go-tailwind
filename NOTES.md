@@ -268,6 +268,17 @@ Plugins with whole sets of icons do the same for each icon: they look for 19 thi
 
 What is left has no place that stands out. Node makes machine code of what runs often, and the reader goes through the syntax tree. With the other function of the same plugins, which draws only the icons in use, such a build takes 0.07 s (`dynamicIconsPlugin()`, `addDynamicIconSelectors()`).
 
+**Plugins with hundreds of files.** `@iconify/tailwind4` imports 530, because it can also read icons from a folder, and Tailwind runs them all. Version 1.1 read only the 90 of them that something used. After it the reader learned which files Node runs and which ones Tailwind's loader does, and then this plugin took twenty times as long, for two reasons:
+- Each import statement looked again for the same `package.json` in the same folders, and read it again. Now a `Finder` (`internal/jsmodule`) remembers what it has read, and what isn't there, until the config or the plugin has loaded. What a function in it asks for later is as the files are then.
+- When Node can't run a file, for example because of an import without `.js`, it can't run those that import it either. Each of them tried the first one again, so in a chain of such files each file more took twice as long (`TestManyFiles`). Now the reader notes that a file has stopped, if it does so each time (`jsRun.stop`).
+
+| Build with (30 December 2026, 4 shared cores) | Version 1.1 | Before | Now | Tailwind in Node |
+|---|---|---|---|---|
+| the plugin alone, one class | 0.09 s | 1.92 s | 0.21 s | 0.47 s |
+| a public project with it, `emergent-company/go-daisy` | 0.59 s | 2.22 s | 0.44 s | 0.98 s |
+
+Half of the time that is left goes into reading the 530 files. None of the other 427 public stylesheets for Tailwind 4 has this plugin. Added up, all these builds take 23.8 s, and 26.7 with version 1.1. Those of the 539 stylesheets for Tailwind 3 take 29 s, and 53 with version 1.1.
+
 **Compiled plugins.** Most plugins on npm were written as ES modules or in TypeScript, and a compiler made CommonJS of them, often for old browsers. The compilers do that in many ways, and the reader knows what they need for it:
 - Exports are getters, or properties that the compiler defines with `Object.defineProperty`. Helpers copy them from one object to another by their own names. So an object has the flags of its properties, the names that are not listed, a tag and a prototype, in the order in which V8 lists them (`jsobject.go`). `{ ...a, get x() {}, y: 1 }` has `x` last.
 - A bundle for browsers asks what there is around it: `typeof globalThis`, `this`, `typeof define`, or a `Symbol`. A helper looks if a function exists, and brings its own when not. So the reader knows the names of all functions that JavaScript has, also of those that it can't call. Where Node's versions differ, it is an error to ask.

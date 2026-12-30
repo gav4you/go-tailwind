@@ -10,6 +10,7 @@ import (
 	"github.com/gav4you/go4wind/go4wind"
 	"github.com/gav4you/go4wind/go4windjs"
 	"github.com/gav4you/go4wind/internal/recorded"
+	"github.com/gav4you/go4wind/tailwind"
 	"github.com/gav4you/go4wind/tailwind4"
 )
 
@@ -319,6 +320,47 @@ func TestRepeatable(t *testing.T) {
 		if got := m.Repeatable(); got != want {
 			t.Errorf("%s: repeatable: %v, want %v", code, got, want)
 		}
+	}
+}
+
+// TestReadLater: what a function in a config or a plugin asks for when it runs is as the files
+// are then, although the engine has looked at them before.
+func TestReadLater(t *testing.T) {
+	folder := write(t, map[string]string{
+		"a.js": "require.resolve('./x.js')\nmodule.exports = { theme: { spacing: () => require('./x.js') } }",
+		"b.js": "require.resolve('./x.js')\nmodule.exports = ({ addUtilities }) => addUtilities({ '.x': require('./x.js') })",
+	})
+	put := func(version string) {
+		writeTo(t, folder, map[string]string{"x.js": "module.exports = { width: '" + version + "' }"})
+	}
+
+	put("old")
+	user, err := go4windjs.ReadConfig(filepath.Join(folder, "a.js"), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	put("new")
+	config, err := tailwind.ResolveConfig(user)
+	if err != nil {
+		t.Fatal(err)
+	}
+	spacing, _ := config.Theme.Get("spacing")
+	if width, _ := spacing.(*tailwind.Obj).Get("width"); width != "new" {
+		t.Errorf("a config for Tailwind 3 has %v", width)
+	}
+
+	put("old")
+	m, err := go4windjs.LoadModule(tailwind4.ModuleRequest{Kind: tailwind4.PluginModule, ID: "./b.js", Base: folder})
+	if err != nil {
+		t.Fatal(err)
+	}
+	put("new")
+	c, err := tailwind4.Compile("@plugin './b.js'; @tailwind utilities;", tailwind4.Options{LoadModule: func(tailwind4.ModuleRequest) (tailwind4.Module, error) { return m, nil }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if css, err := c.Build([]string{"x"}); err != nil || !strings.Contains(css, "width: new;") {
+		t.Errorf("a plugin for Tailwind 4 has %v in\n%s", err, css)
 	}
 }
 

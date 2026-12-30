@@ -173,7 +173,7 @@ func (o Options) versionOfSheet(css, file string) int {
 	if is3 && !is4 {
 		return 3
 	}
-	if version, ok := jsmodule.ReadFile(files.read).Installed(o.Dir, "tailwindcss"); ok {
+	if version, ok := jsmodule.New(files.read).Installed(o.Dir, "tailwindcss"); ok {
 		if versionBefore4.MatchString(version) {
 			return 3
 		}
