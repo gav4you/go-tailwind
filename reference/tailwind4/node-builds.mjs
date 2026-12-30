@@ -1,6 +1,6 @@
-// What make-postcss-fixtures.mjs, make-vite-fixtures.mjs and
-// make-webpack-fixtures.mjs share. They build projects with one of npm's plugins for
-// Node and with the one that go4wind has for the same build.
+// What make-postcss-fixtures.mjs, make-vite-fixtures.mjs, make-webpack-fixtures.mjs and
+// make-bun-fixtures.mjs share. They build projects with one of npm's plugins for Node and
+// with the one that go4wind has for the same build.
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'

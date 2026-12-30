@@ -95,6 +95,7 @@ func runBuild(o go4wind.Options, args []string, stdout, stderr io.Writer) int {
 	postcssPlugin := f.Bool("postcss-plugin", "write the PostCSS plugin that lets a Node build use this command in place of tailwindcss, e.g. with -o go4wind.cjs")
 	vitePlugin := f.Bool("vite-plugin", "write the plugin that does the same for Vite with Tailwind 4, in place of @tailwindcss/vite, e.g. with -o go4wind.js, or go4wind.ts in a project with TypeScript")
 	webpackLoader := f.Bool("webpack-loader", "write the loader that does the same for webpack, Rspack and Turbopack without PostCSS, in place of @tailwindcss/webpack, @tailwindcss/turbopack or @rsbuild/plugin-tailwindcss, e.g. with -o go4wind-loader.cjs")
+	bunPlugin := f.Bool("bun-plugin", "write the plugin that does the same for Bun's bundler, in place of bun-plugin-tailwind, and for esbuild, with Tailwind 4, e.g. with -o go4wind-tailwind.js, or go4wind-tailwind.ts in a project with TypeScript")
 	stdio := f.Bool("stdio", "build what a Node build asks for on standard input: how these plugins run this command")
 	printVersion := f.Bool("version", "print the version of this command and those of Tailwind CSS that it is a port of")
 	// Options of Tailwind's own commands that are not for new projects
@@ -161,7 +162,7 @@ func runBuild(o go4wind.Options, args []string, stdout, stderr io.Writer) int {
 		markError(stderr, err)
 		return status
 	}
-	writesPlugin := *postcssPlugin || *vitePlugin || *webpackLoader
+	writesPlugin := *postcssPlugin || *vitePlugin || *webpackLoader || *bunPlugin
 	switch {
 	case overwrites(*cwd, *input, to.stylesheet):
 		from := to.stylesheet
@@ -174,9 +175,9 @@ func runBuild(o go4wind.Options, args []string, stdout, stderr io.Writer) int {
 	case isStylesheet(sourceMap.Value):
 		return fail(2, fmt.Errorf("-map=%[1]s would write the source map in place of the stylesheet. Write -map=%[1]s.map, or only -map to have it at the end of the output", sourceMap.Value))
 	case watching.Given && (to.stylesheet == "" || *candidates != "" || writesPlugin):
-		return fail(2, errors.New("-watch needs -o and cannot be used with -candidates, -postcss-plugin, -vite-plugin or -webpack-loader"))
+		return fail(2, errors.New("-watch needs -o and cannot be used with -candidates, -postcss-plugin, -vite-plugin, -webpack-loader or -bun-plugin"))
 	case *diff && (to.stylesheet == "" || watching.Given || *stdio || writesPlugin):
-		return fail(2, errors.New("-diff needs -o and cannot be used with -watch, -stdio, -postcss-plugin, -vite-plugin or -webpack-loader"))
+		return fail(2, errors.New("-diff needs -o and cannot be used with -watch, -stdio, -postcss-plugin, -vite-plugin, -webpack-loader or -bun-plugin"))
 	}
 	noBuild := 1
 	if *diff {
@@ -244,6 +245,8 @@ func runBuild(o go4wind.Options, args []string, stdout, stderr io.Writer) int {
 		err = save(to.stylesheet, withCommand(go4wind.VitePlugin, to.stylesheet), stdout)
 	case *webpackLoader:
 		err = save(to.stylesheet, withCommand(go4wind.WebpackLoader, to.stylesheet), stdout)
+	case *bunPlugin:
+		err = save(to.stylesheet, withCommand(go4wind.BunPlugin, to.stylesheet), stdout)
 	default:
 		err = build(o, to, stdout, news)
 	}

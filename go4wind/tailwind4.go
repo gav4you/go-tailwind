@@ -191,6 +191,9 @@ func (b *Builder) compile() error {
 		sources = append(sources, tailwind4.Source{Base: options.Base, Pattern: filepath.Base(b.o.Input)})
 	}
 	b.find = b.findIn(sources)
+	if b.sheet != nil && b.sheet.tool == bundler {
+		b.find = b.sheet.withLoaded(b.find, c.Root())
+	}
 	return nil
 }
 

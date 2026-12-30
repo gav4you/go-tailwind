@@ -1859,13 +1859,12 @@
 			"area": "build",
 			"section": "With other tools",
 			"need": "A plugin for the bundler of Bun",
-			"tailwind": "Wished for, not merged",
-			"go4wind": "no",
-			"how": "go4wind runs beside it. A plugin would be small, like the one for esbuild",
-			"work": "small",
+			"tailwind": "Wished for, not merged. Bun has one, with Tailwind 4.1.14 inside",
+			"go4wind": "yes",
+			"how": "A file that go4wind writes. It is a plugin for esbuild too",
 			"votes": 89,
-			"sources": ["pull 16295"],
-			"checked": "docs"
+			"sources": ["pull 16295", "https://github.com/gav4you/go-tailwind/blob/main/docs/front-ends.md#in-a-node-build"],
+			"checked": "tried"
 		},
 		{
 			"area": "build",

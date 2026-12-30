@@ -223,9 +223,9 @@ func TestWatchLog(t *testing.T) {
 }
 
 func TestWatchFlags(t *testing.T) {
-	for _, args := range []string{"-c x.json -watch", "-c x.json -w -o app.css -candidates list.txt", "-postcss-plugin -o go4wind.cjs -w", "-vite-plugin -o go4wind.js -w", "-webpack-loader -o go4wind-loader.cjs -w"} {
+	for _, args := range []string{"-c x.json -watch", "-c x.json -w -o app.css -candidates list.txt", "-postcss-plugin -o go4wind.cjs -w", "-vite-plugin -o go4wind.js -w", "-webpack-loader -o go4wind-loader.cjs -w", "-bun-plugin -o go4wind-tailwind.js -w"} {
 		out, err := command(context.Background(), t.TempDir(), strings.Fields(args)...).CombinedOutput()
-		if err == nil || string(out) != "go4wind: -watch needs -o and cannot be used with -candidates, -postcss-plugin, -vite-plugin or -webpack-loader\n" {
+		if err == nil || string(out) != "go4wind: -watch needs -o and cannot be used with -candidates, -postcss-plugin, -vite-plugin, -webpack-loader or -bun-plugin\n" {
 			t.Errorf("go4wind %s: err %v, printed %q", args, err, out)
 		}
 	}

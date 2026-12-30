@@ -415,8 +415,8 @@ func (b *Builder) read(files []entry, reads map[string]*reading) {
 		var text []byte
 		text, r.changed, r.err = r.refresh(e)
 		if r.err == nil && r.changed {
-			if text = jsmodule.FromUTF16(text); b.all && bytes.IndexByte(text, 0) >= 0 {
-				text = nil // it is no text, but a program for example
+			if text = jsmodule.FromUTF16(text); (b.all || b.sheet != nil && len(b.sheet.loaded) > 0) && bytes.IndexByte(text, 0) >= 0 {
+				text = nil // it is no text, but a program or a picture for example
 			}
 			r.source.loads3 = b.isGuess() && !filekind.IsDocument(e.path) && bytes.Contains(text, []byte("cdn.tailwindcss.com"))
 			r.source.err = guard(func() error { return b.content.Set(e.path, string(text)) })

@@ -31,6 +31,7 @@ It builds once and exits, unless you add `-watch`. If `go4wind` is [in your `go.
 | `-postcss-plugin` | Write the PostCSS plugin for a [Node build](front-ends.md#in-a-node-build), and exit. |
 | `-vite-plugin` | Write the plugin for [Vite](front-ends.md#in-a-node-build) with Tailwind 4, and exit. |
 | `-webpack-loader` | From version 1.2 on: write the loader for [webpack, Rspack, Rsbuild and Turbopack](front-ends.md#in-a-node-build) with Tailwind 4, and exit. |
+| `-bun-plugin` | From version 1.2 on: write the plugin for [Bun's bundler and esbuild](front-ends.md#in-a-node-build) with Tailwind 4, and exit. |
 | `-version`, `-help` | Print the versions of `go4wind` and of Tailwind, or all options. |
 
 Two dashes work as well: `--minify`.
