@@ -52,6 +52,11 @@ type Module struct {
 
 	// Warnings are for Compiler.Warnings.
 	Warnings []string
+
+	// Repeatable reports whether the module, as far as it has run, depends on nothing but
+	// what ReadFile returned, so that loading it again would give the same as long as that
+	// does. nil means that not even a build after an edit of a page can keep it.
+	Repeatable func() bool
 }
 
 // moduleRule is a `@plugin` or `@config` in a stylesheet.

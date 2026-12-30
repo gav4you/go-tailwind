@@ -130,7 +130,7 @@ func (b *Builder) compile() error {
 		kind tailwind4.ModuleKind
 		name
 	}
-	modules, hasConfig, runsOther := map[moduleName]*loadedModule{}, false, false
+	modules, hasConfig, runsOther, isAlive := map[moduleName]*loadedModule{}, false, false, false
 	options.LoadModule = func(r tailwind4.ModuleRequest) (tailwind4.Module, error) {
 		runsOther = runsOther || b.o.LoadModule != nil || hasRegistered()
 		key := moduleName{r.Kind, name{r.ID, r.Base}}
@@ -143,6 +143,7 @@ func (b *Builder) compile() error {
 				return tailwind4.Module{}, err
 			}
 			modules[key] = m
+			isAlive = isAlive || hasRegistered() || b.o.LoadModule != nil && m.Repeatable == nil
 		}
 		m.user = b
 		return m.Module, nil
@@ -167,7 +168,7 @@ func (b *Builder) compile() error {
 	if b.sheet == nil { // Tailwind's own plugins go on without the folder
 		b.addNames(named{folder, func() (string, error) { return findRoot(c.Root()) }})
 	}
-	engine.compiled, engine.isFixed, engine.isAlive = c, !runsOther, runsOther && hasRegistered()
+	engine.compiled, engine.isFixed, engine.isAlive = c, !runsOther, isAlive
 	b.engine = engine
 	b.unused = ""
 	switch {
@@ -457,7 +458,7 @@ type tailwind4Engine struct {
 	forNode  bool // a stylesheet of a Node build, where Vite and webpack move an `@import` to the top
 	inOrder  bool // the names have the order that they are used in
 	isFixed  bool // it always makes the same of the same names: no plugin of a program or JavaScript engine is in it
-	isAlive  bool // it has plugins of a Go program, which can set themselves up in another way for each build
+	isAlive  bool // it has plugins of a Go program or of go4windjs, which can set themselves up in another way for each build
 
 	words   map[string]bool     // names that are no class names, so that a build only has to look at new ones
 	wordsOf *tailwind4.Compiler // for which they are that

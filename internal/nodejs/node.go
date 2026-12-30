@@ -85,7 +85,16 @@ func (n Node) runConfig(abs string, readFile func(string) ([]byte, error)) (conf
 // LoadModule runs a plugin or a config that a stylesheet for Tailwind 4 names. It is for
 // [tailwind4.Options.LoadModule]. What needs no JavaScript is read without Node, as
 // [tailwind4.LoadModule] does.
-func (n Node) LoadModule(r tailwind4.ModuleRequest) (module tailwind4.Module, err error) {
+//
+// The module can be kept while pages are edited, as Tailwind does. When the stylesheet is
+// compiled again, the file is loaded again too: what else it depends on isn't known.
+func (n Node) LoadModule(r tailwind4.ModuleRequest) (tailwind4.Module, error) {
+	module, err := n.loadModule(r)
+	module.Repeatable = func() bool { return false }
+	return module, err
+}
+
+func (n Node) loadModule(r tailwind4.ModuleRequest) (module tailwind4.Module, err error) {
 	path, findErr := tailwind4.FindModule(r.ID, r.Base)
 	canRun := findErr == nil && isScript(path)
 	if canRun && NeedsNode(path) {
