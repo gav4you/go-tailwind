@@ -59,7 +59,7 @@ export interface CompileOptions {
   rebaseUrls?: boolean
   /** Returns a stylesheet that this one imports. Without it, files are looked for as Tailwind's command does. */
   loadStylesheet?(id: string, base: string): Promise<{ path: string; base: string; content: string }>
-  /** Returns the path of the file with a plugin or a config. go4wind runs that itself, so it has no use for a `module`. */
+  /** Returns the path of the file with a plugin or a config, and what it exports as `module`. That is only used if go4wind can't read the file itself. */
   loadModule?(id: string, base: string, resourceHint?: 'plugin' | 'config'): Promise<{ path: string; base?: string; module?: unknown }>
   /** Returns the path for a name, or nothing to have it looked for as usual. */
   resolve?(name: { kind: 'css' | 'js'; name: string; base: string }): Promise<string | undefined>
@@ -111,6 +111,9 @@ export type AstNode =
 export function compile(css: string, options?: CompileOptions): Promise<Compiler>
 /** The same for a stylesheet that is a list of its parts. Then `build` returns such a list too. */
 export function compile(nodes: AstNode[], options?: CompileOptions): Promise<Omit<Compiler, 'build'> & { build(classes: Iterable<string>): AstNode[] }>
+
+/** Loads the config or the plugin in a file as Tailwind 4 does, also in TypeScript. */
+export function loadModule(file: string): Promise<unknown>
 
 export interface DesignSystem {
   theme: {

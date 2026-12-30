@@ -52,7 +52,32 @@ function receive() {
   return JSON.parse(lines.shift())
 }
 
+// The environment variables that a config has asked for. A build that keeps what it made, as
+// Turbopack does, has to know them
+const variables = new Set()
+const environment = process.env
+const asked = (name) => typeof name === 'string' && variables.add(name)
+process.env = new Proxy(environment, {
+  get(_, name) {
+    asked(name)
+    return environment[name]
+  },
+  has(_, name) {
+    asked(name)
+    return name in environment
+  },
+  set(_, name, value) {
+    environment[name] = value
+    return true
+  },
+})
+let told = 0
+
 function send(message) {
+  if (variables.size > told) {
+    message.variables = [...variables].slice(told)
+    told = variables.size
+  }
   let text = Buffer.from(JSON.stringify(message) + '\n')
   while (text.length) text = text.subarray(again(() => fs.writeSync(1, text)))
 }
@@ -97,7 +122,7 @@ async function load({ load: file, kind }) {
   // In a file that a compiler made CommonJS of, all exports are the default for Node
   if (kind && value?.__esModule && value.default && !(kind === 'plugin' ? isPlugin(value) : isConfig(value))) value = value.default
   for (const name of Object.keys(require.cache)) files.add(name)
-  return { value: link.encode(value), files: [...files] }
+  return { value: link.encode(value), files: [...files], missesImports: !module_.registerHooks }
 }
 
 // Node runs what it can, as with Tailwind. For the rest there is the loader.

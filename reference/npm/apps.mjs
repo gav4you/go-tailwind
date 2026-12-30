@@ -57,6 +57,9 @@ function stylesheets(dir) {
   return found.map((css) => css.replace(/\/\*# sourceMappingURL=\S+ \*\/\s*$/, '')).sort()
 }
 
+/** Returns what is in <main> of the pages of an app. */
+const texts = (name, dir) => (apps[name].pages ?? []).map((page) => fs.readFileSync(path.join(dir, apps[name].out, page), 'utf8').match(/<main[^]*<\/main>/)?.[0])
+
 /** Returns the bytes of all files in a folder. */
 function sizeOf(dir) {
   let size = 0
@@ -88,7 +91,7 @@ async function build(name, kind) {
     fs.writeFileSync(path.join(dir, name), text)
   }
   const { error, time } = await once(name, dir)
-  return error ? { error } : { css: stylesheets(path.join(dir, app.out)), time, packages: installed(dir), dir }
+  return error ? { error } : { css: stylesheets(path.join(dir, app.out)), pages: texts(name, dir), time, packages: installed(dir), dir }
 }
 
 /** Runs the build of an app. */
@@ -117,8 +120,9 @@ await Promise.all(
       if (ours.error) result.errors.push(`with go4wind: ${ours.error}`)
       if (!result.errors.length) {
         const left = [...ours.packages.values()].filter((about) => /^(tailwindcss|@tailwindcss\/(vite|postcss|webpack|turbopack|cli|node|oxide.*))@/.test(about))
-        if (left.length) result.errors.push(`Tailwind's packages are still there: ${left}`)
+        if (left.length !== (apps[name].keeps ?? 0)) result.errors.push(`Tailwind's packages are still there: ${left}`)
         if (JSON.stringify(theirs.css) !== JSON.stringify(ours.css)) result.errors.push(`other CSS: ${theirs.css.length} files, ${bytes(theirs.css)} bytes with Tailwind's`)
+        if (theirs.pages.includes(undefined) || JSON.stringify(theirs.pages) !== JSON.stringify(ours.pages)) result.errors.push(`other pages: ${JSON.stringify(theirs.pages)} with Tailwind's, ${JSON.stringify(ours.pages)}`)
         if (!bytes(ours.css)) result.errors.push('no CSS')
         Object.assign(result, { files: ours.css.length, bytes: bytes(ours.css), theirs, ours })
       }

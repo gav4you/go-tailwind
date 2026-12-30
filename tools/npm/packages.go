@@ -141,10 +141,11 @@ func (m *maker) main() (*pack, error) {
 			{"./utilities.css", css("utilities")},
 			{"./bin.cjs", "./bin.cjs"},
 			// For the packages that stand in for Tailwind's
-			{"./sync", "./sync.cjs"},
+			{"./helpers", "./helpers.cjs"},
 			{"./tailwind3", "./tailwind3.cjs"},
 			{"./package.json", "./package.json"},
 		}},
+		field{"browser", object{{"./outside.cjs", "./browser.mjs"}}},
 		field{"engines", object{{"node", ">=18"}}},
 		field{"optionalDependencies", programs},
 		field{"peerDependencies", object{{"postcss", "^8.0.0"}, {"vite", "^5.2.0 || ^6 || ^7 || ^8"}, {"webpack", "^5.0.0"}}},
@@ -159,6 +160,10 @@ func (m *maker) main() (*pack, error) {
 	}
 	for _, name := range []string{"index", "theme", "preflight", "utilities"} {
 		p.add(name+".css", m.read("tailwind4/css/"+name+".css"))
+	}
+	// A bundler sees only these of the files with functions
+	for _, f := range []struct{ name, from string }{{"index", "calls"}, {"tailwind3", "calls3"}, {"helpers", "sync"}} {
+		p.add(f.name+".cjs", "'use strict'\n\nmodule.exports = require('./outside.cjs')('./"+f.from+".cjs')\n")
 	}
 	service, plugins, err := split()
 	if err != nil {

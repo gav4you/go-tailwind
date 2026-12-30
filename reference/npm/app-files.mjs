@@ -1,5 +1,6 @@
 // Small apps with the usual tools, each as somebody would write it for Tailwind's packages.
 // `needs` are their packages, `build` the command, and `out` the folder with the result.
+// Of `pages` the text has to be the same too. `keeps` is how many packages of Tailwind stay.
 const CLASSES = `flex min-h-screen flex-col items-center justify-between gap-4 bg-white p-6 text-gray-900 dark:bg-gray-950 dark:text-gray-100
 sm:flex-row md:grid md:grid-cols-3 lg:gap-8 hover:bg-blue-500/50 focus-visible:ring-2 focus-visible:ring-offset-2 rounded-lg border shadow-md
 w-1/2 max-w-screen-lg -mt-2 space-x-2 divide-y divide-gray-200 text-sm/6 font-semibold tracking-tight underline-offset-4 group-hover:opacity-75
@@ -36,6 +37,7 @@ module.exports = {
 `
 const html = (body = '', head = '') => `<!doctype html>\n<html lang="en">\n<head><meta charset="utf-8"><title>App</title>${head}</head>\n<body>${body}</body>\n</html>\n`
 const jsx = `export default function App() {\n  return (\n    <main className="${CLASSES}">\n      <p className="card tab-4 pointer-coarse:p-8">Hi</p>\n    </main>\n  )\n}\n`
+const layout = `import './globals.css'\n\nexport default function Layout({ children }) {\n  return (\n    <html lang="en">\n      <body>{children}</body>\n    </html>\n  )\n}\n`
 const page = `<main class="${CLASSES}"><p class="card tab-4 pointer-coarse:p-8">Hi</p></main>`
 
 const TW4 = { tailwindcss: '4.3.5' }
@@ -107,7 +109,7 @@ export const apps = {
     needs: { ...TW4, '@tailwindcss/postcss': '4.3.5', ...REACT, next: '^16.0.0' },
     files: {
       'postcss.config.mjs': `export default { plugins: { '@tailwindcss/postcss': {} } }\n`,
-      'app/layout.js': `import './globals.css'\n\nexport default function Layout({ children }) {\n  return (\n    <html lang="en">\n      <body>{children}</body>\n    </html>\n  )\n}\n`,
+      'app/layout.js': layout,
       'app/page.js': jsx, 'app/globals.css': css4,
     },
     build: 'next build', out: '.next/static',
@@ -117,10 +119,58 @@ export const apps = {
     files: {
       'postcss.config.js': `module.exports = { plugins: { tailwindcss: {}, autoprefixer: {} } }\n`,
       'tailwind.config.js': config3(['./app/**/*.{js,ts,jsx,tsx,mdx}']),
-      'app/layout.js': `import './globals.css'\n\nexport default function Layout({ children }) {\n  return (\n    <html lang="en">\n      <body>{children}</body>\n    </html>\n  )\n}\n`,
+      'app/layout.js': layout,
       'app/page.js': jsx, 'app/globals.css': css3,
     },
     build: 'next build', out: '.next/static',
+  },
+  // These ask Tailwind for something while the server makes a page
+  'next-server': {
+    needs: { ...TW4, '@tailwindcss/postcss': '4.3.5', ...REACT, next: '^16.0.0', 'react-email': '*' },
+    files: {
+      'postcss.config.mjs': `export default { plugins: { '@tailwindcss/postcss': {} } }\n`,
+      'app/layout.js': layout, 'app/globals.css': css4,
+      'app/page.js': `import { compile } from 'tailwindcss'
+import { Body, Button, Html, render, Tailwind } from 'react-email'
+
+export default async function App() {
+  const mail = await render(<Tailwind><Html><Body className="bg-white p-4"><Button className="rounded-lg bg-red-500/50" href="https://example.com">Go</Button></Body></Html></Tailwind>)
+  const { build } = await compile('@theme { --color-brand: #0ea5e9 } @tailwind utilities;')
+  return <main className="flex p-4"><pre>{build(['text-brand', 'flex'])}</pre><pre>{mail}</pre></main>
+}
+`,
+    },
+    build: 'next build', out: '.next', pages: ['server/app/index.html'],
+  },
+  'next-server-3': {
+    // In the browser there is no go4wind, so there the page takes Tailwind's package
+    needs: { ...TW3, 'tailwindcss-in-page': 'npm:tailwindcss@3.4.19', ...REACT, next: '^16.0.0', postcss: '*', autoprefixer: '*' }, keeps: 1,
+    files: {
+      'postcss.config.js': `module.exports = { plugins: { tailwindcss: {}, autoprefixer: {} } }\n`,
+      'tailwind.config.js': config3(['./app/**/*.{js,ts,jsx,tsx,mdx}']),
+      'app/layout.js': layout, 'app/globals.css': css3,
+      'app/page.js': `import resolveConfig from 'tailwindcss/resolveConfig'
+import config from '../tailwind.config.js'
+import Client from './client'
+
+const { theme } = resolveConfig(config)
+
+export default function App() {
+  return <main className="flex p-4 tab-4">{theme.colors.brand} {theme.colors.neutral[500]} {theme.screens.md} {theme.fontFamily.display.join()} <Client /></main>
+}
+`,
+      'app/client.js': `'use client'
+import resolveConfig from 'tailwindcss-in-page/resolveConfig'
+import config from '../tailwind.config.js'
+
+const { theme } = resolveConfig(config)
+
+export default function Client() {
+  return <b>{theme.colors.brand}</b>
+}
+`,
+    },
+    build: 'next build', out: '.next', pages: ['server/app/index.html'],
   },
   webpack: {
     needs: { ...TW4, '@tailwindcss/webpack': '4.3.5', webpack: '^5.0.0', 'webpack-cli': '*', 'css-loader': '*', 'mini-css-extract-plugin': '*' },

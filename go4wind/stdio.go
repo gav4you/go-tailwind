@@ -320,6 +320,10 @@ type stdioAnswer struct {
 	Map  string          `json:"map,omitempty"` // the source map for Vite and webpack
 
 	Result any `json:"result,omitempty"` // of a Call
+
+	// Variables are the environment variables that a config or a plugin has asked for, in
+	// this build or an earlier one.
+	Variables []string `json:"variables,omitempty"`
 }
 
 type stdioGlob struct {
@@ -440,7 +444,11 @@ type stdioSheet struct {
 
 func (s *stdio) answer(req stdioRequest) stdioAnswer {
 	a := stdioAnswer{ID: req.ID, Sources: []int{}, Warnings: []string{}, Files: []string{}, Globs: []stdioGlob{}}
-	if err := guard(func() error { return s.fill(req, &a) }); err != nil {
+	err := guard(func() error { return s.fill(req, &a) })
+	if req.Call == "" {
+		a.Variables = jsmodule.Variables()
+	}
+	if err != nil {
 		if a.Error == nil {
 			a.Error = &stdioError{Reason: err.Error(), Offset: -1}
 		}

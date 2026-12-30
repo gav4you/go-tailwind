@@ -348,6 +348,7 @@ func (m *jsModule) environment(at jsread.Stmt, name string) (value any, ok bool)
 	if file, ok := m.run.dotenv[name]; ok {
 		m.unsupported(at, "process.env."+name+", which has a value in "+file+",")
 	}
+	jsmodule.AskFor(name)
 	v, ok := os.LookupEnv(name)
 	if !ok {
 		return nil, false

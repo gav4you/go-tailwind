@@ -48,6 +48,10 @@ type Message struct {
 	Kind    string   `json:"kind,omitempty"`
 	Files   []string `json:"files,omitempty"`
 	Missing bool     `json:"missing,omitempty"`
+	// MissesImports says that this Node can't tell which files were imported.
+	MissesImports bool `json:"missesImports,omitempty"`
+	// Variables are environment variables that the project's code has asked for.
+	Variables []string `json:"variables,omitempty"`
 
 	// Find and Compile (a file) are questions of load.cjs. The answers are the File, and its
 	// Code. Node is set if the loader lets Node run the file first, ES if it is an ES module
@@ -121,6 +125,7 @@ func fail(format string, args ...any) {
 func (l *Link) send(m Message) Message {
 	next, err := l.exchange(m)
 	for err == nil {
+		jsmodule.AskFor(next.Variables...)
 		answer, ok := l.asked(next)
 		if !ok {
 			return next

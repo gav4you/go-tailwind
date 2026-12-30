@@ -28,10 +28,18 @@ async function ask(command, request, find) {
   }
 }
 
+// environment returns all variables. Turbopack makes a stylesheet again when one of those has
+// changed that a plugin has asked for, so this doesn't ask for them.
+function environment() {
+  const env = {}
+  for (const name of Object.keys(process.env)) env[name] = Object.getOwnPropertyDescriptor(process.env, name)?.value
+  return env
+}
+
 // start runs a program and returns the function that asks it for a stylesheet.
 function start([file, ...args], onEnd) {
   // A config or plugin that is a program runs in Node, in this one's version
-  const env = process.versions.deno ? process.env : { GO4WIND_NODE: process.execPath, ...process.env }
+  const env = process.versions.deno ? process.env : { GO4WIND_NODE: process.execPath, ...environment() }
   const child = spawn(file, [...args, '-stdio'], { stdio: ['pipe', 'pipe', 'inherit'], windowsHide: true, env })
   const waiting = new Map()
   let lastId = 0
@@ -73,6 +81,7 @@ function start([file, ...args], onEnd) {
         )
         continue
       }
+      for (const name of answer.variables ?? []) process.env[name] // a config has asked for them
       resolve(answer)
       waiting.delete(id)
     }

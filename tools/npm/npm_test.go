@@ -52,6 +52,7 @@ type about struct {
 	Bin                                        map[string]string
 	Exports                                    any
 	Dependencies, OptionalDependencies         map[string]string
+	Browser                                    map[string]string
 	Scripts                                    map[string]string
 }
 
@@ -142,6 +143,21 @@ func TestMainPackage(t *testing.T) {
 		if strings.Contains(files[name], "child_process") {
 			t.Errorf("%s starts the program itself, and not with service.cjs", name)
 		}
+	}
+	// What a server's or a page's code asks for is behind a file that hides the program
+	for _, name := range []string{"index.cjs", "tailwind3.cjs", "helpers.cjs"} {
+		m := regexp.MustCompile(`^'use strict'\n\nmodule\.exports = require\('\./outside\.cjs'\)\('\./(\w+\.cjs)'\)\n$`).FindStringSubmatch(files[name])
+		if m == nil || files[m[1]] == "" {
+			t.Errorf("%s: %s", name, files[name])
+		}
+	}
+	for from, to := range a.Browser {
+		if files[path.Clean(from)] == "" || files[path.Clean(to)] == "" {
+			t.Errorf("in a browser %s is %s", from, to)
+		}
+	}
+	if len(a.Browser) != 1 {
+		t.Errorf("in a browser: %v", a.Browser)
 	}
 	// All functions in JavaScript only hand over to one in Go
 	calls := regexp.MustCompile(`(?:call|callSync|ask)\(\s*'(\w+)'`)

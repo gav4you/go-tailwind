@@ -16,6 +16,7 @@ import (
 	_ "embed"
 
 	"github.com/gav4you/go4wind/internal/jsmodule"
+	"github.com/gav4you/go4wind/internal/jsread"
 	"github.com/gav4you/go4wind/tailwind"
 	"github.com/gav4you/go4wind/tailwind4"
 )
@@ -176,13 +177,55 @@ func (l *Link) load(path, kind string, readFile func(string) ([]byte, error)) an
 		panic(loaded.Error.err())
 	}
 	if readFile != nil { // who wants to know what the config depends on
-		for _, file := range loaded.Files {
+		files := loaded.Files
+		if loaded.MissesImports {
+			files = l.withImports(append(files, path))
+		}
+		for _, file := range files {
 			if !strings.Contains(filepath.ToSlash(file), "/node_modules/") {
 				_, _ = readFile(file)
 			}
 		}
 	}
 	return loaded.Value
+}
+
+// withImports adds the files that these import, and those that they import and so on. It leaves
+// out packages.
+func (l *Link) withImports(names []string) []string {
+	seen, all := map[string]bool{}, []string{}
+	files := jsmodule.ReadFile(jsmodule.FromDisk)
+	for len(names) > 0 {
+		name := names[0]
+		if names = names[1:]; seen[name] || strings.Contains(filepath.ToSlash(name), "/node_modules/") {
+			continue
+		}
+		seen[name], all = true, append(all, name)
+		src, err := files(name)
+		if err != nil || !isScript(name) {
+			continue
+		}
+		parsed, err := jsread.Parse(name, string(src))
+		if err != nil {
+			continue
+		}
+		for _, s := range parsed.Body {
+			from := ""
+			switch s := s.(type) {
+			case *jsread.Import:
+				from = s.From
+			case *jsread.ExportNames:
+				from = s.From
+			}
+			if from == "" {
+				continue
+			}
+			if file, _ := l.find(files, Find{Name: from, From: name, Import: true}); file != "" {
+				names = append(names, file)
+			}
+		}
+	}
+	return all
 }
 
 // process is a Node that runs run.cjs.

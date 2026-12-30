@@ -1,7 +1,7 @@
 // What `tailwindcss/lib/util/flattenColorPalette` gives: { 'red-500': … } for { red: { 500: … } }.
 'use strict'
 
-const { callSync } = require('go4wind/sync')
+const { callSync } = require('go4wind/helpers')
 
 module.exports = (colors) => {
   const functions = [] // which stay here
