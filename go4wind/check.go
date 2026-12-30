@@ -474,8 +474,8 @@ func (b *Builder) checker4(co CheckOptions) (c *checker, files []string, err err
 		if err := b.compile(); err != nil {
 			return nil, nil, err
 		}
-	} else { // for an editor, which has checked with it before
-		b.compiled().Forget()
+	} else if _, err := b.compiled().BuildOnly(nil); err != nil { // an editor has checked with it before
+		return nil, nil, err
 	}
 	if b.o.Content != nil {
 		return nil, nil, errors.New("go4wind: Tailwind 4 has no content globs, so name the files to check in place of them")

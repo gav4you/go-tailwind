@@ -298,7 +298,7 @@ func mergeThemes(t *theme, configs []*tailwind.Obj) *mergedTheme {
 			for key, value := range screens.All() {
 				screen, _ := value.(*tailwind.Obj)
 				min, ok := screen.Get("min")
-				if !ok || screen.Has("raw") || screen.Has("max") || screens.Simplify(key, "min") {
+				if !ok || screen.Has("raw") || screen.Has("max") || tailwind.Simplify(screens, key, "min") {
 					continue
 				}
 				if simple == screens {

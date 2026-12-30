@@ -365,7 +365,7 @@ func (p *checkedProject) look(j *toLook, tell func([]intellisense.Problem)) (all
 	try(func() ([]intellisense.Problem, error) { return j.missingInGo(), nil })
 	if p.c != nil {
 		if p.b.version == 4 {
-			p.b.compiled().Forget()
+			p.b.compiled().BuildOnly(nil) // it forgets the classes of the last document
 		}
 		d := &doc{file: j.name, src: j.text}
 		if j.file != "" {
