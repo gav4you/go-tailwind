@@ -114,8 +114,14 @@ var popular = sync.OnceValue(func() (all [len(popularNames)]scores) {
 
 // usual are the names that every project has with a version of Tailwind.
 type usual struct {
-	names map[string]bool // of classes, and of variants with a colon
-	roots map[string]bool // what comes before a value: bg for bg-red-500 and max-w for max-w-xl
+	names    map[string]bool // of classes, and of variants with a colon
+	roots    map[string]bool // what comes before a value: bg for bg-red-500 and max-w for max-w-xl
+	takers   map[string]bool // the utilities of Tailwind 4 that take a value
+	variants map[string]bool // those that do
+
+	theme  []themeValue
+	values map[valueKey]string
+	from   map[string][]string // see derived
 }
 
 var usual3 = sync.OnceValue(func() usual {
@@ -139,7 +145,7 @@ var usual4 = sync.OnceValue(func() usual {
 })
 
 func usualIn(s *System) usual {
-	u := usual{map[string]bool{}, map[string]bool{}}
+	u := usual{names: map[string]bool{}, roots: map[string]bool{}, takers: map[string]bool{}, variants: map[string]bool{}, theme: s.readTheme(), values: map[valueKey]string{}}
 	for _, c := range s.Classes() {
 		u.names[c.Name] = true
 		if root := rootOf(c.Name); root != "" {
@@ -148,6 +154,19 @@ func usualIn(s *System) usual {
 	}
 	for _, v := range s.Variants() {
 		u.names[v.Written+":"] = true
+		if v.Arbitrary || v.Value != "" {
+			u.variants[v.Name] = true
+		}
+	}
+	for _, v := range u.theme {
+		u.values[valueKey{v.space, v.name}] = v.text
+	}
+	if s.Version == 3 {
+		u.from = derived(u.theme)
+	} else {
+		for _, root := range s.four.Roots() {
+			u.takers[root] = true
+		}
 	}
 	return u
 }
@@ -174,9 +193,9 @@ type scorer struct {
 }
 
 func (s *System) scorer(after After) *scorer {
-	r := &scorer{popular: popular()[after], usual: usual4(), of: map[string]float64{}, own: map[string]int{}, more: map[string]int{}}
+	r := &scorer{popular: popular()[after], usual: s.usual(), of: map[string]float64{}, own: map[string]int{}, more: map[string]int{}}
 	if s.Version == 3 {
-		r.usual, r.prefix = usual3(), s.Prefix
+		r.prefix = s.Prefix
 	}
 	names := s.names()
 	for i := range names {
@@ -301,7 +320,7 @@ func (b *begun) allowsOwn() bool { return len(b.variants) == 0 && !b.isImportant
 // each. Nothing may change the map afterwards.
 func (s *System) SetOwn(files map[string]string) {
 	if !maps.Equal(files, s.own) {
-		s.own, s.all = files, nil
+		s.own, s.all, s.entries, s.settings = files, nil, nil, nil
 		clear(s.rankings[:])
 	}
 }

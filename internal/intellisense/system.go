@@ -22,6 +22,12 @@ type System struct {
 
 	// CSS returns the rules for a class name as it is in a page, or nil.
 	CSS func(class string) []*tailwind4.TreeNode
+	// Sheet returns the stylesheet of the project as a build without class names makes it. It is
+	// nil where nobody needs to know what the variables in it are.
+	Sheet func() string
+	// Used returns in how many files of the project a class is. Its name has neither variants nor
+	// the prefix of Tailwind 4. It is nil where nobody has counted them.
+	Used func(name string) int
 
 	three *tailwind.Editor
 	four  *tailwind4.Editor
@@ -38,6 +44,20 @@ type System struct {
 	all           []name            // see names
 	listed        map[string]bool   // the classes in all
 	rankings      [AfterOthers + 1]*ranking
+	values        []themeValue // see themeValues
+	gone          map[string][]string
+	sheet         []*tailwind4.TreeNode // see built
+	outside       map[string][]themed   // see setOutside
+	inThemes      map[string][]themed   // see themes
+	entries       []entry               // see everything
+	made          map[string]entry      // of Tailwind's classes, which SetOwn does not change
+	roots         map[string][]string
+	settings      map[pagePart]map[setting][]*entry // see setIn
+	table         *variantTable                     // see knownFrom
+
+	// shorter returns the shortest form of a variant: nth-3 for [&:nth-child(3)]. It is nil for
+	// Tailwind 3.
+	shorter func(variant string) string
 }
 
 // For3 returns the System of a config and a stylesheet for Tailwind 3.
@@ -65,8 +85,15 @@ func For4(c *tailwind4.Compiler) *System {
 	if prefix != "" {
 		prefix += ":"
 	}
+	var z *tailwind4.Canonicalizer
 	return &System{
 		Version: 4, Values: Values{Variable: e.Variable, Pixels: true, Root: 16}, Separator: ":", Prefix: prefix, Indent: "  ", four: e, CSS: e.CSS, excludes: e.Excludes,
+		shorter: func(variant string) string {
+			if z == nil {
+				z = c.Canonicalizer(tailwind4.CanonicalizeOptions{})
+			}
+			return z.Variant(variant)
+		},
 	}
 }
 
@@ -215,16 +242,20 @@ func (s *System) Variants() []Variant {
 	return s.variants
 }
 
-// Selectors returns what a variant puts around a class, with the pixels of its sizes.
-func (s *System) Selectors(v Variant) (selectors []string) {
+// rawSelectors returns what a variant puts around a class.
+func (s *System) rawSelectors(v Variant) []string {
 	switch {
 	case v.Arbitrary:
 		return nil
 	case s.three != nil:
-		selectors = s.three.Selectors(v.Written)
-	default:
-		selectors = slices.Clone(s.four.Selectors(v.Written))
+		return s.three.Selectors(v.Written)
 	}
+	return s.four.Selectors(v.Written)
+}
+
+// Selectors is rawSelectors with the pixels of its sizes.
+func (s *System) Selectors(v Variant) (selectors []string) {
+	selectors = slices.Clone(s.rawSelectors(v))
 	for i, selector := range selectors {
 		selectors[i] = s.Values.AnnotatedSelector(selector)
 	}

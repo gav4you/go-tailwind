@@ -16,6 +16,10 @@ type Values struct {
 	// hyphens. It is nil with Tailwind 3, which has none.
 	Variable func(name string) (value string, ok bool)
 
+	// inUse says what a value is with the variables that the project's stylesheet sets, or "".
+	// It is nil if the reader has that at hand.
+	inUse func(value string) string
+
 	Pixels bool    // whether sizes in rem get their pixels
 	Root   float64 // how many pixels a rem has, usually 16
 }
@@ -44,7 +48,7 @@ func (v *Values) Annotated(value string) string {
 	if v.Pixels {
 		comments = append(comments, v.pixels(value)...)
 	}
-	return withComments(value, append(comments, colors(value)...))
+	return withComments(value, append(comments, colors(value, known)...))
 }
 
 // AnnotatedQuery is Annotated for what follows @media or @container.
@@ -194,10 +198,19 @@ func known(value string) string {
 	return c.Hex()
 }
 
+// nearly is known with the nearest color that sRGB has.
+func nearly(value string) string {
+	if c, ok := ReadColor(value); ok && !c.InRGB() {
+		return "≈ " + c.Hex()
+	}
+	return known(value)
+}
+
 var colorFunctions = []string{"rgb", "rgba", "hsl", "hsla", "lch", "lab", "oklch", "oklab"}
 
-// colors are the comments for the colors that a value starts with, or that a fallback is.
-func colors(value string) (comments []comment) {
+// colors are the comments for the colors that a value starts with, or that a fallback is. in
+// returns another notation for a color, or the same.
+func colors(value string, in func(string) string) (comments []comment) {
 	if !slices.ContainsFunc(colorFunctions, func(name string) bool { return strings.Contains(value, name) }) {
 		return nil
 	}
@@ -215,7 +228,7 @@ func colors(value string) (comments []comment) {
 			// Without what is only known in the browser: rgb(1 2 3 / var(--opacity))
 			if words := argumentsOf(value[i+rest : end]); len(words) > 2 && end < len(value) && slices.Contains(colorFunctions, name) {
 				color := name + "(" + strings.Join(words, " ") + ")"
-				if same := known(color); same != color {
+				if same := in(color); same != color {
 					comments = append(comments, comment{end + 1, same})
 				}
 			}
@@ -345,9 +358,9 @@ type reference struct {
 	start, end     int // of the var(…), without the bracket at its end
 }
 
-// maxLength is how long a value can get by the values of its variables. Those that use each
+// maxGrowth is how much longer a value can get by the values of its variables. Those that use each
 // other would make it longer and longer.
-const maxLength = 100_000
+const maxGrowth = 20_000
 
 // replaceVariables replaces each var() for which replace gives something else. With
 // again, it looks at that too.
@@ -357,7 +370,8 @@ func replaceVariables(s string, again bool, replace func(reference) (string, boo
 		by string
 	}
 	seen := map[replaced]bool{}
-	for i := 0; i < len(s) && len(s) < maxLength; i++ {
+	longest := len(s) + maxGrowth
+	for i := 0; i < len(s) && len(s) < longest; i++ {
 		if !strings.HasPrefix(s[i:], "var(") {
 			continue
 		}

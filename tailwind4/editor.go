@@ -1,6 +1,7 @@
 package tailwind4
 
 import (
+	"maps"
 	"slices"
 	"strings"
 )
@@ -74,6 +75,12 @@ func (e *Editor) Classes() []ClassInfo {
 		classes[i] = ClassInfo{class.name, class.modifiers}
 	}
 	return classes
+}
+
+// Roots returns the names of the utilities that take a value, such as p for p-4 and tab for
+// @utility tab-*, sorted.
+func (e *Editor) Roots() []string {
+	return slices.Sorted(maps.Keys(e.ds.utilities.byName[functionalUtility]))
 }
 
 // VariantInfo is a variant to suggest.

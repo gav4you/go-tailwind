@@ -393,6 +393,9 @@ func (s *System) isClass(name string) bool {
 }
 
 // isExcluded reports whether the project excludes a class.
+// IsExcluded reports whether the project excludes a class of Tailwind's.
+func (s *System) IsExcluded(class string) bool { return s.isExcluded(class) }
+
 func (s *System) isExcluded(class string) bool { return s.excludes != nil && s.excludes(class) }
 
 // Describe returns what an editor shows next to a suggestion for a class: its declarations

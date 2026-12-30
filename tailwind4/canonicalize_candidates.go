@@ -92,6 +92,25 @@ func (z *Canonicalizer) Canonical(class string) string {
 	return z.class(class)
 }
 
+// Variant returns a variant in its shortest form, such as nth-3 for [&:nth-child(3)]. It can be
+// two: *:data-open for [&>[data-open]].
+func (z *Canonicalizer) Variant(variant string) string {
+	defer z.start()()
+	short := variant
+	z.try(func() {
+		v := z.ds.parseVariant(variant)
+		if v == nil {
+			return
+		}
+		var names []string
+		for _, v := range z.variants(v) {
+			names = append(names, printVariant(v))
+		}
+		short = strings.Join(names, ":")
+	})
+	return short
+}
+
 // start makes the design system one that keeps the variables of an inline theme:
 // `max-w-(--breakpoint-md)` is not `max-w-3xl`, although both are 48rem. It returns the
 // function that changes it back.
