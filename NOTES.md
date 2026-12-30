@@ -59,6 +59,11 @@ The tests compare the output with the real tools' output, byte for byte. This is
 - the 958 stylesheets of 896 public Go projects, as they are and minified, [every night](research/bench), against the commands of Tailwind 3.4.19 and 4.3.5. `go4wind` and `go4windjs` write the same bytes for 950. [This list](research/bench/known.txt) has the others, with the reasons;
 - new random projects, stylesheets, class names and programs [every night](#random-input-every-night), for both versions, on x64 and ARM.
 
+Before version 1.2.0 it was also compared with version 1.1.0, on 30 December 2026, with 1,425 stylesheets and configs of 907 public projects. (15 of them are in this collection two or three times. Other notes about it count the copies, and so speak of up to 924.)
+
+- **What it builds:** 1,399 are the same, byte for byte, as they are and with `-minify`. The other 26 import `tw-animate-css`, which 1.1.0 didn't have. There it stops, and now it builds them. (Packages from npm were not installed in most of these projects, so this says nothing about those that have [another version of a plugin](docs/config.md#another-version-of-a-plugin).)
+- **What the check finds:** 1.1.0 can check 813 of these projects, and finds nothing in 320. In 78 of the 320 there is something now, because the check knows more mistakes. So the README says that a test with `go4wind check` can start to fail after an update.
+
 ## Diff metric (fixed)
 `go run ./cmd/twdiff reference.css output.css` flattens both sheets into leaf blocks (key = at-rule context + selector, body = declarations in order) and reports
 **total = missing + extra + changed + misordered** (misordered = shared blocks outside the longest common subsequence of the two orders), plus a byte-equal flag (a whitespace-only difference counts 1).

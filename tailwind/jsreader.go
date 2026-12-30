@@ -193,7 +193,7 @@ var bareValueTexts = map[string]string{
 
 // BareValueText returns JavaScript's text of f, if that is Tailwind's own function
 // __BARE_VALUE__ in a section of the theme of Tailwind 4, or an empty text.
-func (f JSFunc) BareValueText() string {
+func BareValueText(f JSFunc) string {
 	made, _ := f(NewObj("kind", "named", "value", "7", "fraction", Null{})).(string)
 	if made == "" {
 		made, _ = f(NewObj("kind", "named", "value", "7/7", "fraction", "7/7")).(string)

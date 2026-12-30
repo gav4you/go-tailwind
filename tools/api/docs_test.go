@@ -78,7 +78,14 @@ func TestDocs(t *testing.T) {
 	}
 	heading := regexp.MustCompile(`(?m)^#{1,6} `)
 	for _, page := range append(pages, "../../README.md") {
-		for _, section := range heading.Split(read(page), -1) {
+		sections := heading.Split(read(page), -1)
+		said := map[string]bool{} // what the page is about, if its beginning says it
+		if start := sections[1]; filepath.Base(page) != "README.md" && strings.Contains(start, "ersion "+next[1]) {
+			for name, pattern := range found {
+				said[name] = pattern.MatchString(start)
+			}
+		}
+		for _, section := range sections {
 			fenced := false
 			for _, line := range strings.Split(section, "\n") {
 				if strings.HasPrefix(line, "```") {
@@ -94,7 +101,7 @@ func TestDocs(t *testing.T) {
 					continue
 				}
 				for name, pattern := range found {
-					if pattern.MatchString(line) {
+					if !said[name] && pattern.MatchString(line) {
 						t.Errorf("%s: no release has %s yet, so say \"From version %s on\" where it is described, and leave it out of the README's first steps:\n%s", filepath.Base(page), name, next[1], line)
 					}
 				}

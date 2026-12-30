@@ -46,7 +46,7 @@ You ask your assistant for a page, as always. It asks the server when it needs t
 
 ### Set it up
 
-These lines are for a project that has `go4wind` [in its `go.mod`](../README.md#install). They work for everybody who works on it, so commit the file. Run `go tool go4wind -version` once before, because Go compiles the command at its first start, and some assistants don't wait that long.
+These lines are for a project that has `go4wind` from version 1.2 on [in its `go.mod`](../README.md#install). They work for everybody who works on it, so commit the file. Run `go tool go4wind -version` once before, because Go compiles the command at its first start, and some assistants don't wait that long.
 
 If you [installed](../README.md#install) `go4wind` instead, the command is `go4wind`, and its only argument is `mcp`.
 
