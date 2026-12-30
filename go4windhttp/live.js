@@ -27,6 +27,7 @@
   //   - by the place in the tab's history, that the page there answers a form,
   //     for when someone goes back to it or loads it again. The browser does not
   //     tell the page;
+  //   - the mark of the page that was there last;
   //   - the files that change whenever a page loads;
   //   - the hints that someone closed.
   const key = (name) => `go4wind ${sheets} ${name}`;
@@ -52,7 +53,8 @@
     before = recall(location.href) ?? {};
     forget(location.href);
     if (before.page && type !== 'reload') before = {}; // the page it was for did not come
-    if (before.page) forgetCopies(); // htmx may have made one before this page was there
+    if (before.page || recall('mark') !== page) forgetCopies(); // htmx can have made one until this page was there
+    remember('mark', page);
     if (type === 'navigate' || redirectCount) forget(place); // the page there before, or a form that led to this one
     // The note is an old one if the answer had no script, such as an error. Then
     // someone went back, or opened the page once more. But they can also have gone

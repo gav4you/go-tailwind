@@ -606,6 +606,15 @@ const tests = {
     tab.stored.set('htmx-history-cache', 'old pages')
     tab.open(home, 'a.3', { type: 'reload', entry })
     assert.equal(kept(), 0)
+    // Someone can also load the page again, or open another one, before it does so itself.
+    for (const type of ['reload', 'navigate']) {
+      tab.stored.set('htmx-history-cache', 'pages')
+      tab.open(home, 'a.3', { type })
+      assert.equal(kept(), 1)
+      tab.open(home, `a.4 ${type}`, { type })
+      assert.equal(kept(), 0)
+      tab.open(home, 'a.3', { type })
+    }
   },
   async 'a stylesheet that did not load'() {
     const tab = new Tab()
