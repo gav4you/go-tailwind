@@ -153,8 +153,8 @@ function stylesheets(dir) {
  */
 const toCompare = (all) => JSON.stringify(Object.values(all).map((text) => text.replace(/\bsvelte-[a-z0-9]{5,7}\b/g, 'svelte-')).sort())
 
-/** What a check says, without how long it took. */
-const saysOf = (file) => fs.readFileSync(file, 'utf8').replace(/\x1b\[[\d;]*m/g, '').replace(/\b\d+(\.\d+)?\s?(ms|s|seconds)\b/g, 'TIME')
+/** What a check says, without how long it took. Some look at many files at once, in another order each time. */
+const saysOf = (file) => fs.readFileSync(file, 'utf8').replace(/\x1b\[[\d;]*m|\(node:\d+\) /g, '').replace(/\b\d+(\.\d+)?\s?(ms|s|seconds)\b/g, 'TIME').split('\n').sort().join('\n')
 
 /**
  * Whether a build ended with an error only to recommend an upgrade. Next.js does that after

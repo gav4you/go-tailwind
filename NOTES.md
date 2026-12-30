@@ -1231,7 +1231,7 @@ Whole runs of `go4wind` on published Go projects, with their modules in the modu
 **Real projects** take longer, and somebody has to agree first, because their packages are installed and their code runs. The owner did so on 30 December 2026 for the eight in [`reference/npm/project-list.mjs`](reference/npm/project-list.mjs), so ask again for others:
 
 - `reference/npm/projects.mjs` builds each with Tailwind and with go4wind, compares all CSS files, and what their own linters say. It needs a clone of each, 13 GB of memory and 10 GB of disk, and most of two hours for all. [The results](research/data/real-node-projects-2026-12-30.md).
-- `reference/npm/projects-css.mjs` measures the main stylesheet of each alone, for a first build and after an edit. In a whole build Tailwind is a second or less of one or two minutes, so only this shows if something got slower. It takes a minute.
+- `reference/npm/projects-css.mjs` measures the main stylesheet of each alone, for a first build and after an edit. In a whole build Tailwind is a second or two of one or two minutes, so only this shows if something got slower. It takes some minutes.
 
 What stopped such builds here, and may again: npm keeps Tailwind's package where it is there already (see [docs/node.md](docs/node.md#in-place-of-tailwinds-packages)), so `projects.mjs` looks at what got installed. pnpm from version 11 on reads other variables for its registry, and wants a date for each package when a project sets `resolution-mode`. Yarn 4 remembers the address of each package, so `REGISTRY_PORT` has to stay the same. Next.js ends a build with an error if there is a safer version and it sees that an agent runs it, after all files are written. And what it writes there for agents is no wish of the owner.
 

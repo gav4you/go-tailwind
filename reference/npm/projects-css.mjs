@@ -13,12 +13,13 @@ import { fileURLToPath } from 'node:url'
 import { projects } from './project-list.mjs'
 import { settingsFor, startRegistry } from './registry.mjs'
 
+const MIDDLE = '\n/* after an edit */\n'
 const [packages, folder, work, ...names] = process.argv.slice(2)
 if (packages === '--one') await one(...process.argv.slice(3))
 else await all()
 
 /** Builds one stylesheet in a process of its own, twice, and prints the times. */
-async function one(home, major, file, config, edit, out) {
+async function one(home, major, file, config, edit, out, isOnlyNew) {
   const from = createRequire(path.join(home, 'package.json'))
   const start = performance.now()
   const postcss = from('postcss')
@@ -26,20 +27,29 @@ async function one(home, major, file, config, edit, out) {
   plugin = plugin.default ?? plugin
   const processor = postcss([major === '4' ? plugin() : plugin({ config })])
   const build = async () => (await processor.process(fs.readFileSync(file, 'utf8'), { from: file, to: file, map: false })).css
+  const before = fs.readFileSync(edit)
+  const change = () => fs.appendFileSync(edit, edit === file ? '\n.new { margin: 123.5px }\n' : '\n// mt-[123.5px]\n')
+  if (isOnlyNew) {
+    try {
+      change()
+      fs.writeFileSync(out, await build())
+    } finally {
+      fs.writeFileSync(edit, before)
+    }
+    process.exit(0)
+  }
   const first = await build()
   const middle = performance.now()
-  const before = fs.readFileSync(edit)
-  const isStylesheet = edit === file
   let second, end, again
   try {
-    fs.appendFileSync(edit, isStylesheet ? '\n.new { margin: 123.5px }\n' : '\n// mt-[123.5px]\n')
+    change()
     again = performance.now()
     second = await build()
     end = performance.now()
   } finally {
     fs.writeFileSync(edit, before)
   }
-  fs.writeFileSync(out, `${first}\n/* after an edit */\n${second}`)
+  fs.writeFileSync(out, first + MIDDLE + second)
   if (!second.includes('123.5px')) throw new Error(`${edit} is not a file with classes for ${file}`)
   console.log(JSON.stringify({ first: middle - start, edit: end - again, bytes: first.length }))
   process.exit(0)
@@ -83,9 +93,20 @@ async function all() {
         }
       }
       const middle = (kind, what) => results[kind].map((one) => one[what]).toSorted((a, b) => a - b)[results[kind].length >> 1].toFixed(0)
-      const same = css.tailwind === css.go4wind
+      let same = css.tailwind === css.go4wind
+      let note = ''
+      const [theirs, ours] = ['tailwind', 'go4wind'].map((kind) => css[kind].split(MIDDLE))
+      if (!same && theirs[0] === ours[0]) {
+        // Tailwind 3 puts a class that is new since the start behind others for the same property.
+        // go4wind always gives what a new build gives, so ask Tailwind for one
+        const out = path.join(work, `${name}-${app}-new.css`)
+        const node = project.node ? path.join(project.node, 'node') : process.execPath
+        spawnSync(node, [fileURLToPath(import.meta.url), '--one', homes[`tailwind${major}`], major, path.join(base, file), config && path.join(base, config), path.join(base, edit ?? file), out, 'new'].map(String), { cwd: base, env: { ...process.env, NODE_ENV: 'development' } })
+        same = fs.readFileSync(out, 'utf8') === ours[1]
+        note = same ? ' (after the edit as a new build with Tailwind, which itself has another order there)' : ''
+      }
       isSame &&= same
-      console.log(`${same ? 'same  ' : 'OTHER '} ${name}, ${app}: ${results.tailwind[0].bytes} characters; ${middle('tailwind', 'first')} to ${middle('go4wind', 'first')} ms, after an edit ${middle('tailwind', 'edit')} to ${middle('go4wind', 'edit')} ms`)
+      console.log(`${same ? 'same  ' : 'OTHER '} ${name}, ${app}: ${results.tailwind[0].bytes} characters; ${middle('tailwind', 'first')} to ${middle('go4wind', 'first')} ms, after an edit ${middle('tailwind', 'edit')} to ${middle('go4wind', 'edit')} ms${note}`)
     }
   }
   process.exitCode = isSame ? 0 : 1
