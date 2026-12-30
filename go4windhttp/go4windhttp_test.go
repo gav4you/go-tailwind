@@ -164,6 +164,9 @@ func TestRequests(t *testing.T) {
 		if res.StatusCode != tt.status {
 			t.Errorf("%s %s %q = %d, want %d", tt.method, tt.path, tt.headers, res.StatusCode, tt.status)
 		}
+		if allow := res.Header.Get("Allow"); tt.status == 405 && allow != "GET, HEAD" {
+			t.Errorf("%s %s allows %q", tt.method, tt.path, allow)
+		}
 		if b := body(t, res); tt.method == "HEAD" && b != "" {
 			t.Errorf("HEAD %s has a body of %d bytes", tt.path, len(b))
 		}
