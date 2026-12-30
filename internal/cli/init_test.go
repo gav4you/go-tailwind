@@ -324,6 +324,134 @@ web/vite.config.js builds web/app.css with web/go4wind.js, so its CSS comes from
 	}
 }
 
+// TestInitFromNPM sets such projects up with the command from npm, where only package.json
+// has to change.
+func TestInitFromNPM(t *testing.T) {
+	const loads = `@import "tailwindcss";`
+	for _, tt := range []struct {
+		name  string
+		files map[string]string
+		args  string
+		want  string
+	}{
+		{"Vite", map[string]string{
+			"package.json":   `{"dependencies": {"react": "19", "tailwindcss": "^4.1.0"}, "devDependencies": {"@tailwindcss/vite": "^4.1.0", "vite": "8"}}`,
+			"pnpm-lock.yaml": "",
+			"vite.config.ts": "import tailwindcss from \"@tailwindcss/vite\"\n",
+			"src/app.css":    loads,
+			"Dockerfile":     "FROM node:24-alpine AS web\n",
+		}, "", `go4wind: Tailwind 4, because src/app.css loads it
+go4wind: src/app.css already exists
+
+vite.config.ts builds src/app.css with @tailwindcss/vite. To let go4wind do it, change only this in package.json:
+
+    - "@tailwindcss/vite": "^4.1.0"
+    + "@tailwindcss/vite": "npm:@go4wind/vite@^4.3.5"
+    - "tailwindcss": "^4.1.0"
+    + "tailwindcss": "npm:@go4wind/tailwindcss@^4.3.5"
+
+Then run pnpm install. If other packages bring Tailwind along too, this is how to tell them:
+
+    https://github.com/gav4you/go4wind/blob/main/docs/node.md#in-place-of-tailwinds-packages
+`},
+		{"Tailwind 3, with the packages in the folder above", map[string]string{
+			"package.json":           `{"private": true, "workspaces": ["web"], "devDependencies": {"tailwindcss": "3"}}`,
+			"web/package.json":       `{"dependencies": {"next": "14"}}`,
+			"web/postcss.config.js":  "module.exports = { plugins: { tailwindcss: {} } }",
+			"web/tailwind.config.js": "module.exports = { content: ['./*.html'] }",
+			"web/app.css":            "@tailwind base;\n@tailwind utilities;",
+		}, "", `go4wind: Tailwind 3, because there is web/tailwind.config.js
+go4wind: web/tailwind.config.js already exists
+go4wind: web/app.css already exists
+
+web/postcss.config.js builds web/app.css with tailwindcss. To let go4wind do it, change only this in package.json:
+
+    - "tailwindcss": "3"
+    + "tailwindcss": "npm:@go4wind/tailwindcss@^3.4.19"
+
+Then run npm install. If other packages bring Tailwind along too, this is how to tell them:
+
+    https://github.com/gav4you/go4wind/blob/main/docs/node.md#in-place-of-tailwinds-packages
+`},
+		{"changed already", map[string]string{
+			"package.json":       `{"dependencies": {"next": "16", "tailwindcss": "npm:@go4wind/tailwindcss@^4.3.5", "@tailwindcss/postcss": "npm:@go4wind/postcss@^4.3.5"}}`,
+			"postcss.config.mjs": `export default { plugins: ["@tailwindcss/postcss"] }`,
+			"app.css":            loads,
+		}, "", `go4wind: Tailwind 4, because app.css loads it
+go4wind: app.css already exists
+
+postcss.config.mjs builds app.css with @tailwindcss/postcss. By package.json, that is go4wind already.
+`},
+		{"Nuxt's module", map[string]string{
+			"package.json":       `{"devDependencies": {"@nuxtjs/tailwindcss": "6"}}`,
+			"nuxt.config.ts":     "export default defineNuxtConfig({ modules: ['@nuxtjs/tailwindcss'] })",
+			"tailwind.config.js": "module.exports = { content: ['./*.vue'] }",
+			"app.css":            "@tailwind base;\n@tailwind utilities;",
+		}, "", `go4wind: Tailwind 3, because there is tailwind.config.js
+go4wind: tailwind.config.js already exists
+go4wind: app.css already exists
+
+nuxt.config.ts builds app.css with @nuxtjs/tailwindcss, and another package than yours brings Tailwind along. This is what to write into package.json, so that go4wind takes its place:
+
+    https://github.com/gav4you/go4wind/blob/main/docs/node.md#in-place-of-tailwinds-packages
+`},
+		{"its own name", map[string]string{
+			"package.json":   `{"devDependencies": {"go4wind": "1.2"}}`,
+			"vite.config.js": "import go4wind from 'go4wind/vite'\n",
+			"app.css":        loads,
+		}, "", `go4wind: Tailwind 4, because app.css loads it
+go4wind: app.css already exists
+
+vite.config.js builds app.css with go4wind/vite, so its CSS comes from go4wind already.
+`},
+		{"Tailwind's command", map[string]string{
+			"package.json": `{"scripts": {"build": "tailwindcss -i app.css -o out.css"}, "devDependencies": {"@tailwindcss/cli": "^4.3.5"}}`,
+			"yarn.lock":    "",
+			"app.css":      loads,
+		}, "", `go4wind: Tailwind 4, because app.css loads it
+go4wind: app.css already exists
+
+To let go4wind do what Tailwind does here, change only this in package.json:
+
+    - "@tailwindcss/cli": "^4.3.5"
+    + "@tailwindcss/cli": "npm:@go4wind/cli@^4.3.5"
+
+Then run yarn install. If other packages bring Tailwind along too, this is how to tell them:
+
+    https://github.com/gav4you/go4wind/blob/main/docs/node.md#in-place-of-tailwinds-packages
+`},
+		{"no build", map[string]string{"package.json": "{}"}, "", `go4wind: Tailwind 4, because nothing in the project is for Tailwind 3
+go4wind: created input.css
+
+This builds the stylesheet:
+
+    npx go4wind -i input.css -o static/app.css
+
+This loads it in a page, if the app serves the folder static:
+
+    <link rel="stylesheet" href="/static/app.css">
+`},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Chdir(t.TempDir())
+			t.Setenv("GO4WIND_NPM", "1.2.0")
+			for name, text := range tt.files {
+				if err := os.MkdirAll(filepath.Dir(name), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(name, []byte(text), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			status, stdout, stderr := initWith(strings.Fields(tt.args)...)
+			files, advice, _ := strings.Cut(stdout, "\n\n")
+			if got := filepath.ToSlash(files) + "\n\n" + advice; status != 0 || got != tt.want || stderr != "" {
+				t.Errorf("status %d\n%s\n%s\nwant\n%s", status, got, stderr, tt.want)
+			}
+		})
+	}
+}
+
 // TestInitNodeBuildEngine: a config that needs a JavaScript engine stops the front end's
 // build too, so it is said here.
 func TestInitNodeBuildEngine(t *testing.T) {

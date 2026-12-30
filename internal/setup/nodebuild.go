@@ -67,7 +67,7 @@ var (
 	keyRe        = lazyregexp.New(`(?:^|[\s{,])(tailwindcss)\s*:`)
 	namesFileRe  = lazyregexp.New(`\b(?:from|import|(?:require|import|resolve)\()\s*$`)
 	inListRe     = lazyregexp.New(`(?:^|[\[{,]|\bpush\()\s*$`)
-	ownRe        = lazyregexp.New(`["'/](go4wind(?:-loader|-tailwind)?(?:\.[cm]?[jt]s)?)["']`)
+	ownRe        = lazyregexp.New(`["'/](go4wind(?:-loader|-tailwind)?(?:\.[cm]?[jt]s)?|go4wind/(?:vite|postcss|webpack|bun-tailwind|esbuild))["']`)
 
 	nodeStageRe = lazyregexp.New(`(?im)^\s*FROM\s+(?:--\S+\s+)*\S*(?:node|\bbun\b)`) // in a Dockerfile
 )
@@ -165,10 +165,13 @@ func newNodeBuild(config, folder, name string) *NodeBuild {
 	return &b
 }
 
-// ownNodeBuild returns a build that has a file of this command already.
+// ownNodeBuild returns a build that has a file of this command already, or its package.
 func ownNodeBuild(config, folder, name string, isPostCSS bool) *NodeBuild {
 	dir := filepath.Dir(config)
 	b := &NodeBuild{Folder: cmp.Or(folder, packageOf(dir)), Config: config, Plugin: filepath.Join(dir, name), version: 4}
+	if strings.Contains(name, "/") { // in the package for npm
+		b.Plugin = name
+	}
 	if isPostCSS {
 		b.version = 0
 	}

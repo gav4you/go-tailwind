@@ -24,8 +24,6 @@ import (
 // It has the version of Tailwind that it stands in for, because other packages ask for
 // that in their peerDependencies.
 
-const version3 = "3.4.19"
-
 type standIn struct {
 	name, of string
 	about    []field
@@ -88,7 +86,7 @@ func (m *maker) standIns() ([]*pack, error) {
 	} {
 		version, tag, of := tailwind4.Version, "latest", s.of
 		if s.of == "tailwindcss 3" {
-			version, tag, of = version3, "v3", "tailwindcss"
+			version, tag, of = tailwind.Version, "v3", "tailwindcss"
 		}
 		if s.name == "bun-plugin-tailwind" {
 			version = "0.1.2" // of its own, with Tailwind 4.1.14 inside
