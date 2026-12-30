@@ -21,7 +21,7 @@ func TestClassOrder(t *testing.T) {
 	readRecorded(t, cmp.Or(os.Getenv("GO4WIND_CLASS_ORDER"), "../testdata/tailwind4/class-order.json.gz"), &data)
 	lists := 0
 	for _, c := range data.Cases {
-		compiler, err := Compile(c.CSS, Options{})
+		compiler, err := Compile(asked(c.CSS), Options{})
 		if err != nil {
 			t.Fatal(err)
 		}

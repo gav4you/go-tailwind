@@ -92,7 +92,7 @@ func TestCanonicalize(t *testing.T) {
 	for i, record := range data.Records {
 		t.Run(fmt.Sprint("stylesheet ", i+1), func(t *testing.T) {
 			t.Parallel()
-			compiler, err := Compile(record.CSS, Options{LoadModule: LoadModule})
+			compiler, err := Compile(asked(record.CSS), Options{LoadModule: LoadModule})
 			if err != nil {
 				t.Fatal(err)
 			}

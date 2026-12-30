@@ -78,7 +78,8 @@ func Tailwind4(testdata string, load LoadModule) ([]Suite, error) {
 
 // Configs returns projects for Tailwind 4 with a config or with plugins of their
 // own, made by reference/tailwind4/configs.mjs. The variable TAILWIND4_CONFIGS
-// can name another recording.
+// can name another recording. TAILWIND4_FIXES says that it is from a Tailwind with the
+// corrections of its mistakes, see reference/tailwind4/fixes.mjs.
 func Configs(testdata string, load LoadModule) ([]Case, error) {
 	path := os.Getenv("TAILWIND4_CONFIGS")
 	if path == "" {
@@ -90,6 +91,9 @@ func Configs(testdata string, load LoadModule) ([]Case, error) {
 	}
 	var cases []Case
 	for _, t := range data.Cases {
+		if os.Getenv("TAILWIND4_FIXES") != "" {
+			t.CSS = `@import "go4wind/fixes.css";` + t.CSS
+		}
 		cases = append(cases, t.cases(t.Test, load)...)
 	}
 	return cases, nil

@@ -42,9 +42,18 @@ type recorded struct {
 	fixes fixes // whether it was npm tailwindcss with the corrections of its mistakes
 }
 
-// withFixes are the corrections for a list of cases that was made by hand with a Tailwind that
-// has them: see reference/tailwind4/fixes.mjs.
+// withFixes are the corrections of Tailwind's mistakes. The variable TAILWIND4_FIXES turns them
+// on in the tests that compare. It names a folder with recordings of a Tailwind that has them:
+// see reference/tailwind4/fixes.mjs.
 var withFixes = fixes{os.Getenv("TAILWIND4_FIXES") != ""}
+
+// asked returns a stylesheet that asks for these corrections, if they are on.
+func asked(css string) string {
+	if withFixes.corrected {
+		return `@import "go4wind/fixes.css";` + css
+	}
+	return css
+}
 
 type recordedBuild struct {
 	Candidates []string
@@ -53,6 +62,11 @@ type recordedBuild struct {
 
 func readRecorded(t testing.TB, path string, data any) {
 	t.Helper()
+	if withFixes.corrected {
+		if _, err := os.Stat(filepath.Join(os.Getenv("TAILWIND4_FIXES"), filepath.Base(path))); err == nil {
+			path = filepath.Join(os.Getenv("TAILWIND4_FIXES"), filepath.Base(path))
+		}
+	}
 	f, err := os.Open(path)
 	if err != nil {
 		t.Fatal(err)

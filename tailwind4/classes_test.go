@@ -13,7 +13,7 @@ import (
 
 func build(t testing.TB, css string, classes []string) string {
 	t.Helper()
-	c, err := Compile(css, Options{})
+	c, err := Compile(asked(css), Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -97,6 +97,7 @@ func TestClassList(t *testing.T) {
 	for i, want := range append(unusual.Lists, byDefault) {
 		t.Run(fmt.Sprint(i), func(t *testing.T) {
 			t.Parallel()
+			want.fixes = withFixes
 			c, err := want.compile("")
 			if err != nil {
 				t.Fatal(err)
@@ -129,7 +130,7 @@ func TestClassList(t *testing.T) {
 func TestHasClass(t *testing.T) {
 	var data recordedClasses
 	readRecorded(t, "../testdata/tailwind4/classes.json.gz", &data)
-	c, err := Compile(`@import "tailwindcss";`, Options{})
+	c, err := Compile(asked(`@import "tailwindcss";`), Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
