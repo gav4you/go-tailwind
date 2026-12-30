@@ -40,7 +40,7 @@ The code:
 | `go4wind` | The package behind it: builds, watching, `check`, `init`, `-diff` and the plugins for Node builds |
 | `tailwind`, `tailwind4`, `tailwind4/scanner` | The engines for version 3 and version 4, and what finds class names |
 | `internal/lightningcss` | The minifier |
-| `internal/jsread`, `internal/jsmodule` | Read configs and plugins in JavaScript, without running them |
+| `internal/jsread`, `internal/jsmodule`, `internal/jslink` | Read configs and plugins in JavaScript, without running them |
 | `internal/classcheck`, `internal/templpages` | What `go4wind check` knows, and templ components put together to pages |
 | `go4windhttp`, `go4windmerge`, `go4windcolor` | Serving a stylesheet, merging classes, and shades of a color while an app runs |
 | `go4windjs` | The add-on with an engine for JavaScript. A module of its own, because it has dependencies and the rest has none |

@@ -631,6 +631,11 @@ var moduleSyntax = words{
 	{"export", afterStatement, lazyregexp.New(`^export\b\s*(?:[*{]|default|class|type|function|const|var|let|async function)`)},
 }
 
+// IsTypeScript reports whether a file is in TypeScript.
+func IsTypeScript(file string) bool {
+	return slices.Contains([]string{".ts", ".mts", ".cts"}, filepath.Ext(file))
+}
+
 // HasModuleSyntax reports whether a file looks like an ES module to the loader of
 // Tailwind 3.
 func HasModuleSyntax(src []byte) bool { return moduleSyntax.isIn(src) }
@@ -647,6 +652,20 @@ var saysES = words{
 // SaysES reports whether an import of a CommonJS file can have the name __esModule in Node. It
 // does not if the file only gets that export when it runs, such as one that esbuild has made.
 func SaysES(src []byte) bool { return saysES.isIn(src) }
+
+// passesOn is where Node finds that a CommonJS file has the exports of another one.
+var passesOn = words{
+	{"module.exports", afterOther, lazyregexp.New(`^module\.exports\s*=\s*require\b`)},
+	{"__export", afterAll, lazyregexp.New(`^__export(?:Star)?\(\s*require\b`)},
+	{"...", afterAll, lazyregexp.New(`^\.\.\.\s*require\b`)},
+	{"Object.keys", afterOther, lazyregexp.New(`^Object\.keys\(`)}, // as Babel writes it
+}
+
+// LacksExport reports whether it is certain that Node finds no export with this name in the
+// text of a CommonJS file.
+func LacksExport(src []byte, name string) bool {
+	return !bytes.Contains(src, []byte(name)) && !passesOn.isIn(src)
+}
 
 // IsForNode reports whether the loader of Tailwind 3 lets Node run a file, and
 // compiles it only if that fails.
