@@ -10,7 +10,8 @@
 // where that does no harm, and only if whoever you work for wants it. No package runs a script
 // of its own while it is installed. The big ones need 10 GB of memory and of disk each. With
 // RUNS=3 each build runs that often, and the middle time counts. STEPS=build leaves the
-// installing out, for what is installed with KIND=tailwind or KIND=go4wind.
+// installing out, for what is installed with KIND=tailwind or KIND=go4wind, and STEPS=compare
+// only compares what the last builds wrote.
 import { spawn } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -89,39 +90,48 @@ function change(dir, project, kind) {
 }
 
 /**
- * For npm, the command that takes the packages out and puts them in again. After a change in
+ * For npm, the commands that take the packages out and put them in again. After a change in
  * package.json alone, npm keeps a package of Tailwind that has the right version, because it
- * doesn't look at the name behind npm:.
+ * doesn't look at the name behind npm:. In a project of several packages they have to go from
+ * all of them first, or npm shares the one that is left.
  */
 function again(dir, project) {
-  let command = ''
+  const out = { names: new Set(), folders: new Set() }
+  const back = new Map() // the folders for each kind of install
   for (const entry of project.packages ?? ['package.json']) {
     const file = entry.file ?? entry
     const about = JSON.parse(fs.readFileSync(path.join(dir, file), 'utf8'))
-    const where = path.dirname(file) === '.' ? '' : ` -w ${path.dirname(file)}`
+    const folder = path.dirname(file) === '.' ? '' : ` -w ${path.dirname(file)}`
     for (const [group, flag] of [['dependencies', '--save-prod'], ['devDependencies', '--save-dev']]) {
       const names = Object.keys(about[group] ?? {}).filter(isTailwinds)
-      const all = names.map((name) => `'${name}@${about[group][name]}'`).join(' ')
-      const options = `${INSTALL.npm.replace('npm install', '')}${where}`
-      if (names.length) command += ` && npm uninstall${options} ${names.join(' ')} && npm install${options} ${flag} ${all}`
+      if (!names.length) continue
+      names.forEach((name) => out.names.add(name))
+      out.folders.add(folder)
+      const what = `${flag} ${names.map((name) => `'${name}@${about[group][name]}'`).join(' ')}`
+      back.set(what, [...(back.get(what) ?? []), folder])
     }
   }
-  return INSTALL.npm + command
+  const options = INSTALL.npm.replace('npm install', '')
+  return [
+    INSTALL.npm,
+    `npm uninstall${options}${[...out.folders].join('')} ${[...out.names].join(' ')}`,
+    ...[...back].map(([what, folders]) => `npm install${options}${folders.join('')} ${what}`),
+  ].join(' && ')
 }
 
 /** Makes sure that the packages of a kind are what is installed for an app. */
 function check(dir, app, kind) {
-  let found = 0
+  const found = new Set()
   for (let at = path.join(dir, app.dir); at.startsWith(dir); at = path.dirname(at)) {
     for (const name of ['tailwindcss', ...PARTS.map((part) => `@tailwindcss/${part}`)]) {
       const file = path.join(at, 'node_modules', name, 'package.json')
-      if (!fs.existsSync(file)) continue
+      if (found.has(name) || !fs.existsSync(file)) continue
       const about = JSON.parse(fs.readFileSync(file, 'utf8'))
-      found++
+      found.add(name)
       if (about.name.startsWith('@go4wind/') !== (kind === 'go4wind') || !Object.values(VERSIONS).includes(about.version)) return `${file} is ${about.name} ${about.version}`
     }
   }
-  return found ? '' : `no package of Tailwind for ${app.name}`
+  return found.size ? '' : `no package of Tailwind for ${app.name}`
 }
 
 /** All CSS in a folder, by its file, without the names of source maps. */
@@ -136,6 +146,12 @@ function stylesheets(dir) {
   return found
 }
 
+/**
+ * The CSS to compare. Svelte names a component by the path of its file, and pnpm has the
+ * versions of all that a package needs in this path, so these names differ with go4wind.
+ */
+const toCompare = (all) => JSON.stringify(Object.values(all).map((text) => text.replace(/\bsvelte-[a-z0-9]{5,7}\b/g, 'svelte-')).sort())
+
 const middle = (times) => Math.round(times.toSorted((a, b) => a - b)[times.length >> 1])
 let isSame = true
 for (const [name, project] of Object.entries(projects)) {
@@ -144,7 +160,7 @@ for (const [name, project] of Object.entries(projects)) {
   const env = { ...base, PATH: `${path.join(dir, 'node_modules/.bin')}:${project.node ? `${project.node}:` : ''}${base.PATH}`, ...project.env }
   const times = {}
   let failed = ''
-  for (const kind of kinds) {
+  for (const kind of process.env.STEPS === 'compare' ? [] : kinds) {
     const to = path.join(results, name, kind)
     fs.mkdirSync(to, { recursive: true })
     const step = async (what, command, cwd = '.') => {
@@ -190,12 +206,12 @@ for (const [name, project] of Object.entries(projects)) {
       const css = path.join(results, name, kind, 'css', app.name)
       return fs.existsSync(css) ? stylesheets(css) : {}
     })
-    const [a, b] = [theirs, ours].map((all) => JSON.stringify(Object.values(all).sort()))
+    const [a, b] = [theirs, ours].map(toCompare)
     const size = Object.values(theirs).reduce((sum, text) => sum + text.length, 0)
     const same = a === b && size > 0
     isSame &&= same
     const { tailwind, go4wind } = times[app.name] ?? {}
-    console.log(`${same ? 'same  ' : 'OTHER '} ${name}, ${app.name}: ${Object.keys(theirs).length} files, ${size} bytes; ${tailwind} ms with Tailwind, ${go4wind} ms with go4wind`)
+    console.log(`${same ? 'same  ' : 'OTHER '} ${name}, ${app.name}: ${Object.keys(theirs).length} files, ${size} bytes; ${tailwind ? `${tailwind} ms with Tailwind, ${go4wind} ms with go4wind` : ''}`)
   }
 }
 close()
