@@ -5,7 +5,10 @@
 //   - new styles replace the old ones without loading the page again;
 //   - pages load again when a template changes or the app restarts;
 //   - an error in the styles or in a template shows in the page until it is
-//     fixed, and the page keeps its last good styles.
+//     fixed, and the page keeps its last good styles;
+//   - a page that is wider than the phone it is open on names the element that
+//     makes it so wide, and a class with which it fits, and one that a phone
+//     shows very small has the line that its <head> lacks.
 //
 // An app in development uses it in place of [go4windhttp.New], and everything
 // else stays the same:

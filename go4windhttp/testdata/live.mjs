@@ -72,6 +72,7 @@ class Tab {
       localStorage: storage(tab.storedForAll),
       history: { state },
       navigator: { vendor: this.vendor },
+      screen: { width: 1280 },
       window: {
         stop() { page.stopped = true },
         navigation: {
