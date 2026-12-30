@@ -78,7 +78,13 @@ export const projects = {
     node: NODE24,
     packages: ['apps/v4/package.json'],
     prepare: [['npx fumadocs-mdx', 'apps/v4'], ['pnpm registry:build', 'apps/v4']],
-    apps: [{ name: 'v4', dir: 'apps/v4', build: 'npx next build', out: '.next/static', caches: ['.next'] }],
+    // In parts, because all pages together need more than 13 GB of memory
+    apps: [
+      { name: 'pages', dir: 'apps/v4', build: "npx next build --debug-build-paths 'app/(app)/**,!app/(app)/docs/**'", out: '.next/static', caches: ['.next'] },
+      { name: 'documentation', dir: 'apps/v4', build: "npx next build --debug-build-paths 'app/(app)/docs/**'", out: '.next/static', caches: ['.next'] },
+      { name: 'components', dir: 'apps/v4', build: "npx next build --debug-build-paths 'app/(view)/view/**'", out: '.next/static', caches: ['.next'] },
+      { name: 'previews', dir: 'apps/v4', build: "npx next build --debug-build-paths 'app/(view)/preview/**'", out: '.next/static', caches: ['.next'] },
+    ],
     css: [
       { name: 'v4', dir: 'apps/v4', file: 'app/globals.css', edit: 'app/(app)/(root)/page.tsx' },
       { name: 'all its styles', dir: 'apps/v4', file: 'app/style-registry.css' },
