@@ -207,7 +207,7 @@ What people need and Tailwind doesn't give them, and whether go4wind does. Made 
 
 ## Telling you what is wrong
 
-**70.6%.** What somebody finds out about mistakes in the pages without looking at each one. Tailwind has a part of this in its extension for editors and nothing on the command line.
+**74.2%.** What somebody finds out about mistakes in the pages without looking at each one. Tailwind has a part of this in its extension for editors and nothing on the command line.
 
 ### Classes that do not exist: 100%
 
@@ -234,7 +234,7 @@ What people need and Tailwind doesn't give them, and whether go4wind does. Made 
 | Something with sticky that never sticks | No | yes | With the element around it to change | 2 |  | [Q125](../questions/125-which-elements-with-sticky-never-stick-and-can.md), 18 of 183 projects |
 | hidden that does not hide next to inline-flex | No | yes | With what to write | 1 |  | [Q110](../questions/110-which-elements-does-hidden-no-longer-hide-with.md), 2 of 422 projects |
 
-### Pages that some people cannot use: 57.6%
+### Pages that some people cannot use: 63.3%
 
 | What people need | Tailwind | go4wind | How | Counts | Work | Source |
 |---|---|---|---|---:|---|---|
@@ -243,6 +243,7 @@ What people need and Tailwind doesn't give them, and whether go4wind does. Made 
 | A focus that is invisible in a contrast theme of Windows | No | partly | Three lines in the documentation. The check could name the places | 3 | small | [Q123](../questions/123-should-go4wind-check-say-that-a-contrast-theme-of.md), 102 of 407 projects |
 | A page that is wider than a phone | No | yes | In the page itself, in the live preview: with the element, and a class that was tried | 3 |  | [Q126](../questions/126-which-pages-are-wider-than-a-phone-because-of-a.md), [Q132](../questions/132-can-the-live-preview-name-the-element-that-makes.md), 163 of 716 projects |
 | A button without a focus outline | No | yes | With what to write | 2 |  | [Q116](../questions/116-which-elements-lose-the-browser-s-focus-outline.md), 57 of 949 projects |
+| A page that a phone shows very small | No | yes | With the line to add, which an editor can write. The live preview says so on a phone too | 2 |  | [Q134](../questions/134-which-pages-lack-the-tag-viewport-so-that-a-phone.md), 45 of 948 projects |
 | A button that only shows under the mouse | No | yes | With the class for phones and the keyboard | 1 |  | [Q115](../questions/115-which-elements-only-show-under-the-mouse-so-that.md), 28 of 949 projects |
 
 ### From the finding to the repair: 88.8%

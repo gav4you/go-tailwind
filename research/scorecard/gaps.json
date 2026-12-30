@@ -1537,6 +1537,17 @@
 		{
 			"area": "check",
 			"section": "Pages that some people cannot use",
+			"need": "A page that a phone shows very small",
+			"tailwind": "No",
+			"go4wind": "yes",
+			"how": "With the line to add, which an editor can write. The live preview says so on a phone too",
+			"projects": [45, 948],
+			"sources": ["Q134"],
+			"checked": "research"
+		},
+		{
+			"area": "check",
+			"section": "Pages that some people cannot use",
 			"need": "A button without a name on a phone",
 			"tailwind": "No",
 			"go4wind": "no",

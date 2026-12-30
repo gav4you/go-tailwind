@@ -106,13 +106,18 @@ func testHint(t *testing.T, b *driver, css string) {
 	}
 	mux := http.NewServeMux()
 	mux.Handle("/styles/", styles)
+	const forPhones = `<meta name="viewport" content="width=device-width, initial-scale=1">`
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
-		if bodies[r.URL.Path] == "" {
+		path, line := r.URL.Path, ""
+		if rest, ok := strings.CutPrefix(path, "/phone"); ok {
+			path, line = rest, forPhones
+		}
+		if bodies[path] == "" {
 			http.NotFound(w, r)
 			return
 		}
 		w.Header().Set("Content-Security-Policy", "default-src 'self'") // with this the script can't add any <style>
-		fmt.Fprintf(w, "<!doctype html>\n<html><head><title>go4wind</title>%s</head>%s</html>", styles.Tags(), bodies[r.URL.Path])
+		fmt.Fprintf(w, "<!doctype html>\n<html><head><title>go4wind</title>%s%s</head>%s</html>", line, styles.Tags(), bodies[path])
 	})
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
@@ -197,6 +202,46 @@ func testHint(t *testing.T, b *driver, css string) {
 		}
 		says("someone has finished writing", hint, "status")
 	}
+
+	if !b.isChromium { // the others can't be a phone
+		return
+	}
+	if err := b.devTools("Emulation.setDeviceMetricsOverride", map[string]any{
+		"width": 390, "height": 844, "screenWidth": 390, "screenHeight": 844, "deviceScaleFactor": 3, "mobile": true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	defer b.devTools("Emulation.clearDeviceMetricsOverride", nil)
+	// On such a page what the script says is large enough to read all the same.
+	isReadable := func(what string) {
+		t.Helper()
+		var size float64
+		if err := b.eval("return parseFloat(getComputedStyle(document.querySelector('pre[role]')).fontSize) * visualViewport.scale", &size); err != nil {
+			t.Fatal(err)
+		}
+		if size < 13 || size > 15 {
+			t.Errorf("%s: the text is %v pixels high on the phone, not 14", what, size)
+		}
+	}
+	small := "A phone shows this page 980 pixels wide and very small, because its <head> lacks\n\n" + forPhones
+	open("/phone/fits")
+	saysNothing("a page for phones")
+	open("/phone/wide")
+	says("a page for phones that is too wide", hint, "status")
+	isReadable("a page for phones")
+	open("/wide")
+	says("a page that is not for phones", small, "status")
+	isReadable("a page that is not for phones")
+	src.set(css, errors.New("an error in the styles"), false)
+	says("an error on a small page", "an error in the styles", "alert")
+	isReadable("an error on a small page")
+	src.set(css, nil, false)
+	says("no more error on a small page", small, "status")
+	if err := b.click("pre[role] button"); err != nil {
+		t.Fatal(err)
+	}
+	open("/fits")
+	saysNothing("someone closed it on another page")
 }
 
 // ---- random pages ----

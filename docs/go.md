@@ -113,6 +113,8 @@ From version 1.2 on, a page that is wider than the phone it is open on says why.
 
 It goes when the page fits. If something else is too wide as well, it says so, and names that next. If you close it, it stays away in this tab.
 
+A phone shows all of a page very small when its `<head>` lacks `<meta name="viewport" content="width=device-width, initial-scale=1">`. Then `md:flex` is on, and nobody can read the text. Such a page says that too.
+
 [`examples/webapp`](../examples/webapp) does both, with Tailwind 4. Try it with `go run . -dev` in that folder, then edit `templates/index.html` or `input.css`.
 
 Good to know:
