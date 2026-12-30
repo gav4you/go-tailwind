@@ -173,4 +173,6 @@ var otherScripts = map[string]string{
 	"reference/tailwind4/harvest-canonicalize.mjs": "needs corrections of Tailwind that are in no release yet",
 	"reference/make-merge-fixtures.cjs":            "is about tailwind-merge",
 	"reference/make-prettier-fixtures.mjs":         "is about Prettier and its plugin for Tailwind",
+	"reference/make-editor-fixtures.mjs":           "is about Tailwind's language server",
+	"reference/make-calc-fixtures.mjs":             "is about css-calc, which Tailwind's language server uses",
 }

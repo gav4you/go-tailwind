@@ -10,6 +10,7 @@ import (
 
 	"github.com/gav4you/go4wind/go4windmerge"
 	"github.com/gav4you/go4wind/internal/classfind"
+	"github.com/gav4you/go4wind/internal/intellisense"
 	"github.com/gav4you/go4wind/internal/jsmodule"
 	"github.com/gav4you/go4wind/internal/lazyregexp"
 	"github.com/gav4you/go4wind/tailwind4"
@@ -43,6 +44,7 @@ type group struct {
 	// isOptional says that the first class is there under a condition, and the others
 	// always.
 	isOptional bool
+	isPlain    bool // it is all in one class attribute
 }
 
 // key returns the words of the group, for looking it up.
@@ -100,7 +102,7 @@ func (t *contrary) look(c *checker, file, src string, lists []list) {
 func (c *checker) groups(src string, lists []list) (all []group) {
 	for _, l := range lists {
 		for _, words := range c.together(src, l) {
-			all = append(all, group{words: words, value: l.Value})
+			all = append(all, group{words: words, value: l.Value, isPlain: l.Kind == classfind.Attr})
 		}
 	}
 	return append(all, c.optional(src, lists)...)
@@ -181,7 +183,7 @@ func (c *checker) optional(src string, lists []list) (groups []group) {
 			continue
 		}
 		for _, w := range e.sometimes {
-			groups = append(groups, group{append([]classfind.Word{w}, always...), e.value, true})
+			groups = append(groups, group{words: append([]classfind.Word{w}, always...), value: e.value, isOptional: true})
 		}
 	}
 	return groups
@@ -253,7 +255,7 @@ func (g group) isMerged(src string, pos int) bool {
 
 // problems returns the problems in each file.
 func (t *contrary) problems(c *checker) (findings, error) {
-	groups, err := t.losses(c)
+	groups, err := t.losses(c, false)
 	if len(groups) == 0 || err != nil {
 		return nil, err
 	}
@@ -300,8 +302,66 @@ func (t *contrary) problems(c *checker) (findings, error) {
 // choose from.
 const mostLosses = 2
 
-// losses returns the groups with classes that have no effect.
-func (t *contrary) losses(c *checker) (map[string][]lost, error) {
+// lossesIn returns the classes in a text that have no effect, for an editor. Those that were
+// written before the ones that win are there too.
+func (t *contrary) lossesIn(c *checker, src string, lists []list) (all []intellisense.Problem, err error) {
+	groups, err := t.losses(c, true)
+	if len(groups) == 0 || err != nil {
+		return nil, err
+	}
+	known := map[int]bool{} // the places that have a problem
+	for _, g := range c.groups(src, lists) {
+		lost := groups[g.key()]
+		if len(lost) > mostLosses && !g.isPlain {
+			continue
+		}
+		for _, lost := range lost {
+			w := g.words[lost.place]
+			if known[w.Pos] || g.isMerged(src, w.Pos) {
+				continue
+			}
+			known[w.Pos] = true
+			p := intellisense.Problem{
+				Start: w.Pos, End: w.Pos + len(w.Text), Code: noEffect, HasNoEffect: true,
+				Message: strconv.Quote(w.Text) + " has no effect " + lost.reason(g.isOptional), Repairs: []intellisense.Repair{deleting(src, w)},
+			}
+			for _, class := range lost.by {
+				i := slices.IndexFunc(g.words, func(w classfind.Word) bool { return w.Text == class })
+				if i < 0 {
+					continue
+				}
+				winner := g.words[i]
+				p.Related = append(p.Related, intellisense.Note{Start: winner.Pos, End: winner.Pos + len(class), Message: strconv.Quote(class) + " wins"})
+				if len(lost.by) == 1 {
+					p.Repairs = append(p.Repairs, deleting(src, winner))
+				}
+			}
+			all = append(all, p)
+		}
+	}
+	return all, nil
+}
+
+// deleting is the repair that takes a class out of its list, with the space next to it.
+func deleting(src string, w classfind.Word) intellisense.Repair {
+	start, end := w.Pos, w.Pos+len(w.Text)
+	isSpace := func(i int) bool { return i >= 0 && i < len(src) && strings.IndexByte(" \t\r\n\f", src[i]) >= 0 }
+	switch {
+	case isSpace(start - 1):
+		for isSpace(start - 1) {
+			start--
+		}
+	case isSpace(end):
+		for isSpace(end) {
+			end++
+		}
+	}
+	return intellisense.Repair{Title: "Delete '" + w.Text + "'", Edits: []intellisense.Edit{{Start: start, End: end}}}
+}
+
+// losses returns the groups with classes that have no effect. Without isAll they are only
+// those that somebody would not expect, because they were written after the ones that win.
+func (t *contrary) losses(c *checker, isAll bool) (map[string][]lost, error) {
 	if len(t.names) == 0 {
 		return nil, nil
 	}
@@ -335,6 +395,14 @@ func (t *contrary) losses(c *checker) (map[string][]lost, error) {
 		words = slices.Compact(words)
 		var found []lost
 		replaced := merger.Explain(words...)
+		var left []string // the classes that others do not win against
+		if len(replaced) > 0 {
+			loses := map[string]bool{}
+			for _, r := range replaced {
+				loses[r.Class] = true
+			}
+			left = slices.DeleteFunc(slices.Clone(words), func(class string) bool { return loses[class] })
+		}
 		for _, r := range replaced {
 			if isOptional && r.Class != first {
 				continue
@@ -344,10 +412,10 @@ func (t *contrary) losses(c *checker) (map[string][]lost, error) {
 					return nil, err
 				}
 			}
-			isLater := isOptional || !slices.ContainsFunc(r.By, func(class string) bool { return place[class] > place[r.Class] })
+			isLater := isAll || isOptional || !slices.ContainsFunc(r.By, func(class string) bool { return place[class] > place[r.Class] })
 			// In [&.hidden]:hidden the class has a use of its own
 			isNamed := slices.ContainsFunc(words, func(class string) bool { return strings.Contains(class, "."+r.Class+"]") })
-			if (isLater || v.sets(r.Class, "display", "none")) && !isNamed && v.isLoss(r.Class, r.By) && !v.isUsed(r.Class, r.By, words, replaced) {
+			if (isLater || v.sets(r.Class, "display", "none")) && !isNamed && v.isLoss(r.Class, r.By) && !v.isUsed(r.Class, r.By, left) {
 				slices.SortFunc(r.By, func(a, b string) int { return place[a] - place[b] })
 				found = append(found, lost{place[r.Class], r.By})
 			}
@@ -422,12 +490,9 @@ func (v *values) isLoss(class string, by []string) bool {
 
 // isUsed reports whether a class that others win against has a variable that shows. With
 // "blur-sm filter-none hover:grayscale" the element is blurred while the mouse is on it,
-// because grayscale sets all of the filter again. The classes are in the order of the
-// stylesheet.
-func (v *values) isUsed(class string, by, classes []string, replaced []go4windmerge.Replaced) bool {
-	left := slices.DeleteFunc(slices.Clone(classes), func(c string) bool {
-		return slices.ContainsFunc(replaced, func(r go4windmerge.Replaced) bool { return r.Class == c })
-	})
+// because grayscale sets all of the filter again. left are the element's classes without all
+// those that others win against, in the order of the stylesheet.
+func (v *values) isUsed(class string, by, left []string) bool {
 	winner := slices.IndexFunc(left, func(c string) bool { return slices.Contains(by, c) })
 	for i, name := range left {
 		if i < winner && !v.classes[name].isImportant {

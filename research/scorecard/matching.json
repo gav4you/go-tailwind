@@ -358,10 +358,11 @@
 						{"name": "highlighting of `@theme` and the like", "has": "no"}
 					],
 					"full": "Suggestions; the CSS of a class; colors; problems; repairs; links to files; sorting; the CSS above a list",
-					"missing": "`go4wind check` finds problems, but not while somebody types",
-					"work": "large",
+					"missing": "`go4wind check` finds problems, but not while somebody types. `go4wind lsp` has the rest, but for the highlighting, which is a part of Tailwind's extension for Visual Studio Code and not of its server",
+					"work": "medium",
 					"how": "The list below, against its code",
-					"measured": "2026-12-28"
+					"waiting": {"have": 7, "pulls": [273]},
+					"measured": "2026-12-30"
 				},
 				{
 					"name": "In the browser",
@@ -396,10 +397,11 @@
 						{"name": "`candidatesToAst`", "has": "no"}
 					],
 					"full": "Each has its counterpart in Go",
-					"missing": "CSS of one class, its parts, and values of the theme",
+					"missing": "CSS of one class, its parts, and values of the theme. `tailwind4.Editor` has the CSS and the values",
 					"work": "small",
 					"how": "Count of the functions in `design-system.ts`",
-					"measured": "2026-12-29"
+					"waiting": {"have": 6, "pulls": [273]},
+					"measured": "2026-12-30"
 				}
 			]
 		},
