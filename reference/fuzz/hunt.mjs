@@ -78,6 +78,8 @@ const HUNTS = {
   slow: { title: 'Texts that take too long', pkg: 'go4wind', test: 'FuzzSlowTexts', minimize: '0x' },
   edits: { title: 'Files that change while go4wind runs', pkg: 'go4wind', test: 'FuzzEdits', minimize: '0x' },
   init: { title: 'Setting projects up: go4wind init', pkg: 'internal/cli', test: 'FuzzInit', minimize: '0x' },
+  editor: { title: 'What an editor shows: go4wind lsp', pkg: 'go4wind', test: 'FuzzEditor', minimize: '0x' },
+  assistant: { title: 'What an AI assistant hears: go4wind mcp', pkg: 'go4wind', test: 'FuzzAssistant', minimize: '0x' },
 }
 const ENOUGH = 3 // rounds with a difference: more would mostly show the same again
 
@@ -211,7 +213,8 @@ function fuzz(result, time) {
   if (ok || (!input && /^ +context deadline exceeded$/m.test(output))) return // Go says that at times when the time is over
   fs.writeFileSync(path.join(folder, `${result.name}.txt`), output)
   const found = output.slice(Math.max(0, output.indexOf('--- FAIL'))).slice(0, 5000)
-  if (!input) return result.differences.push({ different: 1, repeat: `go test -run ${test} ./${pkg}`, output: found })
+  // Go writes no file for one that the test begins with, and -fuzz can begin with more of them
+  if (!input) return result.differences.push({ different: 1, repeat: `go test -run '^$' -fuzz '^${test}$' -fuzztime 1x ./${pkg}`, output: found })
   const text = fs.readFileSync(path.join(root, pkg, input), 'utf8')
   result.differences.push({ different: 1, repeat: `go test -run ${test}/${path.basename(input)} ./${pkg}`, output: `${pkg}/${input}:\n${text}\n${found}` })
 }

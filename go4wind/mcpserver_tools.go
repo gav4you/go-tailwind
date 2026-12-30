@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"slices"
 	"strings"
-	"time"
 	"unicode/utf8"
 
 	"github.com/gav4you/go4wind/internal/classfind"
@@ -92,7 +91,7 @@ func (s *mcpServer) explain(a mcp.Arguments) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	c := s.checkedOf(p, 30*time.Second)
+	c := s.checkedOf(p, false)
 	var b strings.Builder
 	b.WriteString(about)
 	for i, class := range classes {
@@ -144,7 +143,7 @@ func classesIn(texts []string) (classes []string) {
 }
 
 // explainOne says what a class does.
-func (s *mcpServer) explainOne(p *editorProject, c *checkedProject, class string) string {
+func (s *mcpServer) explainOne(p *editorProject, c *askedProject, class string) string {
 	system := p.system
 	isExcluded := system.IsExcluded(class)
 	if rule := system.Rule(class); rule != "" && !isExcluded {
@@ -209,7 +208,7 @@ func shortened(rule string, longest int) string {
 }
 
 // together returns what is to say about classes on the same element.
-func (s *mcpServer) together(p *editorProject, c *checkedProject, classes []string) (all []string) {
+func (s *mcpServer) together(p *editorProject, c *askedProject, classes []string) (all []string) {
 	if len(classes) < 2 {
 		return nil
 	}
@@ -340,7 +339,7 @@ func (s *mcpServer) show(a mcp.Arguments) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	s.checkedOf(p, 30*time.Second)
+	s.checkedOf(p, false)
 	part := a.Text("about")
 	answer := p.system.About(part)
 	if answer == "" {
