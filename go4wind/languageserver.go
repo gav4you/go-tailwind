@@ -546,12 +546,14 @@ type editorDoc struct {
 	timer    *time.Timer                  // for the next look at its problems
 	problems []intellisense.Problem       // of the last look
 	looked   *lsp.Text                    // that they are in
+	sheets   map[string]string            // the texts that it was built with then, see openSheets, or nil
 	told     lsp.PublishDiagnosticsParams // what the editor knows of them
 	waiting  []func()                     // what is to be done after the next look
 	unsorted outOfOrder
 
 	project  *editorProject // that it belongs to, or nil
-	searched time.Time      // when that was found out: as projectSearch.searched then
+	searches int            // when that was found out: as projectSearch.searches then, or 0
+	isNew    bool           // it had no file then
 }
 
 func (s *editorServer) didOpen(p lsp.DidOpenParams) {
@@ -578,6 +580,9 @@ func (s *editorServer) didChange(p lsp.DidChangeParams) {
 	pause := lookPause
 	if d.isSheet() {
 		pause = lookPauseInSheet
+		if referenceRe.MatchString(old) != referenceRe.MatchString(d.text.Content) {
+			d.searches = 0 // it can have a project of its own now, or none any more
+		}
 	}
 	s.lookSoon(d, pause)
 }
@@ -602,11 +607,15 @@ func (s *editorServer) didClose(p lsp.DocumentParams) {
 		delete(s.docs, d.uri)
 		s.finder.drop(d)
 		s.tell("textDocument/publishDiagnostics", lsp.PublishDiagnosticsParams{URI: d.uri, Diagnostics: []lsp.Diagnostic{}})
+		s.lookAtSheetsWith(d)
 	}
 }
 
 func (s *editorServer) didSave(p lsp.DocumentParams) {
 	if d := s.docs[p.TextDocument.URI]; d != nil && d.file != "" {
+		if d.isNew {
+			d.searches = 0 // a project can name the file, now that it is there
+		}
 		s.filesChanged([]string{d.file})
 	}
 }

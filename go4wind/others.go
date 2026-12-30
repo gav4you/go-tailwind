@@ -34,6 +34,8 @@ type others struct {
 	have   []origin
 	isFor  func(file string) bool // for the page that find is at
 	unread []unread
+	// madeFrom are the files of the configs and the plugins that were read for this
+	madeFrom deps
 }
 
 // origin has classes from elsewhere.
@@ -81,7 +83,7 @@ func (ot *others) find() {
 	if ot.looked {
 		return
 	}
-	ot.looked = true
+	ot.looked, ot.madeFrom = true, deps{}
 	var configs []string
 	has3 := ot.version == 3
 	pages := map[string]bool{} // what they load, with its config
@@ -129,7 +131,7 @@ func (ot *others) find() {
 		ot.add(func() (*classcheck.Checker, error) { return ot.checker3("", nil) })
 	}
 	for _, file := range configs {
-		ot.add(func() (*classcheck.Checker, error) { return ot.checker3(file, os.ReadFile) })
+		ot.add(func() (*classcheck.Checker, error) { return ot.checker3(file, ot.madeFrom.read) })
 	}
 }
 
@@ -190,7 +192,10 @@ func (ot *others) checker4(css, dir string) (*classcheck.Checker, error) {
 			}
 			return sheet, nil
 		},
-		LoadModule: load,
+		LoadModule: func(r tailwind4.ModuleRequest) (tailwind4.Module, error) {
+			r.ReadFile = ot.madeFrom.read
+			return load(r)
+		},
 	})
 	if err != nil {
 		return nil, err
