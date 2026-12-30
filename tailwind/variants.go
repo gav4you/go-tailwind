@@ -36,6 +36,7 @@ type variantAPI struct {
 	formats     *[]fmtEntry
 	respectPref bool
 	args        *variantArgs
+	isShown     bool // for Editor.Selectors: an at-rule is a format too
 }
 
 func (a *variantAPI) prepareBackup() {
@@ -51,6 +52,10 @@ func (a *variantAPI) format(f string) {
 }
 
 func (a *variantAPI) wrap(w *Node) {
+	if a.isShown {
+		a.format("@" + w.Name + " " + w.Params + " { & }")
+		return
+	}
 	nodes := a.clone.Nodes
 	a.clone.RemoveAll()
 	w.Append(nodes...)

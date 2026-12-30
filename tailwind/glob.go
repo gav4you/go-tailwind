@@ -268,6 +268,39 @@ func GlobInfo(dir string, patterns []string) ([]FileInfo, error) {
 	return out, nil
 }
 
+// MatchGlobs returns a function that reports whether one of the globs, which are relative to
+// dir, matches a file. It takes the absolute path of the file, which does not have to be
+// there. Here a wildcard matches names that start with a dot too.
+func MatchGlobs(dir string, patterns []string) (func(file string) bool, error) {
+	var globs []*glob
+	for _, raw := range patterns {
+		for _, p := range expandBraces(literalBrackets(filepath.ToSlash(raw))) {
+			if braceRangeRe.MatchString(p) {
+				return nil, fmt.Errorf("pattern %q: a range such as {1..3} is not supported, write {1,2,3}", raw)
+			}
+			base, rest := globStart(dir, p)
+			g, err := newGlob(base, rest, true)
+			if err != nil {
+				return nil, fmt.Errorf("pattern %q: %w", raw, err)
+			}
+			globs = append(globs, g)
+		}
+	}
+	return func(file string) bool {
+		return slices.ContainsFunc(globs, func(g *glob) bool {
+			rest, ok := strings.CutPrefix(filepath.ToSlash(file), filepath.ToSlash(g.root))
+			if !ok {
+				return false
+			}
+			states := g.skipAny(1)
+			for name := range strings.SplitSeq(strings.Trim(rest, "/"), "/") {
+				states = g.step(states, name)
+			}
+			return g.matched(states)
+		})
+	}, nil
+}
+
 // isNegated reports whether a pattern leaves files out. "!(a|b)" doesn't: it is
 // a pattern of its own.
 func isNegated(p string) bool { return strings.HasPrefix(p, "!") && !strings.HasPrefix(p, "!(") }

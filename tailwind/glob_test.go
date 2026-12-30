@@ -275,6 +275,44 @@ func exists(name string) bool {
 	return err == nil
 }
 
+// TestMatchGlobs: the files don't have to be there.
+func TestMatchGlobs(t *testing.T) {
+	root := t.TempDir()
+	for _, c := range []struct{ globs, matches, others string }{
+		{"**/*.html", "a.html app/a.html app/b/a.html .app/a.html .a.html", "a.htm ../a.html"},
+		{"app/**", "app/a.html app/b/c/.d app", "apple/a.html a.html b/app/a.html"},
+		{"**/node_modules/** **/.git", "node_modules/a/b.css x/node_modules/b.css .git x/.git", "node_module/a.css .github .git/a"},
+		{"./app/{a,b}/*.html", "app/a/x.html app/b/x.html", "app/c/x.html app/a/x/y.html"},
+		{"../other/*.css app/a.css", "../other/a.css app/a.css", "other/a.css app/b.css"},
+		{"", "", "a.html"},
+	} {
+		globs := strings.Fields(c.globs)
+		for i, glob := range globs {
+			if i%2 == 1 { // with its whole path
+				globs[i] = filepath.Join(EscapeGlob(root), glob)
+			}
+		}
+		matches, err := MatchGlobs(root, globs)
+		if err != nil {
+			t.Errorf("%s: %v", c.globs, err)
+			continue
+		}
+		for _, name := range strings.Fields(c.matches) {
+			if !matches(filepath.Join(root, name)) {
+				t.Errorf("%s doesn't match %s", c.globs, name)
+			}
+		}
+		for _, name := range strings.Fields(c.others) {
+			if matches(filepath.Join(root, name)) {
+				t.Errorf("%s matches %s", c.globs, name)
+			}
+		}
+	}
+	if _, err := MatchGlobs(root, []string{"a/{1..3}/*.css"}); err == nil || !strings.Contains(err.Error(), `pattern "a/{1..3}/*.css": `) {
+		t.Errorf("got %v", err)
+	}
+}
+
 func TestGlobFilesErrors(t *testing.T) {
 	for _, p := range []string{"./{1..3}/*.tsx", strings.Repeat("a/", 64) + "*.tsx"} {
 		if files, err := GlobFiles(t.TempDir(), []string{p}); err == nil || len(files) > 0 {

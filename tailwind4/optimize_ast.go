@@ -16,6 +16,10 @@ type polyfills uint8
 const (
 	atPropertyPolyfill polyfills = 1 << iota
 	colorMixPolyfill
+
+	// withoutTracking is for CSS that is only shown: the variables of the theme in it do
+	// not count as used.
+	withoutTracking
 )
 
 // declarationsIn are declarations by the list that holds them, in the order
@@ -182,7 +186,7 @@ func (o *optimizer) transformDeclaration(n *node, parent *[]*node, context conte
 				}
 				o.dependents[used].set(n.property, struct{}{})
 			}
-		} else {
+		} else if o.polyfills&withoutTracking == 0 {
 			o.ds.trackUsedVariables(n.value)
 		}
 	}

@@ -117,6 +117,9 @@ func (z *Canonicalizer) byVariants(classes []string) (groups orderedMap[string, 
 			}
 			c.variants, c.important = nil, false
 			utility = z.ds.printCandidate(&c)
+			if !z.utility(utility).valid { // it only reads as one, such as `text-nope`
+				utility, variants = class, "?"
+			}
 		}
 		names, _ := groups.get(variants)
 		if !slices.Contains(names, utility) {

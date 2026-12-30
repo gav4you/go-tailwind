@@ -797,7 +797,19 @@ func (z *Canonicalizer) allKnown() *knownUtilities {
 	}
 	k := &knownUtilities{bySignature: map[string][]string{}, byProperty: map[int][]int{}}
 	z.known = k
+
+	// There are more than 20,000 of them. What they are made of takes 100 MB, and nobody
+	// asks for most of it again
+	parsed, compiled := z.ds.parsed, z.ds.compiled
+	z.ds.parsed, z.ds.compiled = map[string][]*candidate{}, map[compiledKey][]compiledRule{}
+	defer func() { z.ds.parsed, z.ds.compiled = parsed, compiled }()
+	const most = 1000
+
 	add := func(name string) {
+		if len(z.ds.parsed) > most {
+			clear(z.ds.parsed)
+			clear(z.ds.compiled)
+		}
 		s := z.utility(name)
 		if !s.valid {
 			return
