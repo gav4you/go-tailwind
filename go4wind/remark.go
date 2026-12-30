@@ -11,6 +11,7 @@ import (
 
 	"github.com/gav4you/go4wind/internal/filekind"
 	"github.com/gav4you/go4wind/internal/lazyregexp"
+	"github.com/gav4you/go4wind/internal/workers"
 	"github.com/gav4you/go4wind/tailwind4"
 	"github.com/gav4you/go4wind/tailwind4/scanner"
 )
@@ -137,7 +138,7 @@ func together(files []*fileNames) []string {
 // says yes to.
 func namesIn(files []string, use func(file string, text []byte) bool) []*fileNames {
 	found := make([]*fileNames, len(files))
-	parallel(len(files), func(i int) {
+	workers.Each(len(files), func(i int) {
 		if text, err := os.ReadFile(files[i]); err == nil && use(files[i], text) {
 			guard(func() error {
 				found[i] = &fileNames{files[i], scanner.Extract(text, extension(files[i]))}

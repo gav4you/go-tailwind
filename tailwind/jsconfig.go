@@ -442,7 +442,7 @@ func (r *jsRun) load(abs, shown string, src []byte, byNode bool) *jsModule {
 	m.saysES = r.reader != nil && jsmodule.SaysES(src)
 	m.babel = bytes.Contains(src, []byte("import.meta"))
 	m.strictFile = f.Strict || !byNode || m.isES
-	m.scope, m.where, m.sites = m.fileScope(), make([]jsWhere, f.Numbers+1), make([]jsSite, f.Calls+1)
+	m.scope, m.where, m.sites = m.fileScope(), make([]jsWhere, f.Numbers), make([]jsSite, f.Calls)
 	if byNode && !m.isES {
 		m.scope.call.this = exports
 	}

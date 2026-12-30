@@ -312,7 +312,7 @@ func (s *stylesheet) runPlugin(i int, p configPlugin, config *resolvedConfig, pl
 			defer catch(&err)
 		}
 		a := tailwind.NewPluginAPI(api.functions(), defaults().colors, warn)
-		a.SetPlaces(places)
+		tailwind.SetPlaces(a, places)
 		p.Handler(a)
 		return nil
 	}()

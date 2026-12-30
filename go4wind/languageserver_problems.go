@@ -350,12 +350,23 @@ func (s *editorServer) actionsIn(d *editorDoc, p lsp.CodeActionParams) []lsp.Cod
 		if lists := s.unsorted(d); len(lists) > 0 {
 			var all []intellisense.Edit
 			for _, l := range lists {
-				one := intellisense.Edit{Start: l.start, End: l.end, Text: l.text}
-				if all = append(all, one); wants(sortOne) && isHere(l.start, l.end) {
-					add("Sort the class names", sortOne, []intellisense.Edit{one})
+				one := []intellisense.Edit{{Start: l.start, End: l.end, Text: l.text}}
+				if l.space.end > 0 {
+					one = []intellisense.Edit{{Start: l.space.start, End: l.space.end, Text: l.space.text}, one[0]}
+				}
+				all = append(all, one...)
+				if !wants(sortOne) || !isHere(l.start, l.end) {
+					continue
+				}
+				if slices.Equal(l.names, l.sorted) {
+					add("Wrap the class names", sortOne, one)
+				} else {
+					add("Sort the class names", sortOne, one)
 				}
 			}
-			if wants(sortAll) {
+			if wants(sortAll) && s.so.Wrap > 0 {
+				add("Sort and wrap all class names", sortAll, all)
+			} else if wants(sortAll) {
 				add("Sort all class names", sortAll, all)
 			}
 		}
@@ -404,6 +415,7 @@ func (s *editorServer) unsorted(d *editorDoc) []sorting {
 	}
 	if d.unsorted.text != d.text || d.unsorted.by != p.sorter {
 		d.unsorted = outOfOrder{text: d.text, by: p.sorter}
+		p.sorter.Wrap = s.so.Wrap
 		if name := s.document(d).Name; isWritten(name, []byte(d.text.Content)) {
 			var err error
 			d.unsorted.lists, err = p.sorter.lists(filepath.ToSlash(name), d.text.Content)

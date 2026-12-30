@@ -22,6 +22,15 @@ The same goes for class names that daisyUI 5 dropped:
     views/form.templ:5:23: "input-bordered" is not in daisyUI 5, where "input" has a border without it
     views/form.templ:9:19: "card-compact" is not in daisyUI 5; did you mean "card-sm"?
 
+Tailwind puts what is in the brackets into the CSS as it is, also when no browser can read it. Such a class is in the stylesheet and does nothing, so the check names it:
+
+    views/home.templ:4:15: "h-[100vh-4rem]" has a value that browsers ignore, because they only calculate in calc(); did you mean "h-[calc(100vh-4rem)]"?
+    views/home.templ:4:30: "w-[500]" has a value that browsers ignore, because 500 has no unit; did you mean "w-[500px]"?
+    views/home.templ:5:14: "font-(--font-heading)" has a value that browsers ignore, because Tailwind takes it for a weight, and the variable holds the names of fonts; did you mean "font-(family-name:--font-heading)"?
+    views/home.templ:6:15: "transition-[opacity_transform]" has a value that browsers ignore, because the names need a comma between them; did you mean "transition-[opacity,transform]"?
+
+It only does that when nothing else can be meant. A value that it doesn't know can be a new one, so it says nothing about that. React Native takes numbers without a unit, and the check leaves them alone in files that import it.
+
 Often the class is right and the stylesheet lacks what it needs, because a component was copied without its colors or plugins. Then it says what is missing:
 
     views/card.templ:4:15: unknown class "bg-muted": the theme has no color "muted"
@@ -39,6 +48,12 @@ With Tailwind 3 a color only takes an opacity when the config says where it goes
     views/button.templ:4:15: "bg-brand/90" has no CSS, because its color is "var(--brand)", without <alpha-value>; did you mean "bg-brand"?
 
 If the variable holds a color, write `color-mix(in srgb, var(--brand) calc(<alpha-value> * 100%), transparent)` in the config. If it holds only the numbers, such as `16 185 129`, write `rgb(var(--brand) / <alpha-value>)`.
+
+A property in brackets takes no opacity at all with Tailwind 3. Only Tailwind 4 has CSS for `[color:red]/50`:
+
+    views/button.templ:7:15: "[color:red]/50" has no CSS, because Tailwind 3 takes no / after a property in brackets; did you mean "[color:red]"?
+
+Write `text-[red]/50` there, or put the opacity into the value, as in `[color:rgb(255_0_0/0.5)]`.
 
 When there are more than 20 problems, the last lines say what most of them have in common:
 
@@ -154,6 +169,8 @@ With Tailwind 3 a tap on the list item did what the mouse does. Tailwind 4 has `
 @custom-variant hover (&:hover);
 ```
 
+The check can't say which element makes a page wider than a phone, because that depends on how wide the texts are. From version 1.2 on, [the live preview](go.md#serve-it-from-a-go-web-app) says so in the page.
+
 Who works with the keyboard has to see where on the page it is. Browsers draw an outline for that, and `focus:outline-none` takes it away:
 
 ```templ
@@ -210,6 +227,8 @@ func TestClasses(t *testing.T) {
 }
 ```
 
+Each release of `go4wind` knows more mistakes than the one before. So after an update this test can fail for pages that nobody has changed. The [changelog](../CHANGELOG.md) says what is new.
+
 **In a workflow on GitHub** the command also shows each problem at its line in the pull request, ten at most. There is nothing to set up: [this is a workflow](go.md#in-a-dockerfile-or-a-github-workflow) with it. In a Go file the action `setup-go` does that. The command takes less than a quarter of a second for half of all projects, so it can also run before each commit, as a hook of git.
 
 It looks at class attributes, at the arguments of class helpers such as `templ.KV`, `clsx` and `cn`, at variables and fields named for classes, such as `rowClass` or `cls`, at what follows the attribute's name in code, as in `SetAttr("class", "…")`, and at other strings that are plainly lists of classes. templ, Go, HTML, JSX, Vue and Svelte files all work.
@@ -252,7 +271,7 @@ The checker follows the values through variables, function calls, structs and ma
 The checker leaves out what it can't be sure of:
 
 - names that can be your own, such as `"tab-" + n`;
-- tests, examples, emails and files that nothing in the app uses;
+- tests, examples, emails and files that nothing in the app uses. A Go package is used when another one imports it or, from version 1.2 on, when a line such as `//go:generate go tool goweb build ./page` builds it;
 - all pages that no pattern matches, if the project has several stylesheets that load Tailwind;
 - pages that can also be in a file that a build writes and git ignores, such as `home_templ.go` or a bundled script, if a pattern is for such files.
 

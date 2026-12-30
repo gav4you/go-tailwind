@@ -506,6 +506,22 @@ templ Home() {
 			t.Errorf("Imports(%q) = %v", folder, got)
 		}
 	}
+	project.Add("web/web.go", `package web
+
+//go:generate go tool goweb build --out static ./page ../shop/cart
+//go:generate go tool goweb build ./all/...
+//go:generate templ generate ./views
+// go:generate go tool goweb build ./later
+
+const about = "//go:generate go tool goweb build ./text"`)
+	for folder, want := range map[string]bool{
+		"web/page": true, "shop/cart": true, "web/all": true, "web/all/a/b": true,
+		"page": false, "web/page/a": false, "web/allin": false, "web/static": false, "web/views": false, "web/later": false, "web/text": false, "web": false,
+	} {
+		if got := project.Builds(folder); got != want {
+			t.Errorf("Builds(%q) = %v", folder, got)
+		}
+	}
 	names := project.Named(func(file string) bool { return file == "views/home.templ" })
 	for name, want := range map[string]bool{
 		"menu.js": true, "toast": true, "a.js": true, "b.js": true, "home.html": true, "app.css": true, "components": true, "old.js": false, "vue": false, "views": false,

@@ -69,7 +69,7 @@ The projects in `testdata/config/` were written for this project. Their `expecte
 
 ## testdata/class-order/
 
-`tailwind3.json.gz` holds random lists of class names, with the order that npm tailwindcss 3.4.19 gives them (`reference/make-order-fixtures.cjs`). `files.json.gz` holds random files written for this project, and what npm prettier 3.10.3 with prettier-plugin-tailwindcss 0.8.1 makes of them (`reference/make-prettier-fixtures.mjs`). Both are MIT, and the files have none of their code.
+`tailwind3.json.gz` holds random lists of class names, with the order that npm tailwindcss 3.4.19 gives them (`reference/make-order-fixtures.cjs`). `files.json.gz` holds random files written for this project, and what npm prettier 3.10.3 with prettier-plugin-tailwindcss 0.8.1 makes of them (`reference/make-prettier-fixtures.mjs`). `lines.json.gz` holds more such files, and what npm eslint 10.17.0 with eslint-plugin-better-tailwindcss 4.12.0 makes of them (`reference/tailwind4/make-line-fixtures.mjs`). All of these are MIT, and the files have none of their code.
 
 ## testdata/editors.json.gz, testdata/calc.json.gz
 

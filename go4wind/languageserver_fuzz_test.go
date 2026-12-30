@@ -444,7 +444,7 @@ func (p *changingProject) page(name string) string {
 // start starts a language server.
 func (s *editorSession) start() (c *editorClient, server *editorServer) {
 	c = connectEditorTo(s.t, s.dir, map[string]json.RawMessage{"tailwindCSS": json.RawMessage(s.settings)}, func(in io.Reader, out io.Writer) error {
-		server = newEditorServer(Options{}, CheckOptions{}, in, out)
+		server = newEditorServer(Options{}, CheckOptions{}, SortOptions{}, in, out)
 		return server.run()
 	})
 	s.t.Cleanup(c.stop)

@@ -39,7 +39,7 @@ func TestEmptyInput(t *testing.T) {
 // they say what to do, the stylesheet has classes once that is done.
 func TestNoClasses(t *testing.T) {
 	const (
-		page   = `<p class="flex p-4 mt-2 gap-1"></p>`
+		page   = `<p class="flex p-4 mt-2 w-[32rem]"></p>`
 		for3   = "@tailwind components; @tailwind utilities; @layer components { .btn { color: red } }"
 		for4   = "@import 'tailwindcss'; .btn { color: red }"
 		starts = "They start in the folder where the build runs, so run it in "

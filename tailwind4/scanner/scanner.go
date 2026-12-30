@@ -11,13 +11,11 @@ import (
 	"iter"
 	"maps"
 	"os"
-	"runtime"
 	"slices"
-	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/gav4you/go4wind/internal/jsmodule"
+	"github.com/gav4you/go4wind/internal/workers"
 	"github.com/gav4you/go4wind/tailwind4"
 )
 
@@ -130,18 +128,7 @@ func (s *Scanner) Files() []string { return slices.Sorted(maps.Keys(s.files)) }
 func (s *Scanner) Scan() []string {
 	paths := s.walk.find()
 	versions := make([]version, len(paths))
-	var next atomic.Int64
-	var workers sync.WaitGroup
-	for range min(runtime.GOMAXPROCS(0), len(paths)) {
-		workers.Add(1)
-		go func() {
-			defer workers.Done()
-			for i := int(next.Add(1)) - 1; i < len(paths); i = int(next.Add(1)) - 1 {
-				versions[i] = s.read(paths[i], s.files[paths[i]])
-			}
-		}()
-	}
-	workers.Wait()
+	workers.Each(len(paths), func(i int) { versions[i] = s.read(paths[i], s.files[paths[i]]) })
 
 	s.files = make(map[string]version, len(paths))
 	for i, path := range paths {

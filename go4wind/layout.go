@@ -112,19 +112,26 @@ func (c *checker) layout(names map[string]bool, about topic) (*layout, error) {
 
 // readWhole is read for a stylesheet that several rules need.
 func (l *layout) readWhole(c *checker, css string) error {
+	nodes, err := c.tree(css)
+	if err == nil {
+		l.readNodes(nodes, at{to: math.Inf(1), depth: 1})
+	}
+	return err
+}
+
+// tree is nodesOf for a stylesheet that several rules need.
+func (c *checker) tree(css string) (nodes []*tailwind4.TreeNode, err error) {
 	nodes, ok := c.trees[css]
 	if !ok {
-		var err error
 		if nodes, err = nodesOf(css); err != nil {
-			return err
+			return nil, err
 		}
 		if c.trees == nil {
 			c.trees = map[string][]*tailwind4.TreeNode{}
 		}
 		c.trees[css] = nodes
 	}
-	l.readNodes(nodes, at{to: math.Inf(1), depth: 1})
-	return nil
+	return nodes, nil
 }
 
 // addAll adds what there is to know about the layout in the whole project: the rules for
@@ -132,9 +139,7 @@ func (l *layout) readWhole(c *checker, css string) error {
 // loads.
 func (l *layout) addAll(c *checker) error {
 	if c.missing.build() {
-		if err := l.readWhole(c, c.missing.sheet); err != nil {
-			return err
-		}
+		_ = l.readWhole(c, c.missing.sheet) // when it can't be read, it is as if there was none
 	}
 	if c.styles == nil {
 		if err := c.readStyles(); err != nil {
@@ -206,25 +211,14 @@ func (in at) with(s setting) setting {
 // nodesOf returns the rules of a finished stylesheet. Both versions of Tailwind have CSS that nothing can
 // read for a few class names that nobody means, such as [a(b:c]. Those rules are left out.
 func nodesOf(css string) ([]*tailwind4.TreeNode, error) {
-	nodes, err := parsed(css)
+	nodes, err := tailwind4.ParseNodes(css)
 	if err == nil {
 		return nodes, nil
 	}
-	if nodes, err := parsed(readable(css)); err == nil {
+	if nodes, err := tailwind4.ParseNodes(readable(css)); err == nil {
 		return nodes, nil
 	}
 	return nil, err
-}
-
-func parsed(css string) ([]*tailwind4.TreeNode, error) {
-	sheet, err := tailwind4.Compile("@theme{}"+css, tailwind4.Options{}) // without a theme it has no tree
-	if err != nil {
-		return nil, err
-	}
-	if _, err := sheet.Build(nil); err != nil {
-		return nil, err
-	}
-	return sheet.Tree().Nodes, nil
 }
 
 // readable returns a finished stylesheet without the rules that can't be read. What Tailwind writes ends a
@@ -254,7 +248,7 @@ func readable(css string) string {
 }
 
 func canRead(css string) bool {
-	_, err := parsed(css)
+	_, err := tailwind4.ParseNodes(css)
 	return err == nil
 }
 

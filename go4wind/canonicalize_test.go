@@ -53,6 +53,7 @@ func TestCanonicalizeFiles(t *testing.T) {
 		{"a condition in between", "a.html", `<p class="mt-2 {{ if .A }}mb-2{{ end }}">`, `<p class="mt-2 {{ if .A }}mb-2{{ end }}">`},
 		{"a condition after a name that stays", "a.html", `<p class="mt-2 {{ if .A }}flex-grow{{ end }}">`, `<p class="mt-2 {{ if .A }}grow{{ end }}">`},
 		{"a condition around both", "a.html", `<p class="{{ if .A }}flex-grow flex-shrink{{ end }}">`, `<p class="{{ if .A }}grow shrink{{ end }}">`},
+		{"a condition in Laravel", "a.html", `<p class="mt-2 h-4 @if($on !== null) mb-2 @endif">`, `<p class="mt-2 h-4 @if($on !== null) mb-2 @endif">`},
 		{"a name that is known at run time", "a.html", `<p class="w-4 h-4 bg-{{ .Color }}">`, `<p class="w-4 h-4 bg-{{ .Color }}">`},
 
 		{"a rule of the project", "a.html", `<p class="decoration-clone own flex-shrink">`, `<p class="decoration-clone own shrink">`},

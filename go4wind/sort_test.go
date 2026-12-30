@@ -136,6 +136,12 @@ func TestSortText(t *testing.T) {
 		{"Alpine", "a.html", `<p :class="{'p-4 flex': on}" x-transition:enter="p-4 flex">`, `<p :class="{'flex p-4': on}" x-transition:enter="flex p-4">`},
 		{"Svelte", "a.svelte", `<p class="p-4 flex {on ? 'p-4 flex' : 'sm:p-2 p-1'} p-4 flex" class:flex={on}>`, `<p class="flex p-4 {on ? 'flex p-4' : 'p-1 sm:p-2'} flex p-4" class:flex={on}>`},
 		{"Astro", "a.astro", `<p class:list={["p-4 flex", { "sm:p-2 p-1": on }]}>`, `<p class:list={["flex p-4", { "p-1 sm:p-2": on }]}>`},
+		{"Laravel and Razor", "a.html", `<p class="p-4 @if($on == 1) flex @else grid @endif"><p class="p-4 @(On ? "flex" : "grid")"><p class="p-4 flex">`, `<p class="p-4 @if($on == 1) flex @else grid @endif"><p class="p-4 @(On ? "flex" : "grid")"><p class="flex p-4">`},
+		{"other delimiters in Go", "a.html", `<p class="p-4 [[if .On]] flex [[end]]"><p class="p-4 <<if .On>> flex <<end>>">`, `<p class="p-4 [[if .On]] flex [[end]]"><p class="p-4 <<if .On>> flex <<end>>">`},
+		{"a space in brackets", "a.html", `<p class="p-4 w-[calc(1rem + 2px)] flex">`, `<p class="p-4 w-[calc(1rem + 2px)] flex">`},
+		{"Elixir", "a.heex", `<p class={"p-4 flex #{if(@on, do: "p-2", else: "p-3")} p-4 flex"}>`, `<p class={"flex p-4 #{if(@on, do: "p-2", else: "p-3")} flex p-4"}>`},
+		{"Python", "a.py", "a = b.split('<p class=\"p-4 flex')[1:] if c in d else e(d)\nf = \"p-4 flex\"", "a = b.split('<p class=\"p-4 flex')[1:] if c in d else e(d)\nf = \"flex p-4\""},
+		{"PHP", "a.php", `$class = 'p-4 flex text-' . $color . ' sm:p-2 p-1'; f(['class' => ($on ? 'p-4 flex text-' : 'p-4 flex') . $color])`, `$class = 'flex p-4 text-' . $color . ' p-1 sm:p-2'; f(['class' => ($on ? 'p-4 flex text-' : 'flex p-4') . $color])`},
 		{"a function", "a.js", "a(`p-4 flex ${b} sm:p-2 p-1`, 'p-4 flex')", "a(`flex p-4 ${b} p-1 sm:p-2`, 'flex p-4')"},
 		{"an assignment", "a.js", `a.className="p-4 flex " + b; a.className = "p-4 flex "`, `a.className="flex p-4 " + b; a.className = "flex p-4 "`},
 		{"a selector", "a.js", `a.querySelector(".p-4 .flex")`, `a.querySelector(".p-4 .flex")`},
@@ -153,6 +159,22 @@ func TestSortText(t *testing.T) {
 					t.Errorf("got  %s\nwant %s", got, c.after)
 				}
 			})
+		}
+	}
+}
+
+func TestIsPiece(t *testing.T) {
+	for _, word := range strings.Fields(`flex -mt-2 p-1.5! ... … w-1/2 bg-red-500/50 @container @container/main @sm:flex @max-[20rem]/a:hidden *:p-2 [&>a]:p-2
+		[@media(any-hover:hover){&:hover}]:m-2 bg-(--a) before:content-['('] after:content-["]"] [&_svg:not([class*='size-'])]:size-4 before:content-[\'x\']
+		event=Weekly+Click ~p-2/4 größe $reset flex, [[.Class]]`) {
+		if isPiece(word) {
+			t.Errorf("%s is a piece", word)
+		}
+	}
+	for _, word := range strings.Fields(`{if { } )} ) "a", 'text-sm ' == ? - | [ ] text- sm:grid-cols- @if($on) @if($on @( @else @endif @Model.Class [[if <<if .On>> <c:if #{if(@on, h-[calc(100vh
+		1rem)] bg-[url('/a b.png')] cn('flex p-4'.$c.'`) {
+		if !isPiece(word) {
+			t.Errorf("%s is no piece", word)
 		}
 	}
 }
@@ -175,6 +197,8 @@ func TestSortKeeps(t *testing.T) {
 		{"an element in a script", ``, "a.js", `a.className = "px-2 p-4 flex"; a.setAttribute("class", "px-2 p-4 flex"); card({ className: "px-2 p-4 flex" })`, `1:93: px-2 p-4 flex stays as it is, because "px-2" and "p-4" are for the same, and the last one can win here`},
 		{"gomponents", ``, "a.go", `import . "maragu.dev/gomponents/html"; Div(Class("px-2 p-4 flex"), h.Class("px-2 p-4 flex "+c), Class("a "+Merge("px-2 p-4 flex")))`, `1:115: px-2 p-4 flex stays as it is, because "px-2" and "p-4" are for the same, and the last one can win here`},
 		{"another function", ``, "a.go", `Div(Class("px-2 p-4 flex"))`, `1:12: px-2 p-4 flex stays as it is, because "px-2" and "p-4" are for the same, and the last one can win here`},
+		{"code in the list", ``, "a.html", `<p class="p-4 @if($on) flex @endif b"><p class="flex p-4 @if($on) px-8 @endif">`, `1:11: p-4 @if($on) flex @endif b stays as it is, because "@if($on)" is no class name`},
+		{"a space in a name", ``, "a.html", `<p class="p-4 w-[calc(1rem + 2px)] flex"><p class="flex w-[calc(1rem + 2px)] p-4">`, `1:11: p-4 w-[calc(1rem + 2px)] flex stays as it is, because "w-[calc(1rem" is no class name`},
 	} {
 		for version, css := range loads {
 			t.Run(fmt.Sprint(c.name, " ", version), func(t *testing.T) {
