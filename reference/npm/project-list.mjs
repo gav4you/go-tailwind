@@ -11,6 +11,7 @@ export const projects = {
     folder: 'open-webui/open-webui',
     manager: 'npm',
     apps: [{ name: 'app', dir: '.', build: 'node --max-old-space-size=12288 node_modules/vite/bin/vite.js build', out: 'build', caches: ['.svelte-kit/output'] }],
+    css: [{ name: 'app', dir: '.', file: 'src/tailwind.css', edit: 'src/lib/components/AddConnectionModal.svelte' }],
   },
   // React Router with Vite 7 and Tailwind 3, and documentation in Next.js with Tailwind 4
   documenso: {
@@ -23,6 +24,10 @@ export const projects = {
     apps: [
       { name: 'remix', dir: 'apps/remix', build: 'NODE_ENV=production npx react-router build', out: 'build' },
       { name: 'docs', dir: 'apps/docs', build: 'npx next build', out: '.next/static', caches: ['.next'] },
+    ],
+    css: [
+      { name: 'remix', dir: 'apps/remix', file: '../../packages/ui/styles/theme.css', config: 'tailwind.config.ts', edit: 'app/components/general/admin-details.tsx', major: 3 },
+      { name: 'docs', dir: 'apps/docs', file: 'src/app/global.css', edit: 'src/app/layout.tsx', major: 4 },
     ],
   },
   // SvelteKit with Vite and the plugin for it
@@ -57,6 +62,7 @@ export const projects = {
     packages: ['package.json', 'packages/admin/admin-bundler/package.json', 'packages/design-system/ui-preset/package.json', 'packages/design-system/ui/package.json'],
     prepare: [["yarn turbo run build --filter='@medusajs/dashboard^...'"]],
     apps: [{ name: 'dashboard', dir: 'packages/admin/dashboard', build: 'yarn build:vite', out: 'dist-vite' }],
+    css: [{ name: 'dashboard', dir: 'packages/admin/dashboard', file: 'src/index.css', edit: 'src/components/common/action-menu/action-menu.tsx' }],
   },
   // Its documentation: Next.js with webpack and Tailwind 3
   'medusa-docs': {
@@ -70,6 +76,7 @@ export const projects = {
       { name: 'book', dir: 'apps/book', build: 'yarn build', out: '.next/static', caches: ['.next'] },
       { name: 'ui', dir: 'apps/ui', build: 'yarn build', out: '.next/static', caches: ['.next'] },
     ],
+    css: [{ name: 'book', dir: 'apps/book', file: 'app/globals.css', config: 'tailwind.config.js', edit: 'app/layout.tsx' }],
   },
   // Next.js with Turbopack
   'shadcn-ui': {
@@ -103,12 +110,13 @@ export const projects = {
       ['pnpm run content:build:core', 'apps/www'],
     ],
     apps: [
-      { name: 'studio', dir: 'apps/studio', build: 'NODE_OPTIONS="$NODE_OPTIONS --max-old-space-size=10240" npx vite build --mode production', out: 'dist' },
+      { name: 'studio', dir: 'apps/studio', build: 'NODE_OPTIONS="$NODE_OPTIONS --max-old-space-size=10240" npx vite build --mode production', out: '.output/public' },
       { name: 'design-system', dir: 'apps/design-system', build: 'npx velite build --strict && npx next build --turbopack', out: '.next/static', caches: ['.next'] },
       { name: 'ui-library', dir: 'apps/ui-library', build: 'npx velite build --strict && npx next build --turbopack', out: '.next/static', caches: ['.next'] },
       { name: 'learn', dir: 'apps/learn', build: 'npx velite build --strict && npx next build --turbopack', out: '.next/static', caches: ['.next'] },
       { name: 'www', dir: 'apps/www', build: 'npx next build --webpack', out: '.next/static', caches: ['.next'] },
     ],
+    css: [{ name: 'studio', dir: 'apps/studio', file: 'styles/globals.css', edit: 'routes/__root.tsx' }, { name: 'www', dir: 'apps/www', file: 'styles/globals.css', edit: 'app/layout.tsx' }],
   },
   // Next.js with Turbopack, and a package of components with its own PostCSS plugins
   // Its install asks turbo to run Prisma, which gets its programs from the network. Where that needs
