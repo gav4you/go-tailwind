@@ -41,6 +41,7 @@ func TestInBrowser(t *testing.T) {
 			{"texts", randomPages.compareTexts},
 			{"mouse", randomPages.compareMouse},
 			{"keyboard", randomPages.compareKeyboard},
+			{"values", randomPages.compareValues},
 		} {
 			if about.name == "own" && version == 3 {
 				continue // there the project's rules don't win because of a layer
@@ -92,7 +93,7 @@ func (r randomPages) project(t *testing.T, pages []markup) Options {
 	files := map[string]string{"in.css": `@import "tailwindcss" source(none); @source "./pages";` + "\n" + r.css}
 	if r.version == 3 {
 		files = map[string]string{
-			"in.css":             "@tailwind base; @tailwind components; @tailwind utilities;",
+			"in.css":             "@tailwind base; @tailwind components; @tailwind utilities;\n" + r.css,
 			"tailwind.config.js": "module.exports = { content: ['./pages/*.html'], future: { hoverOnlyWhenSupported: true } }",
 		}
 	}

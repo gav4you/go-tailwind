@@ -111,19 +111,26 @@ func (c *checker) layout(names map[string]bool, about topic) (*layout, error) {
 
 // readWhole is read for a stylesheet that several rules need.
 func (l *layout) readWhole(c *checker, css string) error {
+	nodes, err := c.tree(css)
+	if err == nil {
+		l.readNodes(nodes, at{to: math.Inf(1), depth: 1})
+	}
+	return err
+}
+
+// tree is nodesOf for a stylesheet that several rules need.
+func (c *checker) tree(css string) (nodes []*tailwind4.TreeNode, err error) {
 	nodes, ok := c.trees[css]
 	if !ok {
-		var err error
 		if nodes, err = nodesOf(css); err != nil {
-			return err
+			return nil, err
 		}
 		if c.trees == nil {
 			c.trees = map[string][]*tailwind4.TreeNode{}
 		}
 		c.trees[css] = nodes
 	}
-	l.readNodes(nodes, at{to: math.Inf(1), depth: 1})
-	return nil
+	return nodes, nil
 }
 
 // addAll adds what there is to know about the layout in the whole project: the rules for

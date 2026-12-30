@@ -120,6 +120,10 @@ type CheckResult struct {
 // when the theme lacks the colour, when the class is from a plugin that is not
 // loaded, or when only a config has it that Tailwind 4 does not read.
 //
+// A class with a value that no browser can read is reported as well, because Tailwind
+// puts it into the CSS as it is: w-[500], which lacks its unit, or h-[100vh-4rem], which
+// needs a calc(). That is only for values that can be nothing but a mistake.
+//
 // It also says why a class that exists is not in the stylesheet of a build with
 // these options:
 //
@@ -210,6 +214,7 @@ func Check(o Options, co CheckOptions) (res CheckResult, err error) {
 		return res, err
 	}
 	c.others = &others{missing: c.missing}
+	c.mistakes = map[string]*mistake{}
 	c.contrary = contrary{files: map[string][]string{}, names: map[string]bool{}, seen: map[string]bool{}}
 	c.fields = fields{names: map[string]bool{}, seen: map[string]bool{}}
 	c.cuts = cuts{names: map[string]bool{}, seen: map[placed]bool{}, inFiles: inFiles{}}
@@ -405,7 +410,7 @@ func (b *Builder) checker3(co CheckOptions) (c *checker, files []string, err err
 	own.add(classfind.Styles{Classes: append(slices.Clone(b.cfg.Safelist), b.cfg.Blocklist...)})
 	engine := tailwind.NewBuilder(b.cfg, "@tailwind components; @tailwind utilities;", tailwind.Options{})
 	c = &checker{
-		Checker: classcheck.Tailwind3(b.cfg, own.has), strict: co.Strict, separator: b.cfg.Separator, build: engine.Build, plugins: b.cfgPath,
+		Checker: classcheck.Tailwind3(b.cfg, own.has), strict: co.Strict, separator: b.cfg.Separator, build: engine.Build, buildOnly: engine.Build, plugins: b.cfgPath,
 		missing: b.newMissing(3, own, scanned, b.input, b.config), sheet: sheet,
 	}
 	c.missing.content = b.cfg.Content
@@ -476,7 +481,7 @@ func (b *Builder) checker4(co CheckOptions) (c *checker, files []string, err err
 	}
 	own.names["not-prose"] = true // the typography plugin looks for it without the prefix
 	c = &checker{
-		Checker: classcheck.Tailwind4(compiled, own.has), strict: co.Strict, separator: ":", build: compiled.Build, plugins: b.o.Input,
+		Checker: classcheck.Tailwind4(compiled, own.has), strict: co.Strict, separator: ":", build: compiled.Build, buildOnly: compiled.BuildOnly, plugins: b.o.Input,
 		missing: b.newMissing(4, own, scanned, b.input),
 	}
 	c.missing.sources, _ = b.inGo.sources(scanner.Sources(compiled, b.o.Dir))
@@ -518,8 +523,9 @@ type checker struct {
 	*classcheck.Checker
 	strict    bool
 	separator string
-	build     func(classes []string) (string, error) // their CSS
-	plugins   string                                 // the file that says which plugins there are, or ""
+	build     func(classes []string) (string, error) // their CSS, and perhaps that of others
+	buildOnly func(classes []string) (string, error)
+	plugins   string // the file that says which plugins there are, or ""
 	missing   *missing
 	others    *others
 	unlayered *unlayered // with Tailwind 4
@@ -540,6 +546,8 @@ type checker struct {
 	selectors map[string][][]compound
 	sources   map[string]string // the files that pages have a problem in
 	sheet     string            // the stylesheet without the classes of the pages
+	mistakes  map[string]*mistake
+	variables map[string]string // of the project's stylesheet, once setBy needs them
 
 	forbid, allow []rule
 
@@ -669,6 +677,12 @@ func (c *checker) check(d *doc) (problems []Problem, classes int) {
 		for i := 0; i < len(l.Words); i++ {
 			w := l.Words[i]
 			if c.Exists(w.Text) {
+				continue
+			}
+			if m := c.mistakeIn(w.Text); m != nil {
+				if !m.isRight(src) {
+					all = append(all, found{pos: w.Pos, Problem: Problem{Class: w.Text, Message: c.message(w.Text, m.finding()), Suggestions: m.meant}})
+				}
 				continue
 			}
 			class, f, ok := c.spaced(src, l.Words[i:])

@@ -22,6 +22,15 @@ The same goes for class names that daisyUI 5 dropped:
     views/form.templ:5:23: "input-bordered" is not in daisyUI 5, where "input" has a border without it
     views/form.templ:9:19: "card-compact" is not in daisyUI 5; did you mean "card-sm"?
 
+Tailwind puts what is in the brackets into the CSS as it is, also when no browser can read it. Such a class is in the stylesheet and does nothing, so the check names it:
+
+    views/home.templ:4:15: "h-[100vh-4rem]" has a value that browsers ignore, because they only calculate in calc(); did you mean "h-[calc(100vh-4rem)]"?
+    views/home.templ:4:30: "w-[500]" has a value that browsers ignore, because 500 has no unit; did you mean "w-[500px]"?
+    views/home.templ:5:14: "font-(--font-heading)" has a value that browsers ignore, because Tailwind takes it for a weight, and the variable holds the names of fonts; did you mean "font-(family-name:--font-heading)"?
+    views/home.templ:6:15: "transition-[opacity_transform]" has a value that browsers ignore, because the names need a comma between them; did you mean "transition-[opacity,transform]"?
+
+It only does that when nothing else can be meant. A value that it doesn't know can be a new one, so it says nothing about that. React Native takes numbers without a unit, and the check leaves them alone in files that import it.
+
 Often the class is right and the stylesheet lacks what it needs, because a component was copied without its colors or plugins. Then it says what is missing:
 
     views/card.templ:4:15: unknown class "bg-muted": the theme has no color "muted"
