@@ -14,7 +14,8 @@ import (
 //	:root { --primary: #171717; }
 //	.dark { --primary: #e5e5e5; }
 //
-// Then the class bg-primary only says var(--primary). This file finds out what that is.
+// Then the class bg-primary only says var(--primary). This file finds out what that is, and
+// what a color is that a `@theme dark` has another value for.
 
 // themed is the value that a variable has in a part of the page.
 type themed struct {
@@ -79,6 +80,14 @@ func (s *System) setOutside() map[string][]themed {
 				} else {
 					s.outside[n.Prop] = append(all, is)
 				}
+			}
+		}
+	}
+	if s.four != nil {
+		for _, part := range s.four.ThemeParts() {
+			where := strings.TrimSpace(part.Media + " " + part.Selector)
+			for name, value := range part.Values {
+				s.outside[name] = append(s.outside[name], themed{pagePart{where, part.Media, part.Selector, false}, value})
 			}
 		}
 	}

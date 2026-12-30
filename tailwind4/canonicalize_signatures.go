@@ -268,7 +268,7 @@ func (z *Canonicalizer) normalizeValue(value string) normalValue {
 // inlineVariables is resolveVariablesInValue: it puts the values of the theme in the place
 // of its variables, so that `[color:var(--color-red-500)]` means the same as `text-red-500`
 // and as the color itself. A variable with a fallback is replaced only when that is the
-// value in the theme.
+// value in the theme. One with another value for a variant is not the same as any value.
 func (z *Canonicalizer) inlineVariables(value string, onInline func(variable string)) string {
 	ast := parseValue(value)
 	changed := false
@@ -283,7 +283,7 @@ func (z *Canonicalizer) inlineVariables(value string, onInline func(variable str
 			return valueAction{}
 		}
 		value, ok := z.ds.resolveThemeValue(variable, themeInline)
-		if seen[variable] {
+		if seen[variable] || z.ds.theme.varies(variable) {
 			return valueAction{}
 		}
 		seen[variable] = true

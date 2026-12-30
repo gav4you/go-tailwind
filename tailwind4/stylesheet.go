@@ -1,6 +1,7 @@
 package tailwind4
 
 import (
+	"cmp"
 	"slices"
 	"strings"
 
@@ -53,6 +54,8 @@ type stylesheet struct {
 
 	theme           *theme
 	themeRule       *node    // the rule with the theme's variables
+	themeVariants   *node    // the place for the rules with their values for variants
+	passedOver      []string // variants in a `@theme` that count for nothing
 	excluded        []string // class names of `@source not inline("…")`
 	important       bool
 	customUtilities []customUtility
@@ -113,6 +116,7 @@ func readStylesheet(ast []*node, base string, load loaders, polyfills polyfills)
 		}
 	}
 	s.addTheme()
+	s.warnPassedOver()
 
 	use(usesVariants, s.ds.substituteVariants(&s.ast))
 	use(usesThemeFunction, s.ds.substituteFunctions(&s.ast))
@@ -193,6 +197,10 @@ func (s *stylesheet) readAtRule(n *node, at *visit[*node]) nodeAction {
 			s.themeRule = styleRule(":root, :host")
 			s.themeRule.src = n.src
 			removed.nodes = []*node{s.themeRule}
+			if s.on.theme {
+				s.themeVariants = context(contextValues{})
+				removed.nodes = append(removed.nodes, s.themeVariants)
+			}
 		}
 		return removed
 	}
@@ -407,6 +415,7 @@ func (s *stylesheet) readTheme(n *node, reference bool) {
 	s.features |= usesTheme
 
 	var options themeOptions
+	var variants []string
 	prefix := ""
 	for _, option := range segment(n.params, ' ') {
 		switch {
@@ -420,6 +429,8 @@ func (s *stylesheet) readTheme(n *node, reference bool) {
 			options |= themeStatic
 		case strings.HasPrefix(option, "prefix(") && strings.HasSuffix(option, ")"):
 			prefix = option[len("prefix(") : len(option)-1]
+		case option != "":
+			variants = append(variants, option)
 		}
 	}
 	if reference {
@@ -430,21 +441,37 @@ func (s *stylesheet) readTheme(n *node, reference bool) {
 		s.theme.prefix = prefix
 	}
 
+	t := s.themeFor(variants, n)
+	forVariant := func(child *node) {
+		if t != s.theme {
+			defer locate(child.src)
+			throw("`%s` can't be in `@theme %s`, because it is for all themes.", cmp.Or(child.property, child.name), variants[0])
+		}
+	}
+
 	walk(&n.nodes, func(child *node, _ *visit[*node]) nodeAction {
 		switch {
 		case child.kind == atRuleNode && child.name == "@keyframes":
+			forVariant(child)
 			s.theme.addKeyframes(child)
 			return nodeAction{kind: walkSkip}
 		case child.kind == commentNode:
 		case child.kind == declarationNode && strings.HasPrefix(child.property, "--"):
 			defer locate(child.src)
 			if s.readLeftOut(child) {
+				forVariant(child)
 				return nodeAction{}
 			}
 			if strings.HasSuffix(child.property, "*") { // it goes through the whole theme
 				s.budget.spend(int64(s.theme.values.len()))
 			}
-			s.theme.add(unescape(child.property), child.value, options, child.src)
+			key := unescape(child.property)
+			t.add(key, child.value, options, child.src)
+			if child.value == "initial" { // what isn't there has no value for a variant either
+				for _, v := range t.variants {
+					v.add(key, child.value, options, child.src)
+				}
+			}
 		default:
 			lines := strings.Split(toCSS([]*node{atRule(n.name, n.params, child)}), "\n")
 			for i, line := range lines {
@@ -514,6 +541,7 @@ func (s *stylesheet) addTheme() {
 		}
 	}
 	s.themeRule.nodes = []*node{variables}
+	s.addThemeVariants()
 
 	// Not next to them: that place can be in a `@reference`
 	for _, keyframes := range s.theme.keyframes {
