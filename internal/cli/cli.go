@@ -110,6 +110,7 @@ func runBuild(o go4wind.Options, args []string, stdout, stderr io.Writer) int {
 
 	var notes []string
 	f.Unknown = func(option string) { notes = append(notes, "ignoring "+option+", because there is no such option") }
+	f.ReadsOn = true // "pnpm run css -- --watch" passes the two dashes on
 	words, err := f.Parse(args)
 	switch {
 	case err == flag.ErrHelp, len(args) == 0 && isTerminal(stdout), len(args) > 0 && args[0] == "help":

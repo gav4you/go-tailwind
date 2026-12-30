@@ -34,6 +34,9 @@ func TestParse(t *testing.T) {
 		{"-i=-o -m", "in=-o minify"},
 		{"-o", "the option -o needs a value"},
 		{"-- -i in.css", "words=-i,in.css"},
+		{"-m --no-minify -w -no-watch -i in.css", "in=in.css"},
+		{"--no-minify --minify", "minify"},
+		{"--no-i --no-clean x -no-minify=true", "unknown=--no-i unknown=--no-clean x unknown=-no-minify=true"},
 		{"--clean -i in.css", "in=in.css unknown=--clean"},
 		{"--jobs 4 -v=2 x", "words=x unknown=--jobs 4 unknown=-v=2"},
 		{"--minfy", "there is no option --minfy; did you mean -minify?"},
@@ -71,6 +74,12 @@ func TestParse(t *testing.T) {
 		if got != test.want {
 			t.Errorf("%s\ngot  %s\nwant %s", test.args, got, test.want)
 		}
+	}
+	f := NewFlags()
+	f.ReadsOn = true
+	minify := f.Bool("m, minify", "small")
+	if words, err := f.Parse([]string{"in.css", "--", "-m", "--", "more"}); err != nil || !*minify || strings.Join(words, ",") != "in.css,more" {
+		t.Errorf("after two dashes: %v, %v, %v", *minify, words, err)
 	}
 	if _, err := NewFlags().Parse([]string{"--clean"}); err == nil || err.Error() != "there is no option --clean" {
 		t.Errorf("without Unknown: %v", err)
