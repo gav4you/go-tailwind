@@ -161,6 +161,7 @@ function judge(result, seed) {
     { cwd: path.join(root, pkg), env: { [variable]: seed }, memory: 0 }) // a browser takes far more addresses than memory
   const count = (what) => Array.from(output.matchAll(new RegExp(`(\\d+) ${what}`, 'g')), (m) => +m[1]).reduce((a, b) => a + b, 0)
   result.compared += count('compared, ')
+  if (ok && !count('compared, ')) throw new Error(`${test} in ${pkg} has compared nothing\n${output.slice(-2000)}`)
   if (ok) return
   const lines = output.replace(/^=== .*\n/gm, '')
   const driver = process.env.WEBDRIVER ? `WEBDRIVER=${process.env.WEBDRIVER} ` : ''
@@ -203,6 +204,10 @@ function fuzz(result, time) {
     '-fuzzminimizetime', minimize, './' + pkg], { memory: 1 / 3 })
   result.compared = Math.max(0, ...Array.from(output.matchAll(/execs: (\d+)/g), (m) => +m[1]))
   const input = /Failing input written to (\S+)/.exec(output)?.[1]
+  if (ok && !result.compared && seconds >= 60) {
+    console.error(`${test} in ${pkg} has tried nothing in ${seconds} seconds\n${output.slice(-2000)}`)
+    process.exitCode = 1
+  }
   if (ok || (!input && /^ +context deadline exceeded$/m.test(output))) return // Go says that at times when the time is over
   fs.writeFileSync(path.join(folder, `${result.name}.txt`), output)
   const found = output.slice(Math.max(0, output.indexOf('--- FAIL'))).slice(0, 5000)
