@@ -87,6 +87,7 @@ export const Grid = ({ users }) => <>
 package main
 
 templ Fine(name, class string, attrs templ.Attributes) {
+	<p class="contents truncate">{ name }</p>
 	<p class="truncate">{ name }</p>
 	<div class="flex">
 		<div class="min-w-0 flex-1"><p class="truncate">{ name }</p></div>

@@ -38,7 +38,8 @@ type doc struct {
 	file    string // as realSlashPath has it; the name of a page is one that no file has
 	src     string
 	page    *templpages.Page
-	isApart bool // it is a test, or in a folder such as docs
+	isApart bool     // it is a test, or in a folder such as docs
+	toggled []string // see toggles
 }
 
 // spot is a place in a file of the project.
