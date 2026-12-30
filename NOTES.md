@@ -894,6 +894,11 @@ Whole runs of `go4wind` on published Go projects, with their modules in the modu
   - 40 sections of the theme take all colours or spacings from another one, and each time the function of that was called again. Now it is called once, unless a function of the config ran since (`themeResolver.section`), because that can give something else each time. `testdata/config/theme-calls` has such functions.
   - An object with up to 12 keys has no map, only a list of its values (`Obj`). Tailwind's data files are read by the reader for JSON in configs, which is quicker than `encoding/json` for these.
   - Selectors that are only names, classes and pseudo-classes, which is most of them, are not parsed (`plainClass`, `mergePlain`), and most regular expressions wait for a character without which they can't match. `TestPlainSelectors` and `TestShorterWays` compare both ways.
+- **The plugins of a config run once** with Tailwind 3 (v1.2.0), whatever needs them. Tailwind makes a new `Context` for each stylesheet, and `go4wind check`, `sort` and the servers for editors and assistants have more of these: for the theme, for the names that they suggest, and for each stylesheet of the project. Each ran all plugins again. With two sets of icons that is 1.5 s each time, so a check took 5.3 s, and the first question about a class 8.4 s. It is 1.9 and 1.7 s now. Now the Builder keeps what the plugins registered (`pluginRuns` in `tailwind/builder.go`), and each `Context` is a copy of that, as in watch mode. What to know about it:
+  - There are two such runs, one for the command and one for PostCSS, because a plugin can ask which of them it is (`isCommand`).
+  - What a plugin writes while it makes a rule goes to the stylesheet that needs the rule, which is the `Context` that asked last (`asking`).
+  - `Check` takes over the config of a Builder that has loaded it (`shareConfig`). The language server looks for problems in another goroutine, where the objects of a config can't be used at the same time. So the plugins run there once more.
+  - `TestPluginsRunOnce` has a plugin whose class has the number of runs in its name. Before, `go4wind check` said that this class is unknown, while the stylesheet had it.
 - **`go4wind.Build` does not get ready for another build,** as a `go4wind.Builder` does for watch mode.
 - **`Node.Index` starts at the child that it found last** (`tailwind/css.go`). The autoprefixer asks for one rule after the other, and each time all rules before it were looked through.
 - **Memory:** 65 to 106 MB in the large projects, where it was 47 to 95 before. With the minified scripts it is still about 0.4 GB.
@@ -1608,6 +1613,13 @@ Whole runs of `go4wind` on published Go projects, with their modules in the modu
   - What somebody writes in a stylesheet and hasn't saved can be a mistake in the one that imports it. If both were open, the second one showed that only once something happened to itself.
   - A page that is saved for the first time can belong to another stylesheet from then on, one that names the page. The list of files that a stylesheet names was from before that.
   - An old `tailwind.config.js` that no stylesheet names is read too, to say which classes it would bring. Nothing noticed when a plugin of it changed.
+- **Lists to hide and colors for the parts of a name** (`languageserver_looks.go`, `internal/intellisense/looks.go`):
+  - Both have to be asked for, with `-fold` and `-colors`. An editor that asks the server what can be hidden often gives up what it finds itself. VS Code no longer goes by the indentation then, and the lines in Neovim's help replace the folds of tree-sitter. Colors are a matter of taste.
+  - What can be hidden is in one string, so no code is hidden: `clsx("flex", isOpen && "p-4")` has two lists. In code, and not in an attribute, more than half of the names have to exist, and one of them has to be plainly a class.
+  - VS Code and Neovim only hide whole lines, from the one after the first on. So for them the last line of a list isn't part of it, because `">` can be in it.
+  - The lists have the kind `region`, one of three in the protocol. Sublime Text can hide a kind when it opens a file, and Neovim with `vim.lsp.foldclose()`.
+  - The types for the colors are `keyword`, `property`, `number`, `operator` and `class`, because VS Code, Neovim and Emacs have colors for all of them. `modifier` would fit a variant better, but VS Code and Emacs don't know it.
+  - They were tried on all files that 958 stylesheets of 896 public projects are for: 147,242 files with 146,826 lists of 60 characters or more. None crashed, and no two lists cross, which an editor couldn't show. 39,028 of the lists are in Go files, and by Go's own scanner each of them is in one string.
 - **Time and memory** (4 processors, 30 December 2026). A small project: first answer 0.01 s, suggestions 0.003 s, 80 to 90 MB. Tailwind's server on the same: 3.2 to 3.7 s, 0.17 to 0.19 s, 710 to 740 MB. In iota-sdk, a public project with 6,700 files: problems 0.6 s after a page is opened, 0.02 s while typing, 130 to 140 MB, and up to 230 for a page that several stylesheets could be for. The command has `GOGC` at 50, because it runs all day. That takes a fifth of the memory away and no time that anybody could see.
 - **Not done:**
   - What `go4wind check` finds only in whole pages, that is in templ components of several files together, and rules in no layer. Both need all files at once.
@@ -1629,13 +1641,20 @@ Whole runs of `go4wind` on published Go projects, with their modules in the modu
 - **Only the project's files.** An assistant can be told to do something by a text that it reads. So a file counts as one of the project only if it is in the folder also after all links are followed, no question writes a file or runs something from the project, and the home folder and the root of the computer are not taken for a project.
 - **Tried on public projects** (30 December 2026): the same 16 questions in 896 folders of public Go projects, three servers at a time on 4 processors. None crashed. One project can't be loaded, because its config needs a file that its own build writes. These are the times in the middle:
   - 0.13 s until the server is ready, 0.05 s for the theme, 0.08 s to check the files of a page, and 0.11 s for all of a project.
-  - 0.3 s for the first search with Tailwind 3 and 1.2 s with Tailwind 4, because it takes all classes apart. Any other one takes 0.02 s.
-  - The longest took 11 s, for the check of a project with 4,700 files and 370,000 words that could be a class. In five projects the theme took 3 to 7 s, because the code of a plugin makes the classes for 10,000 icons.
+  - 0.3 s for the first search with Tailwind 3 and 0.7 s with Tailwind 4, because it takes all classes apart. Any other one takes 0.01 s.
+  - The longest took 11 s, for the check of a project with 4,700 files and 370,000 words that could be a class. In four projects the theme took 5 to 9 s, because the code of a plugin makes the classes for 10,000 icons or more. Since [the plugins run only once](#how-long-a-build-takes) it takes 1.4 to 4 s there.
 - **Decided:**
   - Four questions. More would cost each conversation something, and make it harder to pick the right one. So `find_classes` takes CSS and words, and `show_theme` all parts of a theme.
   - The answers are text, as somebody would write it, and not JSON: class names with their CSS need no other form.
   - `check_files` says about a page all that `go4wind check` does with its name, which goes through all pages of the project each time. An editor looks at the page alone, which is quicker, but doesn't know what a component gets from other files. An assistant asks only once in a while.
   - `my-0` stays in the answer for `margin: 0 auto`, although Tailwind's base styles have taken margins away already, because the element can be in a page without them.
+- **In a terminal** [`go4wind explain`, `find` and `theme`](docs/explain.md) ask the same questions. `internal/cli/ask.go` gives one request to `go4wind.MCPServer` in memory and prints the answer, so the two never say different things. What a command does in another way:
+  - A long rule, such as that of `prose`, is there to its end, with a line for each declaration. An assistant gets the start of it, because it pays for each word.
+  - Standard input is read only with `-` in place of the words. Many programs that start a command leave it open, and then reading it would never end.
+  - `-tailwind 3` and `-tailwind 4` ask in an empty folder, where nothing changes Tailwind's own theme.
+  - Words such as `-mt-4` and `--color-brand` are no options, although they start with a dash. A misspelled option still gets its message.
+  - The exit status says whether there is an answer, not whether the class exists. For that there is `go4wind check`.
+  - Tried in 921 folders of public Go projects (30 December 2026): `theme`, `explain -` with a page of the project, and `find` with three declarations. None crashed, and 916 folders have an answer. In three a package isn't installed, one config needs a file that its own build writes, and one stylesheet is in a hidden folder. With four commands at a time on 4 processors, the theme and a page take 0.2 s in the middle, and a search 0.5 s. With Tailwind 4 it is up to 2 s, because the answer goes through all classes that there are.
 - **Not done:** the newest addition to the protocol, for skills.
 
 ## Finished stylesheets

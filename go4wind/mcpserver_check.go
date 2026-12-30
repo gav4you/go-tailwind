@@ -207,7 +207,7 @@ func (s *mcpServer) checkSome(names []string) (string, error) {
 		}
 		co := s.co
 		co.Files = pages[p]
-		res, err := Check(p.o, co)
+		res, err := checkLike(s.checked[p].b, p.o, co)
 		if err != nil {
 			return "", err
 		}
@@ -349,7 +349,7 @@ func (s *mcpServer) checkAll() (string, error) {
 		if len(s.projects) > 1 {
 			b.WriteString("Of " + s.nameOf(p.main()) + ":\n")
 		}
-		res, err := Check(p.o, s.co)
+		res, err := checkLike(p.b, p.o, s.co)
 		if err != nil {
 			b.WriteString(s.said(err) + "\nThe class names can only be checked once that is corrected.\n")
 			continue

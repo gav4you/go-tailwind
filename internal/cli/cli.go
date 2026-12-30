@@ -56,6 +56,8 @@ func Main(name string, o go4wind.Options, more ...Command) {
 			run, args = runMCP, args[1:]
 		case "docs":
 			run, args = runDocs, args[1:]
+		case "explain", "find", "theme":
+			run = runQuestion
 		}
 	}
 	os.Exit(run(o, args, os.Stdout, os.Stderr))
@@ -114,7 +116,7 @@ func runBuild(o go4wind.Options, args []string, stdout, stderr io.Writer) int {
 	words, err := f.Parse(args)
 	switch {
 	case err == flag.ErrHelp, len(args) == 0 && isTerminal(stdout), len(args) > 0 && args[0] == "help":
-		fmt.Fprintf(stdout, "Usage: %[1]s [build] -i input.css -o output.css [options]\n       %[1]s check [options] [files]\n       %[1]s init [options]\n       %[1]s sort [options] [files]\n       %[1]s canonicalize [options] [class names]\n       %[1]s lsp [options]\n       %[1]s mcp [options]\n       %[1]s docs [pages]\n", command)
+		fmt.Fprintf(stdout, "Usage: %[1]s [build] -i input.css -o output.css [options]\n       %[1]s check [options] [files]\n       %[1]s init [options]\n       %[1]s sort [options] [files]\n       %[1]s canonicalize [options] [class names]\n       %[1]s explain [options] class names\n       %[1]s find [options] CSS or words\n       %[1]s theme [options] [part]\n       %[1]s lsp [options]\n       %[1]s mcp [options]\n       %[1]s docs [pages]\n", command)
 		for _, c := range others {
 			fmt.Fprintf(stdout, "       %s %s [options]\n", command, c.Name)
 		}

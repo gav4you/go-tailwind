@@ -22,6 +22,7 @@ type designSystem struct {
 	budget    *budget         // for the stylesheet and all class names
 
 	parsed         map[string][]*candidate
+	keepsFew       bool // see once
 	parsedVariants orderedMap[string, parsedVariant]
 	oldVariants    map[string]parsedVariant // of class names that were forgotten
 	compounds      int                      // how many compound variants the one that is read is in
@@ -62,6 +63,10 @@ func newDesignSystem(t *theme, b *budget) *designSystem {
 func (ds *designSystem) parse(class string) []*candidate {
 	candidates, ok := ds.parsed[class]
 	if !ok {
+		if ds.keepsFew && len(ds.parsed) > 1000 {
+			clear(ds.parsed)
+			clear(ds.compiled)
+		}
 		candidates = ds.parseCandidate(class)
 		if len(candidates) > 0 {
 			ds.budget.allow(class)
@@ -71,6 +76,16 @@ func (ds *designSystem) parse(class string) []*candidate {
 		ds.readVariants(class) // variantOrder has to know them
 	}
 	return candidates
+}
+
+// once calls a function that looks at very many class names, such as the more than 20,000 that
+// Tailwind suggests. What those are made of takes 100 MB, and nobody asks for most of it again, so
+// it isn't kept.
+func (ds *designSystem) once(f func()) {
+	parsed, compiled := ds.parsed, ds.compiled
+	ds.parsed, ds.compiled, ds.keepsFew = map[string][]*candidate{}, map[compiledKey][]compiledRule{}, true
+	defer func() { ds.parsed, ds.compiled, ds.keepsFew = parsed, compiled, false }()
+	f()
 }
 
 // variantOrder numbers all variants that were parsed. Variants that are equal

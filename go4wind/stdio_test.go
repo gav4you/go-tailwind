@@ -384,6 +384,11 @@ func TestStdioWarnings(t *testing.T) {
 	ask("@tailwind utilities;")
 	p.write("a.html", "p-1")
 	ask("@tailwind utilities;")
+	p.write("tailwind.config.js", "module.exports = { content: ['./*.html'], plugins: [() => console.warn('An old plugin')] }")
+	ask("@tailwind utilities;", "An old plugin")
+	ask("@tailwind utilities; @layer utilities { .own { top: 0 } }")
+	p.write("tailwind.config.js", "module.exports = { content: ['./*.html'] }")
+	ask("@tailwind utilities;")
 }
 
 // TestStdioOptions: a program can give a Node build what it wrote in Go, and a

@@ -169,7 +169,6 @@ type Sorter struct {
 	order   func(names []string) ([]int, error)
 	build   func(names []string) (css string, err error)
 	project func() ([]orderSelector, error) // the selectors of the project that go by the order
-	applier *tailwind.Builder               // see appliedOtherwise
 }
 
 // NewSorter returns a [Sorter] for the config and the stylesheet that o has. Without them it
@@ -224,16 +223,16 @@ func (b *Builder) sorter() *Sorter {
 		s.order, s.build = b.compiled().ClassOrder, b.compiled().Build
 		return s
 	}
-	s.order = tailwind.NewContext(b.cfg).ClassOrder
+	s.order = b.shared().Context().ClassOrder
 	s.build = func(names []string) (string, error) {
 		if b.css != "" {
 			opts := b.o.engineOptions()
 			opts.Autoprefixer = false
-			if css, err := tailwind.BuildWith(b.cfg, b.css, names, opts); err == nil {
+			if css, err := b.shared().Sheet(b.css, opts).Build(names); err == nil {
 				return css, nil
 			}
 		}
-		return tailwind.BuildWith(b.cfg, "@tailwind components; @tailwind utilities;", names, tailwind.Options{})
+		return b.shared().Sheet("@tailwind components; @tailwind utilities;", tailwind.Options{}).Build(names)
 	}
 	return s
 }

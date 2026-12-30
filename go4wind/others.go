@@ -172,7 +172,7 @@ func (ot *others) checker3(file string, readFile func(string) ([]byte, error), p
 	if err != nil {
 		return nil, err
 	}
-	return classcheck.Tailwind3(cfg, noOwn), nil
+	return classcheck.Tailwind3(cfg, tailwind.NewContext(cfg), noOwn), nil
 }
 
 // checker4 is for a stylesheet of Tailwind 4 in a folder. It does without those

@@ -21,7 +21,7 @@ func newChecker(t *testing.T, change func(*tailwind.Config), known ...string) *C
 	for _, name := range known {
 		names[name] = true
 	}
-	return Tailwind3(cfg, func(class string) bool { return names[class] })
+	return Tailwind3(cfg, tailwind.NewContext(cfg), func(class string) bool { return names[class] })
 }
 
 // judgeAll judges the first word of each line, which has to be found to be
@@ -277,7 +277,7 @@ func TestDefault(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		return Tailwind3(cfg, func(string) bool { return false })
+		return Tailwind3(cfg, tailwind.NewContext(cfg), func(string) bool { return false })
 	}
 	checkers := map[string]*Checker{
 		"3":             load(""),
@@ -459,7 +459,7 @@ func TestReasons3(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		return Tailwind3(cfg, func(string) bool { return false })
+		return Tailwind3(cfg, tailwind.NewContext(cfg), func(string) bool { return false })
 	}
 	few := tailwind.NewObj("theme", tailwind.NewObj("aspectRatio", tailwind.NewObj("1", "1"), "opacity", tailwind.NewObj("0", "0")))
 	reasons(t, with(few, "tailwindcss-animate", "@tailwindcss/aspect-ratio", "@tailwindcss/container-queries"), `

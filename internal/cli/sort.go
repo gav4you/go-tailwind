@@ -57,6 +57,7 @@ func sortNames(o go4wind.Options, args []string, stdin io.Reader, noStdin bool, 
 	version := f.Int("tailwind", "`version` of Tailwind CSS, 3 or 4 (default: the one that the input CSS is written for; without -i, 3 if there is a config, and otherwise 4)")
 	frontend := f.String("frontend", "", "comma-separated `folders` of Node front ends, e.g. \"web\", to look at together with the Go files and templates")
 	plugins := f.String("plugins", "", "comma-separated `names` of Go plugins to use besides the config's ("+strings.Join(tailwind.PluginNames(), ", ")+")")
+	f.IsWord = func(word string) bool { return *names && isName(word) }
 	words, err := f.Parse(args)
 	if err == flag.ErrHelp {
 		fmt.Fprintf(stdout, sortUsage, command)

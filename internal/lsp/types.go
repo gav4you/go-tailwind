@@ -33,6 +33,7 @@ type (
 			DidChangeConfiguration Registered `json:"didChangeConfiguration"`
 			DidChangeWatchedFiles  Registered `json:"didChangeWatchedFiles"`
 			CodeLens               Refreshed  `json:"codeLens"`
+			SemanticTokens         Refreshed  `json:"semanticTokens"`
 		} `json:"workspace"`
 		Window struct {
 			ShowDocument struct {
@@ -56,6 +57,9 @@ type (
 			PublishDiagnostics struct {
 				RelatedInformation bool `json:"relatedInformation"`
 			} `json:"publishDiagnostics"`
+			FoldingRange struct {
+				LineFoldingOnly bool `json:"lineFoldingOnly"`
+			} `json:"foldingRange"`
 		} `json:"textDocument"`
 	}
 
@@ -93,12 +97,22 @@ type (
 		CodeActionProvider   struct {
 			CodeActionKinds []string `json:"codeActionKinds"`
 		} `json:"codeActionProvider"`
-		Workspace struct {
+		FoldingRangeProvider   bool                   `json:"foldingRangeProvider,omitempty"`
+		SemanticTokensProvider *SemanticTokensOptions `json:"semanticTokensProvider,omitempty"`
+		Workspace              struct {
 			WorkspaceFolders struct {
 				Supported           bool `json:"supported"`
 				ChangeNotifications bool `json:"changeNotifications"`
 			} `json:"workspaceFolders"`
 		} `json:"workspace"`
+	}
+
+	SemanticTokensOptions struct {
+		Legend struct {
+			TokenTypes     []string `json:"tokenTypes"`
+			TokenModifiers []string `json:"tokenModifiers"`
+		} `json:"legend"`
+		Full bool `json:"full"`
 	}
 
 	TextDocument struct {
@@ -158,6 +172,19 @@ type (
 	Hover struct {
 		Contents Markup `json:"contents"`
 		Range    Range  `json:"range"`
+	}
+
+	// FoldingRange is hidden from its first character on, or without one from the end of the first
+	// line on, and so with its last.
+	FoldingRange struct {
+		StartLine      int    `json:"startLine"`
+		StartCharacter *int   `json:"startCharacter,omitempty"`
+		EndLine        int    `json:"endLine"`
+		EndCharacter   *int   `json:"endCharacter,omitempty"`
+		Kind           string `json:"kind"` // comment, imports or region
+	}
+	SemanticTokens struct {
+		Data []int `json:"data"`
 	}
 
 	TextEdit struct {
