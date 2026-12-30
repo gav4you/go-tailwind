@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -1012,6 +1013,32 @@ func TestCheckLanguages(t *testing.T) {
 		if err != nil || len(res.Problems) != 1 || res.Problems[0].Class != "flx" {
 			t.Errorf(".%s: %v, %v", ending, res.Problems, err)
 		}
+	}
+}
+
+// TestCheckEveryClass has each class of Tailwind on the elements that the rules look for, and
+// around them. Of those with numbers it has one of a kind, and of the colors one.
+func TestCheckEveryClass(t *testing.T) {
+	numberRe := regexp.MustCompile(`\d+`)
+	for _, version := range []int{3, 4} {
+		r := randomPages{version: version}
+		seen := map[string]bool{}
+		var page markup
+		for _, class := range r.allClasses(t) {
+			kind := numberRe.ReplaceAllString(class, "0")
+			if seen[kind] || strings.ContainsAny(class, `"<>`) || shadeRe.MatchString(class) && !strings.HasSuffix(class, "-red-500") {
+				continue
+			}
+			seen[kind] = true
+			for _, one := range []string{"truncate", "hidden hover:block", "group-hover:opacity-100 opacity-0", "outline-none", "sticky top-0"} {
+				page = append(page, fmt.Sprintf(`<button class="%s %s">{{.Name}}</button><div class="%[2]s"><p class="%[1]s">{{.Name}}</p></div>`, one, class))
+			}
+		}
+		res, err := Check(r.project(t, []markup{page}), CheckOptions{})
+		if err != nil {
+			t.Errorf("Tailwind %d: %v", version, err)
+		}
+		t.Log("Tailwind", version, len(page), "lines,", len(res.Problems), "problems")
 	}
 }
 

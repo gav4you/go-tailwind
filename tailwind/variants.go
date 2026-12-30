@@ -36,6 +36,7 @@ type variantAPI struct {
 	formats     *[]fmtEntry
 	respectPref bool
 	args        *variantArgs
+	isShown     bool // for Editor.Selectors: an at-rule is a format too
 }
 
 func (a *variantAPI) prepareBackup() {
@@ -51,6 +52,10 @@ func (a *variantAPI) format(f string) {
 }
 
 func (a *variantAPI) wrap(w *Node) {
+	if a.isShown {
+		a.format("@" + w.Name + " " + w.Params + " { & }")
+		return
+	}
 	nodes := a.clone.Nodes
 	a.clone.RemoveAll()
 	w.Append(nodes...)
@@ -225,6 +230,7 @@ func (c *Context) applyVariant(variant string, matches []*match) []*match {
 		}
 	}
 	if _, ok := c.variantMap[variant]; isArbitraryValue(variant) && !ok {
+		c.ownVariants()
 		sort := c.offs.recordVariant(variant, 1)
 		selector := normalize(variant[1:len(variant)-1], "")
 		sels := splitAtTopLevelOnly(selector, ",")

@@ -47,20 +47,27 @@ func (b *Builder) loadTailwind4(l *listing) error {
 			*l = b.look(true)
 		}
 	}
-	if b.cssErr != nil {
-		return b.cssErr
+	if err := cmp.Or(b.cssErr, l.err); err != nil {
+		b.ahead.stop()
+		b.ahead = nil
+		return err
 	}
-	if l.err != nil {
-		return l.err
-	}
-	if b.content == nil {
-		names := scanner.NewContent()
-		if b.o.scansInput() {
-			names.Set("", []byte(b.o.InputCSS), "css")
-		}
-		b.content = foundNames{names}
+	if b.ahead != nil {
+		b.ahead.finish()
+		b.content = b.ahead.content
+	} else if b.content == nil {
+		b.content = b.o.newContent4()
 	}
 	return b.loadContent(l)
+}
+
+// newContent4 returns what the class names of the content files go into for Tailwind 4.
+func (o Options) newContent4() content {
+	names := scanner.NewContent()
+	if o.scansInput() {
+		names.Set("", []byte(o.InputCSS), "css")
+	}
+	return foundNames{names}
 }
 
 // named is a file or a folder that a stylesheet names.
@@ -97,10 +104,13 @@ func (b *Builder) compile() error {
 	if err != nil {
 		return err
 	}
-	b.loaded, b.names, b.scan = nil, nil, nil
+	b.loaded, b.names, b.scan, b.noRoot = nil, nil, nil, ""
 	type name struct{ id, base string }
 	imported := map[name]tailwind4.Stylesheet{}
 	b.lost = nil
+	if b.sheet != nil {
+		b.sheet.awaited = nil
+	}
 	b.inGo = b.o.goFiles(options.Base, func(name string) ([]byte, error) {
 		text, err := b.input.read(name)
 		b.uses(name, *b.input[name])
@@ -114,12 +124,18 @@ func (b *Builder) compile() error {
 		sheet, err := b.findStylesheet(id, base)
 		if err != nil {
 			b.missing = true
+			b.sheet.waitFor(err, nil)
 			return sheet, err
 		}
 		if !sheet.IsBuiltIn() {
 			b.loaded = append(b.loaded, sheet.Path)
 		}
 		err = b.input.readStylesheet(&sheet, id, base)
+		if b.unsaved != nil && !sheet.IsBuiltIn() {
+			if text, ok := b.unsaved(sheet.Path); ok {
+				sheet.Content, err = text, nil
+			}
+		}
 		if b.sheet != nil && b.sheet.tree != nil {
 			sheet.Content = strings.TrimPrefix(sheet.Content, "\ufeff") // PostCSS counts from after it
 		}
@@ -132,7 +148,6 @@ func (b *Builder) compile() error {
 	}
 	modules, hasConfig, runsOther := map[moduleName]*loadedModule{}, false, false
 	options.LoadModule = func(r tailwind4.ModuleRequest) (tailwind4.Module, error) {
-		runsOther = runsOther || b.o.LoadModule != nil || hasRegistered()
 		key := moduleName{r.Kind, name{r.ID, r.Base}}
 		m := modules[key]
 		if m == nil {
@@ -140,12 +155,17 @@ func (b *Builder) compile() error {
 			var err error
 			if m, err = b.loadModule(r); err != nil {
 				b.missing = b.missing || len(m.files) == 0 // there is no file to wait for
+				b.sheet.waitFor(err, m.files)
 				return tailwind4.Module{}, err
 			}
 			modules[key] = m
+			runsOther = runsOther || hasRegistered() || b.o.LoadModule != nil && m.Repeatable == nil
 		}
 		m.user = b
 		return m.Module, nil
+	}
+	options.BeforeModules = func(root *tailwind4.Root, rules []tailwind4.Source) {
+		b.readAhead(b.sourcesIn(root, rules, options.Base))
 	}
 	engine := &tailwind4Engine{
 		compile:  func() (*tailwind4.Compiler, error) { return compile(options) },
@@ -161,7 +181,7 @@ func (b *Builder) compile() error {
 	}
 	folder, err := findRoot(c.Root())
 	if err != nil {
-		b.missing = true
+		b.missing, b.noRoot = true, rootFolder(c.Root())
 		return err
 	}
 	if b.sheet == nil { // Tailwind's own plugins go on without the folder
@@ -183,37 +203,55 @@ func (b *Builder) compile() error {
 	if b.sheet != nil && !c.HasUtilities() {
 		return nil // there is no use for class names
 	}
-	sources, lost := b.inGo.sources(b.sources(c))
-	b.lost = lost
-	if b.o.Input != "" && b.o.InputCSS == "" && b.o.scansInput() {
-		sources = append(sources, tailwind4.Source{Base: options.Base, Pattern: filepath.Base(b.o.Input)})
-	}
-	b.find = b.findIn(sources)
+	b.find = b.findIn(b.sourcesIn(c.Root(), c.Sources(), options.Base))
 	if b.sheet != nil && b.sheet.tool == bundler {
 		b.find = b.sheet.withLoaded(b.find, c.Root())
 	}
 	return nil
 }
 
+// sourcesIn returns where to look for the class names of the stylesheet in the folder base.
+// It also notes the sources that it doesn't find.
+func (b *Builder) sourcesIn(root *tailwind4.Root, rules []tailwind4.Source, base string) (sources []tailwind4.Source) {
+	sources, b.lost = b.inGo.sources(b.sources(root, rules))
+	if b.o.Input != "" && b.o.InputCSS == "" && b.o.scansInput() {
+		sources = append(sources, tailwind4.Source{Base: base, Pattern: filepath.Base(b.o.Input)})
+	}
+	return sources
+}
+
 // findIn returns a finder for the files that sources name.
 func (b *Builder) findIn(sources []tailwind4.Source) finder {
-	// The program itself can be in the folder
+	sources = withoutProgram(sources)
+	return func() (*found, error) {
+		if f := b.ahead.take(sources); f != nil {
+			return f, nil
+		}
+		return findFiles(sources)
+	}
+}
+
+// withoutProgram leaves out the program itself, which can be in the folder.
+func withoutProgram(sources []tailwind4.Source) []tailwind4.Source {
 	if program, err := os.Executable(); err == nil {
 		sources = append(sources, tailwind4.Source{Base: filepath.Dir(program), Pattern: filepath.Base(program), Negated: true})
 	}
-	return func() (*found, error) {
-		f := &found{ignore: deps{}}
-		scan, err := scanner.Find(sources, f.ignore.read)
-		if err != nil {
-			return nil, err
-		}
-		f.scan, f.files = scan, make([]string, len(scan.Files))
-		for i, file := range scan.Files {
-			f.files[i] = filepath.ToSlash(file)
-		}
-		slices.Sort(f.files) // on Windows the order can be another one now
-		return f, nil
+	return sources
+}
+
+// findFiles finds the files that sources name.
+func findFiles(sources []tailwind4.Source) (*found, error) {
+	f := &found{ignore: deps{}}
+	scan, err := scanner.Find(sources, f.ignore.read)
+	if err != nil {
+		return nil, err
 	}
+	f.scan, f.files = scan, make([]string, len(scan.Files))
+	for i, file := range scan.Files {
+		f.files[i] = filepath.ToSlash(file)
+	}
+	slices.Sort(f.files) // on Windows the order can be another one now
+	return f, nil
 }
 
 // findAll returns a finder for Tailwind 3 without a config, which would find no
@@ -237,16 +275,20 @@ type loadedModule struct {
 	user  *Builder // which it reads them for
 }
 
-// moduleFile is the file of a plugin or a config.
+func (m *loadedModule) isRepeatable() bool { return m.Repeatable != nil && m.Repeatable() }
+
+// loadedModules are plugins and configs by their files.
+type loadedModules map[moduleFile]*loadedModule
+
 type moduleFile struct {
 	kind tailwind4.ModuleKind
 	path string
 }
 
-// loadModule loads a plugin or a config, or takes the one that another stylesheet
-// of the Node build has loaded, because running it can take seconds. It is loaded
-// anew each time that this stylesheet is compiled again: some plugins list
-// folders, and it isn't known when these change.
+// loadModule loads a plugin or a config, or takes the one that it or another stylesheet
+// of the Node build has loaded, because running it can take seconds. When this stylesheet
+// is compiled again, it is loaded anew if one of its files has changed, and if it can be
+// another one without that.
 func (b *Builder) loadModule(r tailwind4.ModuleRequest) (*loadedModule, error) {
 	m := &loadedModule{files: deps{}, user: b}
 	r.ReadFile = func(name string) ([]byte, error) {
@@ -254,19 +296,19 @@ func (b *Builder) loadModule(r tailwind4.ModuleRequest) (*loadedModule, error) {
 		m.user.uses(name, *m.files[name])
 		return text, err
 	}
-	load := b.o.LoadModule
-	if load == nil {
-		load = tailwind4.LoadModule
-	}
-	find := func() (string, error) { return tailwind4.FindModule(r.ID, r.Base) }
-	var err error
-	if b.sheet == nil {
-		if !b.once {
-			path, _ := find()
-			b.addNames(named{path, find})
+	load := func() (_ *loadedModule, err error) {
+		if b.o.LoadModule != nil {
+			m.Module, err = b.o.LoadModule(r)
+		} else {
+			m.Module, err = tailwind4.LoadModule(r)
 		}
-		m.Module, err = load(r)
-		return m, withOurs(err, r)
+		if b.sheet == nil {
+			err = withOurs(err, r)
+		}
+		return m, err
+	}
+	if b.once {
+		return load()
 	}
 	isOurs := r.Kind == tailwind4.PluginModule && slices.Contains(tailwind4.PluginNames(), r.ID)
 	if !isOurs {
@@ -276,27 +318,31 @@ func (b *Builder) loadModule(r tailwind4.ModuleRequest) (*loadedModule, error) {
 		}
 		r.ID = cmp.Or(id, r.ID)
 	}
+	find := func() (string, error) { return tailwind4.FindModule(r.ID, r.Base) }
 	path, notFound := find()
 	b.addNames(named{path, find})
 	if isOurs && (notFound != nil || b.o.LoadModule == nil && !tailwind4.HasOtherVersion(r)) {
-		m.Module, err = load(r) // the one in Go, which all can use at the same time
-		return m, err
+		return load() // the one in Go, which all can use at the same time
 	}
-	b.sheet.lockModules()
+	shared := b.modules
+	if b.sheet != nil {
+		b.sheet.lockModules()
+		shared = b.sheet.shared.loaded
+	}
 	if notFound != nil {
-		m.Module, err = load(r)
-		return m, err
+		return load()
 	}
-	file, shared, own := moduleFile{r.Kind, path}, b.sheet.shared.loaded, b.sheet.modules
-	if m := shared[file]; m != nil && m != own[file] && !m.files.isOld() {
+	file := moduleFile{r.Kind, path}
+	if m := shared[file]; m != nil && (m != b.modules[file] || m.isRepeatable()) && !m.files.isOld() {
 		for path, s := range m.files {
 			b.uses(path, *s)
 		}
-		own[file] = m
+		b.modules[file] = m
 		return m, nil
 	}
-	if m.Module, err = load(r); err == nil {
-		shared[file], own[file] = m, m
+	m, err := load()
+	if err == nil {
+		shared[file], b.modules[file] = m, m
 	}
 	return m, err
 }
@@ -389,7 +435,7 @@ func (b *Builder) howToImport(err error, id, base string) error {
 		file := strings.TrimSuffix(path.Base(strings.TrimSuffix(id, "/css")), ".css") + ".css"
 		why = fmt.Sprintf("%s. Without Node, put the stylesheet of the package next to this one and write @import %q", notInstalled, "./"+file)
 	}
-	return &tailwind4.Error{Message: e.Message + why, NotFound: true}
+	return &tailwind4.Error{Message: e.Message + why, Err: e.Err, NotFound: true}
 }
 
 // findFile asks the Node build for a file, if it can answer. The path is "" when
@@ -418,7 +464,7 @@ func (b *Builder) stylesheet() (compile func(tailwind4.Options) (*tailwind4.Comp
 	css := `@import "tailwindcss";`
 	options.Base, options.From = b.o.inputDir(), "stdin.css"
 	if b.o.hasInput() {
-		if css, err = b.o.readInput(b.input.read); err != nil {
+		if css, err = b.o.readInput(b.readSheet); err != nil {
 			return nil, options, err
 		}
 		b.css, options.From = css, b.o.inputName()
@@ -429,25 +475,31 @@ func (b *Builder) stylesheet() (compile func(tailwind4.Options) (*tailwind4.Comp
 	return func(o tailwind4.Options) (*tailwind4.Compiler, error) { return tailwind4.Compile(css, o) }, options, nil
 }
 
-// findRoot returns the folder that the stylesheet names with `source(…)`, up to where a
-// pattern starts in it, or "" for none. It has to exist.
-func findRoot(root *tailwind4.Root) (folder string, err error) {
+// rootFolder returns the folder that the stylesheet names with `source(…)`, up to where a
+// pattern starts in it, or "" for none.
+func rootFolder(root *tailwind4.Root) string {
 	if root == nil || root.None {
-		return "", nil
+		return ""
 	}
-	folder = root.Pattern
+	folder := root.Pattern
 	if i := strings.IndexAny(folder, "*{"); i >= 0 {
 		folder = folder[:strings.LastIndexByte(folder[:i], '/')+1]
 	}
-	folder = jsmodule.OnDisk(jsmodule.From(root.Base, folder))
+	return jsmodule.OnDisk(jsmodule.From(root.Base, folder))
+}
+
+// findRoot is rootFolder for one that has to exist.
+func findRoot(root *tailwind4.Root) (folder string, err error) {
+	if folder = rootFolder(root); folder == "" {
+		return "", nil
+	}
 	if info, err := os.Stat(folder); err != nil || !info.IsDir() {
 		return "", &tailwind4.Error{Message: fmt.Sprintf("The `source(%s)` does not exist or is not a directory.", root.Pattern), Place: root.Place}
 	}
 	return folder, nil
 }
 
-// tailwind4Engine is the engine for a stylesheet. A Compiler keeps the class
-// names of earlier builds, so each build needs a new one.
+// tailwind4Engine is the engine for a stylesheet.
 type tailwind4Engine struct {
 	compile  func() (*tailwind4.Compiler, error)
 	compiled *tailwind4.Compiler // for the next build, or nil
@@ -456,7 +508,7 @@ type tailwind4Engine struct {
 	withTree bool
 	forNode  bool // a stylesheet of a Node build, where Vite and webpack move an `@import` to the top
 	inOrder  bool // the names have the order that they are used in
-	isFixed  bool // it always makes the same of the same names: no plugin of a program or JavaScript engine is in it
+	isFixed  bool // a plugin only has to run again when a file has changed that it read: none is of a program
 
 	words   map[string]bool     // names that are no class names, so that a build only has to look at new ones
 	wordsOf *tailwind4.Compiler // for which they are that
@@ -469,29 +521,46 @@ type tailwind4Engine struct {
 	sourceMap *tailwind4.SourceMap
 	tree      *tailwind4.Tree
 	last      *tailwind4.Compiler
+	warned    int // how many warnings it had before it knew any class
 }
 
 func (e *tailwind4Engine) Build(names []string) (css string, err error) {
 	c := e.compiled
 	e.compiled = nil
-	if c == nil && e.last != nil && e.isFixed && slices.Equal(e.classesIn(names, e.last), e.classes) {
-		e.say()
-		return e.css, nil
+	if c == nil && e.last != nil && e.isFixed {
+		classes := e.classesIn(names, e.last)
+		if slices.Equal(classes, e.classes) {
+			e.say()
+			return e.css, nil
+		}
+		// A warning or an error can be about a class that is gone
+		if len(e.last.Warnings()) == e.warned {
+			if css, err = e.last.BuildOnly(classes); err == nil {
+				e.finish(e.last, classes, css)
+				return css, nil
+			}
+		}
 	}
 	if c == nil {
 		if c, err = e.compile(); err != nil {
 			return "", err
 		}
 	}
-	before := len(c.Warnings())
+	e.warned = len(c.Warnings())
 	classes := e.classesIn(names, c)
 	css, err = c.Build(classes)
 	if err != nil {
-		if said := c.Warnings()[before:]; len(said) > 0 { // by a plugin that was asked for a class
+		if said := c.Warnings()[e.warned:]; len(said) > 0 { // by a plugin that was asked for a class
 			err = fmt.Errorf("%w. The plugin says: %s", err, strings.Join(said, " "))
 		}
 		return "", err
 	}
+	e.finish(c, classes, css)
+	return css, nil
+}
+
+// finish notes what a build has made.
+func (e *tailwind4Engine) finish(c *tailwind4.Compiler, classes []string, css string) {
 	e.classes, e.css, e.last = classes, css, c
 	if e.lost == nil || !e.isFixed {
 		e.lost = map[string]*use{}
@@ -507,7 +576,6 @@ func (e *tailwind4Engine) Build(names []string) (css string, err error) {
 	if e.withTree {
 		e.tree = c.Tree()
 	}
-	return css, nil
 }
 
 // say gives the warnings of the last build.
@@ -611,8 +679,8 @@ func oneLine(css string) string {
 }
 
 // sources returns where to look for the class names of a stylesheet for Tailwind 4.
-func (b *Builder) sources(c *tailwind4.Compiler) []tailwind4.Source {
-	return append(scanner.Sources(c, b.o.Dir), b.o.frontendSources()...)
+func (b *Builder) sources(root *tailwind4.Root, rules []tailwind4.Source) []tailwind4.Source {
+	return append(scanner.SourcesOf(root, rules, b.o.Dir), b.o.frontendSources()...)
 }
 
 // compiled returns the stylesheet for Tailwind 4 as it was compiled last.

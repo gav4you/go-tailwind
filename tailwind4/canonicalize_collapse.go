@@ -54,6 +54,20 @@ type replacement struct {
 
 // collapseGroup does it for class names without variants.
 func (z *Canonicalizer) collapseGroup(classes []string) []string {
+	if len(classes) <= maxCombined {
+		return z.collapseFew(classes)
+	}
+	// For so many Tailwind tries more ways than anybody can wait for, so this can be better: two
+	// names can't become one that hides a third
+	classes = z.withoutHidden(classes)
+	few := z.collapseFew(classes)
+	if !z.utility(strings.Join(classes, " ")).sameAs(z.utility(strings.Join(few, " "))) {
+		return classes
+	}
+	return few
+}
+
+func (z *Canonicalizer) collapseFew(classes []string) []string {
 	if len(classes) < 2 {
 		return classes
 	}
@@ -62,7 +76,13 @@ func (z *Canonicalizer) collapseGroup(classes []string) []string {
 	// Class names that one replacement can take the place of are linked. The others can't
 	// be put together: `mt-1 text-red-500`.
 	linked := make([]map[int]bool, len(classes))
+	done := map[string]bool{}
 	for _, r := range replacements {
+		if key := numbersText(r.places); done[key] {
+			continue
+		} else {
+			done[key] = true
+		}
 		for _, i := range r.places {
 			if linked[i] == nil {
 				linked[i] = map[int]bool{}
@@ -94,14 +114,12 @@ func (z *Canonicalizer) collapseGroup(classes []string) []string {
 	}
 	for _, i := range order {
 		var group []int
-		var name strings.Builder
 		for _, j := range places {
 			if linked[i][j] {
 				group = append(group, j)
-				name.WriteString(strconv.Itoa(j) + ",")
 			}
 		}
-		groups.set(name.String(), group)
+		groups.set(numbersText(group), group)
 	}
 
 	position := z.classOrder(classes, places)
@@ -133,6 +151,48 @@ func (z *Canonicalizer) collapseGroup(classes []string) []string {
 		}
 	}
 	return result.keys()
+}
+
+// withoutHidden leaves out the names that a later one in the CSS hides: of `p-1 p-2 p-3` only
+// `p-3` counts. Nobody writes that many for one element, but there are lists with all the names
+// that some script uses, and all the ways to put those together are too many.
+func (z *Canonicalizer) withoutHidden(classes []string) []string {
+	places := make([]int, len(classes))
+	for i := range places {
+		places[i] = i
+	}
+	position := z.classOrder(classes, places)
+	last := map[string]int{} // of those that set the same properties
+	keyOf := func(i int) string { return numbersText(slices.Sorted(slices.Values(z.utility(classes[i]).properties))) }
+	for i := range classes {
+		key := keyOf(i)
+		if n, ok := last[key]; !ok || position[i] > position[n] {
+			last[key] = i
+		}
+	}
+	var kept []string
+	for i, class := range classes {
+		n := last[keyOf(i)]
+		if n != i {
+			hiding := z.utility(classes[n])
+			together := z.utility(strings.Join(slices.Sorted(slices.Values([]string{class, classes[n]})), " "))
+			if together.sameAs(hiding) && together.allows(hiding) {
+				continue
+			}
+		}
+		kept = append(kept, class)
+	}
+	return kept
+}
+
+// numbersText returns a text that only the same numbers have.
+func numbersText(numbers []int) string {
+	var b strings.Builder
+	for _, n := range numbers {
+		b.WriteString(strconv.Itoa(n))
+		b.WriteByte(',')
+	}
+	return b.String()
 }
 
 // replacementFor finds a class name that means the same as several others together.
@@ -398,26 +458,23 @@ func combinations(group []int, replacements []replacement, properties func(i int
 	var all [][]int
 	seen := map[string]bool{}
 	add := func(places []int) {
-		key := ""
-		for _, i := range places {
-			key += strconv.Itoa(i) + ","
-		}
-		if !seen[key] {
+		if key := numbersText(places); !seen[key] {
 			seen[key] = true
 			all = append(all, places)
 		}
 	}
+	isInGroup := map[int]bool{}
+	for _, i := range group {
+		isInGroup[i] = true
+	}
 	done := map[string]bool{}
 	for _, r := range replacements {
-		var places []int
-		key := ""
-		for _, i := range r.places {
-			if slices.Contains(group, i) {
-				places = append(places, i)
-				key += strconv.Itoa(i) + ","
-			}
+		places := slices.DeleteFunc(slices.Clone(r.places), func(i int) bool { return !isInGroup[i] })
+		key := numbersText(places)
+		if len(places) > maxCombined {
+			key += " " + numbersText(slices.Sorted(slices.Values(r.signature.properties)))
 		}
-		if len(places) < 2 || done[key] && len(places) <= maxCombined {
+		if len(places) < 2 || done[key] {
 			continue
 		}
 		done[key] = true

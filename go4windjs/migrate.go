@@ -178,7 +178,7 @@ func (g *migration) run() error {
 		return err // with the places of the file as it is
 	}
 	src := g.src
-	g.esm, g.typed, g.taken = esModule.MatchString(src), strings.Contains(filepath.Ext(g.file), "ts"), g.namesIn(src)
+	g.esm, g.typed, g.taken = looksES(src), strings.Contains(filepath.Ext(g.file), "ts"), g.namesIn(src)
 	if f, layout, err := jsread.ParseLayout(g.name, g.src); err == nil {
 		g.setStatements(f, layout)
 		var top []*site

@@ -44,6 +44,8 @@ export const withOptions = (options = {}) => ({
     const loaded = new Set() // the other files of the bundle, which only Bun tells
     const sheets = new Map() // what Bun's development server has of each stylesheet
     const said = new Set() // the warnings
+    const built = new Set() // the stylesheets that it has had without a mistake
+    const mistakes = []
     let signal, nextLook
 
     // Files with class names, and those of languages that other plugins load. No pictures or
@@ -55,7 +57,11 @@ export const withOptions = (options = {}) => ({
     build.onLoad({ ['fil' + 'ter']: names, namespace: 'file' }, async ({ path: file, loader, defer }) => {
       if (!file.endsWith('.css')) return void loaded.add(file)
       if (file === signal) return
-      const css = await fs.promises.readFile(file, 'utf8')
+      let css = await fs.promises.readFile(file, 'utf8')
+      for (let i = 0; isServer && !css && i < 10; i++) {
+        await new Promise((resolve) => setTimeout(resolve, 10)) // someone can be saving it right now
+        css = await fs.promises.readFile(file, 'utf8')
+      }
       await defer?.() // until everything else is loaded
       const request = () => ask(command, {
         css,
@@ -67,7 +73,9 @@ export const withOptions = (options = {}) => ({
       })
       const answer = await request()
       if (answer.version !== 4) throw new Error('go4wind: the program is older than this file, which needs version 1.2 or newer')
-      if (answer.unchanged) return // it has nothing of Tailwind
+      // It has nothing of Tailwind. A development server gets it all the same, because Bun would
+      // read the file once more, and there can be another text in it now
+      if (answer.unchanged) return isServer && loader === 'css' ? { ['con' + 'tents']: css, loader } : undefined
       if (!isBun) return forEsbuild(answer, dir)
 
       if (isServer) {
@@ -77,8 +85,18 @@ export const withOptions = (options = {}) => ({
       }
       for (const warning of answer.warnings) if (!said.has(warning)) console.warn(`go4wind: warning: ${warning}`)
       for (const warning of answer.warnings) said.add(warning)
-      if (answer.error) throw mistake(answer.error)
-      return { ['con' + 'tents']: (signal ? `@import ${JSON.stringify(signal)};\n` : '') + answer.css, loader }
+      const names = signal ? [signal] : []
+      if (!answer.error) built.add(file)
+      else if (!isServer || (built.has(file) && !isForgetful)) throw mistake(answer.error)
+      else names.push(`go4wind-mistake-${mistakes.push(mistake(answer.error)) - 1}`)
+      return { ['con' + 'tents']: names.map((name) => `@import ${JSON.stringify(name)};\n`).join('') + answer.css, loader }
+    })
+
+    // When the first build of a stylesheet stops, Bun's development server does not know what that
+    // imports, and never sees the repair. That is why such a stylesheet imports a name, and this
+    // throws the mistake. Later ones can stop: then a page keeps the styles that it has
+    if (isServer) build.onResolve({ ['fil' + 'ter']: /^go4wind-mistake-/ }, ({ path: name }) => {
+      throw mistakes[name.split('-').pop()]
     })
 
     // Bun's development server builds a stylesheet again only when a file changes that a page
@@ -115,6 +133,9 @@ export const withOptions = (options = {}) => ({
 export default withOptions()
 
 const isWindows = process.platform === 'win32'
+
+// These versions forget that a page links to a stylesheet when that stops while the page is loaded
+const isForgetful = /^1\.4\.[45]$/.test(process.versions.bun)
 
 // touch sets the times of a file and leaves that of its last change as it is
 function touch(file) {

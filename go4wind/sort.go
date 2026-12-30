@@ -185,8 +185,6 @@ func NewSorter(o Options) (s *Sorter, err error) {
 			return nil, err
 		}
 	}
-	s = &Sorter{b: b}
-	s.project = sync.OnceValues(s.selectors)
 	if b.version == 4 {
 		if o.Content != nil {
 			return nil, errors.New("go4wind: Tailwind 4 has no content globs, so name the files in place of them")
@@ -195,14 +193,24 @@ func NewSorter(o Options) (s *Sorter, err error) {
 		if err := b.compile(); err != nil {
 			return nil, err
 		}
-		s.order, s.build = b.compiled().ClassOrder, b.compiled().Build
-		return s, nil
+		return b.sorter(), nil
 	}
 	if err := b.loadInput(); err != nil {
 		return nil, err
 	}
 	if _, err := b.loadConfig(); err != nil {
 		return nil, err
+	}
+	return b.sorter(), nil
+}
+
+// sorter returns the [Sorter] for a Builder that has loaded its stylesheet and its config.
+func (b *Builder) sorter() *Sorter {
+	s := &Sorter{b: b}
+	s.project = sync.OnceValues(s.selectors)
+	if b.version == 4 {
+		s.order, s.build = b.compiled().ClassOrder, b.compiled().Build
+		return s
 	}
 	s.order = tailwind.NewContext(b.cfg).ClassOrder
 	s.build = func(names []string) (string, error) {
@@ -215,7 +223,7 @@ func NewSorter(o Options) (s *Sorter, err error) {
 		}
 		return tailwind.BuildWith(b.cfg, "@tailwind components; @tailwind utilities;", names, tailwind.Options{})
 	}
-	return s, nil
+	return s
 }
 
 // List returns a list of class names, such as the value of a class attribute, in order, with
@@ -246,18 +254,27 @@ func (s *Sorter) Text(name, text string) (string, error) {
 	if !isWritten(name, []byte(text)) {
 		return text, nil
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	lists, err := s.unsorted(name, text)
+	lists, err := s.lists(name, text)
 	if err != nil || len(lists) == 0 {
 		return text, err
 	}
-	file := unsorted{name, text, lists}
-	if err := s.check([]unsorted{file}); err != nil {
-		return text, err
-	}
-	text, _, _ = file.sorted()
+	text, _, _ = unsorted{name, text, lists}.sorted()
 	return text, nil
+}
+
+// lists returns the lists in a text that are not in order, but for those that have to stay as
+// they are.
+func (s *Sorter) lists(name, text string) ([]sorting, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	lists, err := s.unsorted(name, text)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.check([]unsorted{{name, text, lists}}); err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(lists, func(l sorting) bool { return l.why != "" }), nil
 }
 
 func isSpaceRune(r rune) bool { return r == ' ' || r == '\t' || r == '\n' || r == '\r' || r == '\f' }

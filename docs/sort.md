@@ -60,6 +60,8 @@ The command ends with status 1 if there is something to sort and `-write` isn't 
 
 ## In an editor
 
+[`go4wind lsp`](editors.md), from version 1.2 on, has actions that sort the list at the cursor and all lists of the file.
+
 An editor that can run a program over a file at each save can sort its class names then. For Neovim with [conform.nvim](https://github.com/stevearc/conform.nvim):
 
 ```lua
