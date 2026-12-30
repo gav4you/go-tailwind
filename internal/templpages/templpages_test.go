@@ -1152,28 +1152,33 @@ templ Button(p Props, attrs templ.Attributes) {
 	<b { attrs... } class="late"></b>
 	<b class="first" { attrs... }></b>
 	<i class={ cn("one", p.Class) }></i>
+	<button class={ widths[p.Kind] }></button>
 }
 
 templ Page(name string) {
 	@Button(Props{Kind: "big", Class: "given"}, nil)
 	@Button(Props{Class: "given"}, templ.Attributes{"class": "from-attrs"})
 	@Button(Props{Kind: name}, unknown(name))
-}`
+}
+
+var widths = map[string]string{"big": "w-9 mx-2", "": "w-8 mx-2"}`
 	const all = `
-<i> own:45 given:55 | mixed
-<button> own:46 base:5 most:12 chosen text-lg:15 chosen both:15 chosen on:46 given:55 | mixed
+<i> own:45 given:56 | mixed
+<button> own:46 base:5 most:12 chosen text-lg:15 chosen both:15 chosen on:46 given:56 | mixed
 <button> h-9:26 chosen px-4:26 | mixed
 <button> h-9:26 px-4:26 on:48 | mixed
 <b> late:49
 <b> first:50
-<i> one:51 merged given:55 merged | mixed
-<i> own:45 given:56 | mixed
-<button> own:46 base:5 most:12 chosen text-sm:19 chosen both:19 chosen on:46 given:56 | mixed
+<i> one:51 merged given:56 merged | mixed
+<button> w-9:61 chosen mx-2:61 | mixed
+<i> own:45 given:57 | mixed
+<button> own:46 base:5 most:12 chosen text-sm:19 chosen both:19 chosen on:46 given:57 | mixed
 <button> h-8:28 chosen px-4:28 | mixed
 <button> h-9:26 px-4:26 on:48 | mixed
-<b> from-attrs:56 | mixed
+<b> from-attrs:57 | mixed
 <b> first:50
-<i> one:51 merged given:56 merged | mixed
+<i> one:51 merged given:57 merged | mixed
+<button> w-8:61 chosen mx-2:61 | mixed
 <i> own:45
 <button> own:46 base:5 none:17 most:12 text-lg:15 both:15 text-sm:19 both:19 on:46 | mixed
 <button> h-9:26 px-4:26 h-8:28 px-4:28 | mixed
@@ -1181,6 +1186,7 @@ templ Page(name string) {
 <b> late:49 | other open
 <b> first:50 | open
 <i> one:51 merged
+<button> w-9:61 mx-2:61 w-8:61 mx-2:61 | mixed
 `
 	var got strings.Builder
 	for _, p := range pagesOf(t, files) {
