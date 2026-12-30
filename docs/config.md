@@ -209,7 +209,7 @@ Put rules for elements into `base` and those for your own classes into `componen
 
 If daisyUI has the class too, its own rule would win against yours in `components`. So write `@layer utilities.own { .card { padding: 1rem; } }`: there your rule wins against daisyUI's, and `p-8` still wins against yours.
 
-From version 1.2 on, [`go4wind check`](check.md) names the rules in no layer that take the effect from a class on your pages, and the layer for each. A build warns when a rule for `*` does it. A stylesheet that your pages link besides this one wins in the same way, and the check doesn't look at that one.
+From version 1.2 on, [`go4wind check`](check.md) names the rules in no layer that take the effect from a class on your pages, and the layer for each. A build warns when a rule for `*` does it. A stylesheet that your pages link besides this one wins in the same way, and the check doesn't look at that one. [This is what to do](#next-to-another-stylesheet).
 
 When `@apply` names a class that doesn't exist, the message says what the class needs: a color in the theme, a plugin, another name, or `@utility`:
 
@@ -220,6 +220,32 @@ It can also `@import` other CSS files, and packages from `node_modules`. Their s
 Put the `@import url("https://…")` of a font at the top, above `@import "tailwindcss"` or `@tailwind base`. Browsers pass over it when other rules come before it. `go4wind` warns about that, with Tailwind 4 from version 1.2 on.
 
 End each `@import` with a semicolon. Without one, it goes on with the rule after it, and browsers pass over all that it imports. After `@import "tailwindcss"` that is all of Tailwind's CSS, so the page has no styles. From version 1.2 on, `go4wind` warns about that too, also with Tailwind 3.
+
+## Next to another stylesheet
+
+Tailwind 4's classes are all in a layer, and every rule in no layer wins against them. So they lose against another stylesheet that your pages load, such as Bootstrap, Pico or an older one of your own: next to Pico, `text-white` has no effect on a link, and `mb-8` none on a paragraph. Load that stylesheet in a layer too, in place of its `<link>`:
+
+```html
+<style>
+  @layer properties, theme, base, old, components, utilities;
+  @import url("/static/old.css") layer(old);
+</style>
+<link rel="stylesheet" href="/static/app.css">
+```
+
+Then Tailwind's classes win, except against `!important`. `properties` has to be the first layer, or shadows, rings and gradients are lost in older browsers.
+
+- **If you can't change the page,** as in a theme or an extension for a browser, write `@import "tailwindcss" important;` in place of `@import "tailwindcss";`. Then the classes win against all other rules, and against `style="display: none"` on an element with `flex` too. So a script that hides an element in this way needs `!important`, such as `x-show.important` in Alpine.
+- **Tailwind's base styles** change what the other stylesheet leaves to the browser. Next to Bootstrap and Pico, lists lose their points. These lines in place of `@import "tailwindcss";` leave the base styles out, and [a plugin](#base-styles-for-a-part-of-the-page) keeps them to a part of the page:
+
+  ```css
+  @layer theme, base, components, utilities;
+  @import "tailwindcss/theme.css" layer(theme);
+  @import "tailwindcss/utilities.css" layer(utilities);
+  ```
+- **If both have a class of the same name,** such as `p-4` in Bootstrap, give Tailwind's a prefix: with `@import "tailwindcss" prefix(tw);` it is `tw:p-4`.
+
+Tailwind 3 has no layers in its output, so link its stylesheet after the other one. Its classes then win against rules for elements, such as `a { … }`. With `important: '#app'` in the config and `id="app"` on the `<body>` they win against longer selectors too, such as `.content a`.
 
 ## In a web component
 

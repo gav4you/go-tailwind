@@ -2161,19 +2161,6 @@
 		},
 		{
 			"area": "places",
-			"section": "Inside other pages",
-			"need": "CSS without cascade layers, next to old stylesheets",
-			"tailwind": "No",
-			"go4wind": "no",
-			"how": "A flattened stylesheet has to win by its selectors",
-			"work": "medium",
-			"switch": true,
-			"votes": 21,
-			"sources": ["discussion 13188"],
-			"checked": "docs"
-		},
-		{
-			"area": "places",
 			"section": "Mails, pictures and terminals",
 			"need": "Mails, which need the styles on each element",
 			"tailwind": "No",
@@ -2664,6 +2651,10 @@
 		{"what": "React Native and other apps without CSS", "why": "They need a runtime for each system, not a stylesheet"},
 		{"what": "Tailwind's paid components, its website and its documentation", "why": "They are not part of the program. go4wind has documentation of its own"},
 		{"what": "Wishes that Tailwind has met since, such as field-sizing, scrollbar classes or @starting-style", "why": "go4wind has them too, because it writes the same CSS"},
+		{
+			"what": "CSS without cascade layers, for pages that also have an old stylesheet",
+			"why": "Tailwind has three ways for it, and so has go4wind. [The documentation](../../docs/config.md#next-to-another-stylesheet) says which one to take, and the notes how each was measured"
+		},
 		{"what": "Reports that are about the inside of the native module, such as two scanners in one process", "why": "go4wind has no such module"}
 	]
 }

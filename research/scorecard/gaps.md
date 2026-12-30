@@ -358,13 +358,12 @@ What people need and Tailwind doesn't give them, and whether go4wind does. Made 
 
 ## Where the CSS is used
 
-**26.6%.** Places other than one page in a new browser.
+**33.3%.** Places other than one page in a new browser.
 
-### Inside other pages: 60%
+### Inside other pages: 100%
 
 | What people need | Tailwind | go4wind | How | Counts | Work | Source |
 |---|---|---|---|---:|---|---|
-| CSS without cascade layers, next to old stylesheets | No | no | A flattened stylesheet has to win by its selectors | 2 | medium, switch | [discussion 13188](https://github.com/tailwindlabs/tailwindcss/discussions/13188), 21 votes |
 | Shadows, rings and gradients inside a web component | Do not work there, and neither does a border | yes | With `@import "go4wind/shadow-root.css"` in the stylesheet, all of Tailwind's classes look as they do on a page | 3 |  | [issue 15005](https://github.com/tailwindlabs/tailwindcss/issues/15005), [discussion 7217](https://github.com/tailwindlabs/tailwindcss/discussions/7217), [discussion 15556](https://github.com/tailwindlabs/tailwindcss/discussions/15556), 69 votes |
 
 ### Mails, pictures and terminals: 0%
@@ -490,4 +489,5 @@ These can't sensibly reach 100%, so they count for nothing:
 - **React Native and other apps without CSS:** They need a runtime for each system, not a stylesheet.
 - **Tailwind's paid components, its website and its documentation:** They are not part of the program. go4wind has documentation of its own.
 - **Wishes that Tailwind has met since, such as field-sizing, scrollbar classes or @starting-style:** go4wind has them too, because it writes the same CSS.
+- **CSS without cascade layers, for pages that also have an old stylesheet:** Tailwind has three ways for it, and so has go4wind. [The documentation](../../docs/config.md#next-to-another-stylesheet) says which one to take, and the notes how each was measured.
 - **Reports that are about the inside of the native module, such as two scanners in one process:** go4wind has no such module.

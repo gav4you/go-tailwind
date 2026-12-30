@@ -178,6 +178,24 @@ This is left:
 - When one component is in another, the outer stylesheet has a rule for `*` that wins against `:host` in the inner one, in any layer. So `:host { @apply shadow-lg; }` has no shadow there. The base styles of a page with Tailwind take the border away in the same way.
 - A gradient doesn't fade, because the browser doesn't know that its variables are colors.
 
+## Next to another stylesheet
+
+People ask Tailwind for CSS without layers, because an older stylesheet in no layer wins against all classes ([discussion 13188](https://github.com/tailwindlabs/tailwindcss/discussions/13188)). Its own options are enough, so go4wind has none for it, and [the documentation](../docs/config.md#next-to-another-stylesheet) says which to take.
+
+Compared in Chrome 159: two classes of each kind, 762 in all, on a paragraph, a heading, a link, a button, a field, a list, a table and a `div` with paragraphs. This is how many of the 4,797 pairs of a class and an element have the effect that they have without the other stylesheet:
+
+| | Bootstrap 5.3.9 | Pico 2.1.1 | Bulma 1.0.4 | Water 2.1.1 |
+| --- | ---: | ---: | ---: | ---: |
+| Both linked | 96.8% | 91% | 93.7% | 94.6% |
+| The other one in a layer | 99.8% | 99.8% | 100% | 100% |
+| `@import "tailwindcss" important` | 100% | 99.8% | 100% | 100% |
+| Tailwind's classes in no layer | 99.7% | 98.9% | 99.8% | 100% |
+
+- **What is left.** Bootstrap has a class `shadow-none` too, with `!important`. And Pico has rules for each `li`, so a `list-disc` on the list doesn't reach them.
+- **Tailwind's classes in no layer** are what most people in that discussion do, with the three files of `tailwindcss` imported without `layer()`. The base styles then win against your own rules in `@layer base` and `@layer components`, and `space-y-4` and `divide-y` still lose against a rule such as `p { … }`, because their selectors count nothing.
+- **The layer `properties`** is where Tailwind has the values for browsers without `@property`, first in its stylesheet and so the weakest. If the page names the other layers before that, `properties` is the last and wins against `shadow-lg`. That goes for Safari before 16.4 and Firefox before 128, and with [the import for a shadow root](#in-a-shadow-root) for all browsers.
+- **The base styles:** with them, a list next to Bootstrap, Pico or Water has no points any more. Without them, none of 62 plain elements next to any of the four looks different than before.
+
 ## Where it is not the same
 
 - A message about a mistake starts with its place, such as `app.css:3:10:`. In Tailwind only those about the syntax do.
