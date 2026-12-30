@@ -226,7 +226,8 @@ var (
 )
 
 // wideLook puts a page into the browser, and asks the functions of live.js for its hint. They must leave
-// everything as it was. The clock stands still, because they stop when they take too long.
+// everything as it was, with nothing on its slow way back: in these pages every change takes a second.
+// The clock stands still, because the functions stop when they take too long.
 var wideLook = func() string {
 	_, code, _ := strings.Cut(liveJS, "  function whyWide(")
 	code, _, _ = strings.Cut(code, "  function connect()")
@@ -235,6 +236,7 @@ var wideLook = func() string {
 		const [body, dir] = arguments, view = document.scrollingElement;
 		document.body.outerHTML = body;
 		view.dir = dir;
+		view.className = 'transition-all duration-1000 **:transition-all **:duration-1000';
 		const look = () => {
 			for (const e of document.querySelectorAll('.overflow-x-auto')) e.scrollLeft = dir ? -7 : 7;
 			view.scrollLeft = dir ? -5 : 5;
@@ -394,6 +396,7 @@ func wideStyles(t *testing.T) string {
 	fmt.Fprintln(&input, `@import "tailwindcss" source(none);`)
 	for _, c := range slices.Concat(wideClasses, wideLater, []string{
 		"min-w-0", "max-w-full", "whitespace-normal", "break-words", "wrap-anywhere",
+		"{,**:}transition-all", "{,**:}duration-1000",
 	}) {
 		fmt.Fprintf(&input, "@source inline(\"%s\");\n", c)
 	}
