@@ -109,7 +109,7 @@ func (z *Canonicalizer) byVariants(classes []string) (groups orderedMap[string, 
 			variants = ""
 			for _, v := range slices.Backward(c.variants) {
 				for _, v := range z.variants(v) {
-					variants += printVariant(v) + ":"
+					variants += z.printVariant(v) + ":"
 				}
 			}
 			if c.important {

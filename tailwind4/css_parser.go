@@ -12,12 +12,13 @@ import (
 type cssText struct {
 	string
 	file *File // nil when its nodes do not need to know where they are from
+	fixes
 	// units has for each byte how many UTF-16 code units come before it. It is nil
 	// when those are as many as the bytes.
 	units []int32
 	// noComments is set when no comment ends in the rest of the text
 	noComments bool
-	goesOn     bool // after a mistake in a declaration, which becomes a comment
+	goesOn     bool // after a mistake in a declaration, which becomes a comment, or in a comment
 }
 
 func newCSSText(text string, file *File) *cssText {
@@ -51,13 +52,17 @@ func (t *cssText) place(start, end int) *Place {
 }
 
 // commentEnd returns the end of the comment that starts at start, or start when
-// nothing ends it.
+// nothing ends it. Then Tailwind goes on as if the `/` was not there. With the corrections
+// that is a mistake in the stylesheet: #20797.
 func (t *cssText) commentEnd(start int) int {
 	if !t.noComments {
 		if i := strings.Index(t.string[start+2:], "*/"); i >= 0 {
 			return start + 2 + i + 1
 		}
 		t.noComments = true
+	}
+	if t.corrected && !t.goesOn {
+		t.invalid(start, start+2, "", "Unterminated comment")
 	}
 	return start
 }
@@ -68,7 +73,8 @@ func (t *cssText) fail(start, end int, format string, args ...any) {
 	throw(format, args...)
 }
 
-// invalid is fail for a declaration. It returns what takes its place if the parser goes on.
+// invalid is fail for a declaration or a comment. It returns what takes the place of a declaration if
+// the parser goes on.
 func (t *cssText) invalid(start, end int, declaration, message string) *node {
 	if t.goesOn {
 		return asComment(declaration)
@@ -78,8 +84,10 @@ func (t *cssText) invalid(start, end int, declaration, message string) *node {
 }
 
 // parseCSS reads a stylesheet that is not from a file.
-func parseCSS(text string) []*node {
-	ast, _ := newCSSText(text, nil).parse()
+func (f fixes) parseCSS(text string) []*node {
+	t := newCSSText(text, nil)
+	t.fixes = f
+	ast, _ := t.parse()
 	return ast
 }
 
@@ -130,6 +138,9 @@ func (t *cssText) parse() (ast []*node, unclosed *Place) {
 	}
 	for ; i < len(input); i++ {
 		c := input[i]
+		if t.corrected && (c == '\r' && at(i+1) != '\n' || c == '\f') {
+			c = '\n' // these end a line too: #20630
+		}
 
 		switch {
 		// Skip the \r of \r\n
@@ -188,7 +199,7 @@ func (t *cssText) parse() (ast []*node, unclosed *Place) {
 			if i < len(input) && input[i] == '}' {
 				i-- // the block ends here too
 			}
-			n := parseDeclaration(input[start:end], colon, valueEnd)
+			n := t.parseDeclaration(parent, input[start:end], colon, valueEnd)
 			if n == nil {
 				n = t.invalid(start, i, trim(input[start:end]), "Invalid custom property, expected a value")
 			}
@@ -196,14 +207,14 @@ func (t *cssText) parse() (ast []*node, unclosed *Place) {
 
 		// The end of an at-rule without a body, such as `@charset "UTF-8";`
 		case c == ';' && len(buffer) > 0 && buffer[0] == '@':
-			add(parent, parseAtRule(string(buffer)), bufferStart, i)
+			add(parent, t.parseAtRule(string(buffer)), bufferStart, i)
 			buffer = buffer[:0]
 
 		// The end of a declaration. Not inside parens: those can be an
 		// unquoted `url(data:image/png;base64,…)`
 		case c == ';' && !inParens():
 			text := string(buffer)
-			n := parseDeclaration(text, strings.IndexByte(text, ':'), len(text))
+			n := t.parseDeclaration(parent, text, strings.IndexByte(text, ':'), len(text))
 			if n == nil {
 				if len(buffer) == 0 {
 					continue
@@ -216,7 +227,7 @@ func (t *cssText) parse() (ast []*node, unclosed *Place) {
 		// The start of a block
 		case c == '{' && !inParens():
 			open('}', i)
-			n := rule(trim(string(buffer)))
+			n := t.rule(trim(string(buffer)))
 			n.src = t.place(bufferStart, i)
 			if parent != nil {
 				parent.nodes = append(parent.nodes, n)
@@ -236,9 +247,9 @@ func (t *cssText) parse() (ast []*node, unclosed *Place) {
 			if len(buffer) > 0 {
 				text := string(buffer)
 				if text[0] == '@' {
-					add(parent, parseAtRule(text), bufferStart, i)
+					add(parent, t.parseAtRule(text), bufferStart, i)
 				} else if parent != nil {
-					n := parseDeclaration(text, strings.IndexByte(text, ':'), len(text))
+					n := t.parseDeclaration(parent, text, strings.IndexByte(text, ':'), len(text))
 					if n == nil {
 						n = t.invalid(bufferStart, i, trim(text), "Invalid declaration: `"+trim(text)+"`")
 					}
@@ -284,9 +295,9 @@ func (t *cssText) parse() (ast []*node, unclosed *Place) {
 	if len(buffer) > 0 {
 		text := string(buffer)
 		if text[0] == '@' {
-			add(nil, parseAtRule(text), bufferStart, len(input))
+			add(nil, t.parseAtRule(text), bufferStart, len(input))
 		} else if len(brackets) == 0 {
-			if n := parseDeclaration(text, strings.IndexByte(text, ':'), len(text)); n != nil {
+			if n := t.parseDeclaration(parent, text, strings.IndexByte(text, ':'), len(text)); n != nil {
 				add(parent, n, bufferStart, len(input))
 			}
 		}
@@ -347,33 +358,42 @@ func (t *cssText) customPropertyEnd(start int) (end, colon, valueEnd int) {
 	return len(input), colon, valueEnd
 }
 
-func parseAtRule(buffer string, nodes ...*node) *node {
+func (f fixes) parseAtRule(buffer string, nodes ...*node) *node {
+	name, params := buffer, ""
 	// The shortest at-rule with a body has five characters: `@page`
 	for i := len("@page"); i < len(buffer); i++ {
 		if c := buffer[i]; c == ' ' || c == '\t' || c == '(' {
-			return atRule(trim(buffer[:i]), trim(buffer[i:]), nodes...)
+			name, params = buffer[:i], trim(buffer[i:])
+			break
 		}
 	}
-	return atRule(trim(buffer), "", nodes...)
+	if name = trim(name); f.corrected {
+		name = lowerLetters(name)
+	}
+	return atRule(name, params, nodes...)
 }
 
 // parseDeclaration returns nil when there is no colon. valueEnd is where the
-// value ends when what follows it is only whitespace and comments.
-func parseDeclaration(buffer string, colon, valueEnd int) *node {
+// value ends when what follows it is only whitespace and comments. parent is what the
+// declaration is in.
+func (f fixes) parseDeclaration(parent *node, buffer string, colon, valueEnd int) *node {
 	if colon == -1 {
 		return nil
 	}
-	property := trim(buffer[:colon])
-
-	const important = "!important"
-	value := trimValue(slice(buffer, colon+1, valueEnd))
-	if bang := len(value) - len(important); strings.HasSuffix(value, important) && !isEscaped(value, bang) {
-		n := decl(property, trimValue(value[:bang]))
-		n.important = true
-		return n
+	n := decl(trim(buffer[:colon]), "")
+	value, important := f.withoutImportant(trimValue(slice(buffer, colon+1, valueEnd)))
+	if n.important = important && !isEscaped(value, len(value)); n.important {
+		n.value = trimValue(value)
+	} else {
+		n.value = trimValue(buffer[colon+1:])
 	}
-	return decl(property, trimValue(buffer[colon+1:]))
+	if parent == nil || !parent.isPlugin() { // which gets its options as they are written
+		n.value = f.wideKeyword(n.value)
+	}
+	return n
 }
+
+func (n *node) isPlugin() bool { return n.kind == atRuleNode && n.name == "@plugin" }
 
 // slice is String.prototype.slice for indexes that are not negative.
 func slice(s string, start, end int) string {

@@ -37,4 +37,6 @@ With Tailwind 4, `-minify`, `-optimize` and `-browsers` leave out CSS that is no
 
 With Tailwind 4, a missing `)` between the rules, as in `@media (width >= 640px {`, takes the rest of the file along, as in Tailwind's own command. There is a warning about that too.
 
+Mistakes of Tailwind itself are the same here, because the CSS is. From version 1.2 on, [one line](fixes.md) corrects 43 of them for Tailwind 4.
+
 With Tailwind 3, `-minify` is checked byte for byte against Tailwind's command and cssnano 6.1.2, the minifier in it: on Tailwind's full utility set, Bootstrap, Pico, Open Props, Bulma, lightningcss's test inputs, 330 commands of public projects, and more than a million random stylesheets and images. It differs [on purpose](../NOTES.md#the-minifier-for-tailwind-3) where cssnano stops with an error or makes a mistake, which only CSS that is wrong or very rare leads to. An SVG image that has a `<style>` in it, such as Pico's for something that loads, stays as it is.

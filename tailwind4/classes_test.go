@@ -13,7 +13,7 @@ import (
 
 func build(t testing.TB, css string, classes []string) string {
 	t.Helper()
-	c, err := Compile(css, Options{})
+	c, err := Compile(asked(css), Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -97,6 +97,7 @@ func TestClassList(t *testing.T) {
 	for i, want := range append(unusual.Lists, byDefault) {
 		t.Run(fmt.Sprint(i), func(t *testing.T) {
 			t.Parallel()
+			want.fixes = withFixes
 			c, err := want.compile("")
 			if err != nil {
 				t.Fatal(err)
@@ -129,7 +130,7 @@ func TestClassList(t *testing.T) {
 func TestHasClass(t *testing.T) {
 	var data recordedClasses
 	readRecorded(t, "../testdata/tailwind4/classes.json.gz", &data)
-	c, err := Compile(`@import "tailwindcss";`, Options{})
+	c, err := Compile(asked(`@import "tailwindcss";`), Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -158,7 +159,8 @@ func TestIsWord(t *testing.T) {
 	var last *Compiler
 	for i, tt := range []struct{ css, word, no string }{
 		{`@import "tailwindcss";`, "Words of a page, flexible not bar-1 barn [a] nix", "my-class or: flex x:y tw:flex -- --x text-nix foo:nix"},
-		{`@import "tailwindcss" prefix(tw);`, "Words flex text-red-500 bar-1", "tw:flex tw:nix flex: --x"},
+		{forFixes + `@import "tailwindcss";`, "Words of a page, flexible not bar-1 barn [a] nix var() Var(x)", "my-class or: flex x:y tw:flex -- --x text-nix foo:nix VAR(--x) Var(--color-red-500)"},
+		{`@import "tailwindcss" prefix(tw);`, "Words flex text-red-500 bar-1 VAR(--x)", "tw:flex tw:nix flex: --x"},
 		{`@import "tailwindcss"; @utility bar-* { width: --value(integer) }`, "Words barn barn-1 bar1", "bar-1 bar-x"},
 		{`@import "tailwindcss"; @utility bar-* { height: --value(integer) }`, "Words barn", "bar-1"},
 	} {
@@ -170,7 +172,7 @@ func TestIsWord(t *testing.T) {
 			return c
 		}
 		c := compile()
-		if last != nil && c.HasSameWords(last) != (i == 3) || !c.HasSameWords(compile()) {
+		if last != nil && c.HasSameWords(last) != (i == 4) || !c.HasSameWords(compile()) {
 			t.Errorf("%s: other words", tt.css)
 		}
 		last = c
@@ -211,22 +213,30 @@ func TestIsWord(t *testing.T) {
 	}
 }
 
+// themePaths are paths into the theme of Tailwind 3, and what they give with each theme.
+type themePaths struct {
+	Paths   []string
+	Results []struct{ Theme, CSS string }
+}
+
+// lookUp returns a stylesheet that uses all of them.
+func (p *themePaths) lookUp(theme string) string {
+	var css strings.Builder
+	css.WriteString(theme + "\n")
+	for i, path := range p.Paths {
+		fmt.Fprintf(&css, ".p%d { a: theme(%s, none); }\n", i, path)
+	}
+	return css.String()
+}
+
 // TestThemePaths looks up every path into the theme of Tailwind 3.
 func TestThemePaths(t *testing.T) {
-	var data struct {
-		Paths   []string
-		Results []struct{ Theme, CSS string }
-	}
+	var data themePaths
 	readRecorded(t, "../testdata/tailwind4/theme-paths.json.gz", &data)
 	for i, r := range data.Results {
 		t.Run(fmt.Sprint(i), func(t *testing.T) {
 			t.Parallel()
-			var css strings.Builder
-			css.WriteString(r.Theme + "\n")
-			for i, path := range data.Paths {
-				fmt.Fprintf(&css, ".p%d { a: theme(%s, none); }\n", i, path)
-			}
-			if css := build(t, css.String(), nil); css != r.CSS {
+			if css := build(t, data.lookUp(r.Theme), nil); css != r.CSS {
 				t.Error(difference(css, r.CSS))
 			}
 		})

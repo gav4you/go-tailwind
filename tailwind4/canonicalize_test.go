@@ -51,7 +51,7 @@ func TestCanonicalizeUpstream(t *testing.T) {
 					}
 					return readModule("module.js", r)
 				}
-				c = compile(parseCSS(record.CSS), "", load, atPropertyPolyfill|colorMixPolyfill)
+				c = compile(fixes{}.parseCSS(record.CSS), "", load, atPropertyPolyfill|colorMixPolyfill)
 				return c, c.mistakes.first
 			}()
 			if err != nil {
@@ -72,19 +72,44 @@ func TestCanonicalizeUpstream(t *testing.T) {
 	}
 }
 
-// TestCanonicalize compares random lists of class names with Tailwind, and the order in
-// which its command writes them.
-func TestCanonicalize(t *testing.T) {
-	var data struct {
-		Records []struct {
-			CSS     string
-			Options struct {
-				Rem                         float64
-				Collapse, LogicalToPhysical bool
+// canonicalLists are lists of class names, what Tailwind makes of them, and that in the order
+// in which its command writes them.
+type canonicalLists struct {
+	CSS     string
+	Options struct {
+		Rem                         float64
+		Collapse, LogicalToPhysical bool
+	}
+	Classes, Results, Sorted []string
+}
+
+// check compares them. The stylesheet is an argument, since it can ask for more than Tailwind
+// was given.
+func (r *canonicalLists) check(t *testing.T, css string) {
+	compiler, err := Compile(css, Options{LoadModule: LoadModule})
+	if err != nil {
+		t.Fatal(err)
+	}
+	z := compiler.Canonicalizer(CanonicalizeOptions(r.Options))
+	for i, classes := range r.Classes {
+		names := strings.Fields(classes)
+		if got := z.Classes(names); strings.Join(got, " ") != r.Results[i] {
+			t.Errorf("%s\n got %s\nwant %s", classes, strings.Join(got, " "), r.Results[i])
+		}
+		if got := z.List(classes); got != r.Sorted[i] {
+			t.Errorf("%s in order\n got %s\nwant %s", classes, got, r.Sorted[i])
+		}
+		for _, name := range names {
+			if got, want := z.Canonical(name), z.Classes([]string{name}); len(want) != 1 || got != want[0] {
+				t.Errorf("%s alone is %s, and as a list %s", name, got, want)
 			}
-			Classes, Results, Sorted []string
 		}
 	}
+}
+
+// TestCanonicalize compares random lists of class names with Tailwind.
+func TestCanonicalize(t *testing.T) {
+	var data struct{ Records []canonicalLists }
 	file := "canonicalize.json.gz"
 	if name := os.Getenv("GO4WIND_CANONICALIZE"); name != "" {
 		file = name
@@ -93,25 +118,7 @@ func TestCanonicalize(t *testing.T) {
 	for i, record := range data.Records {
 		t.Run(fmt.Sprint("stylesheet ", i+1), func(t *testing.T) {
 			t.Parallel()
-			compiler, err := Compile(record.CSS, Options{LoadModule: LoadModule})
-			if err != nil {
-				t.Fatal(err)
-			}
-			z := compiler.Canonicalizer(CanonicalizeOptions(record.Options))
-			for i, classes := range record.Classes {
-				names := strings.Fields(classes)
-				if got := z.Classes(names); strings.Join(got, " ") != record.Results[i] {
-					t.Errorf("%s\n got %s\nwant %s", classes, strings.Join(got, " "), record.Results[i])
-				}
-				if got := z.List(classes); got != record.Sorted[i] {
-					t.Errorf("%s in order\n got %s\nwant %s", classes, got, record.Sorted[i])
-				}
-				for _, name := range names {
-					if got, want := z.Canonical(name), z.Classes([]string{name}); len(want) != 1 || got != want[0] {
-						t.Errorf("%s alone is %s, and as a list %s", name, got, want)
-					}
-				}
-			}
+			record.check(t, asked(record.CSS))
 		})
 	}
 }
@@ -257,7 +264,13 @@ func TestSortClasses(t *testing.T) {
 
 // A name that Tailwind suggests needs no table of all the others, and is the same as with it.
 func TestCanonicalOfSuggested(t *testing.T) {
-	compiler, err := Compile(`@import "tailwindcss" prefix(tw); @theme {
+	t.Run("as Tailwind", func(t *testing.T) { checkSuggested(t, "") })
+	t.Run("corrected", func(t *testing.T) { checkSuggested(t, forFixes) })
+}
+
+func checkSuggested(t *testing.T, line string) {
+	t.Parallel()
+	compiler, err := Compile(line+`@import "tailwindcss" prefix(tw); @theme {
 		--spacing-small: 1rem; --spacing-under: -1rem; --spacing-hair: -1px; --color-brand: var(--color-red-500); --radius-lg: 0.25rem;
 	} @utility tab-* { tab-size: --value(integer); } @utility fill { fill: red; }`, Options{})
 	if err != nil {

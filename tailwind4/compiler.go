@@ -91,6 +91,7 @@ type loaders struct {
 	open          *[]*Place                   // see Compiler.OpenImports
 	unclosed      *[]*Place                   // see Compiler.Unclosed
 	on            *switches
+	fixes
 }
 
 // Compiler makes the CSS for class names. It must not be used by more than one
@@ -126,9 +127,10 @@ type startOfBuilds struct {
 // first build: while files are edited, there are others all the time.
 const maxRemembered = 10_000
 
-// Compile reads a stylesheet. If the mistake in it is a declaration, an `@apply` or a condition, it
-// returns a Compiler along with the error, for programs that can say something about the rest of
-// the stylesheet, as an editor does. What the stylesheet defines is the same without these.
+// Compile reads a stylesheet. If the mistake in it is a declaration, a comment, an `@apply` or a
+// condition, it returns a Compiler along with the error, for programs that can say something about
+// the rest of the stylesheet, as an editor does. What the stylesheet defines is the same without
+// these.
 func Compile(css string, options Options) (c *Compiler, err error) {
 	c, err = options.read(css)
 	if e, ok := err.(*Error); ok && e.inDeclaration {
@@ -143,8 +145,8 @@ func Compile(css string, options Options) (c *Compiler, err error) {
 func (o Options) read(css string) (c *Compiler, err error) {
 	defer catch(&err)
 	var unclosed *Place
-	c = o.compile(func() (ast []*node) {
-		ast, unclosed = Stylesheet{Content: css, Path: o.From, goesOn: o.goesOn}.parse(nil)
+	c = o.compile(func(f fixes) (ast []*node) {
+		ast, unclosed = Stylesheet{Content: css, Path: o.From, goesOn: o.goesOn}.parse(f, nil)
 		return ast
 	}, css)
 	if c.input = css; o.From != "" {
@@ -169,12 +171,65 @@ func CompileTree(t *Tree, options Options) (c *Compiler, err error) {
 	return c, c.mistakes.first
 }
 
-// compile reads a stylesheet that was made from texts. When a plugin has to be replaced
-// by its port, it does so once more.
-func (o Options) compile(parse func() []*node, texts ...string) *Compiler {
+// parseFunc reads a stylesheet. It returns new nodes each time.
+type parseFunc func(fixes) []*node
+
+// compile reads a stylesheet that was made from texts.
+func (o Options) compile(parse parseFunc, texts ...string) *Compiler {
+	// Whether to correct the mistakes of Tailwind has to be known before the first line is
+	// read, but an `@import` says so. Where one of the texts has its name, that is likely
+	var wrong *thrown
+	if slices.ContainsFunc(texts, func(text string) bool { return strings.Contains(text, corrections) }) {
+		c, isImported, problem := o.tryToCompile(fixes{true}, parse, texts)
+		if isImported {
+			return c.or(problem)
+		}
+		wrong = problem
+	}
+	c, isImported, problem := o.tryToCompile(fixes{}, parse, texts)
+	if isImported {
+		c, _, problem = o.tryToCompile(fixes{true}, parse, texts)
+	} else if problem != nil && wrong != nil {
+		problem = wrong // it says more, for example about a comment that nothing ends
+	}
+	return c.or(problem)
+}
+
+// or returns the compiler, or throws what is wrong with its stylesheet.
+func (c *Compiler) or(wrong *thrown) *Compiler {
+	if wrong != nil {
+		panic(*wrong)
+	}
+	return c
+}
+
+// importsFixes is thrown by a build without the corrections when the stylesheet wants them.
+type importsFixes struct{}
+
+// tryToCompile reads a stylesheet with or without the corrections of Tailwind's mistakes.
+// It says whether the stylesheet imports them, and stops there if it doesn't have them.
+func (o Options) tryToCompile(f fixes, parse parseFunc, texts []string) (c *Compiler, isImported bool, wrong *thrown) {
+	defer func() {
+		switch r := recover().(type) {
+		case nil:
+		case importsFixes:
+			isImported = true
+		case thrown:
+			wrong = &r
+		default:
+			panic(r)
+		}
+	}()
+	c = o.compileWithPorts(f, parse, texts, &isImported)
+	return c, isImported, nil
+}
+
+// compileWithPorts reads a stylesheet. When a plugin has to be replaced by its port, it
+// does so once more.
+func (o Options) compileWithPorts(f fixes, parse parseFunc, texts []string, isImported *bool) *Compiler {
 	replaced := map[int]*tailwind.PluginDef{}
 	for {
-		c, use := o.compileWith(replaced, parse(), texts)
+		c, use := o.compileWith(f, replaced, parse, texts, isImported)
 		if c != nil {
 			return c
 		}
@@ -184,7 +239,7 @@ func (o Options) compile(parse func() []*node, texts ...string) *Compiler {
 	}
 }
 
-func (o Options) compileWith(replaced map[int]*tailwind.PluginDef, ast []*node, texts []string) (c *Compiler, use usePort) {
+func (o Options) compileWith(f fixes, replaced map[int]*tailwind.PluginDef, parse parseFunc, texts []string, isImported *bool) (c *Compiler, use usePort) {
 	defer func() {
 		r := recover()
 		if r == nil {
@@ -201,10 +256,14 @@ func (o Options) compileWith(replaced map[int]*tailwind.PluginDef, ast []*node, 
 	}
 	known, on := map[string]bool{}, &switches{}
 	load := func(id, base string) (sheet Stylesheet, err error) {
-		if css, name, ok := builtIn(id); ok {
+		if css, name, ok := f.builtIn(id); ok {
 			sheet = Stylesheet{Content: css, Base: "tailwindcss", Path: name, isBuiltIn: true}
 		} else if on.turn(id) {
 			// There is no such file
+		} else if strings.TrimSuffix(id, ".css") == corrections {
+			if *isImported = true; !f.corrected {
+				panic(importsFixes{})
+			}
 		} else if o.LoadStylesheet == nil {
 			throw("No `LoadStylesheet` option to import `%s` with", id)
 		} else {
@@ -230,7 +289,7 @@ func (o Options) compileWith(replaced map[int]*tailwind.PluginDef, ast []*node, 
 		polyfills = colorMixPolyfill
 	}
 	var unclosed []*Place
-	c = compile(ast, o.Base, loaders{load, o.LoadModule, o.BeforeModules, budget, replaced, nil, &unclosed, on}, polyfills)
+	c = compile(parse(f), o.Base, loaders{load, o.LoadModule, o.BeforeModules, budget, replaced, nil, &unclosed, on, f}, polyfills)
 	c.unclosed = unclosed
 	if on.shadowRoot {
 		c.polyfills |= forShadowRoot
@@ -316,6 +375,7 @@ func (r *Root) clone() *Root {
 // switches are what a stylesheet turns on with an `@import` of a file that there is not, with
 // or without ".css". npm's Tailwind stops at such an import, so no stylesheet that it builds
 // comes out in another way here. Tailwind's extension for editors goes on without the file.
+// Another one is corrections, which has to be known before the first line is read.
 type switches struct {
 	shadowRoot bool // "go4wind/shadow-root": it goes into a shadow root, see forShadowRoot
 	theme      bool // "go4wind/theme": a theme can do more, see readTheme
@@ -339,7 +399,7 @@ var packageCSS embed.FS
 
 // builtIn returns a stylesheet of the npm package, and its name, such as
 // "tailwindcss/theme.css".
-func builtIn(id string) (css, name string, ok bool) {
+func (f fixes) builtIn(id string) (css, name string, ok bool) {
 	file, ok := strings.CutPrefix(strings.TrimSuffix(id, ".css"), "tailwindcss/")
 	switch {
 	case id == "tailwindcss":
@@ -348,7 +408,7 @@ func builtIn(id string) (css, name string, ok bool) {
 		return "", "", false
 	}
 	text, err := packageCSS.ReadFile("css/" + file + ".css")
-	return string(text), "tailwindcss/" + file + ".css", err == nil
+	return f.baseStyles(string(text)), "tailwindcss/" + file + ".css", err == nil
 }
 
 // otherPackages are the stylesheets of other npm packages that are built in, and the one
@@ -363,7 +423,7 @@ var otherPackages = map[string]string{
 
 // ownStylesheets lists what can be imported from go4wind itself.
 func ownStylesheets() string {
-	names := []string{"`go4wind/shadow-root.css`", "`go4wind/theme.css`"}
+	names := []string{"`" + corrections + ".css`", "`go4wind/shadow-root.css`", "`go4wind/theme.css`"}
 	for name := range otherPackages {
 		if strings.HasPrefix(name, "go4wind/") && strings.HasSuffix(name, ".css") {
 			names = append(names, "`"+name+"`")
@@ -460,6 +520,7 @@ func (c *Compiler) BuildOnly(classes []string) (css string, err error) {
 		c.ds.forget(c.start.variants, maps.Clone(c.start.invalid))
 		c.candidates.clear()
 		c.utilities.nodes, c.rules, c.changed, c.built = c.start.rules, 0, false, false
+		c.components.set(nil, nil)
 		c.addInline()
 	}
 	return c.Build(classes)
@@ -473,8 +534,8 @@ func (c *Compiler) update(classes []string) {
 		if c.ds.invalid[class] {
 			continue
 		}
-		if strings.HasPrefix(class, "--") {
-			usesVariables = c.ds.theme.markUsed(class) || usesVariables
+		if variable, ok := c.ds.usedVariable(class); ok {
+			usesVariables = c.ds.theme.markUsed(variable) || usesVariables
 		} else if !c.candidates.has(class) {
 			c.candidates.set(class, struct{}{})
 			changed = true
@@ -490,9 +551,16 @@ func (c *Compiler) update(classes []string) {
 		return
 	}
 	c.rules = len(rules)
-	c.utilities.nodes = make([]*node, len(rules))
-	for i, r := range rules {
-		c.utilities.nodes[i] = r.node
+	var components []*node
+	c.utilities.nodes = make([]*node, 0, len(rules))
+	for _, r := range rules {
+		// Of declarations with `!important` those in the first layer win, so these stay
+		if r.isComponent && !r.isImportant {
+			components = append(components, r.node)
+		} else {
+			c.utilities.nodes = append(c.utilities.nodes, r.node)
+		}
 	}
+	c.components.set(components, c.utilities.src)
 	c.built = false
 }

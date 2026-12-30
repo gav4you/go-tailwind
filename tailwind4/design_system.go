@@ -22,6 +22,7 @@ type designSystem struct {
 	budget    *budget         // for the stylesheet and all class names
 	own       map[string]bool // the names of the `@utility` rules, without -*
 	mistakes  *mistakes       // in the stylesheet, or nil while it doesn't matter
+	fixes
 
 	parsed         map[string][]*candidate
 	keepsFew       bool // see once
@@ -52,6 +53,7 @@ func newDesignSystem(t *theme, b *budget) *designSystem {
 	ds := &designSystem{
 		theme:     t,
 		budget:    b,
+		fixes:     t.fixes,
 		utilities: newUtilities(t),
 		variants:  newVariants(t),
 		invalid:   map[string]bool{},
@@ -70,13 +72,37 @@ func (ds *designSystem) parse(class string) []*candidate {
 			clear(ds.parsed)
 			clear(ds.compiled)
 		}
-		candidates = ds.parseCandidate(class)
+		candidates = ds.longestOwn(ds.parseCandidate(class))
 		if len(candidates) > 0 {
 			ds.budget.allow(class)
 		}
 		ds.parsed[class] = candidates
 	} else if ds.oldVariants != nil && strings.Contains(class, ":") {
 		ds.readVariants(class) // variantOrder has to know them
+	}
+	return candidates
+}
+
+// longestOwn leaves out what a class name also means when a utility of the project or of a
+// plugin has more of it as its name: with `@utility text-stroke-*` and `--text-stroke-red`,
+// `text-stroke-red` is a font size too, called `stroke-red`: #18102. The candidates come
+// with the longest name first.
+func (ds *designSystem) longestOwn(candidates []*candidate) []*candidate {
+	if !ds.corrected || len(candidates) < 2 {
+		return candidates
+	}
+	for i, c := range candidates {
+		if c.kind != functionalCandidate {
+			continue
+		}
+		for _, u := range ds.utilities.byName[functionalUtility][c.root] {
+			if !u.isOwn {
+				continue
+			}
+			if nodes := u.compile(c); nodes != nil && !slices.Equal(nodes, nothing) {
+				return candidates[:i+1]
+			}
+		}
 	}
 	return candidates
 }
@@ -144,7 +170,7 @@ func (ds *designSystem) resolveThemeValue(path string, options themeOptions) (st
 	}
 	value, ok := ds.theme.resolveKey(options, path)
 	if opacity != "" && value != "" {
-		return withAlpha(value, opacity), true
+		return ds.withAlpha(value, opacity), true
 	}
 	return value, ok
 }
@@ -153,7 +179,7 @@ func (ds *designSystem) resolveThemeValue(path string, options themeOptions) (st
 func (ds *designSystem) trackUsedVariables(value string) {
 	variables, ok := ds.tracked[value]
 	if !ok {
-		for _, name := range extractUsedVariables(value) {
+		for _, name := range ds.extractUsedVariables(value) {
 			if v := ds.theme.used(name); v != nil {
 				variables = append(variables, v)
 			}

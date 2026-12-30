@@ -182,7 +182,7 @@ func (e *Editor) ThemeValue(path string) (value string, ok bool) {
 // VariableName returns the variable that a path of Tailwind 3's theme stands for:
 // "--color-red-500" for "colors.red.500". It is "" if there can be none.
 func (e *Editor) VariableName(path string) string {
-	name, ok := variableName(keyPath(path))
+	name, ok := e.ds.variableName(keyPath(path))
 	if !ok {
 		return ""
 	}
@@ -255,7 +255,7 @@ func (e *Editor) ThemeParts() (parts []ThemePart) {
 // their places.
 func ParseNodes(css string) (nodes []*TreeNode, err error) {
 	defer catch(&err)
-	return treeOf(parseCSS(css), nil), nil
+	return treeOf(fixes{}.parseCSS(css), nil), nil
 }
 
 // ExpandBraces returns what a pattern with braces stands for, such as the names in

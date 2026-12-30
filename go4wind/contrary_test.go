@@ -221,3 +221,34 @@ views/tabs.templ:25:19: "border-amber-500" has no effect next to "border-gray-30
 		want(t, problems(t, o, CheckOptions{}), all)
 	}
 }
+
+// TestCheckLayerOfComponents: with the corrections of Tailwind's mistakes the components of plugins are
+// in a layer of their own, and the checks find the same.
+func TestCheckLayerOfComponents(t *testing.T) {
+	for _, line := range []string{"", `@import "go4wind/fixes.css"; `} {
+		o := writeProject(t, `
+-- app.css --
+@import "tailwindcss"; `+line+`@plugin "daisyui"; @plugin "./plugin.js";
+-- plugin.js --
+module.exports = ({ addComponents }) => addComponents({
+	'.shelf': { display: 'flex' }, '.thin': { 'min-width': '0' }, '.sticky-head': { position: 'sticky' },
+})
+-- home.templ --
+package views
+
+templ Home(name string) {
+	<b class="btn btn-primary btn-error p-4"></b>
+	<b class="btn p-4 px-2"></b>
+	<div class="shelf"><div class="flex-1"><p class="truncate">{ name }</p></div></div>
+	<div class="shelf"><div class="flex-1 thin"><p class="truncate">{ name }</p></div></div>
+	<div class="sticky-head">{ name }</div>
+}
+`)
+		o = Options{Dir: o.Dir, Input: filepath.Join(o.Dir, "app.css")}
+		want(t, strings.ReplaceAll(filepath.ToSlash(problems(t, o, CheckOptions{})), filepath.ToSlash(o.Dir)+"/", ""), `
+home.templ:4:28: "btn-error" has no effect next to "btn-primary", which comes later in Tailwind's CSS
+home.templ:6:21: "truncate" in line 6 cuts nothing off, because this <div> is never narrower than the text in it; add "min-w-0"
+home.templ:8:2: "sticky-head" never sticks, because it has no side to stick to; add "top-0" or another one
+`)
+	}
+}

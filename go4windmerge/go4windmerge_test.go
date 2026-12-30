@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -410,11 +411,22 @@ func TestDaisyUI(t *testing.T) {
 		{"card card-body p-4"},
 		{"alert alert-info alert-success", "alert alert-success"},
 	}
+	lists5 := append(slices.Clone(lists), []list{
+		{"list-row list-col-grow list-col-wrap"},
+		{"input input-sm input-lg", "input input-lg"},
+		{"loading loading-spinner loading-dots", "loading loading-dots"},
+	}...)
 	t.Run("5", func(t *testing.T) {
-		checkLists(t, tailwind4+`@plugin "daisyui";`, append(lists, []list{
-			{"list-row list-col-grow list-col-wrap"},
-			{"input input-sm input-lg", "input input-lg"},
-			{"loading loading-spinner loading-dots", "loading loading-dots"},
+		checkLists(t, tailwind4+`@plugin "daisyui";`, lists5)
+	})
+	t.Run("5, corrected", func(t *testing.T) {
+		const own = `@layer components { .card { margin: 1px } .old-red { color: red } .old-blue { color: blue } }`
+		checkLists(t, tailwind4+`@import "go4wind/fixes.css"; @plugin "daisyui"; @plugin "@tailwindcss/typography";`+own, append(lists5, []list{
+			{"prose-lg prose-sm", "prose-sm"},
+			{"prose prose-invert"},
+			{"old-red old-blue", "old-blue"}, // the project's own, as with Tailwind 3
+			{"old-red text-blue-500", "text-blue-500"},
+			{"text-blue-500 old-red"},
 		}...))
 	})
 	t.Run("4", func(t *testing.T) {

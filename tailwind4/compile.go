@@ -15,6 +15,9 @@ type compiledRule struct {
 	properties []int // the order of its properties, the first one first
 	count      int   // the number of its declarations
 	class      string
+
+	isComponent bool // see components
+	isImportant bool // the class name ends in `!`
 }
 
 // compileCandidates makes the rules for class names, in the order they belong
@@ -69,6 +72,12 @@ func (ds *designSystem) compileCandidates(classes []string, respectImportant boo
 }
 
 func compareRules(a, z compiledRule) int {
+	if a.isComponent != z.isComponent {
+		if a.isComponent {
+			return -1
+		}
+		return 1
+	}
 	if order := slices.Compare(a.variants, z.variants); order != 0 {
 		return order
 	}
@@ -106,20 +115,20 @@ func (ds *designSystem) compile(c *candidate, respectImportant bool) []compiledR
 
 func (ds *designSystem) compileCandidate(c *candidate, respectImportant bool) (rules []compiledRule) {
 	all, others := ds.compileFor(c)
-	for i, nodes := range all {
-		properties, count := propertySort(nodes)
-		n := ds.makeRule(c, nodes, respectImportant)
+	for i, contents := range all {
+		properties, count := ds.propertySort(contents.nodes)
+		n := ds.makeRule(c, contents, respectImportant)
 		if n == nil {
 			return nil
 		}
 		if others != nil {
 			for _, v := range others[i] {
-				if r := ds.makeRule(c, v.nodes, respectImportant); r != nil {
+				if r := ds.makeRule(c, v.contents, respectImportant); r != nil {
 					n.nodes = append(n.nodes, v.around(r.nodes)...)
 				}
 			}
 		}
-		rules = append(rules, compiledRule{node: n, properties: properties, count: count})
+		rules = append(rules, compiledRule{node: n, properties: properties, count: count, isComponent: contents.isComponent, isImportant: c.important})
 	}
 
 	// The class name can call functions with arguments that are not valid, such
@@ -152,10 +161,11 @@ func (ds *designSystem) compileCandidate(c *candidate, respectImportant bool) (r
 
 // makeRule makes the rule of a candidate, with its variants in it. It returns nil when it is
 // not valid.
-func (ds *designSystem) makeRule(c *candidate, nodes []*node, respectImportant bool) *node {
+func (ds *designSystem) makeRule(c *candidate, contents contents, respectImportant bool) *node {
+	nodes := contents.nodes
 	size := treeSize(nodes, math.MaxInt64)
 	ds.budget.spend(max(size-maxUtilitySize, 0))
-	if c.important || ds.important && respectImportant {
+	if c.important || ds.important && respectImportant && !contents.isComponent {
 		applyImportant(nodes)
 	}
 	n := styleRule("."+escape(c.raw), nodes...)
@@ -197,7 +207,11 @@ func applyImportant(nodes []*node) {
 // propertySort returns the order of the properties that are set, and how many
 // declarations there are. `--tw-sort` names the property to use instead of
 // those that come after it.
-func propertySort(nodes []*node) (order []int, count int) {
+func (f fixes) propertySort(nodes []*node) (order []int, count int) {
+	places := propertyOrder
+	if f.corrected {
+		places = correctedOrder()
+	}
 	queue := slices.Clone(nodes)
 	sorted := false
 	for len(queue) > 0 {
@@ -211,11 +225,11 @@ func propertySort(nodes []*node) (order []int, count int) {
 			}
 			property := n.property
 			if property == "--tw-sort" {
-				if _, sorted = propertyOrder[n.value]; sorted {
+				if _, sorted = places[n.value]; sorted {
 					property = n.value
 				}
 			}
-			if i, ok := propertyOrder[property]; ok {
+			if i, ok := places[property]; ok {
 				order = append(order, i)
 			}
 		case ruleNode, atRuleNode:

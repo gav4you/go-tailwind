@@ -31,9 +31,9 @@ func (ds *designSystem) addCSSUtility(n *node) {
 		ds.utilities.static(name, func() []*node { return ds.budget.clone(n.nodes) })
 		return
 	}
-	normalizeValueFunctions(n)
+	ds.normalizeValueFunctions(n)
 	name = strings.TrimSuffix(name, "-*")
-	ds.utilities.typed(name, func(c *candidate) []*node { return ds.compileCSSUtility(n, c) })
+	ds.utilities.add(name, functionalUtility, utility{isOwn: true, compile: func(c *candidate) []*node { return ds.compileCSSUtility(n, c) }})
 	ds.utilities.suggestValues(name, n)
 }
 
@@ -55,7 +55,7 @@ func (ds *designSystem) compileCSSUtility(utility *node, c *candidate) []*node {
 			return nodeAction{}
 		}
 		remove := false
-		ast := parseValue(n.value)
+		ast := ds.parseValue(n.value)
 		walk(&ast, func(fn *valueNode, _ *visit[*valueNode]) valueAction {
 			var value []*valueNode
 			var ratio, ok bool
@@ -133,6 +133,7 @@ func isBareType(name string) bool {
 // resolveValueFunction finds the value of a `--value(…)` or `--modifier(…)`
 // function for the value in a class name, and whether that is a ratio.
 func (ds *designSystem) resolveValueFunction(value *candidateValue, fn *valueNode) (resolved []*valueNode, ratio, ok bool) {
+	f := ds.fixes
 	if value == nil {
 		for _, arg := range fn.nodes {
 			if arg.isFunction("--default") {
@@ -153,15 +154,15 @@ func (ds *designSystem) resolveValueFunction(value *candidateValue, fn *valueNod
 			if first != '[' || last != ']' || len(option) < 2 {
 				continue
 			}
-			if dataType := option[1 : len(option)-1]; dataType == "*" || dataType != "" && value.typeOf(dataType) == dataType {
-				return ds.budget.parseValue(value.value), false, true
+			if dataType := option[1 : len(option)-1]; dataType == "*" || dataType != "" && value.typeOf(f, dataType) == dataType {
+				return ds.budget.parseValue(f, value.value), false, true
 			}
 			continue
 		}
 
 		switch {
 		case (first == '\'' || first == '"') && first == last && slice(option, 1, len(option)-1) == value.value:
-			return ds.budget.parseValue(value.value), false, true
+			return ds.budget.parseValue(f, value.value), false, true
 
 		case strings.HasPrefix(option, "--"):
 			found := ""
@@ -173,25 +174,25 @@ func (ds *designSystem) resolveValueFunction(value *candidateValue, fn *valueNod
 				found = extra[parts[len(parts)-1]]
 			}
 			if found != "" {
-				return ds.budget.parseValue(found), false, true
+				return ds.budget.parseValue(f, found), false, true
 			}
 
 		case option == "ratio":
-			if inferDataType(value.fraction, option) == "" {
+			if f.inferDataType(value.fraction, option) == "" {
 				continue
 			}
 			parts := segment(value.fraction, '/')
 			if isWholeNumber(parts[0]) && isWholeNumber(parts[1]) {
-				return ds.budget.parseValue(trim(parts[0]) + " / " + trim(parts[1])), true, true
+				return ds.budget.parseValue(f, trim(parts[0])+" / "+trim(parts[1])), true, true
 			}
 
 		case isBareType(option):
-			if inferDataType(value.value, option) == "" ||
+			if f.inferDataType(value.value, option) == "" ||
 				option == "number" && !isValidSpacingMultiplier(value.value) ||
 				option == "percentage" && !isPositiveInteger(value.value[:len(value.value)-1]) {
 				continue
 			}
-			return ds.budget.parseValue(value.value), false, true
+			return ds.budget.parseValue(f, value.value), false, true
 		}
 	}
 	return nil, false, false
@@ -217,12 +218,12 @@ var (
 //	--value(--text --line-height)      --value(--text-*--line-height)
 //	--value(--text-\* --line-height)   --value(--text-*--line-height)
 //	--value([ *])                      --value([*])
-func normalizeValueFunctions(utility *node) {
+func (f fixes) normalizeValueFunctions(utility *node) {
 	walk(&utility.nodes, func(n *node, _ *visit[*node]) nodeAction {
 		if n.kind != declarationNode || !strings.Contains(n.value, "--value(") && !strings.Contains(n.value, "--modifier(") {
 			return nodeAction{}
 		}
-		ast := parseValue(n.value)
+		ast := f.parseValue(n.value)
 		walk(&ast, func(fn *valueNode, _ *visit[*valueNode]) valueAction {
 			if !fn.isFunction("--value") && !fn.isFunction("--modifier") {
 				return valueAction{}
@@ -235,7 +236,7 @@ func normalizeValueFunctions(utility *node) {
 				}
 				args[i] = arg
 			}
-			fn.nodes = parseValue(strings.Join(args, ","))
+			fn.nodes = f.parseValue(strings.Join(args, ","))
 			return valueAction{}
 		}, nil)
 		n.value = valueToCSS(ast)
