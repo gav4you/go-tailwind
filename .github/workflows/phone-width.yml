@@ -9,30 +9,6 @@ permissions:
   contents: read
 
 jobs:
-  edge:
-    runs-on: windows-latest
-    timeout-minutes: 40
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version: stable
-          cache: false
-      - name: Find the driver
-        run: |
-          driver=$(command -v msedgedriver || ls "$EDGEWEBDRIVER"/msedgedriver* /c/SeleniumWebDrivers/EdgeDriver/msedgedriver.exe 2>/dev/null | head -1)
-          echo "WEBDRIVER=$(cygpath -w "$driver")" >> "$GITHUB_ENV"
-      - run: npm ci --ignore-scripts --no-audit --no-fund
-        working-directory: reference
-      - run: go test -c -o "$RUNNER_TEMP/live.test.exe" ./go4windhttp
-      - name: Wide and small pages
-        working-directory: go4windhttp
-        run: LIVE_SEED=11 "$RUNNER_TEMP/live.test.exe" -test.run '^TestLiveInBrowser$/^wide' -test.v -test.timeout 30m
   phone:
     name: ${{ matrix.phone }}, ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
@@ -41,10 +17,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { phone: iphone, os: macos-latest }
           - { phone: iphone, os: macos-26-intel }
-          - { phone: iphone, os: macos-15 }
-          - { phone: iphone, os: xcode-27 }
+          - { phone: iphone, os: macos-15-intel }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -85,7 +59,10 @@ jobs:
           sudo safaridriver --enable
       - name: Fields at which it zooms in
         if: matrix.phone == 'iphone'
-        run: /tmp/zoom
+        run: |
+          FIRST=6 /tmp/zoom
+          open -a Simulator && sleep 20
+          /tmp/zoom
       - name: The live preview
         if: ${{ !cancelled() }}
         run: PICTURES=1 /tmp/phones ${{ matrix.phone }}

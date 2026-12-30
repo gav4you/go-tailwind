@@ -20,6 +20,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -100,13 +101,13 @@ func (d *driver) do(method, path string, in, out any) error {
 type state struct {
 	Scale, Width, Left, Layout, Size float64
 	Has                              bool
-	Browser, Says                    string
+	Browser, Says, Events            string
 }
 
 func (d *driver) look() (s state) {
 	if err := d.do("POST", "/execute/sync", map[string]any{"args": []any{}, "script": `const f = document.querySelector('.f'), v = visualViewport;
 		return { scale: v.scale, width: v.width, left: v.offsetLeft, layout: document.documentElement.clientWidth,
-			size: parseFloat(getComputedStyle(f).fontSize), has: document.activeElement === f, browser: navigator.userAgent,
+			size: parseFloat(getComputedStyle(f).fontSize), has: document.activeElement === f, browser: navigator.userAgent, events: (window.all ?? []).join(' ') + ' height ' + v.height,
 			says: document.querySelector('pre[role]')?.firstChild.data ?? '' };`}, &s); err != nil {
 		fmt.Println("  look:", err)
 	}
@@ -119,19 +120,27 @@ func (d *driver) eval(script string) {
 	}
 }
 
+// tap puts a finger on an element and lifts it again. The command for a click is not enough in
+// Safari on an iPhone: a script gives the focus then, and for that Safari never zooms in.
 func (d *driver) tap(selector string) error {
 	var element map[string]string
 	if err := d.do("POST", "/element", map[string]any{"using": "css selector", "value": selector}, &element); err != nil {
 		return err
 	}
-	for _, id := range element {
-		return d.do("POST", "/element/"+id+"/click", map[string]any{}, nil)
-	}
-	return nil
+	finger := map[string]any{"type": "pointer", "id": "finger", "parameters": map[string]any{"pointerType": "touch"}, "actions": []any{
+		map[string]any{"type": "pointerMove", "duration": 0, "origin": element, "x": 0, "y": 0},
+		map[string]any{"type": "pointerDown", "button": 0},
+		map[string]any{"type": "pause", "duration": 60},
+		map[string]any{"type": "pointerUp", "button": 0},
+	}}
+	return d.do("POST", "/actions", map[string]any{"actions": []any{finger}}, nil)
 }
 
 func main() {
 	all := pages()
+	if n, _ := strconv.Atoi(os.Getenv("FIRST")); n > 0 {
+		all = all[:n]
+	}
 	dir, err := os.MkdirTemp("", "zoom")
 	if err != nil {
 		log.Fatal(err)
@@ -149,7 +158,7 @@ func main() {
 		var i int
 		fmt.Sscanf(r.URL.Path, "/%d", &i)
 		p := all[i%len(all)]
-		fmt.Fprintf(w, `<!doctype html><html lang="en"><head><title>Zoom</title>%s%s</head><body style="font: 16px sans-serif; margin: 1rem"><h1>%s</h1><p>%s</p>%s<p>%[4]s</p></body></html>`, styles.Tags(), p.head, p.what, text, p.field)
+		fmt.Fprintf(w, `<!doctype html><html lang="en"><head><title>Zoom</title>%s%s<script>window.all = []; for (const type of ['touchstart', 'touchend', 'mousedown', 'mouseup', 'click', 'focusin', 'focusout']) addEventListener(type, (e) => all.push(type + (e.isTrusted ? '' : '(script)') + ':' + e.target.localName), true)</script></head><body style="font: 16px sans-serif; margin: 1rem"><h1>%s</h1><p>%s</p>%s<p>%[4]s</p></body></html>`, styles.Tags(), p.head, p.what, text, p.field)
 	})
 	go func() { log.Fatal(http.ListenAndServe("127.0.0.1:8123", nil)) }()
 
@@ -232,6 +241,9 @@ func main() {
 			_, byScript, _ = row(address+"?script", func() { d.eval("document.querySelector('.f').focus()") })
 		}
 		note := ""
+		if i < 2 || !during.Has && i < 8 {
+			fmt.Println("  events:", during.Events)
+		}
 		if !during.Has {
 			note = "  the field has no focus"
 		}
