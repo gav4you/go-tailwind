@@ -73,6 +73,9 @@ const maxImportDepth = 100
 func substituteImports(ast *[]*node, base string, load loaders) (found bool) {
 	imports, found := load.fixes.findImports(ast, base, load.open)
 	load.stylesheet = load.stylesheet.once()
+	if load.on == nil {
+		load.on = &switches{}
+	}
 	defer func() {
 		r := recover()
 		if _, ok := r.(thrown); ok {
@@ -85,6 +88,11 @@ func substituteImports(ast *[]*node, base string, load loaders) (found bool) {
 	for _, i := range imports {
 		i.resolve(load, 0)
 	}
+	if load.on.scopedBase {
+		for _, i := range load.on.bases {
+			i.takeOutBase()
+		}
+	}
 	return found
 }
 
@@ -94,6 +102,7 @@ type foundImport struct {
 	src   *Place
 	base  string // the folder of the stylesheet that it is in
 	place *node  // what is there instead: a context, still without nodes
+	scope *scope // for the base styles of a part of the page, see fixes.scopedImport
 }
 
 // findImports takes the imports out of a tree, but for those that are for the
@@ -101,6 +110,12 @@ type foundImport struct {
 // those without a semicolon at the end, if it is not nil.
 func (f fixes) findImports(ast *[]*node, base string, open *[]*Place) (imports []*foundImport, found bool) {
 	walk(ast, func(n *node, _ *visit[*node]) nodeAction {
+		if n.kind == atRuleNode && n.name == "@scope" {
+			if i, rest := f.scopedImport(n, base); i != nil {
+				imports, found = append(imports, i), true
+				return nodeAction{kind: walkReplace, nodes: append([]*node{i.place}, rest...)}
+			}
+		}
 		if n.kind != atRuleNode || n.name != "@import" && n.name != "@reference" {
 			return nodeAction{}
 		}
@@ -124,7 +139,7 @@ func (f fixes) findImports(ast *[]*node, base string, open *[]*Place) (imports [
 			}
 		}
 		place := context(contextValues{})
-		imports = append(imports, &foundImport{i, n.src, base, place})
+		imports = append(imports, &foundImport{rule: i, src: n.src, base: base, place: place})
 		return nodeAction{kind: walkReplaceSkip, nodes: []*node{place}}
 	}, nil)
 	return imports, found
@@ -162,6 +177,12 @@ func (i *foundImport) resolve(load loaders, depth int) {
 	imports, _ := load.fixes.findImports(&ast, base, load.open)
 	for _, i := range imports {
 		i.resolve(load, depth+1)
+	}
+	if i.scope != nil {
+		i.scope.limit(ast)
+		load.on.scopedBase = true
+	} else if i.isPageBase() {
+		load.on.bases = append(load.on.bases, i)
 	}
 	i.place.nodes = []*node{i.rule.wrap(context(contextValues{base: base, hasBase: true}, ast...), i.src)}
 }

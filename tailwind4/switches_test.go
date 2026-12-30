@@ -86,7 +86,7 @@ func TestOwnStylesheets(t *testing.T) {
 		compiled(t, defaultInput+`@import "`+id+`";`)
 		compiled(t, defaultInput+`@import "`+id+`.css";`)
 	}
-	const want = "There is no stylesheet `go4wind/themes.css`. This version of go4wind has `go4wind/extra.css`, `go4wind/fixes.css`, `go4wind/shadow-root.css` and `go4wind/theme.css`"
+	const want = "There is no stylesheet `go4wind/themes.css`. This version of go4wind has `go4wind/extra.css`, `go4wind/fixes.css`, `go4wind/preflight.css`, `go4wind/shadow-root.css` and `go4wind/theme.css`"
 	if _, err := Compile(`@import "go4wind/themes.css";`, Options{Base: t.TempDir(), LoadStylesheet: LoadFile}); err == nil || err.Error() != want {
 		t.Errorf("%v\nwant %s", err, want)
 	}

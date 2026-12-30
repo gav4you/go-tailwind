@@ -91,6 +91,7 @@ The documentation is in the command, for the version that the project has:
 | Options of the command | `command` |
 | Plugins, also from npm | `config#plugins` |
 | CSS of your own next to Tailwind's | `config#your-own-css` |
+| Tailwind's base styles for a part of the page only | `config#base-styles-for-a-part-of-the-page` |
 | Why no class is found | `command#when-no-classes-are-found` |
 | Why a class is reported | `check` |
 | Components from a Go module | `go#component-libraries` |
