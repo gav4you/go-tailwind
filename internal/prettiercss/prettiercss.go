@@ -27,7 +27,10 @@ import (
 // wrong selectors, which stay as they are here.
 func Format(css string) (string, error) { return format(css, false) }
 
-// format can also break the comments that Prettier breaks, so that both can be compared.
+// Exact is Format, but it breaks the comments that Prettier breaks, so that both can be
+// compared.
+func Exact(css string) (string, error) { return format(css, true) }
+
 func format(css string, exact bool) (formatted string, err error) {
 	css, hasBOM := strings.CutPrefix(css, "\ufeff")
 	css = strings.ReplaceAll(strings.ReplaceAll(css, "\r\n", "\n"), "\r", "\n")

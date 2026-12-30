@@ -3,6 +3,8 @@ package tailwind4
 import (
 	"strings"
 	"sync"
+
+	"github.com/gav4you/go4wind/tailwind"
 )
 
 // Port of the changes that Tailwind's upgrade tool makes to class names and to `theme(…)`
@@ -19,6 +21,9 @@ type UpgradeOptions struct {
 	// Prefix is the one that the config for version 3 has, such as "tw-". The stylesheet
 	// has the new one.
 	Prefix string
+
+	// Config is the config of the project, or nil. The stylesheet names it too.
+	Config *tailwind.Obj
 }
 
 // Upgrader changes class names and `theme(…)` so that they mean in this version of Tailwind
@@ -28,6 +33,7 @@ type Upgrader struct {
 	ds      *designSystem
 	z       *Canonicalizer
 	options UpgradeOptions
+	config  *mergedTheme      // what the config itself says, or nil
 	renamed map[string]string // classes that Tailwind 4 has another name for
 	classes map[string]string // results of Class
 }
@@ -57,6 +63,9 @@ func (c *Compiler) Upgrader(o UpgradeOptions) *Upgrader {
 			"object-right-bottom": "object-bottom-right",
 		},
 		classes: map[string]string{},
+	}
+	if o.Config != nil {
+		u.config = resolveConfig(plainDesignSystem().theme, nil, configFile{config: o.Config}).theme
 	}
 	if o.From3 {
 		// Version 4 has a class of this name too, which does something else
@@ -627,4 +636,63 @@ func (u *Upgrader) themeCall(path, fallback string) string {
 	}
 	parts[0] = u.ds.theme.prefixKey(parts[0])
 	return "--theme(" + withFallback(strings.Join(parts, " / "), fallback) + ")"
+}
+
+// ---- what a stylesheet asks about the config ----
+
+// MediaQuery returns what `@media screen(md)` and `@screen md` are in version 4, or "" when
+// there is no such screen.
+func (u *Upgrader) MediaQuery(screen string) string {
+	value := u.setting("screens", screen)
+	_, isWidth := value.(string)
+	if _, ok := u.ds.resolveThemeValue("--breakpoint-"+screen, themeInline); ok || isWidth {
+		return "(width >= theme(--breakpoint-" + screen + "))"
+	}
+	if !truthy(value) {
+		return ""
+	}
+	return mediaQuery(value)
+}
+
+// setting is a value in the theme of the project's config, without what Tailwind has itself.
+func (u *Upgrader) setting(section, key string) any {
+	if u.config == nil {
+		return nil
+	}
+	values, _ := u.config.section(section)
+	value, _ := own(values, key)
+	return value
+}
+
+// BorderColor returns the color that a border has in version 3 when no class says another
+// one. ok is false when that is the color of the text, as it is in version 4.
+func (u *Upgrader) BorderColor() (color string, ok bool) {
+	value, _ := u.setting("borderColor", "DEFAULT").(string)
+	if value == "currentcolor" {
+		return "", false
+	}
+	if _, ok := u.ds.theme.get("--border-color"); !ok || value == "" {
+		value = "var(--color-gray-200, currentcolor)"
+	}
+	return value, true
+}
+
+// ---- for internal/upgrade ----
+
+// Segment splits a text at a character, but not in brackets and strings.
+func Segment(text string, separator byte) []string { return segment(text, separator) }
+
+// ImportPath returns what the first word of an `@import` names, unless that is a `url(…)`.
+func ImportPath(word string) (path string, ok bool) {
+	i := parseImport(parseValue(word))
+	if i == nil {
+		return "", false
+	}
+	return i.uri, true
+}
+
+// IsUtilityName reports whether `@utility` can define a class with this name.
+func IsUtilityName(name string) bool {
+	_, ok := cssUtilityKind(name)
+	return ok
 }
