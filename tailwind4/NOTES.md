@@ -8,6 +8,8 @@ The command `go4wind` and the package `go4wind` build with them, the way Tailwin
     s, err := scanner.New(scanner.Sources(c, folder))
     css, err = c.Build(s.Scan())
 
+In a program that goes on after the first build, `Build` adds to the names of the builds before, as Tailwind's does. `BuildOnly` takes only the names that it gets, and makes of them what a new `Compiler` makes. [Watch mode](../NOTES.md#watch-mode) in the main notes says how, and what stays loaded.
+
 ## State
 
 Works:

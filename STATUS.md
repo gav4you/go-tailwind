@@ -27,6 +27,7 @@ The owner merges, nobody else. All of them come from `main`.
 | [#247](https://github.com/gav4you/go-tailwind/pull/247) | Keeps private sponsorships out of the logs of the workflow for sponsors | pass | An independent review, which `CLAUDE_REVIEW_SPONSOR_TRIAGE.md` on its branch describes, then the owner's merge |
 | [#254](https://github.com/gav4you/go-tailwind/pull/254) | Corrects the crash of `go4wind check` at classes such as `[color:red]/50` | pass | Whoever opened it calls it ready, then the owner's merge |
 | [#255](https://github.com/gav4you/go-tailwind/pull/255) | Lets `go4wind check` look at pages that Go code puts together | see there | Its last tests |
+| [#265](https://github.com/gav4you/go-tailwind/pull/265) | Makes Node builds faster where Tailwind's own plugins were ahead | see there | #264, which it goes on from, then the owner's merge |
 | [#263](https://github.com/gav4you/go-tailwind/pull/263) | Classes for CSS that Tailwind has no class for, off by default | see there | The owner's word on whether go4wind should have such classes |
 | [#168](https://github.com/gav4you/go-tailwind/pull/168) | Copies this repository into another one after each change | passed on an older `main`, in conflict now | Whether the owner still wants it, and a secret that only the owner can add |
 
