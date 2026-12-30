@@ -16,8 +16,8 @@ import os from 'node:os'
 import path from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { pathToFileURL } from 'node:url'
-import { FrontEnd, findFrameworks, sheetOf } from './front-ends.mjs'
-import { buildProgram, remove, talk } from './node-builds.mjs'
+import { FrontEnd, findFrameworks, sheetOf, walkAll } from './front-ends.mjs'
+import { buildProgram, remove } from './node-builds.mjs'
 
 const [minutes = 1, seed = 1, only] = process.argv.slice(2).map(Number)
 const vite = await import(process.env.VITE ? pathToFileURL(path.join(process.env.VITE, 'dist/node/index.js')) : 'vite')
@@ -143,7 +143,7 @@ const tests = (globalThis.go4windTests = {})
 class Walk extends FrontEnd {
   constructor(browser, number) {
     super(seed, number)
-    Object.assign(this, { browser, steps: 0, pages: [], savedAt: new Map(), unseen: new Map(), saves: [], loads: [], opened: 0, toldAt: 0, missed: 0, dropped: 0, slowest: 0 })
+    Object.assign(this, { browser, steps: 0, pages: [], savedAt: new Map(), unseen: new Map(), saves: [], loads: [], opened: 0, toldAt: 0, failedAt: 0, loadedAt: 0, changedAt: 0, missed: 0, dropped: 0, slowest: 0 })
   }
 
   /** The text of a file. */
@@ -189,7 +189,8 @@ class Walk extends FrontEnd {
   }
 
   changes() {
-    this.saves.push(Date.now())
+    this.changedAt = Date.now()
+    this.saves.push(this.changedAt)
     this.isLate = false
   }
 
@@ -254,7 +255,10 @@ class Walk extends FrontEnd {
     ws.send = (...args) => {
       const { type, path, updates, err } = args[0] ?? {}
       if (type === 'update' || type === 'full-reload') this.toldAt = Date.now()
-      if (type === 'error') this.isLate = this.toldAt >= this.saves.at(-1)
+      if (type === 'error') {
+        this.isLate = this.toldAt >= this.saves.at(-1)
+        this.failedAt = Date.now()
+      }
       if (type) this.note(`    Vite says: ${type} ${path ?? updates?.map((u) => `${u.path}${u.path === u.acceptedPath ? '' : ` for ${u.acceptedPath}`}`).join(', ') ?? err?.message.slice(0, 80) ?? ''}`)
       return send.apply(ws, args)
     }
@@ -276,6 +280,7 @@ class Walk extends FrontEnd {
 
   async load() {
     this.note('load a page again')
+    this.loadedAt = Date.now()
     await this.r.pick(this.pages).load()
   }
 
@@ -327,7 +332,7 @@ class Walk extends FrontEnd {
         else want.styles[name] = want.texts[name] = out.trim()
       }),
       ...this.blocks().map(async ({ name, css, file, mistake }) => {
-        if (mistake) return (want.mistake = mistake)
+        if (mistake) return (want.compiler = { mistake, name: `web/src/${name}` })
         const from = path.join(this.folder, file)
         const { out } = await run(['-stdio'], JSON.stringify({ id: 1, css, from, dir: this.root, webpack: { file: from } }))
         const answer = JSON.parse(out)
@@ -335,6 +340,7 @@ class Walk extends FrontEnd {
         else want.rules[name] = answer.unchanged ? css : answer.css
       }),
     ])
+    want.mistake ??= want.compiler?.mistake
     return want
   }
 
@@ -346,6 +352,7 @@ class Walk extends FrontEnd {
     if (this.kind === 'link' && !want.mistake) want.styles['app.css'] = await this.rules(want.styles['app.css'])
     for (const name in want.mistake ? {} : want.rules) want.styles[name] = await this.rules(want.rules[name])
     for (const [i, page] of this.pages.entries()) {
+      let again = 0
       for (;;) {
         const is = (await page.run(LOOK).catch(() => {})) ?? {}
         const why = this.isWrong(is, want)
@@ -357,13 +364,16 @@ class Walk extends FrontEnd {
           await sleep(15)
           continue
         }
-        if (canMiss) {
+        // And of a mistake that is there when a page loads, Vite can tell the page from before, which is already gone
+        const isLost = this.loadedAt > this.changedAt && why === 'the page shows no mistake' && again++ < 3
+        if (canMiss || isLost) {
           this.note(`  ${why}: something happened while it was loading, or a message came late`)
           this.missed++
           this.saves = []
           this.restartedAt = undefined
           this.isLate = false
           this.toldAt = 0
+          this.loadedAt = Date.now()
           for (const page of this.pages) await page.load()
           start = Date.now()
           continue
@@ -408,7 +418,11 @@ class Walk extends FrontEnd {
 
   isWrong({ styles, mistake, isConnected, parts }, want) {
     if (!isConnected) return 'the page is still loading'
-    if (want.mistake) return mistake ? '' : 'the page shows no mistake'
+    if (want.mistake) {
+      // Every update takes the message off the page. For a mistake that Svelte's compiler finds, nothing brings it back
+      const { name } = want.mistake === want.compiler?.mistake ? want.compiler : {}
+      return mistake || (name && this.failedAt >= this.savedAt.get(name) && this.toldAt >= this.failedAt) ? '' : 'the page shows no mistake'
+    }
     if (mistake) return 'the page shows a mistake'
     // The page has a component that lazy.js imports as soon as someone needs that
     const blocks = this.host !== 'lazy.js' || parts?.['lazy.js'] ? Object.keys(want.rules) : []
@@ -423,27 +437,7 @@ class Walk extends FrontEnd {
 // ---- all walks ----
 
 const browser = await startBrowser()
-const end = Date.now() + minutes * 60000
-let next = 0, steps = 0, wrong = 0, missed = 0, dropped = 0, slowest = 0
-async function work() {
-  while (only === undefined ? Date.now() < end : next === 0) {
-    const walk = new Walk(browser, only ?? next)
-    next++
-    try {
-      await walk.run()
-      if (only !== undefined) console.log(walk.log.join('\n'))
-    } catch (e) {
-      wrong++
-      console.log(`walk ${walk.number} of seed ${seed}: ${e.message}\n${walk.log.join('\n')}\n`)
-    }
-    steps += walk.steps
-    missed += walk.missed
-    dropped += walk.dropped
-    slowest = Math.max(slowest, walk.slowest)
-    talk.length = 0
-  }
-}
-await Promise.all(Array.from({ length: only === undefined ? os.availableParallelism() : 1 }, work))
+const { walks, wrong, sum, slowest } = await walkAll((number) => new Walk(browser, number), { minutes, seed, only })
 await browser.close()
-console.log(`Vite ${vite.version}, ${next} walks: ${steps} compared, ${wrong} wrong, ${missed} loaded again, ${dropped} saved again, the slowest took ${slowest} ms`)
+console.log(`Vite ${vite.version}, ${walks} walks: ${sum('steps')} compared, ${wrong} wrong, ${sum('missed')} loaded again, ${sum('dropped')} saved again, the slowest took ${slowest} ms`)
 process.exit(wrong ? 1 : 0)

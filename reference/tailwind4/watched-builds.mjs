@@ -16,8 +16,8 @@ import os from 'node:os'
 import path from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { pathToFileURL } from 'node:url'
-import { FrontEnd, findFrameworks } from './front-ends.mjs'
-import { buildProgram, remove, talk } from './node-builds.mjs'
+import { FrontEnd, findFrameworks, walkAll } from './front-ends.mjs'
+import { buildProgram, remove } from './node-builds.mjs'
 
 const [minutes = 1, seed = 1, only] = process.argv.slice(2).map(Number)
 const { NPM } = process.env
@@ -257,25 +257,6 @@ class Walk extends FrontEnd {
 // ---- all walks ----
 
 const tools = await Promise.all((process.env.TOOL ? [process.env.TOOL] : Object.keys(TOOLS)).map((name) => TOOLS[name]()))
-const end = Date.now() + minutes * 60000
-let next = 0, steps = 0, wrong = 0, slowest = 0
-async function work() {
-  while (only === undefined ? Date.now() < end : next === 0) {
-    const number = only ?? next
-    next++
-    const walk = new Walk(tools[number % tools.length], number)
-    try {
-      await walk.run()
-      if (only !== undefined) console.log(walk.log.join('\n'))
-    } catch (e) {
-      wrong++
-      console.log(`walk ${number} of seed ${seed}: ${e.message}\n${walk.log.join('\n')}\n`)
-    }
-    steps += walk.steps
-    slowest = Math.max(slowest, walk.slowest)
-    talk.length = 0
-  }
-}
-await Promise.all(Array.from({ length: only === undefined ? os.availableParallelism() : 1 }, work))
-console.log(`${tools.map(({ name }) => name).join(', ')}${NPM ? " with Tailwind's own plugins" : ''}, ${next} walks: ${steps} compared, ${wrong} wrong, the slowest took ${slowest} ms`)
+const { walks, wrong, sum, slowest } = await walkAll((number) => new Walk(tools[number % tools.length], number), { minutes, seed, only })
+console.log(`${tools.map(({ name }) => name).join(', ')}${NPM ? " with Tailwind's own plugins" : ''}, ${walks} walks: ${sum('steps')} compared, ${wrong} wrong, the slowest took ${slowest} ms`)
 process.exit(wrong ? 1 : 0)

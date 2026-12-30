@@ -183,7 +183,9 @@ function walk(result, seed) {
   result.compared += +compared
   if (ok) return
   fs.writeFileSync(path.join(folder, `${result.name}-${seed}.txt`), output)
-  result.differences.push({ different: +wrong, repeat, output: output.slice(0, 5000) })
+  // The log of a walk can be long, and what happened last matters most
+  const [first] = output.split('\n\n')
+  result.differences.push({ different: +wrong, repeat, output: first.length > 5000 ? `${first.slice(0, 1000)}\n…\n${first.slice(-4000)}` : first })
 }
 
 /** Has Go look for input that crashes a program, for some milliseconds. */

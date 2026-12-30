@@ -8,6 +8,7 @@ import path from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { pathToFileURL } from 'node:url'
 import { random } from '../fuzz/random.mjs'
+import { talk } from './node-builds.mjs'
 
 /** What the stylesheet can import, and use otherwise. A text with the word nothing has a mistake. */
 const PARTS = ['parts/base.css', 'parts/new.css', 'b.css']
@@ -451,7 +452,7 @@ export class FrontEnd {
         const it = this.components.get(name)
         if (!it) this.accepting.set(name, !this.accepting.get(name))
         else if (name === this.app && !it.hasPart && this.files.has(`web/src/${this.part}`)) it.hasPart = true
-        else if (!it.isLess && it.n < (this.framework === 'svelte' ? 1 : 3)) Object.assign(it, { n: it.n + 1, styles: undefined }) // Vue's plugin tells no page of styles that come back
+        else if (it.n < (this.framework === 'svelte' ? 1 : it.isLess ? 0 : 3)) Object.assign(it, { n: it.n + 1, styles: undefined }) // Vue's plugin tells no page of styles that come back
         this.isSafe = true
         await this.save(`web/src/${name}`)
         this.isSafe = false
@@ -468,4 +469,36 @@ export class FrontEnd {
       }],
     ]
   }
+}
+
+/**
+ * Goes through front ends until the time is over, some at the same time, or through only one. Prints those that went wrong, and
+ * returns all of them.
+ */
+export async function walkAll(walkOf, { minutes, seed, only }) {
+  const end = Date.now() + minutes * 60000
+  const walks = [], wrong = []
+  const work = async () => {
+    while (only === undefined ? Date.now() < end : !walks.length) {
+      const walk = walkOf(only ?? walks.length)
+      walks.push(walk)
+      try {
+        await walk.run()
+        if (only !== undefined) console.log(walk.log.join('\n'))
+      } catch ({ message }) {
+        wrong.push([`walk ${walk.number} of seed ${seed}: ${message}`, walk])
+      }
+      talk.length = 0
+    }
+  }
+  await Promise.all(Array.from({ length: only === undefined ? os.availableParallelism() : 1 }, work))
+  for (const [i, [text, { number, log }]] of wrong.entries()) {
+    // The steps are the same each time, but not how long everything takes. So a mistake can be a rare one
+    let again = 0
+    const times = only === undefined && i < 2 ? 4 : 0
+    for (let i = 0; i < times; i++) await walkOf(number).run().catch(() => again++)
+    console.log(`${text}\n${times ? `gone wrong again in ${again} of ${times} times\n` : ''}${log.join('\n')}\n`)
+  }
+  const sum = (name) => walks.reduce((all, walk) => all + walk[name], 0)
+  return { walks: walks.length, wrong: wrong.length, sum, slowest: Math.max(...walks.map(({ slowest }) => slowest)) }
 }
