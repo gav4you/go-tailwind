@@ -78,20 +78,33 @@ func Stdio(o Options, in io.Reader, out io.Writer) error {
 		return err
 	}
 	s := newStdio(o, out)
-	requests := json.NewDecoder(in)
-	for {
-		var req stdioRequest
-		if err := cmp.Or(requests.Decode(&req), s.writeError()); err != nil {
-			s.end()
-			if errors.Is(err, io.EOF) {
-				err = nil
+	requests, ended := json.NewDecoder(in), make(chan error)
+	// Each request is answered by the goroutine that has read it, and another one goes on
+	// with the next. The other way round, a small stylesheet waits longer for a processor to
+	// wake up than it takes to build.
+	var next func()
+	next = func() {
+		for {
+			var req stdioRequest
+			if err := cmp.Or(requests.Decode(&req), s.writeError()); err != nil {
+				ended <- err
+				return
 			}
-			return cmp.Or(err, s.writeError())
-		}
-		if !s.isFound(req) {
-			s.start(req)
+			if !s.isFound(req) {
+				answer := s.turnFor(req)
+				go next()
+				answer()
+				return
+			}
 		}
 	}
+	go next()
+	err := <-ended
+	s.end()
+	if errors.Is(err, io.EOF) {
+		err = nil
+	}
+	return cmp.Or(err, s.writeError())
 }
 
 // maxBuilds is how many stylesheets are built at the same time. Some of them only
@@ -111,16 +124,17 @@ func newStdio(o Options, out io.Writer) *stdio {
 	return s
 }
 
-// start answers a request when there is a turn for it. Those that can be for
-// Tailwind 3 stay in their order, because it matters which one is the first.
-func (s *stdio) start(req stdioRequest) {
+// turnFor returns a function that answers a request when there is a turn for it. Those
+// that can be for Tailwind 3 stay in the order of their turns, because it matters which one
+// is the first.
+func (s *stdio) turnFor(req stdioRequest) (answer func()) {
 	s.builds.Add(1)
 	var before, answered chan bool
 	if req.canBeForTailwind3() {
 		before, answered = s.last, make(chan bool)
 		s.last = answered
 	}
-	go func() {
+	return func() {
 		defer s.builds.Done()
 		if before != nil {
 			<-before
@@ -129,7 +143,7 @@ func (s *stdio) start(req stdioRequest) {
 		s.turns <- true
 		defer func() { <-s.turns }()
 		s.write(s.answer(req))
-	}()
+	}
 }
 
 // end waits for the last answers.

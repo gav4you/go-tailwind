@@ -105,6 +105,7 @@ type Context struct {
 	notValues          map[*Obj]string // see PluginAPI.values
 	builder            *Builder        // what the Context builds for, if it is one
 	changed            *ownTheme       // if a plugin changed the theme: cfg is a copy of changed.cfg then
+	isShared           bool            // it has maps of another Context, see ownVariants
 }
 
 // PluginAPI is what plugins receive.

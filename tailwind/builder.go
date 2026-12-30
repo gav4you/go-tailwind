@@ -167,21 +167,19 @@ func (c *Context) withPlugins(layers []Plugin) *Context {
 }
 
 // fork returns a copy of the Context for one build, so that what the build
-// registers in it does not reach the next.
+// registers in it does not reach the next. The large maps are the same: only plugins
+// write to them, except for ownVariants, and a small stylesheet takes half the time.
 func (c *Context) fork() *Context {
 	f := *c
-	f.candidateRuleMap = cloneLists(c.candidateRuleMap)
+	f.isShared = true
 	f.offs = &offsets{
 		next:                maps.Clone(c.offs.next),
 		reservedVariantBits: c.offs.reservedVariantBits,
-		variantOffsets:      maps.Clone(c.offs.variantOffsets),
+		variantOffsets:      c.offs.variantOffsets,
 		variantOrder:        slices.Clip(c.offs.variantOrder),
 	}
 	f.variantList = slices.Clip(c.variantList)
-	f.variantFns = cloneLists(c.variantFns)
 	f.variantFnOrder = slices.Clip(c.variantFnOrder)
-	f.variantMap = cloneLists(c.variantMap)
-	f.variantOptions = maps.Clone(c.variantOptions)
 	f.classList = slices.Clip(c.classList)
 	f.notClassCache = maps.Clone(c.notClassCache)
 	f.ambiguous = map[string]bool{}
@@ -191,14 +189,14 @@ func (c *Context) fork() *Context {
 	return &f
 }
 
-// cloneLists copies a map of lists. Appending to a list of the copy does not
-// write to the original's.
-func cloneLists[T any](m map[string][]T) map[string][]T {
-	out := make(map[string][]T, len(m))
-	for k, l := range m {
-		out[k] = slices.Clip(l)
+// ownVariants copies the maps that a build writes to for a variant such as [&>*]. Until it
+// has one, a fork uses those of the Context that it comes from.
+func (c *Context) ownVariants() {
+	if c.isShared {
+		c.isShared = false
+		c.variantMap = maps.Clone(c.variantMap)
+		c.offs.variantOffsets = maps.Clone(c.offs.variantOffsets)
 	}
-	return out
 }
 
 // matchesOf is resolveMatches, with the matches of earlier builds reused.
