@@ -469,7 +469,7 @@ source.sortClasses.go4wind: Sort all class names
 	want(c.repairs("page.html", text, "1:1-1", "source"), "")
 
 	// With lines of at most 20 characters
-	c = startEditor(t, Options{}, c.dir, allCapabilities, nil, 20)
+	c = startEditor(t, Options{}, c.dir, allCapabilities, nil, EditorOptions{Sort: SortOptions{Wrap: 20}})
 	text = "templ A() {\n\t<p class=\"flex p-2\"></p>\n\t<p class=\"p-2 flex\"></p>\n}\n"
 	c.open("a.templ", "templ", text)
 	want(c.repairs("a.templ", text, "2:13-13", "refactor"), `
