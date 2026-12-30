@@ -263,6 +263,23 @@ Each release of `go4wind` knows more mistakes than the one before. So after an u
 
 It looks at class attributes, at the arguments of class helpers such as `templ.KV`, `clsx` and `cn`, at variables and fields named for classes, such as `rowClass` or `cls`, at what follows the attribute's name in code, as in `SetAttr("class", "…")`, and at other strings that are plainly lists of classes. templ, Go, HTML, JSX, Vue and Svelte files all work.
 
+**A name in a class attribute** can stand for classes that are somewhere else, such as in a table with the sizes of a button. From version 1.2 on the check follows the name there:
+
+```templ
+var sizes = map[Size]string{
+	Medium: "text-base",
+	Large:  "text-large",
+}
+
+templ Button(size Size) {
+	<button class={ "rounded font-bold", sizes[size] }>{ children... }</button>
+}
+```
+
+    views/button.templ:5:11: unknown class "text-large"; did you mean "text-lg"?
+
+By itself a string like `"text-large"` could be anything, so the check leaves it alone when nothing leads to it from a class attribute. It follows names to tables, constants, variables, fields and functions, in the same file or in another one of the project. That goes for Go and templ, and for JavaScript with React, Vue, Svelte and Astro.
+
 **Your own classes** are known when a stylesheet or a `<style>` element in the project has a rule for them, or when a script looks them up. So are those of other Tailwind stylesheets and configs in the project, and those of Tailwind, daisyUI or Bootstrap if a page loads them from a CDN. A page that stands alone, such as a mock-up, has these only for itself. Any other class is reported if it looks like one of Tailwind's, such as `text-smm`, `hover:btn` or `bg-primary`. A name like `card-title` is left alone.
 
 In Tailwind 4 a variant only works with a class of your own that `@utility` defines. If `.btn` is an ordinary rule, `hover:btn` does nothing, so it is reported.

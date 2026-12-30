@@ -388,7 +388,7 @@ func (p *checkedProject) look(j *toLook, tell func([]intellisense.Problem)) (all
 		if j.file != "" {
 			d.file = realSlashPath(j.file) + strings.TrimPrefix(j.name, filepath.ToSlash(j.file))
 		}
-		p.c.find = j.settings.Find
+		p.c.find = j.settings.FindValues
 		p.c.startAnew()
 		if j.isChecked(p, d) {
 			d.isApart = p.c.missing.isApart(d.file)
@@ -473,7 +473,8 @@ const (
 func (p *checkedProject) problems(j *toLook, d *doc) (all []intellisense.Problem, err error) {
 	c := p.c
 	found, _ := c.look(d)
-	for _, f := range found {
+	named, _ := c.followed.problems(c)
+	for _, f := range slices.Concat(found, named[d.file]) {
 		code := map[problemKind]string{isUnknown: unknownClass, isIgnoredByBrowsers: invalidValue, isForbidden: forbiddenClass, isMissing: hiddenClass, isForReact: classNameRule}[f.kind]
 		if j.isOff(code) {
 			continue
@@ -488,7 +489,7 @@ func (p *checkedProject) problems(j *toLook, d *doc) (all []intellisense.Problem
 		}
 		all = append(all, q)
 	}
-	lists := c.lists(d.file, d.src)
+	lists := c.lists(d.file, d.src, nil)
 	if !j.isOff(noEffect) {
 		lost, err := c.contrary.lossesIn(c, d.src, lists)
 		if err != nil {
