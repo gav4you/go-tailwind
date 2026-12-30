@@ -60,7 +60,9 @@ They are ports, so start from Tailwind's repository at the tag of the version th
 
 ### 2. Node projects
 
-The owner asked for them on 29 December 2026, as "the best measure" of go4wind, and with one rule: [Go does the work, everywhere](AGENTS.md#what-it-is-for). [NOTES.md](NOTES.md#packages-for-npm) says how they work and which scripts to run after a change, and [question 133](research/questions/133-can-node-projects-use-go4wind-in-place-of-tailwind.md) what was measured. Left to do, the most useful first:
+The owner asked for them on 29 December 2026, as "the best measure" of go4wind, and with one rule: [Go does the work, everywhere](AGENTS.md#what-it-is-for). [NOTES.md](NOTES.md#packages-for-npm) says how they work and which scripts to run after a change, and [question 133](research/questions/133-can-node-projects-use-go4wind-in-place-of-tailwind.md) what was measured.
+
+[#264](https://github.com/gav4you/go-tailwind/pull/264), which puts nine finished pull requests together, is about some of the same files. If it is merged first, don't merge this work into it by hand: the branch `node-with-264` has both, with every conflict solved, all tests passed, and the plugins for Bun and esbuild of #260 in the packages for npm too. It is not pushed yet, and a copy of it is with this one's. Left to do, the most useful first:
 
 1. **Compare them on real projects,** with their own builds. So far it is 22 small apps, 11 programs and the recorded builds. Real projects have packages of their own to install and run their own code while they build, so ask the owner before that.
 2. **Tailwind's own tests of whole builds,** which are such apps too. The same question comes first.
