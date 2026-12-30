@@ -312,7 +312,10 @@
 
     const sheets = [...document.adoptedStyleSheets];
     const still = new CSSStyleSheet(), trial = new CSSStyleSheet();
-    still.replaceSync('*, ::before, ::after { transition: none !important }');
+    // The scrollbar keeps its room when only a part of the page is there, and nothing comes to stand above
+    // the page, where it would not count, as a text for screen readers does that has a margin of -1px.
+    still.replaceSync('*, ::before, ::after { transition: none !important } :root { border-top: 2px solid !important;' +
+      ` scrollbar-gutter: ${innerWidth > width ? 'stable' : 'auto'} !important }`);
     document.adoptedStyleSheets = [...sheets, still, trial];
     const pathTo = (e) => (e === root ? ':root' : `${pathTo(e.parentElement)} > :nth-child(${index.get(e)})`);
     const rule = (selector, style) => `${selector || '_'} { ${style.replace(/;|$/g, ' !important;')} }`;

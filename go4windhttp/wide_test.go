@@ -116,6 +116,7 @@ func testHint(t *testing.T, b *driver, css string) {
 			http.NotFound(w, r)
 			return
 		}
+		w.Header().Set("Content-Security-Policy", "default-src 'self'") // with this the script can't add any <style>
 		fmt.Fprintf(w, "<!doctype html>\n<html><head><title>go4wind</title>%s</head>%s</html>", styles.Tags(), bodies[r.URL.Path])
 	})
 	srv := httptest.NewServer(mux)
