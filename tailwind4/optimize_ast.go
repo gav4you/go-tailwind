@@ -269,7 +269,8 @@ func (o *optimizer) isVariableUsed(variable string) bool {
 }
 
 // removeEmptyRule removes the rule with an empty list of children, and the
-// at-rules around it. Tailwind does not look at what else is in those.
+// at-rules around it. Tailwind does not look at what else is in those. That can be
+// the values for variants.
 func (o *optimizer) removeEmptyRule(root *node, list *[]*node) {
 	var path []*node
 	walk(&root.nodes, func(n *node, at *visit[*node]) nodeAction {
@@ -287,6 +288,9 @@ func (o *optimizer) removeEmptyRule(root *node, list *[]*node) {
 			return
 		}
 		splice(&parent.nodes, slices.Index(parent.nodes, n), 1)
+		if len(o.ds.theme.variants) > 0 && len(parent.nodes) > 0 {
+			return
+		}
 	}
 }
 

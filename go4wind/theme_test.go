@@ -96,6 +96,16 @@ document.documentElement.dataset.theme = localStorage.theme
 -- b.html --
 <html class="dark">
 `, `b.html:1:14: ` + class + addClass},
+		// Without a class with dark:, but with colors for it
+		{"theme", `
+-- in.css --
+@import "tailwindcss";
+@import "go4wind/theme.css";
+@theme { --color-surface: white; }
+@theme dark { --color-surface: black; }
+-- page.html --
+<html class="dark"><p class="bg-surface">x</p></html>
+`, `page.html:1:14: ` + strings.Replace(class, "the classes with dark:", `the values of "@theme dark"`, 1) + addClass},
 		{"with a prefix", `
 -- in.css --
 @import "tailwindcss" prefix(tw);
@@ -116,6 +126,16 @@ module.exports = { darkMode: "class", content: ["./*.html"] }
 `, `page.html:1:14: ` + class + setClass},
 
 		{"nothing", four, ""},
+		{"theme that goes by the class", `
+-- in.css --
+@import "tailwindcss";
+@import "go4wind/theme.css";
+@custom-variant dark (&:where(.dark, .dark *));
+@theme { --color-surface: white; }
+@theme dark { --color-surface: black; }
+-- page.html --
+<html class="dark"><p class="bg-surface">x</p></html>
+`, ""},
 		{"no class with dark:", strings.Replace(four, "dark:bg-black", "hover:bg-black", 1) + `-- page.html --
 <html class="dark" data-theme="dark">
 `, ""},

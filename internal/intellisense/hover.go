@@ -1,6 +1,7 @@
 package intellisense
 
 import (
+	"cmp"
 	"strings"
 
 	"github.com/gav4you/go4wind/internal/lazyregexp"
@@ -44,7 +45,7 @@ func (s *System) Hover(d *Document, offset int) (h Hover, ok bool) {
 	if s.Version != 4 {
 		return h, false
 	}
-	for _, o := range themeOptions(sheet) {
+	for _, o := range s.themeOptions(sheet) {
 		if o.Start <= offset && offset <= o.End {
 			return Hover{o.Start, o.End, o.Text}, true
 		}
@@ -103,11 +104,11 @@ var (
 )
 
 // themeOptions returns the options in a stylesheet.
-func themeOptions(sheet Sheet) (all []option) {
+func (s *System) themeOptions(sheet Sheet) (all []option) {
 	add := func(start, end int, isImport bool) {
 		for _, name := range strings.Fields(sheet.Text[start:end]) {
 			start += strings.Index(sheet.Text[start:], name)
-			if text := themeOptionText(name, isImport); text != "" {
+			if text := cmp.Or(themeOptionText(name, isImport), s.themeVariantText(name)); text != "" {
 				all = append(all, option{start, start + len(name), name, text})
 			}
 			start += len(name)
@@ -124,6 +125,16 @@ func themeOptions(sheet Sheet) (all []option) {
 
 // themeOptionNames are the options of @theme.
 var themeOptionNames = []string{"reference", "inline", "static", "default"}
+
+// themeVariantText says what a variant does there, after `@import "go4wind/theme.css"`.
+func (s *System) themeVariantText(name string) string {
+	for _, part := range s.four.ThemeParts() {
+		if part.Variant == name {
+			return "These values are only for `" + name + ":`, so where this is on: `" + strings.TrimSpace(part.Media+" "+part.Selector) + "`"
+		}
+	}
+	return ""
+}
 
 func themeOptionText(name string, isImport bool) string {
 	these := "these values"

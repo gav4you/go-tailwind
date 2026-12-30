@@ -33,6 +33,9 @@ type theme struct {
 	// keepsVariables is set while class names are compared: the utilities then have the
 	// variables of `@theme inline` too, not their values.
 	keepsVariables bool
+
+	variants []*themeVariant // see theme_variants.go
+	written  map[string]bool // the variables that a utility had the value of, not the name; nil when nobody asks
 }
 
 // ignoredThemeKeys are namespaces that start like another one but are not part
@@ -88,10 +91,18 @@ func (t *theme) add(key, value string, options themeOptions, src *Place) {
 func (t *theme) get(keys ...string) (string, bool) {
 	for _, key := range keys {
 		if v, ok := t.values.get(key); ok {
-			return v.value, true
+			return t.write(key, v), true
 		}
 	}
 	return "", false
+}
+
+// write returns the value of a variable for one who writes it down.
+func (t *theme) write(key string, v *themeValue) string {
+	if t.written != nil {
+		t.written[key] = true
+	}
+	return v.value
 }
 
 // clone returns a copy that later changes do not reach.
@@ -201,7 +212,7 @@ func (t *theme) print(key string, v *themeValue, options themeOptions) (string, 
 	}
 	switch {
 	case options&themeInline != 0:
-		return v.value, true
+		return t.write(key, v), true
 	}
 	return t.variable(key, v), true
 }
@@ -221,16 +232,16 @@ func (t *theme) resolveKey(options themeOptions, keys ...string) (string, bool) 
 
 // resolveValue is resolve, but always returns the value itself.
 func (t *theme) resolveValue(name string, namespaces ...string) (string, bool) {
-	if _, v := t.findValue(name, namespaces); v != nil {
-		return v.value, true
+	if key, v := t.findValue(name, namespaces); v != nil {
+		return t.write(key, v), true
 	}
 	return "", false
 }
 
 // resolveKeyValue is resolveKey, but always returns the value itself.
 func (t *theme) resolveKeyValue(keys ...string) (string, bool) {
-	if _, v := t.findKey(keys); v != nil {
-		return v.value, true
+	if key, v := t.findKey(keys); v != nil {
+		return t.write(key, v), true
 	}
 	return "", false
 }
