@@ -191,11 +191,13 @@ type CheckResult struct {
 // first place that does is reported, with the line that is missing. Class is dark or
 // data-theme then. And className is reported in templ and HTML, because only React makes
 // classes of it.
-func Check(o Options, co CheckOptions) (CheckResult, error) { return checkLike(nil, o, co) }
+func Check(o Options, co CheckOptions) (CheckResult, error) { return checkLike(nil, o, co, nil) }
 
 // checkLike is Check with what another Builder with the same options may know already, see
-// shareConfig.
-func checkLike(from *Builder, o Options, co CheckOptions) (res CheckResult, err error) {
+// shareConfig. Check stops at a mistake in the stylesheet, as a build does. If mistake isn't nil,
+// the files are checked without the @apply, the condition or the declaration that has one, and it
+// comes there. At others this stops too, such as a string without its end.
+func checkLike(from *Builder, o Options, co CheckOptions, mistake *error) (res CheckResult, err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			err = fmt.Errorf("go4wind: %v", r)
@@ -220,9 +222,13 @@ func checkLike(from *Builder, o Options, co CheckOptions) (res CheckResult, err 
 		}
 	}
 	res.Version, res.VersionReason = b.res.Version, b.res.VersionReason
+	b.goesOn = mistake != nil
 	c, files, err := b.checker(co, from)
 	if err != nil {
 		return res, err
+	}
+	if b.goesOn {
+		*mistake = b.mistake
 	}
 	c.start(co)
 	project := files
@@ -427,7 +433,10 @@ func (b *Builder) checker3(co CheckOptions) (c *checker, files []string, err err
 		return nil, nil, err
 	}
 	sheet, err := b.tryInput()
-	if err != nil {
+	if b.mistake = err; err != nil && (!b.goesOn || b.goOn(err, func() (err error) {
+		sheet, err = b.buildInput(nil)
+		return err
+	}) != nil) {
 		return nil, nil, err
 	}
 	b.found, err = search(b.find)
@@ -473,6 +482,12 @@ func (b *Builder) tryInput() (css string, err error) { return b.inputWith(nil) }
 
 // inputWith is tryInput with some classes.
 func (b *Builder) inputWith(classes []string) (css string, err error) {
+	css, err = b.buildInput(classes)
+	return css, b.explain3(err)
+}
+
+// buildInput is inputWith without an explanation of the error, which takes a while.
+func (b *Builder) buildInput(classes []string) (css string, err error) {
 	switch filepath.Ext(b.o.inputName()) {
 	case ".scss", ".sass", ".less", ".styl":
 		return b.css, nil
@@ -487,10 +502,92 @@ func (b *Builder) inputWith(classes []string) (css string, err error) {
 		opts.PostCSS = true // it leaves the imports alone
 		css, err = b.shared().Sheet(b.css, opts).Build(classes)
 	}
-	return css, b.explain3(err)
+	return css, err
 }
 
 var notFoundRe = lazyregexp.New(`^Failed to find '[^.]`)
+
+// goOn tries something again that has found a mistake in a stylesheet for Tailwind 3: without the
+// declarations, the classes in an @apply and the conditions around rules that can't be built. What
+// the stylesheet defines is the same without these. It returns what is wrong besides.
+func (b *Builder) goOn(mistake error, again func() error) error {
+	sheet, unsaved := b.css, b.unsaved
+	defer func() { b.css, b.unsaved = sheet, unsaved }()
+	input, others := realFile(b.o.Input), map[string]string{}
+	b.unsaved = func(path string) (text string, ok bool) {
+		if text, ok = others[realFile(path)]; !ok && unsaved != nil {
+			return unsaved(path)
+		}
+		return text, ok
+	}
+	for range 100 {
+		m := mistakeIn(mistake, b.o)
+		if m.file == "" {
+			break
+		}
+		text, file := b.css, realFile(m.file)
+		if file != input {
+			raw, _ := b.readSheet(m.file)
+			text = string(raw)
+		}
+		start := offsetOf(text, m.line, m.column)
+		end, instead := start+endOfHead(text[start:]), ""
+		if strings.HasPrefix(text[start:], "@import") { // nobody knows what is in there
+			break
+		} else if end < len(text) && text[end] == '{' {
+			if instead = "@media all "; text[start] != '@' || text[start:end] == instead {
+				break
+			}
+		} else if class := unknown3Re.FindStringSubmatch(m.what); class != nil {
+			words := strings.Fields(text[start:end])
+			if i := slices.Index(words, class[1]); i > 0 && len(words) > 2 { // the @apply has others
+				instead = strings.Join(slices.Delete(words, i, i+1), " ")
+			}
+		} else if start == end {
+			break
+		}
+		if text = text[:start] + instead + text[end:]; file == input {
+			b.css = text
+		} else {
+			others[file] = text
+		}
+		if mistake = again(); mistake == nil {
+			break
+		}
+	}
+	return mistake
+}
+
+// endOfHead returns where a declaration ends in the text that begins with it, or what stands in
+// front of the block of a rule.
+func endOfHead(css string) int {
+	depth := 0
+	for i := 0; i < len(css); i++ {
+		switch c := css[i]; c {
+		case '\\':
+			i++
+		case '"', '\'':
+			for i++; i < len(css) && css[i] != c; i++ {
+				if css[i] == '\\' {
+					i++
+				} else if css[i] == '\n' { // the quote at the end is missing
+					return i
+				}
+			}
+		case '(', '[':
+			depth++
+		case ')', ']':
+			depth--
+		case ';':
+			if depth <= 0 {
+				return i
+			}
+		case '{', '}':
+			return i
+		}
+	}
+	return len(css)
+}
 
 // checker4 is checker3 for Tailwind 4.
 func (b *Builder) checker4(co CheckOptions) (c *checker, files []string, err error) {

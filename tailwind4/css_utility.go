@@ -26,6 +26,7 @@ import (
 func (ds *designSystem) addCSSUtility(n *node) {
 	defer locate(n.src)
 	name := unescape(n.params)
+	ds.own[strings.TrimSuffix(name, "-*")] = true
 	if kind, _ := cssUtilityKind(name); kind == staticUtility {
 		ds.utilities.static(name, func() []*node { return ds.budget.clone(n.nodes) })
 		return

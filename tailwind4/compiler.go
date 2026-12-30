@@ -77,6 +77,8 @@ type Options struct {
 	// length. 0 means 100 MB. A few lines can make more than any computer can hold,
 	// so a program that builds stylesheets from what others write needs less.
 	MaxCSS int
+
+	goesOn bool // see cssText
 }
 
 // loaders are what a stylesheet is read with.
@@ -124,24 +126,37 @@ type startOfBuilds struct {
 // first build: while files are edited, there are others all the time.
 const maxRemembered = 10_000
 
-// Compile reads a stylesheet.
+// Compile reads a stylesheet. If the mistake in it is a declaration, an `@apply` or a condition, it
+// returns a Compiler along with the error, for programs that can say something about the rest of
+// the stylesheet, as an editor does. What the stylesheet defines is the same without these.
 func Compile(css string, options Options) (c *Compiler, err error) {
+	c, err = options.read(css)
+	if e, ok := err.(*Error); ok && e.inDeclaration {
+		options.goesOn = true
+		if c, _ = options.read(css); c != nil {
+			c.mistakes.first = err
+		}
+	}
+	return c, err
+}
+
+func (o Options) read(css string) (c *Compiler, err error) {
 	defer catch(&err)
 	var unclosed *Place
-	c = options.compile(func() (ast []*node) {
-		ast, unclosed = Stylesheet{Content: css, Path: options.From}.parse(nil)
+	c = o.compile(func() (ast []*node) {
+		ast, unclosed = Stylesheet{Content: css, Path: o.From, goesOn: o.goesOn}.parse(nil)
 		return ast
 	}, css)
-	if c.input = css; options.From != "" {
-		c.file = newFile(options.From, css)
+	if c.input = css; o.From != "" {
+		c.file = newFile(o.From, css)
 	}
 	if unclosed != nil {
 		c.unclosed = append(c.unclosed, unclosed)
 	}
-	return c, nil
+	return c, c.mistakes.first
 }
 
-// CompileTree reads a stylesheet that PostCSS has parsed. It does not change the
+// CompileTree reads a stylesheet that PostCSS has parsed, as Compile does. It does not change the
 // tree.
 func CompileTree(t *Tree, options Options) (c *Compiler, err error) {
 	defer catch(&err)
@@ -151,7 +166,7 @@ func CompileTree(t *Tree, options Options) (c *Compiler, err error) {
 	}
 	c = options.compile(t.parse, texts...)
 	c.files = t.Files
-	return c, nil
+	return c, c.mistakes.first
 }
 
 // compile reads a stylesheet that was made from texts. When a plugin has to be replaced
@@ -203,6 +218,7 @@ func (o Options) compileWith(replaced map[int]*tailwind.PluginDef, ast []*node, 
 		if o.From == "" {
 			sheet.Path = ""
 		}
+		sheet.goesOn = o.goesOn
 		if !known[sheet.Content] {
 			known[sheet.Content] = true
 			budget.allow(sheet.Content)

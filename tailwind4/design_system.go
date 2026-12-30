@@ -20,6 +20,8 @@ type designSystem struct {
 	using     int             // how deep the variants of the stylesheet are in others
 	source    *Place          // the `@tailwind utilities`, which is where rules for class names come from
 	budget    *budget         // for the stylesheet and all class names
+	own       map[string]bool // the names of the `@utility` rules, without -*
+	mistakes  *mistakes       // in the stylesheet, or nil while it doesn't matter
 
 	parsed         map[string][]*candidate
 	keepsFew       bool // see once
@@ -53,6 +55,7 @@ func newDesignSystem(t *theme, b *budget) *designSystem {
 		utilities: newUtilities(t),
 		variants:  newVariants(t),
 		invalid:   map[string]bool{},
+		own:       map[string]bool{},
 	}
 	ds.dropClasses()
 	return ds

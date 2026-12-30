@@ -19,11 +19,12 @@ func callsFunction(value string) bool {
 
 // substituteFunctions replaces the functions in a tree by their results. It
 // reports whether there were any.
-func (ds *designSystem) substituteFunctions(ast *[]*node) (found bool) {
+func (ds *designSystem) substituteFunctions(ast *[]*node, m *mistakes) (found bool) {
 	walk(ast, func(n *node, _ *visit[*node]) nodeAction {
 		switch n.kind {
 		case declarationNode:
 			if callsFunction(n.value) {
+				defer m.note()
 				defer locate(n.src)
 				found = true
 				n.value = ds.substituteFunctionsInValue(n.value, false)
@@ -32,6 +33,7 @@ func (ds *designSystem) substituteFunctions(ast *[]*node) (found bool) {
 			switch n.name {
 			case "@media", "@custom-media", "@container", "@supports":
 				if callsFunction(n.params) {
+					defer m.note()
 					defer locate(n.src)
 					found = true
 					n.params = ds.substituteFunctionsInValue(n.params, true)

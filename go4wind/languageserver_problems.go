@@ -69,7 +69,7 @@ func (s *editorServer) look(d *editorDoc) {
 		s.finder.want(j)
 		return
 	}
-	j.lookInside(parsed)
+	j.lookInside(parsed, j.project.system)
 	if filekind.IsStylesheet(j.name) && d.file != "" && !isPreprocessed(d.file) && j.project.sheets[realFile(d.file)] {
 		d.sheets = s.openSheets()
 		j.unsaved = d.sheets

@@ -86,13 +86,16 @@ type editorProject struct {
 	sheets map[string]bool // its stylesheets as they were found, by their real paths
 
 	b      *Builder             // that loaded it last
-	system *intellisense.System // of the last time that it loaded without an error, or nil
+	system *intellisense.System // of the last time that it loaded, or nil
 	own    map[string]string    // the classes that it has without Tailwind, see ownClasses.ruled
 	sorter *Sorter              // in the same way as system
 	err    error                // of the last time
 	looked time.Time            // when it was last compared with its files
+	// isBefore says that system is from before err, or nil. With a mistake in an @apply, a
+	// condition or a declaration there is a new one without that, see checkLike.
+	isBefore bool
 
-	// good is the Builder of the last time that it loaded without an error, or nil. from is what
+	// good is the Builder of the last time that it loaded, or nil. from is what
 	// says there where the class names are, and sources are these files, or nil if nobody asked.
 	// isGuess says that somebody asked before it had loaded for the first time.
 	good    *Builder
@@ -357,7 +360,7 @@ func (s *projectSearch) load(p *editorProject) {
 		return err
 	})
 	p.b, p.err, p.looked = b, err, time.Now()
-	if err == nil {
+	if p.isBefore = system == nil; !p.isBefore {
 		from := b.sourcesNamed()
 		if p.isGuess || p.good != nil && from != p.from {
 			s.searches++
@@ -398,7 +401,8 @@ func (b *Builder) isOld() bool {
 	return b.missing
 }
 
-// loadSystem loads what an editor asks about the Tailwind of a project.
+// loadSystem loads what an editor asks about the Tailwind of a project. With a mistake in a rule
+// that defines nothing, there is a system all the same, and the error says what is wrong.
 func (b *Builder) loadSystem() (*intellisense.System, error) {
 	if err := b.o.check(); err != nil {
 		return nil, err
@@ -407,11 +411,11 @@ func (b *Builder) loadSystem() (*intellisense.System, error) {
 		return nil, err
 	}
 	if b.version == 4 {
-		b.input = deps{}
+		b.input, b.goesOn = deps{}, true
 		if err := b.compile(); err != nil {
 			return nil, err
 		}
-		return intellisense.For4(b.compiled()), nil
+		return intellisense.For4(b.compiled()), b.mistake
 	}
 	if err := b.loadInput(); err != nil {
 		return nil, err
@@ -420,12 +424,15 @@ func (b *Builder) loadSystem() (*intellisense.System, error) {
 		return nil, err
 	}
 	options := b.o.engineOptions()
-	options.ReadFile = b.input.read
+	options.ReadFile = b.readSheet
 	e, err := b.shared().Editor(b.css, options)
-	if err != nil {
-		return nil, b.explain3(err)
+	if b.mistake = b.explain3(err); err != nil && b.goOn(err, func() (err error) {
+		e, err = b.shared().Editor(b.css, options)
+		return err
+	}) != nil {
+		return nil, b.mistake
 	}
-	return intellisense.For3(b.cfg, e), nil
+	return intellisense.For3(b.cfg, e), b.mistake
 }
 
 // ---- finding projects ----
@@ -919,7 +926,8 @@ func (s *editorServer) filesChanged(files []string) {
 		s.lookAtAll()
 	}
 	for _, p := range s.allProjects() {
-		if slices.ContainsFunc(changed, func(file string) bool { return isInFolder(file, p.dir) }) {
+		// A config can name pages outside of its folder
+		if slices.ContainsFunc(changed, func(file string) bool { return isInFolder(file, p.dir) || p.b != nil && s.covers(p, file) == 2 }) {
 			s.finder.changed(p, savePause)
 		}
 	}
