@@ -103,6 +103,16 @@ This is the same for Tailwind 3 and 4. All files in the folder that the app runs
 
 This also works with htmx and Turbo, and on a phone in the same network, if the app listens on `:8080` instead of `localhost:8080`.
 
+From version 1.2 on, a page that is wider than the phone it is open on says why. Such a page can be moved to the side, and a part of it is always cut off. On a computer it looks right, unless you make the window narrower than 640 pixels. The message at the bottom has the element that makes the page so wide, and a class with which it fits. `go4winddev` has tried that in the page before it says so:
+
+    This page is 218 pixels wider than the window, because of
+
+    <nav class="flex gap-6">
+
+    With "flex-wrap" it fits.
+
+It goes when the page fits. If you close it, it stays away in this tab.
+
 [`examples/webapp`](../examples/webapp) does both, with Tailwind 4. Try it with `go run . -dev` in that folder, then edit `templates/index.html` or `input.css`.
 
 Good to know:
