@@ -117,8 +117,15 @@ var configNames = []string{"blocklist", "content", "darkMode", "important", "plu
 // UnsupportedError.
 
 // needsLoader is a panic that stops the run of a file which not every version of Node
-// runs, or not in the same way. runs tells that code of a file has run before it.
-type needsLoader struct{ runs bool }
+// runs, or not in the same way. It has the error for where nothing else can run it.
+type needsLoader struct{ err *UnsupportedError }
+
+func (e needsLoader) panic(r *jsRun) {
+	if r.loaded { // the plugin or the config
+		panic(e.err)
+	}
+	panic(e)
+}
 
 // load runs a file. v is the plugin or the config in what it exports. In a file that
 // was compiled to CommonJS that is exports.default. Node has all exports as the
@@ -154,13 +161,14 @@ func (reader *JSReader) load(name string, isIt func(r *jsRun, v any) bool) (r *j
 		return r, v, nil
 	}
 
+	maps.DeleteFunc(r.stops, func(_ jsStop, why any) bool { _, isES := why.(posError); return isES })
 	if r.failed {
 		// What Node ran before it stopped stays as it is, but not the ES modules: Tailwind asks
 		// for these under a name of its own ("?id="), which jiti doesn't use
 		maps.DeleteFunc(r.modules, func(_ string, m *jsModule) bool { return m.isES || m.esm })
 		r.natives, r.nodeRan, r.nodeOnly = r.modules, true, false
 	} else {
-		r = &jsRun{finder: r.finder, natives: map[string]*jsModule{}, stops: r.stops, parsed: r.parsed, reader: reader}
+		r = &jsRun{finder: r.finder, natives: map[string]*jsModule{}, stops: r.stops, links: r.links, parsed: r.parsed, reader: reader}
 	}
 	r.modules, r.required, r.unsure = map[string]*jsModule{}, map[string]bool{}, map[string]bool{}
 	m := r.load(abs, shown, src, r.isForNode(abs, shown, src))
@@ -229,7 +237,6 @@ func (r *jsRun) inNode(abs, shown string, src []byte) (m *jsModule) {
 		case nil:
 		case *posError:
 			m, r.level, r.failed = nil, 0, !e.final || e.byFile
-			r.unlink(e, 0)
 		case needsLoader, *jsread.Error:
 			m = nil
 		default:
@@ -239,6 +246,9 @@ func (r *jsRun) inNode(abs, shown string, src []byte) (m *jsModule) {
 	isES, ok := r.howInNode(abs, shown, src)
 	if !ok {
 		return nil
+	}
+	if isES {
+		r.link(abs, shown, src)
 	}
 	m = r.load(abs, shown, src, true)
 	if isES && isNullish(r.get(m.exports, "default")) {
@@ -277,9 +287,9 @@ func (m *jsModule) openForJiti(at jsread.Node, abs, shown string, src []byte) *j
 	if !mistake {
 		isNodes := byNode && r.finder.IsForNode(abs, src) ||
 			r.isESFile(abs) && !isRequire(at) && !r.required[m.path]
-		// Later versions of Node can require() an ES module. In a try statement they go on if
-		// something is wrong with it, and there jiti has no part in it
-		inTry := isRequire(at) && r.isESFile(abs) && r.tries > 0 && !m.byJiti()
+		// Later versions of Node can require() an ES module, also one in TypeScript. In a try
+		// statement they go on if something is wrong with it, and there jiti has no part in it
+		inTry := isRequire(at) && r.tries > 0 && !m.byJiti() && (r.isESFile(abs) || jsmodule.IsTypeScript(abs) && r.parse(abs, shown, src).Modules)
 		if !isNodes && !inTry || r.modules[abs] != nil {
 			return r.load(abs, shown, src, byNode)
 		}
@@ -305,13 +315,8 @@ func (m *jsModule) openForJiti(at jsread.Node, abs, shown string, src []byte) *j
 
 // hasType reports whether an import statement has attributes, as in `with { type: 'json' }`.
 func hasType(at jsread.Node) bool {
-	switch d := at.(type) {
-	case *jsread.Import:
-		return d.With
-	case *jsread.ExportNames:
-		return d.With
-	}
-	return false
+	from := jsread.SourceOf(at)
+	return from != nil && from.With
 }
 
 // lacksType reports whether an import statement for a JSON file has none. Then every version
@@ -347,7 +352,6 @@ func (r *jsRun) loadNative(abs, shown string, src []byte) (file *jsModule, mista
 			return
 		case *posError:
 			mistake = !e.final || e.byFile
-			r.unlink(e, ran)
 		case needsLoader:
 			r.forget(ran)
 		default:
@@ -355,6 +359,9 @@ func (r *jsRun) loadNative(abs, shown string, src []byte) (file *jsModule, mista
 		}
 		file, r.level = nil, level
 	}()
+	if r.isESFile(abs) || jsmodule.IsTypeScript(abs) {
+		r.link(abs, shown, src)
+	}
 	return r.load(abs, shown, src, true), false
 }
 
@@ -364,52 +371,34 @@ type jsStop struct {
 	native, byNode bool // as in jsModule
 }
 
-// stop notes why a file has stopped, if it does so each time: because it needs an engine, or
-// at an import statement, where Node stops before it runs any of the files. In a package with
-// hundreds of files each of them would be tried again for each one that imports it. runs tells
-// that the file itself has begun to run. stop returns the panic to go on with.
-func (r *jsRun) stop(file jsStop, why any, runs bool) any {
-	note := why
-	switch e := why.(type) {
-	case *UnsupportedError:
-		if r.tries > 0 { // which can be the reason
-			return why
-		}
-	case needsLoader:
-		if e.runs = e.runs || runs; e.runs {
-			return e
-		}
-	case *posError:
-		if !e.atLink || !file.native {
-			return why
-		}
-		note = *e // others change it
-	default:
-		return why
-	}
+// stop notes why a file has stopped, if the next file that imports it gets the same without
+// that it runs again: because it needs an engine, or because Node keeps an ES module that has
+// stopped. In a package with hundreds of files each of them would be tried again for each one
+// that imports it. It returns the panic to go on with.
+func (r *jsRun) stop(file jsStop, why any) any {
 	if r.stops == nil {
 		r.stops = map[jsStop]any{}
 	}
-	r.stops[file] = note
+	switch e := why.(type) {
+	case *UnsupportedError:
+		if r.tries == 0 { // which can be the reason
+			r.stops[file] = e
+		}
+	case *posError:
+		if file.native && r.isESFile(file.file) {
+			r.stops[file] = *e // a copy, because others change it
+		}
+	}
 	return why
 }
 
-// stopAgain stops where a file has stopped before.
+// stopAgain stops if that has been noted.
 func (r *jsRun) stopAgain(file jsStop) {
 	switch e := r.stops[file].(type) {
-	case nil:
+	case *UnsupportedError:
+		panic(e)
 	case posError:
 		panic(&e)
-	default:
-		panic(e)
-	}
-}
-
-// unlink forgets the files after the first ran if Node has not run them. Before it runs the
-// files, it looks for all that their import statements name.
-func (r *jsRun) unlink(e *posError, ran int) {
-	if e.atLink && r.reader != nil {
-		r.forget(ran)
 	}
 }
 
@@ -421,13 +410,9 @@ func (r *jsRun) forget(ran int) {
 	r.ran = r.ran[:ran]
 }
 
-// notInNode stops where the versions of Node differ. After the plugin or the config
-// was loaded, nothing else can run it.
+// notInNode stops where the versions of Node differ.
 func (m *jsModule) notInNode(at jsread.Stmt, name string) {
-	if m.run.loaded {
-		m.unsupported(at, fmt.Sprintf("%q, for which the versions of Node differ,", name))
-	}
-	panic(needsLoader{})
+	needsLoader{m.unsupportedError(at, fmt.Sprintf("%q, for which the versions of Node differ,", name))}.panic(m.run)
 }
 
 // theme is the argument for a function in the theme of a config: the function
@@ -447,8 +432,13 @@ func (reader *JSReader) theme(r *jsRun, a *FuncArgs) any {
 // ---- what a file imports ----
 
 func isRequire(at jsread.Node) bool {
-	_, ok := at.(*jsread.Call)
-	return ok
+	switch at := at.(type) {
+	case *jsread.Call:
+		return true
+	case *jsread.Import:
+		return at.Requires // import x = require("y")
+	}
+	return false
 }
 
 // findFile finds the file that an import statement or a require() means.
@@ -514,6 +504,7 @@ func (m *jsModule) importedInNode(name string, at jsread.Node, file *jsModule) *
 	case isRequire(at):
 		return &jsImported{value: exports}
 	case !file.esm:
+		file.keep(m.run.props(exports))
 		// Node looks for other names in the text of a CommonJS file
 		return &jsImported{file: file, names: NewObj("default", exports)}
 	}
@@ -523,15 +514,13 @@ func (m *jsModule) importedInNode(name string, at jsread.Node, file *jsModule) *
 // importedBuiltin is what an import of a module gives that is built in.
 func (m *jsModule) importedBuiltin(name string, at jsread.Node, v any) *jsImported {
 	i, names := &jsImported{value: v}, NewObj("default", v)
-	switch isJSON := strings.HasSuffix(name, ".json"); {
-	case m.native && (isJSON || strings.HasPrefix(name, "lodash/") && !strings.HasSuffix(name, ".js")):
-		m.notInNode(at, name)
+	switch {
 	case m.native:
 		i.names = names // the others are for the loader
 		if strings.HasPrefix(name, "tailwindcss/") {
 			i.all = m.run.namespace(names) // Tailwind's own are ES modules
 		}
-	case !isJSON:
+	case !strings.HasSuffix(name, ".json"):
 		i.all = &jsExports{jsHost{name: name, props: names}, m, at, nil}
 	}
 	return i
@@ -548,19 +537,53 @@ func (r *jsRun) namespace(names *Obj) *Obj {
 	return o
 }
 
+// keep returns the values that the exports of a CommonJS file had when the first import statement
+// ran it. Node keeps them for all of these, if it sees the names in the text of the file.
+func (m *jsModule) keep(exports *Obj) *Obj {
+	if m.kept == nil && exports != nil {
+		m.kept = exports.Clone()
+	}
+	return m.kept
+}
+
+// hasChanged reports whether an export certainly has another value than before.
+func hasChanged(before, now any) bool {
+	switch before.(type) {
+	case *jsGetter, ConfigFunc, ColorFunc: // these can't be compared
+		return false
+	}
+	return !sameKey(before, now) && !(noPlace(before) && noPlace(now))
+}
+
 // imported is what an import of a file gives.
 func (m *jsModule) imported(name string, at jsread.Node, file *jsModule) *jsImported {
 	r, names := m.run, NewObj()
 	single := func(o *Obj, raw any) any { return &jsExports{jsHost{name: name, props: o}, m, at, raw} }
-	// The values stay what they are when somebody reads them first, because jiti keeps
-	// them. If files import each other, that can be before one of them has run.
-	list := func(o *Obj, keys []string) {
+	// The default export stays what it is now, and the other values what they are when somebody
+	// reads them first, because jiti keeps them. If files import each other, that can be before
+	// one of them has run.
+	setDefault := func(v any) {
+		names.put("default", &jsGetter{of: func() any {
+			if isNullish(v) { // jiti takes all that the file exports then
+				m.unsupported(at, "a file whose default export is "+jsToString(v))
+			}
+			return v
+		}}, 0)
+	}
+	list := func(o *Obj, keys []string, kept *Obj) {
 		for _, k := range keys {
+			if k == "default" {
+				setDefault(r.get(o, k))
+				continue
+			}
 			var v any
 			known := false
 			names.put(k, &jsGetter{of: func() any {
 				if !known {
 					v, known = r.get(o, k), true
+					if was, ok := kept.Get(k); ok && hasChanged(was, v) {
+						m.unsupported(at, fmt.Sprintf("the export %q, which changes after the import,", k))
+					}
 				}
 				return v
 			}}, 0)
@@ -573,7 +596,7 @@ func (m *jsModule) imported(name string, at jsread.Node, file *jsModule) *jsImpo
 		case isRequire(at) && (file.exports.Has(moduleExports) || file.passesOnModule()):
 			m.unsupported(at, fmt.Sprintf("require() of %q, which exports something as %q,", name, moduleExports))
 		}
-		list(file.exports, slices.Sorted(slices.Values(file.exports.keys()))) // as Node has them
+		list(file.exports, slices.Sorted(slices.Values(file.exports.keys())), nil) // as Node has them
 		all := &jsExports{jsHost{name: name, props: names}, m, at, nil}
 		// With a default export jiti also finds what that has, and moduleExports is a name
 		// only in newer versions of Node
@@ -601,15 +624,20 @@ func (m *jsModule) imported(name string, at jsread.Node, file *jsModule) *jsImpo
 	if f, ok := commonJS.(*jsNative); ok {
 		props = f.props
 	}
-	list(props, props.keys())
+	byImport := file.native && !isRequire(at) && !r.required[m.path] // jiti has it from Node's import() then
+	var kept *Obj
+	if byImport {
+		kept = file.keep(props)
+	}
+	list(props, props.keys(), kept)
 	def := r.get(props, "default")
 	switch isFunc := isFunction(def); {
 	case isJSON && r.isES(commonJS): // what import statements were compiled to looks for that
-		names.Set("default", def)
+		setDefault(def)
 	case isJSON || !props.Has("default") || isFunction(commonJS) && sameValue(def, commonJS):
 		names.Set("default", commonJS)
-	case file.native && !isRequire(at) && !r.required[m.path] && !(isFunc && file.saysES && r.isES(commonJS)):
-		names.Set("default", commonJS) // jiti has it from Node's import() then
+	case byImport && !(isFunc && file.saysES && r.isES(commonJS)):
+		names.Set("default", commonJS)
 	default:
 		names.Delete("default") // for Node that is all of it
 		i.value = single(props, commonJS)
@@ -642,8 +670,6 @@ func (m *jsModule) passOnAll(body []jsread.Stmt) {
 		}
 		from := m.importModule(d.From, d)
 		switch {
-		case m.native && (from.file == nil || !from.file.esm):
-			m.notInNode(d, "*")
 		case from.file != nil && from.file.file == nil && d.With && !m.byJiti():
 			m.unsupported(d, "passing on all of a JSON file")
 		case from.file == nil:
@@ -750,8 +776,11 @@ func (m *jsModule) onlyInJiti(at jsread.Stmt, from any, name string) (v, this an
 		}
 		return nil, nil, false
 	}
+	if e.raw != nil || e.props.Has(name) || name == "__esModule" {
+		return nil, nil, false
+	}
 	def := m.run.get(e.props, "default")
-	if e.raw != nil || e.props.Has(name) || name == "__esModule" || !isObject(def) && !isFunction(def) {
+	if !isObject(def) && !isFunction(def) {
 		return nil, nil, false
 	}
 	if v, _, ok = m.own(at, def, name); ok {

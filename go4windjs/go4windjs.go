@@ -121,7 +121,11 @@ func (e *engine) main(file string, src []byte) goja.Value {
 	if e.v4 {
 		return e.main4(file, src)
 	}
-	if m := e.tryNode(file, src); m != nil {
+	m := e.tryNode(file, src, false)
+	if m == nil && e.finder.IsForNode(file, src) {
+		m = e.tryNode(file, src, false) // jiti lets Node try once more
+	}
+	if m != nil {
 		return e.defaultExport(m.exports())
 	}
 	return e.defaultExport(e.interop(e.load(file, src, jiti).exports()))
@@ -192,7 +196,8 @@ type engine struct {
 	v4         bool
 	proxied    map[*goja.Object]*goja.Object // what interop4 gave, and of which exports
 	namespaces map[*goja.Object]bool         // what namespace made
-	unlinked   bool                          // Node stops at an import statement, see linked
+	links      map[string]*linkedFile        // what Node has looked at before it runs anything, see link
+	failed     map[string]error              // the mistakes of files that have stopped in Node, see byNode
 
 	// For projects with the package postcss (installed.go):
 	postcss      *goja.Object

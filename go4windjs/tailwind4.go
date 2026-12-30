@@ -49,6 +49,7 @@ func newEngine4(readFile func(string) ([]byte, error)) *engine {
 	e := newEngine(readFile)
 	e.v4, e.natives, e.twins = true, map[string]*module{}, tailwind.NewTwins(twinValues{e}, true)
 	e.proxied, e.namespaces = map[*goja.Object]*goja.Object{}, map[*goja.Object]bool{}
+	e.links, e.failed = map[string]*linkedFile{}, map[string]error{}
 	return e
 }
 

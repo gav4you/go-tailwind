@@ -390,6 +390,34 @@ func TestWrongPlugin(t *testing.T) {
 	}
 }
 
+// TestUnusedPackage: a config can do without a package that nothing in it uses, although Tailwind
+// stops when it is not installed. One that is only there to run is another thing.
+func TestUnusedPackage(t *testing.T) {
+	const config = "export default { content: ['*.html'], theme: { extend: { spacing: { ab: '1px' } } } }"
+	for _, c := range []struct{ line, err string }{
+		{"import pad from 'left-pad'", ""},
+		{"import { type Options, pad as p } from 'left-pad'", ""},
+		{"import * as pad from 'left-pad'; import './more.mjs'", ""},
+		{"import 'left-pad'", ":1:1: cannot find \"left-pad\""},
+		{"export { pad } from 'left-pad'", ":1:1: cannot find \"left-pad\""},
+	} {
+		p := newProject(t, map[string]string{
+			"config.mjs": c.line + "\n" + config, "more.mjs": "import pad from 'left-pad'\nimport 'node:path'", "index.html": "p-ab",
+			"app.css": "@config './config.mjs'; @tailwind utilities; @theme {}",
+		})
+		for _, o := range []Options{{Version: 3, ConfigPath: p.path("config.mjs")}, {Version: 4, Input: p.path("app.css")}} {
+			o.Dir = p.dir
+			res, err := Build(o)
+			switch {
+			case c.err != "" && (err == nil || !strings.Contains(err.Error(), "config.mjs"+c.err)):
+				t.Errorf("Tailwind %d: %v for %s, want %s", o.Version, err, c.line, c.err)
+			case c.err == "" && (err != nil || !strings.Contains(res.CSS, "padding: 1px")):
+				t.Errorf("Tailwind %d: %v for %s, not the class", o.Version, err, c.line)
+			}
+		}
+	}
+}
+
 // TestPluginError: an error from a plugin in the config names its place, and
 // says whether a JavaScript engine would help.
 func TestPluginError(t *testing.T) {

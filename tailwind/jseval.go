@@ -31,7 +31,6 @@ type posError struct {
 	// end where it waits, but not without the finally of a try statement around that.
 	returns bool
 	byFile  bool // final only because an import ran the file with it
-	atLink  bool // Node finds it at an import statement, before it runs anything
 }
 
 func (e *posError) Error() string { return e.msg }
@@ -256,6 +255,8 @@ func (r *jsRun) runAll(m *jsModule, s *jsScope, body []jsread.Stmt) (result any,
 			result, end = r.try(m, s, d)
 		case *jsread.ExportDefault:
 			m.exports.Set("default", m.eval(s, d.X))
+		case *jsread.Import, *jsread.ExportNames:
+			m.importAt(st)
 		}
 		if end != atEnd {
 			return result, end
@@ -500,74 +501,6 @@ func (r *jsRun) check(m *jsModule, at jsread.Stmt) {
 func (r *jsRun) enter(m *jsModule, at jsread.Stmt) {
 	if r.level++; r.level > maxLevels {
 		m.unsupported(at, "code that is nested so deeply")
-	}
-}
-
-func (m *jsModule) declareImport(s *jsScope, d *jsread.Import) {
-	var from *jsImported
-	load := func() *jsImported {
-		if from == nil {
-			defer func() {
-				e := recover()
-				if e, ok := e.(*posError); ok && !e.final {
-					e.final, e.byFile = true, true // Node loads all files before it runs this one
-				}
-				if e != nil {
-					panic(e)
-				}
-			}()
-			from = m.importModule(d.From, d)
-		}
-		return from
-	}
-	// Tailwind 3's loader leaves out imports that nothing uses. They can be types.
-	atOnce := m.native || d.Used
-	if !hasNames(d) {
-		load() // import "x" is there to run x
-	} else if atOnce {
-		load = m.loadAtOnce(d, load)
-	}
-	declare := func(name string, get func() any) { *s.get(name) = jsVar{get, isImport} }
-	declareExport := func(name, export string) {
-		declare(name, func() any { return load().member(m, export, d) })
-		if m.run.reader == nil {
-			s.get(name).state = isLive
-		}
-	}
-	if d.Default != "" {
-		declareExport(d.Default, "default")
-	}
-	if d.Namespace != "" {
-		declare(d.Namespace, func() any { return load().namespace(m, d) })
-		if v := s.get(d.Namespace); atOnce && !m.native {
-			_ = m.later(func() { m.readVar(d, d.Namespace, v) }) // it may be a copy, which later changes don't reach
-		}
-	}
-	for _, n := range d.Names {
-		declareExport(n.Local, n.Name)
-	}
-}
-
-func hasNames(d *jsread.Import) bool { return d.Default != "" || d.Namespace != "" || d.Names != nil }
-
-// loadAtOnce does what load does, and looks for the names: Node stops here if a file
-// or a name is missing, and jiti if a file is. If a file can't be read without an engine,
-// that only matters once somebody uses what it exports.
-func (m *jsModule) loadAtOnce(d *jsread.Import, load func() *jsImported) func() *jsImported {
-	needsEngine := m.later(func() {
-		from := load()
-		if d.Default != "" {
-			from.find(m, "default", d)
-		}
-		for _, n := range d.Names {
-			from.find(m, n.Name, d)
-		}
-	})
-	return func() *jsImported {
-		if needsEngine != nil {
-			panic(needsEngine)
-		}
-		return load()
 	}
 }
 
