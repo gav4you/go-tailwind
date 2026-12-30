@@ -286,7 +286,39 @@ func testEdits(t *testing.T, test func(t *testing.T, o Options, both bool, edit 
 }
 
 // crashRe matches what guard makes of a mistake in the Go code. No input is refused like that.
-var crashRe = regexp.MustCompile(`nil map|runtime error|interface conversion`)
+var crashRe = regexp.MustCompile(`This is a mistake in go4wind`)
+
+// TestCrash has a function crash that every question about a project calls. The answer is an error
+// that says where it was.
+func TestCrash(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	for name, text := range map[string]string{
+		"input.css":  `@import "tailwindcss"; @config "./tailwind.config.js";`,
+		"index.html": `<p class="flex">`, "tailwind.config.js": `module.exports = { content: ["./index.html"] }`,
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	o := Options{Dir: dir, Input: filepath.Join(dir, "input.css"), LoadModule: func(tailwind4.ModuleRequest) (tailwind4.Module, error) {
+		var none map[string]int
+		none["a"] = 1
+		return tailwind4.Module{}, nil
+	}}
+	want := regexp.MustCompile(`^go4wind: assignment to entry in nil map\nThis is a mistake in go4wind, .* and the version: go4wind/builder_test\.go:\d+, `)
+	for name, ask := range map[string]func() error{
+		"Build":        func() error { _, err := Build(o); return err },
+		"Check":        func() error { _, err := Check(o, CheckOptions{}); return err },
+		"NewSorter":    func() error { _, err := NewSorter(o); return err },
+		"Sort":         func() error { _, err := Sort(o, SortOptions{}); return err },
+		"Canonicalize": func() error { _, err := Canonicalize(o, CanonicalizeOptions{}); return err },
+	} {
+		if err := ask(); err == nil || !want.MatchString(err.Error()) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
 
 // buildDiff says how a build differs from a clean one, or "". A Builder does not
 // look again for the reason why there are no classes when another file changes.

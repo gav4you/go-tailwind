@@ -1,6 +1,7 @@
 package workers
 
 import (
+	"fmt"
 	"math/rand/v2"
 	"runtime"
 	"strings"
@@ -77,7 +78,7 @@ func TestTreeHelpers(t *testing.T) {
 func TestCrash(t *testing.T) {
 	defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(4))
 	crashed := func(work func()) (why any) {
-		defer func() { why = recover() }()
+		defer func() { why = fmt.Sprint(recover()) }()
 		work()
 		return nil
 	}

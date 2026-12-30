@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"github.com/gav4you/go4wind/go4wind"
+	"github.com/gav4you/go4wind/internal/crash"
 	"github.com/gav4you/go4wind/internal/jsmodule"
 	"github.com/gav4you/go4wind/internal/outfile"
 	"github.com/gav4you/go4wind/tailwind"
@@ -38,7 +39,7 @@ func Main(name string, o go4wind.Options, more ...Command) {
 	if len(args) > 0 {
 		for _, c := range more {
 			if args[0] == c.Name {
-				os.Exit(c.Run(args[1:], os.Stdout, os.Stderr))
+				os.Exit(started(func() int { return c.Run(args[1:], os.Stdout, os.Stderr) }, os.Stderr))
 			}
 		}
 		switch args[0] {
@@ -60,7 +61,18 @@ func Main(name string, o go4wind.Options, more ...Command) {
 			run = runQuestion
 		}
 	}
-	os.Exit(run(o, args, os.Stdout, os.Stderr))
+	os.Exit(started(func() int { return run(o, args, os.Stdout, os.Stderr) }, os.Stderr))
+}
+
+// started runs a command, and says what to do if that crashes.
+func started(run func() int, stderr io.Writer) (status int) {
+	defer func() {
+		if r := recover(); r != nil {
+			fmt.Fprintln(stderr, message(crash.Error(r)))
+			status = 2 // as Go does
+		}
+	}()
+	return run()
 }
 
 // Command is a command of a program, such as "migrate". Run returns its exit

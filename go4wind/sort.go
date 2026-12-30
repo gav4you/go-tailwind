@@ -75,11 +75,7 @@ func (k Kept) String() string {
 //   - when a selector goes by the start or the end of the list, such as [class^="icon-"],
 //   - when something in it is no class name, such as @if($on) from Laravel.
 func Sort(o Options, so SortOptions) (res SortResult, err error) {
-	defer func() {
-		if r := recover(); r != nil {
-			err = fmt.Errorf("go4wind: %v", r)
-		}
-	}()
+	defer caught(&err)
 	s, err := NewSorter(o)
 	if err != nil {
 		return res, err
@@ -175,11 +171,7 @@ type Sorter struct {
 // is for those of the project in o.Dir, as with [Check]. For Tailwind 3 it goes by the config
 // alone: the classes of a stylesheet are not Tailwind's.
 func NewSorter(o Options) (s *Sorter, err error) {
-	defer func() {
-		if r := recover(); r != nil {
-			err = fmt.Errorf("go4wind: %v", r)
-		}
-	}()
+	defer caught(&err)
 	if err := o.check(); err != nil {
 		return nil, err
 	}

@@ -2,7 +2,6 @@ package go4wind
 
 import (
 	"bytes"
-	"fmt"
 	"os"
 	"path"
 	"path/filepath"
@@ -152,11 +151,7 @@ func exists(c *classcheck.Checker) func(class string) bool {
 // try calls f, and returns a panic in it as an error: a config that is not
 // checked can ask for what go4wind does not have.
 func try[T any](f func() (T, error)) (out T, err error) {
-	defer func() {
-		if r := recover(); r != nil {
-			err = fmt.Errorf("go4wind: %v", r)
-		}
-	}()
+	defer caught(&err)
 	return f()
 }
 

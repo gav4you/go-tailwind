@@ -17,6 +17,7 @@ import (
 
 	"github.com/dop251/goja"
 
+	"github.com/gav4you/go4wind/internal/crash"
 	"github.com/gav4you/go4wind/internal/jsmodule"
 	"github.com/gav4you/go4wind/internal/jsread"
 	"github.com/gav4you/go4wind/tailwind"
@@ -76,8 +77,12 @@ func migrate(name string, plain bool) (m *Migration, err error) {
 		return nil, err
 	}
 	defer func() {
-		if e, ok := recover().(error); ok {
-			err = e
+		switch r := crash.Keep(recover()).(type) {
+		case nil:
+		case *crash.Crash:
+			err = crash.Error(r)
+		case error:
+			err = r
 		}
 	}()
 	m = g.migrate()
