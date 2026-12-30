@@ -33,6 +33,7 @@ export const projects = {
     packages: ['web/package.json', 'docs/package.json'],
     prepare: [['pnpm --filter @immich/sdk build']],
     apps: [{ name: 'web', dir: 'web', build: 'pnpm run build', out: 'build', caches: ['.svelte-kit/output'] }],
+    css: [{ name: 'web', dir: 'web', file: 'src/app.css', edit: 'src/lib/components/AdminCard.svelte' }],
     checks: [
       { name: 'eslint', dir: 'web', command: 'npx eslint . --concurrency 2' }, // with better-tailwindcss
       { name: 'types', dir: 'web', command: 'npx tsc --noEmit' },
@@ -45,6 +46,7 @@ export const projects = {
     node: NODE24,
     packages: [],
     apps: [{ name: 'web', dir: 'web', build: 'pnpm run build', out: 'dist' }],
+    css: [{ name: 'web', dir: 'web', file: 'app/styles/globals.css', edit: 'app/components/app/configuration/index.tsx' }],
     checks: [{ name: 'lint:tailwind', dir: '.', command: 'pnpm run lint:tailwind' }], // class names in their shortest form
   },
   // Vite with Tailwind as a PostCSS plugin and presets of its own, for the pages of a shop's owner
@@ -77,6 +79,10 @@ export const projects = {
     packages: ['apps/v4/package.json'],
     prepare: [['npx fumadocs-mdx', 'apps/v4'], ['pnpm registry:build', 'apps/v4']],
     apps: [{ name: 'v4', dir: 'apps/v4', build: 'npx next build', out: '.next/static', caches: ['.next'] }],
+    css: [
+      { name: 'v4', dir: 'apps/v4', file: 'app/globals.css', edit: 'app/(app)/(root)/page.tsx' },
+      { name: 'all its styles', dir: 'apps/v4', file: 'app/style-registry.css' },
+    ],
     checks: [{ name: 'prettier', dir: 'apps/v4', command: 'npx prettier --check "**/*.{ts,tsx,mdx}"' }], // with the plugin that sorts classes
   },
   // TanStack Start with Vite, and Next.js with Turbopack and with webpack
@@ -109,7 +115,7 @@ export const projects = {
       DATABASE_URL: 'postgresql://postgres:@localhost:5450/calendso', DATABASE_DIRECT_URL: 'postgresql://postgres:@localhost:5450/calendso', NODE_OPTIONS: '--max-old-space-size=10240',
       NEXT_PUBLIC_WEBAPP_URL: 'http://localhost:3000', NEXTAUTH_URL: 'http://localhost:3000', NEXTAUTH_SECRET: 'secret', CALENDSO_ENCRYPTION_KEY: '0123456789abcdef0123456789abcdef', CALCOM_TELEMETRY_DISABLED: '1',
     },
-    prepare: [['yarn workspace @calcom/prisma generate-schemas'], ['yarn workspace @calcom/app-store-cli build'], ['yarn workspace @calcom/web copy-app-store-static'], ['yarn workspace @calcom/embed-core build']],
+    prepare: [['yarn workspace @calcom/prisma generate-schemas'], ['yarn workspace @calcom/app-store-cli build'], ['yarn workspace @calcom/web copy-app-store-static'], ['yarn workspace @calcom/embed-core build'], ['yarn workspace @calcom/trpc build']],
     apps: [{ name: 'web', dir: 'apps/web', build: 'npx next build', out: '.next/static', caches: ['.next'] }],
   },
 }

@@ -167,7 +167,7 @@ func (b *Builder) compile() error {
 	if b.sheet == nil { // Tailwind's own plugins go on without the folder
 		b.addNames(named{folder, func() (string, error) { return findRoot(c.Root()) }})
 	}
-	engine.compiled, engine.isFixed = c, !runsOther
+	engine.compiled, engine.isFixed, engine.isAlive = c, !runsOther, runsOther && hasRegistered()
 	b.engine = engine
 	b.unused = ""
 	switch {
@@ -447,7 +447,7 @@ func findRoot(root *tailwind4.Root) (folder string, err error) {
 }
 
 // tailwind4Engine is the engine for a stylesheet. A Compiler keeps the class
-// names of earlier builds, so each build needs a new one.
+// names of earlier builds, so it is reset for each.
 type tailwind4Engine struct {
 	compile  func() (*tailwind4.Compiler, error)
 	compiled *tailwind4.Compiler // for the next build, or nil
@@ -457,6 +457,7 @@ type tailwind4Engine struct {
 	forNode  bool // a stylesheet of a Node build, where Vite and webpack move an `@import` to the top
 	inOrder  bool // the names have the order that they are used in
 	isFixed  bool // it always makes the same of the same names: no plugin of a program or JavaScript engine is in it
+	isAlive  bool // it has plugins of a Go program, which can set themselves up in another way for each build
 
 	words   map[string]bool     // names that are no class names, so that a build only has to look at new ones
 	wordsOf *tailwind4.Compiler // for which they are that
@@ -469,6 +470,8 @@ type tailwind4Engine struct {
 	sourceMap *tailwind4.SourceMap
 	tree      *tailwind4.Tree
 	last      *tailwind4.Compiler
+	canGoOn   bool // last can be reset, because that build did not fail
+	made      int  // how many stylesheets it made so far, for tests
 }
 
 func (e *tailwind4Engine) Build(names []string) (css string, err error) {
@@ -478,13 +481,21 @@ func (e *tailwind4Engine) Build(names []string) (css string, err error) {
 		e.say()
 		return e.css, nil
 	}
-	if c == nil {
+	canGoOn := e.canGoOn
+	e.canGoOn = false
+	switch {
+	case c != nil:
+	case canGoOn:
+		c = e.last
+		c.Reset()
+	default:
 		if c, err = e.compile(); err != nil {
 			return "", err
 		}
 	}
 	before := len(c.Warnings())
 	classes := e.classesIn(names, c)
+	e.made++
 	css, err = c.Build(classes)
 	if err != nil {
 		if said := c.Warnings()[before:]; len(said) > 0 { // by a plugin that was asked for a class
@@ -492,7 +503,7 @@ func (e *tailwind4Engine) Build(names []string) (css string, err error) {
 		}
 		return "", err
 	}
-	e.classes, e.css, e.last = classes, css, c
+	e.classes, e.css, e.last, e.canGoOn = classes, css, c, !e.isAlive
 	if e.lost == nil || !e.isFixed {
 		e.lost = map[string]*use{}
 	}

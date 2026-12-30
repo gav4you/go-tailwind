@@ -2,6 +2,7 @@ package tailwind4
 
 import (
 	"iter"
+	"maps"
 	"slices"
 )
 
@@ -63,6 +64,10 @@ func (m *orderedMap[K, V]) delete(key K) {
 }
 
 func (m *orderedMap[K, V]) clear() { *m = orderedMap[K, V]{} }
+
+func (m *orderedMap[K, V]) clone() orderedMap[K, V] {
+	return orderedMap[K, V]{entries: slices.Clone(m.entries), index: maps.Clone(m.index), deleted: m.deleted}
+}
 
 func (m *orderedMap[K, V]) len() int { return len(m.index) }
 
