@@ -80,6 +80,7 @@ The Go tests compare the output with recorded output of the npm packages, byte f
 | `TestDaisyUI` | every class of daisyUI 5, with and without a prefix, and 70 stylesheets with its options, themes and variants |
 | `TestShadowRoot` | all recorded stylesheets once more with [the import for a shadow root](#in-a-shadow-root): npm's CSS but for one block. `TestShadowRootInBrowser` in `go4wind` has Chrome compare the classes there with those on a page, if `CHROME` names it |
 | `TestPackageStylesheets` | every class of `tw-animate-css` and of shadcn's stylesheet, and 22 more stylesheets that import them: with a prefix, variants, other values, a theme of shadcn/ui or in another order |
+| `TestFixesRecorded` | what `@import "go4wind/fixes.css"` gives, next to a Tailwind with [the same corrections](#corrected-mistakes): the 2,387 stylesheets in the tests of Tailwind and of the corrections, 645 more, all classes that Tailwind suggests, and the lists of `TestClassList`, `TestThemePaths` and of the shorter class names. `TestConfigs` has 192 projects with configs for it |
 | `TestExtra` | every class of `go4wind/extra.css`, and 18 more stylesheets that import it: with other values, variants, a prefix, other themes, next to Tailwind's own classes or in the wrong place |
 | `TestClasses` | the 23,286 utilities that Tailwind suggests in editors, alone and with every modifier (336,085 class names); the 398 suggested variants with 12 utilities each; 52,000 unusual class names, most of them not valid |
 | `TestClassList` | the class names and the variants that Tailwind suggests in editors, with the default stylesheet and nine unusual ones, and which of them have no CSS. One of the nine has a plugin, and one a config. |
@@ -161,7 +162,7 @@ For the project with templ files in `testdata/tailwind4/projects`, `go4wind` tak
 The goal is the same CSS, so these are the same as in 4.3.5. Each but the last has an example in `reference/tailwind4/examples.mjs`, or in `trees.mjs` for the scanner.
 
 - Of two equal at-rules next to each other, the second loses all but its first declaration: `@page { margin: 1cm; widows: 2; } @page { size: A4; orphans: 3; }` has no `orphans`.
-- When no variable of a `@theme` inside a `@layer` is used, the whole layer goes, with any other rules in it.
+- When no variable of a `@theme` inside a `@layer` is used, the whole layer goes, with any other rules in it. The [corrections](#corrected-mistakes) keep these rules.
 - An empty `@keyframes` in `@theme` takes the last node of the stylesheet with it, such as the keyframes of another animation.
 - A declaration outside any rule gets no fallback for `color-mix()`.
 - With a `@custom-variant` that has two `@slot` next to each other, only the first gets the fallback for `color-mix()`.
@@ -170,14 +171,38 @@ The goal is the same CSS, so these are the same as in 4.3.5. Each but the last h
 - The scanner takes a file in a pattern for a folder when the root of the file system has a folder of that name. If `src/etc` is a file, `@source "./src/etc"` searches all of `src`.
 - The command also scans the file that it wrote before, unless git ignores it or the stylesheet has `@source not` for it. A variable of the theme that is in that file stays in it, also when nothing else uses it any more.
 
-**Mistakes that people have reported to Tailwind,** 45 of them, are [on the scorecard](../research/scorecard/gaps.md#tailwinds-known-mistakes). To see who meets one, 819 stylesheets for Tailwind 4 of 553 public projects were built, and each mistake was looked for in the stylesheets, the configs, the class names and the CSS. What a search found was then looked at by hand, since most of it was something else.
+**Mistakes that people have reported to Tailwind,** 45 of them, are [on the scorecard](../research/scorecard/gaps.md#tailwinds-known-mistakes). They are kept too, until a stylesheet asks for [their corrections](#corrected-mistakes). To see who meets one, 819 stylesheets for Tailwind 4 of 553 public projects were built, and each mistake was looked for in the stylesheets, the configs, the class names and the CSS. What a search found was then looked at by hand, since most of it was something else.
 
 - **In 6 projects a page looks different** because of one. In two, a `--spacing-md` of 16 pixels takes the place of the width behind `max-w-md`. In two, a utility of their own with `background` or `border` wins against `bg-background` or `border-border` on the same element. In one, a shadow that starts with its color is taken for a color. And in one, keyframes of its own named `pulse` lose against those of the theme.
 - **In 3 more** only browsers without `color-mix()` show something else, and Tailwind 4 isn't made for these.
 - **Not counted** are five that depend on the browser or the page. Four of them take [a line in the stylesheet](../docs/config.md#common-surprises-with-tailwind-4). These lines were tried in Chrome 159, on a computer and on a device that says it has no mouse. Of 349 dialogs in 78 projects at most 3 open in the corner, because everybody sees that at once. The fifth is a hidden caption of a table that shows in Firefox, which 40 projects could have.
-- **So they stay,** also behind a switch: that would be about 40 places where the port differs from Tailwind, each until Tailwind corrects it, for one project in a hundred.
 
 Tailwind has corrected one of the reported ones already: until 4.3.3, [`group-has-*`](https://github.com/tailwindlabs/tailwindcss/issues/20741) had a `*` as the last part of its selector. When a paragraph was added to a group with 2,000 elements, Chrome worked out the styles of 2,007 again. With the selector since 4.3.4 it does so for 2.
+
+## Corrected mistakes
+
+`@import "go4wind/fixes.css"` corrects 43 mistakes that people have reported to Tailwind and that 4.3.5 has. [Its page](../docs/fixes.md) lists them, each with its number at Tailwind. Two more on the list are crashes, and `go4wind` never had those.
+
+These notes said until 30 December 2026 that the mistakes stay, also behind a switch: about 40 places where the port differs from Tailwind would be too many for one project in a hundred. Two things have changed that. The five that were not counted then are on almost every page, or have the most votes of all: the base styles, `hover:` and the components of plugins. And the corrections are written for Tailwind as well now, so the port doesn't differ from it unchecked. There is a Tailwind to compare each of them with.
+
+- **Why an import:** for the same reasons as [in a shadow root](#in-a-shadow-root). npm's Tailwind stops at it, so nobody gets one CSS here and another one there without knowing.
+- **Why one for all:** 43 switches could be on and off in more ways than anybody can compare. What somebody may want back is a line of CSS, and the page has these lines.
+- **How it works** (`fixes.go`): `fixes` is one value, yes or no, that is part of the theme, the readers of CSS and values, and all else that has something to correct. Each condition has the number of its correction beside it, such as `#20886`. Some have to be known before the first line is read, such as `@IMPORT` and a comment that nothing ends, but the import is in the stylesheet. So a stylesheet with that name anywhere in it is read with the corrections first, and any other one without them. If that was wrong, it is read once more. A stylesheet that doesn't have the import takes no more time than before.
+- **How it was checked:** `reference/tailwind4/fixes.patch` has the corrections for the source of Tailwind 4.3.5, with their tests. `fixes.mjs` builds Tailwind with them and records what that one writes. `TestFixes` has a small stylesheet for each correction, with and without the import. Before the first commit the output was also the same for 25,000 unusual stylesheets, 180,000 unusual class names, 4,053 random projects with configs, all suggested classes with every modifier (336,085), and 21,000 lists of class names to shorten. 1,509 corrected stylesheets came out of the minifier as they come out of `optimize()` of `@tailwindcss/node`.
+- **In a browser:** `TestFixesInBrowser` in `go4wind` has Chrome compare the computed styles of each element that HTML has, with the corrected base styles and without. Only those change that the page names.
+
+38 of the corrections are ported from open pull requests for Tailwind. [CREDITS.md](../CREDITS.md) names who wrote them. The others are for reports that nobody has a correction for, and some go further than the pull request:
+
+- **Base styles** (15864, 17593, 17646). `*` in front of `margin: 0; padding: 0; border: 0 solid` is a list of the elements of HTML now, in a `:where()` with nothing to weigh. A rule of the page wins against `:host` in a component, also when it is for `*` and in the lowest layer, so there is no other way to leave web components alone. A `<x-card>` whose border has only a width has no line any more, because the browser's own `border-style` is `none`. The parts of a formula in MathML get back the room that they have in a browser. Pull request 17945 has a margin for `popover`, and here `<dialog>` has it too. Fields keep the browser's background as with version 3, whose base styles take it only from buttons.
+- **`hover:`** (16531) is for `(hover: hover) or (device-width >= 1200px)`. Chromium on Windows says for some computers with a touch screen that nothing on them can hover. The width of the screen tells them from phones and most tablets: an iPad always gives that of its upright side, 1,032 pixels at most. A large Android tablet on its side has more than 1,200, and the styles stay there after a tap, as with version 3. `group-hover:`, `peer-hover:` and `not-hover:` go by the same condition.
+- **Components of plugins** (15045, `components.go`) go into `@layer components` in front of the utilities, as with version 3, and not between them. If a stylesheet names its layers in an order in which components would win, they stay with the utilities and come first there. An important one, as in `btn!`, stays with the utilities as well: of two important rules the one in the first layer wins, and that has to be the utility. `important` at the import of Tailwind is for utilities alone.
+- **Names of the theme** (18102, 20394). For a name such as `text-stroke-red`, only the utility with the longest name that fits looks into the theme, `text-stroke-*` and not `text-*`. And `max-w-md` looks for `--container-md` before `--spacing-md`. The pull request only keeps `--spacing-none` away from `leading-none`. Of 553 projects two have a `--spacing-md`, and both have the wrong width.
+- **Order** (20833). `container`, `grid`, `grid-area`, `grid-template` and `font-variant` come in front of the properties that they stand for too, not only those of the pull request.
+- **Names in capital letters** (20738). Two parts of it are not in Tailwind's core, so the patch lacks them: the addresses of an imported stylesheet, and which files the plugin for PostCSS leaves alone. They are in the Go code, with tests.
+
+What else goes by the import: the first comment of the stylesheet names it, so that somebody who looks at the CSS knows, and `go4windmerge` reads there that `@layer components` has the components of plugins. `go4wind check` compares rules by their new places, and says what to write for a class that is none with the corrections, such as `mask-conic-from-4`. And the scanner also finds `VAR(--x)` in stylesheets, which means something only with the corrections.
+
+**When Tailwind releases one of them,** its condition goes, and the code stays for everybody. [This is how](../research/tailwind-next.md#corrections-that-go4wind-has-already).
 
 ## In a shadow root
 
@@ -286,6 +311,7 @@ Most files are named after the one they are a port of, and the functions are in 
 | `compat_plugin.go` | `compat/plugin-api.ts` |
 | `compat_variants.go` | `compat/screens-config.ts`, `theme-variants.ts`, `dark-mode.ts` and `container.ts` |
 | `modules.go`, `plugins.go` | what plugins and configs import from `tailwindcss`, and the official plugins |
+| `fixes.go`, `components.go` | nothing, see [the corrected mistakes](#corrected-mistakes). `reference/tailwind4/fixes.patch` has the same for Tailwind's files |
 | `daisyui.go`, `daisyui/` | `index.js`, `theme/index.js` and `functions/pluginOptionsHandler.js` of daisyUI, and its data |
 | `js.go`, `ordered.go` | what JavaScript has and Go does not: `Number()`, `String()`, UTF-16 order, `Map` |
 | `tree.go` | `ast.ts` and `postcss-fix-relative-paths/index.ts` in `packages/@tailwindcss-postcss/src` |

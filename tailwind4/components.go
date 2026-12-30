@@ -8,7 +8,7 @@ import (
 // Tailwind 4 takes what a plugin adds with addComponents() for utilities. So a rule of the
 // project in `@layer components` can't change such a component, and all utilities that it uses
 // can be sorted before it. With the corrections components are in the layer of that name, as in
-// version 3: issue 15045.
+// version 3: #15045.
 
 // components is the place for the rules of components.
 type components struct {

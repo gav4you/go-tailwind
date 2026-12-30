@@ -100,5 +100,6 @@ The documentation is in the command, for the version that the project has:
 | Vite, Next.js and other front ends | `front-ends` |
 | Moving a project away from Node | `moving` |
 | More classes than Tailwind has | `extra-classes` |
+| Correcting what Tailwind 4 gets wrong | `fixes` |
 
 This text is for version 1.2 and later. `go tool go4wind -version` says which one the project has.

@@ -49,6 +49,7 @@ A stylesheet for Tailwind 4 has its config in it:
 - `@plugin` and `@config` can also name a package, or a file in JavaScript, TypeScript or JSON, if it is [plain enough to read](#what-it-reads-in-a-javascript-or-typescript-config). The plugin of [Flowbite](https://flowbite.com) is: `@plugin "flowbite/plugin"` when it is installed, or `@plugin "./flowbite.js"` with a copy of its `plugin.js` in the project. One that runs more code stops with an error. [`go4windjs`](#configs-that-run-code) builds with those.
 - From version 1.2 on, `@import "go4wind/extra.css";` below Tailwind's import switches on [more classes](extra-classes.md), for CSS that Tailwind has no class for: `rounded-inherit`, `pb-safe` for the bar of a phone, `spin-button-none` for a number field without arrows.
 - From version 1.2 on, `@import "go4wind/theme.css";` lets [the theme](themes.md) do more than Tailwind's, such as leave out classes that nobody should use.
+- From version 1.2 on, `@import "go4wind/fixes.css";` [corrects 43 mistakes of Tailwind](fixes.md) that people have reported and that its newest release still has.
 - For production, `-minify` makes the file small. It also rewrites nesting and other new CSS for all browsers that Tailwind supports, with vendor prefixes. `-optimize` only does the rewriting, for a stylesheet that is [in git](go.md#publish-the-stylesheet-or-not). Both match the same options of Tailwind's own command.
 
 ## Config for Tailwind 3
@@ -209,7 +210,7 @@ In a layer, the classes win:
 
 Put rules for elements into `base` and those for your own classes into `components`. Do so with all of them at once, because `a { … }` in no layer also wins against `.button` in one. For a stylesheet that you import, write `@import "./more.css" layer(components);`. Tailwind already sets the margins and the padding of all elements to 0, so the rule for `*` can go.
 
-If daisyUI has the class too, its own rule would win against yours in `components`. So write `@layer utilities.own { .card { padding: 1rem; } }`: there your rule wins against daisyUI's, and `p-8` still wins against yours.
+If daisyUI has the class too, its own rule would win against yours in `components`. So write `@layer utilities.own { .card { padding: 1rem; } }`: there your rule wins against daisyUI's, and `p-8` still wins against yours. With [`@import "go4wind/fixes.css";`](fixes.md) from version 1.2 on you don't need that, because daisyUI's rules are in `components` then too, in front of yours.
 
 From version 1.2 on, [`go4wind check`](check.md) names the rules in no layer that take the effect from a class on your pages, and the layer for each. A build warns when a rule for `*` does it. A stylesheet that your pages link besides this one wins in the same way, and the check doesn't look at that one. [This is what to do](#next-to-another-stylesheet).
 
@@ -237,6 +238,8 @@ People have reported these to Tailwind. `go4wind` writes the same CSS, so they a
 - **Something with `popover`** opens in the corner too. Give it `m-auto` if it belongs in the middle.
 - **`background-color: revert`** is the browser's own color for each kind of field, as with Tailwind 3. On a page with `color-scheme: dark` it is a dark one. An `<input type="submit">` gets the browser's gray, unless it has a class such as `bg-white`.
 - **On a phone,** the styles of `hover:` stay after a tap with that last line, until the next one.
+
+From version 1.2 on, one line does all of this: [`@import "go4wind/fixes.css";`](fixes.md) corrects these four and 39 more mistakes of Tailwind. Its `hover:` works on all large screens, and on phones it stays as it is.
 
 [Tailwind's guide](https://tailwindcss.com/docs/upgrade-guide) has most of what else is different from version 3.
 

@@ -64,9 +64,9 @@ date,side,area,score
 2026-12-30,Matching Tailwind,Tests,94.12
 2026-12-30,Matching Tailwind,Getting and using it,32.69
 2026-12-30,Matching Tailwind,Speed and memory,92.16
-2026-12-30,Beating Tailwind,,45.79
+2026-12-30,Beating Tailwind,,53.70
 2026-12-30,Beating Tailwind,New CSS without classes,39.62
-2026-12-30,Beating Tailwind,Tailwind's known mistakes,5.06
+2026-12-30,Beating Tailwind,Tailwind's known mistakes,100.00
 2026-12-30,Beating Tailwind,Finding class names,62.50
 2026-12-30,Beating Tailwind,Telling you what is wrong,74.38
 2026-12-30,Beating Tailwind,Building and watching,44.28

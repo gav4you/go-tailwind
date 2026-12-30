@@ -464,7 +464,7 @@ tfoot, th, thead, time, tr, tt, u, ul, var, video, xmp`
 // place.
 var baseFixes = [][2]string{
 	// Styles of the page win against those that a web component has for itself with `:host`,
-	// also when they are for `*`: 15864. So only the elements of HTML lose their margins. Not
+	// also when they are for `*`: #15864. So only the elements of HTML lose their margins. Not
 	// the parts of a formula either, which is MathML: a matrix needs its space.
 	{`::file-selector-button {
   box-sizing: border-box; /* 1 */
@@ -479,7 +479,7 @@ var baseFixes = [][2]string{
 ::file-selector-button {
   margin: 0; /* 2 */`},
 
-	// The browser's own background of a field is what tells it from the page: 17646. As in
+	// The browser's own background of a field is what tells it from the page: #17646. As in
 	// version 3, only buttons lose it.
 	{`
   background-color: transparent; /* 3 */`, ``},
@@ -499,7 +499,7 @@ caption {
   clip-path: inherit;
 }`},
 
-	// The browser puts these in the middle: 17593, #17945
+	// The browser puts these in the middle: #17593, #17945
 	{`
 ::-webkit-outer-spin-button {
   height: auto;

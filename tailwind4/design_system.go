@@ -82,7 +82,7 @@ func (ds *designSystem) parse(class string) []*candidate {
 
 // longestOwn leaves out what a class name also means when a utility of the project or of a
 // plugin has more of it as its name: with `@utility text-stroke-*` and `--text-stroke-red`,
-// `text-stroke-red` is a font size too, called `stroke-red`. Issue 18102. The candidates come
+// `text-stroke-red` is a font size too, called `stroke-red`: #18102. The candidates come
 // with the longest name first.
 func (ds *designSystem) longestOwn(candidates []*candidate) []*candidate {
 	if !ds.corrected || len(candidates) < 2 {

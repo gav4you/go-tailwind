@@ -169,6 +169,7 @@ var otherScripts = map[string]string{
 	"reference/export-daisyui.cjs":             "is about daisyUI",
 	"reference/tailwind4/export-daisyui.mjs":   "is about daisyUI",
 	"reference/tailwind4/export-packages.mjs":  "is about tw-animate-css and shadcn",
+	"reference/tailwind4/fixes.mjs":            "needs its patch to fit the new version first, see research/tailwind-next.md",
 	"reference/export-flowbite.cjs":            "is about Flowbite",
 	// From Tailwind's next release on they belong to its engine, see "Shorter class names" in
 	// tailwind4/NOTES.md
