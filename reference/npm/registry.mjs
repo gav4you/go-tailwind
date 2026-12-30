@@ -5,7 +5,8 @@
 //   go run ./tools/npm -version 1.2.0 -systems host -o /tmp/npm
 //   node reference/npm/registry.mjs /tmp/npm npm install go4wind
 //
-// It runs the command that comes after the folder, with this registry, and ends with it.
+// It runs the command that comes after the folder, with this registry, and ends with it. Yarn 4
+// remembers the addresses of packages, so give it the same port each time with REGISTRY_PORT.
 import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import fs from 'node:fs'
@@ -37,6 +38,15 @@ export async function startRegistry(folder) {
     const integrity = 'sha512-' + createHash('sha512').update(file).digest('base64')
     all.versions[about.version] = { ...about, dist: { tarball: name, integrity, shasum: createHash('sha1').update(file).digest('hex') } }
   }
+  // Yarn asks for the programs for all systems, also where only the one for this is there
+  for (const { versions } of [...packages.values()]) {
+    for (const about of Object.values(versions)) {
+      for (const [name, version] of Object.entries(about.optionalDependencies ?? {})) {
+        const [os, cpu] = name.replace('@go4wind/', '').split('-')
+        if (!packages.has(name)) packages.set(name, { name, 'dist-tags': { latest: version }, versions: { [version]: { name, version, os: [os], cpu: [cpu], dist: { tarball: 'none', integrity: about.dist.integrity, shasum: about.dist.shasum } } } })
+      }
+    }
+  }
 
   const server = http.createServer((request, response) => {
     const name = decodeURIComponent(request.url.slice(1))
@@ -51,7 +61,7 @@ export async function startRegistry(folder) {
     response.setHeader('content-type', 'application/json')
     response.end(JSON.stringify(all))
   })
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+  await new Promise((resolve) => server.listen(Number(process.env.REGISTRY_PORT ?? 0), '127.0.0.1', resolve))
   const address = `http://127.0.0.1:${server.address().port}`
   return { address, close: () => server.close(() => {}) || server.closeAllConnections() }
 }
