@@ -115,6 +115,7 @@ These can change in any release:
 
 - the CSS, because it follows Tailwind;
 - the rest of these two packages, and `tailwind4/scanner`, which `go4wind` is built on;
+- what `go4wind check` finds, because each release knows more mistakes, so [a test with it](docs/check.md) can start to fail;
 - what the commands print to standard error;
 - the oldest version of Go that works.
 

@@ -210,6 +210,8 @@ func TestClasses(t *testing.T) {
 }
 ```
 
+Each release of `go4wind` knows more mistakes than the one before. So after an update this test can fail for pages that nobody has changed. The [changelog](../CHANGELOG.md) says what is new.
+
 **In a workflow on GitHub** the command also shows each problem at its line in the pull request, ten at most. There is nothing to set up: [this is a workflow](go.md#in-a-dockerfile-or-a-github-workflow) with it. In a Go file the action `setup-go` does that. The command takes less than a quarter of a second for half of all projects, so it can also run before each commit, as a hook of git.
 
 It looks at class attributes, at the arguments of class helpers such as `templ.KV`, `clsx` and `cn`, at variables and fields named for classes, such as `rowClass` or `cls`, at what follows the attribute's name in code, as in `SetAttr("class", "…")`, and at other strings that are plainly lists of classes. templ, Go, HTML, JSX, Vue and Svelte files all work.
