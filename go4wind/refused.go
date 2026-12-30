@@ -105,7 +105,7 @@ func (c *checker) isReadable(class string) bool {
 	css, err := c.buildOnly([]string{class})
 	if err == nil {
 		var nodes []*tailwind4.TreeNode
-		if nodes, err = nodesOf(css + "\n.last{}/**/"); err == nil && nodes[len(nodes)-1].Selector == ".last" {
+		if nodes, err = tailwind4.ParseNodes(css + "\n.last{}/**/"); err == nil && nodes[len(nodes)-1].Selector == ".last" {
 			return true
 		}
 	}

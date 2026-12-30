@@ -36,24 +36,33 @@ type editorClient struct {
 	ended    chan error
 	versions map[string]int               // of the documents, by name
 	last     lsp.PublishDiagnosticsParams // that shows waited for
+
+	shown    map[string]lsp.PublishDiagnosticsParams // that lastProblems has seen, by name
+	close    func()                                  // ends the connection
+	isClosed bool
 }
 
 func init() { longestWait = time.Minute } // for slow computers
 
 // connectEditor starts a language server without saying anything to it.
 func connectEditor(t testing.TB, o Options, dir string, settings map[string]json.RawMessage, wrap ...int) *editorClient {
+	var so SortOptions
+	if len(wrap) > 0 {
+		so.Wrap = wrap[0]
+	}
+	return connectEditorTo(t, dir, settings, func(in io.Reader, out io.Writer) error { return LanguageServer(o, CheckOptions{}, so, in, out) })
+}
+
+func connectEditorTo(t testing.TB, dir string, settings map[string]json.RawMessage, serve func(in io.Reader, out io.Writer) error) *editorClient {
 	toServer, fromClient := io.Pipe()
 	toClient, fromServer := io.Pipe()
 	c := &editorClient{
 		t: t, conn: lsp.NewConn(toClient, fromClient), dir: dir, settings: settings, waiting: map[string]chan *lsp.Message{},
 		problems: map[string]chan lsp.PublishDiagnosticsParams{}, ended: make(chan error, 1), versions: map[string]int{},
+		shown: map[string]lsp.PublishDiagnosticsParams{}, close: func() { fromClient.Close(); toClient.Close() },
 	}
 	go func() {
-		var so SortOptions
-		if len(wrap) > 0 {
-			so.Wrap = wrap[0]
-		}
-		c.ended <- LanguageServer(o, CheckOptions{}, so, toServer, fromServer)
+		c.ended <- serve(toServer, fromServer)
 		fromServer.Close()
 	}()
 	go c.read()
@@ -71,11 +80,16 @@ func startEditor(t testing.TB, o Options, dir string, capabilities string, setti
 }
 
 func (c *editorClient) stop() {
+	if c.isClosed {
+		return
+	}
+	c.isClosed = true
 	c.request("shutdown", `null`)
 	c.tell("exit", `null`)
 	if err := <-c.ended; err != nil {
 		c.t.Error(err)
 	}
+	c.close()
 }
 
 var (

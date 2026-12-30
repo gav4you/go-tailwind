@@ -6,6 +6,7 @@ import (
 	"math/rand/v2"
 	"os"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"slices"
 	"strings"
@@ -840,5 +841,20 @@ func TestWatchAndBuild(t *testing.T) {
 				quiet(t, events)
 			}
 		})
+	}
+}
+
+// TestToFollow: the system tells about each file that is there, also an empty one, and about the
+// folders in which others can come.
+func TestToFollow(t *testing.T) {
+	p := newProject(t, nil)
+	name := func(name string) string { return filepath.ToSlash(p.path(name)) }
+	got := NewBuilder(Options{Dir: p.dir}).toFollow(listing{
+		content: []entry{{name("a.html"), 9, 1}, {name("web/empty.html"), 0, 1}},
+		deps:    []entry{{name("css/late.css"), notThere, 0}, {name("plugins") + "/", 3, 1}},
+	})
+	want := notify.Files{Tree: p.dir, Files: []string{p.path("a.html"), p.path("web/empty.html")}, Folders: []string{p.dir, p.path("web"), p.path("css"), p.path("plugins")}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("got %q\nwant %q", got, want)
 	}
 }

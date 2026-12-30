@@ -45,6 +45,16 @@ func readRandom(t *testing.T, name, variable string, data any) {
 	}
 }
 
+// passOver ends the test of a case that the engine can't do. New random ones can have that,
+// from the recording that variable names. Those in testdata have none.
+func passOver(t *testing.T, variable string, err error) {
+	t.Helper()
+	if os.Getenv(variable) == "" {
+		t.Fatal(err)
+	}
+	t.Skip(err)
+}
+
 // TestRandomProjects builds the random projects of package go4wind with their configs run
 // by the engine, and expects the same CSS as from Tailwind.
 func TestRandomProjects(t *testing.T) {
@@ -71,9 +81,9 @@ func TestRandomProjects(t *testing.T) {
 			res, err := go4wind.Build(go4wind.Options{Dir: dir, Input: filepath.Join(dir, "input.css"), Content: []string{"./" + page}, ReadConfig: ReadConfig, Pipeline: go4wind.PostCSS})
 			switch {
 			case err != nil && strings.Contains(err.Error(), "a function where Tailwind needs a plain value"):
-				t.Skip(err) // Tailwind writes the JavaScript into the CSS
+				passOver(t, "TAILWIND3_CASES", err) // Tailwind writes the JavaScript into the CSS
 			case err != nil && strings.Contains(err.Error(), needsPostCSS):
-				t.Skip(err)
+				passOver(t, "TAILWIND3_CASES", err)
 			case (err != nil) != (p.PostCSS == nil):
 				t.Errorf("%v\nwant %s\n%s\n%s", err, p.Error, p.Config, p.CSS)
 			case err == nil && res.CSS != *p.PostCSS:
@@ -110,7 +120,10 @@ func TestRandomMigrate(t *testing.T) {
 				}
 			}
 			m, err := Migrate(filepath.Join(dir, "tailwind.config.js"))
-			if err != nil {
+			switch {
+			case err != nil && strings.Contains(err.Error(), needsPostCSS):
+				passOver(t, "TAILWIND3_CASES", err)
+			case err != nil:
 				t.Fatalf("%v\n%s", err, config)
 			}
 			if m.Changed {
@@ -125,19 +138,69 @@ func TestRandomMigrate(t *testing.T) {
 				t.Errorf("%v\n%s\nmigrated:\n%s", err, config, m.Config)
 			case res.CSS != *p.PostCSS && m.Notes == nil:
 				r := cssdiff.Compare(*p.PostCSS, res.CSS)
-				// A function that makes the names of classes itself gets some of them wrong, and
-				// what Migrate writes doesn't
-				isWrong := strings.Contains(p.Config, "modifySelectors(({ className })") || // dark:w-1/2
-					strings.Contains(p.Config, "own = (selector)") && strings.Contains(r.Report(3), `\2c `) // group-hover:[--a:b,c]
-				// What a function makes with postcss.parse() has the spaces of that text
-				isSpace := strings.Contains(p.Config, "postcss.parse(") && len(r.Missing)+len(r.Extra)+len(r.Changed)+len(r.Misordered) == 0
-				if !isWrong && !isSpace {
+				if !isFine(p.Config, p.CSS, r) {
 					t.Errorf("%s\n%s\n%s\nmigrated:\n%s", r.Summary(), r.Report(3), config, m.Config)
 				}
 			}
 		})
 	}
 	t.Cleanup(func() { t.Logf("%d configs changed, %d with notes", changed.Load(), noted.Load()) })
+}
+
+var (
+	changesOwn  = regexp.MustCompile(`(?:set|remove|add)\((own\d)`)
+	variantName = regexp.MustCompile(`const name = '([^']+)'`)
+)
+
+// isFine reports whether what Migrate writes can give this other CSS without a note.
+func isFine(config, css string, r *cssdiff.Result) bool {
+	_, theme, _ := strings.Cut(config, "module.exports")
+	theme, _, _ = strings.Cut(theme, "plugins:")
+	// A plugin changes an object that is not in the config, and another plugin uses it. The
+	// command compares the CSS of the project and says so.
+	for _, m := range changesOwn.FindAllStringSubmatch(config, -1) {
+		if !strings.Contains(theme, m[1]) {
+			return true
+		}
+	}
+	names := []string{`\\2c `} // group-hover:[--a:b,c]
+	for _, m := range variantName.FindAllStringSubmatch(config, -1) {
+		x := regexp.QuoteMeta(m[1] + `\:`)
+		names = append(names, x+x, `\.`+x+`[\w-]+\.[\w-]`) // x:b for a rule of .a.b
+	}
+	switch {
+	case strings.Contains(config, "modifySelectors(({ className })"), // dark:w-1/2
+		strings.Contains(config, "own = (selector)") && regexp.MustCompile(strings.Join(names, "|")).MatchString(r.Report(3)):
+		return true // a function that makes the names of classes itself gets some of them wrong
+	case strings.Contains(config, "container.walkRules(") && nests(tailwind.ParseCSS(css)):
+		return true // it changes a rule in a rule by itself
+	}
+	if len(r.Missing)+len(r.Extra)+len(r.Misordered) > 0 {
+		return false
+	}
+	// The spaces in CSS that a function parses stay, and what comes later takes them over
+	return len(r.Changed) == 0 && strings.Contains(config, "postcss.parse(") ||
+		// A function can make a rule twice. Tailwind merges the two, and drops only some of the declarations that come again
+		len(r.Changed) > 0 && !slices.ContainsFunc(r.Changed, func(b [2]cssdiff.Block) bool { return once(b[0].Body) != once(b[1].Body) })
+}
+
+// once is a list of declarations without those that come again later in it.
+func once(body string) string {
+	all := strings.Split(body, ";\n")
+	var list []string
+	for i, d := range all {
+		if !slices.Contains(all[i+1:], d) {
+			list = append(list, d)
+		}
+	}
+	return strings.Join(list, ";\n")
+}
+
+// nests reports whether a rule is in another one.
+func nests(n *tailwind.Node) bool {
+	return slices.ContainsFunc(n.Nodes, func(c *tailwind.Node) bool {
+		return n.Type == tailwind.RuleNode && c.Type == tailwind.RuleNode || nests(c)
+	})
 }
 
 // TestLoadingMigrate does the same with random configs that import other files and packages.
@@ -259,11 +322,11 @@ func TestConfigPrograms(t *testing.T) {
 				styles.Add(1)
 				if err != nil && strings.Contains(err.Error(), needsPostCSS) {
 					refused.Add(1)
-					t.Skip(err)
+					passOver(t, "CONFIG_PROGRAMS", err)
 				}
 			}
 			if err != nil && strings.Contains(err.Error(), "only for texts in ASCII") {
-				t.Skip(err)
+				passOver(t, "CONFIG_PROGRAMS", err)
 			}
 			if (err != nil) != (c.Error != "") || got != c.Want {
 				t.Errorf("%s\ngot  %s %v\nwant %s %s", c.Src, got, err, c.Want, c.Error)

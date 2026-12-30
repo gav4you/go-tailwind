@@ -74,6 +74,7 @@ func TestStylesheets(t *testing.T) {
 		{"with a byte order mark", "\ufeff.a{margin:0}.b{margin:1px}", []list{{"a b", "b"}, {"b a", "a"}}},
 		{"other line ends", ".a {\r\n  margin: 0;\r\n}\r\n.b\r\n{\r\n  margin: 1px\r\n}\r\n", []list{{"a b", "b"}, {"b a", "a"}}},
 		{"without its end", `.a { margin: 0 } .b { margin: 1px`, []list{{"a b", "b"}, {"b a", "a"}}},
+		{"without the end of a string", `.a { content: "a" } .b { content: "b`, []list{{"a b", "b"}, {"b a", "a"}}},
 		{"with mistakes", `.a { margin: 0; color } } .b { margin; margin: 1px; : 3px } { } @ { } . { margin: 0 } .c { margin: 2px }`, []list{
 			{"a b", "b"}, {"b c", "c"}, {"c a", "a"},
 		}},

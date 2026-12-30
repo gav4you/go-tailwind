@@ -309,6 +309,27 @@ async function startServer({ command, file }, folder) {
   return { css, news: () => messages, stop: () => server.kill() }
 }
 
+/**
+ * Whether the plugin finds out about a save that Bun's development server says nothing about, as when it misses one on
+ * Windows or on a Mac. It then changes the file that the CSS imports. On Windows there is none, and it sets a time. Bun can
+ * miss that as well, so it has to do it more than once, but not for ever.
+ */
+async function seesMissedSave(folder) {
+  const file = path.join(folder, 'src/app.css')
+  let load
+  withOptions({ command: program }).setup({ initialOptions: { entryPoints: [] }, config: { root: folder }, onBeforeParse() {}, onResolve() {}, onLoad: (_, callback) => (load = callback) })
+  const { contents } = await load({ path: file, loader: 'css', defer: async () => {} })
+  const [, signal] = contents.match(/^@import "([^"]+)";/) ?? []
+  saveEdit(folder, { 'src/app.css': `${site['src/app.css']}\n.more { @apply p-9; }` }, 0)
+  const state = () => (signal ? fs.readFileSync(signal, 'utf8') : fs.statSync(file).atimeMs)
+  const states = new Set([state()])
+  for (let end = Date.now() + 15000; Date.now() < end; await sleep(20)) {
+    if (states.size === states.add(state()).size) continue
+    if (states.size === 4) end = Date.now() + 2000
+  }
+  return states.size - 1
+}
+
 const [program = buildProgram('-bun-plugin', 'go4wind-tailwind.mjs'), part, parts] = process.argv.slice(2)
 const file = path.join(path.dirname(program), 'go4wind-tailwind.mjs')
 const { withOptions } = await import(pathToFileURL(file))
@@ -335,6 +356,11 @@ if (parts) {
     const folder = write({ ...site, 'src/index.js': script, ...files })
     check(name, edits.map(({ name }) => name), { ...(await watch(go4wind, folder, edits)) })
     fs.rmSync(folder, { recursive: true, maxRetries: 10, retryDelay: 100 }) // on Windows, go4wind may still run in it
+  }
+  if (isBun) {
+    const folder = write(site)
+    check('a save that Bun misses', { told: 3 }, { told: await seesMissedSave(folder) })
+    fs.rmSync(folder, { recursive: true, maxRetries: 10, retryDelay: 100 })
   }
   ok = await runParts(import.meta.url, [program])
 }

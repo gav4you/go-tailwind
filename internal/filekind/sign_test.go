@@ -73,6 +73,8 @@ func TestFindSign(t *testing.T) {
 		`.\@theme { a: b }`:                               "",
 		"a { b: url(//c/@theme/*.png) }":                  "",
 		"a { b: url( 'c)@theme' ) }":                      "",
+		`a { b: url("c)@theme") }`:                        "",
+		"a { b: url(c)/* @theme */ }":                     "",
 		"a { b: url(c) } @theme {":                        "@theme",
 		"a { b: url(c \n@theme":                           "@theme",
 		`a { content: "`:                                  "",
@@ -90,6 +92,11 @@ func TestFindSign(t *testing.T) {
 		}
 		if got.Text != want {
 			t.Errorf("%q: %q, want %q", css, got.Text, want)
+		}
+	}
+	for _, c := range "09azAZ_-éÀ" { // a name goes on with these, and À ends with the byte 0x80
+		if got, _ := FindSign("a { margin: " + string(c) + "--spacing(4) }"); got.Text != "" {
+			t.Errorf("%c--spacing(4) is %q", c, got.Text)
 		}
 	}
 	css := `@import "a"; @import url("b"); /* @import "c"; */ @import 'd.css' screen; @media x { @import "e" } @theme {} @theme {}`
@@ -117,6 +124,7 @@ func TestHasRules3(t *testing.T) {
 		"a { b: \"c\n@tailwind utilities;\" }":           false,
 		"/* no @tailwind utilities; */ a {}":             false,
 		`a { content: "@tailwind utilities;" }`:          false,
+		`a { content: "@tailwind utilities; }`:           false,
 		`/* @import "tailwindcss/base"; */`:              false,
 		`@import "./tailwindcss/base";`:                  false,
 		`@import "tailwindcss/preflight";`:               false,

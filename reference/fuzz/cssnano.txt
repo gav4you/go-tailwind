@@ -250,6 +250,13 @@ b, a, c, a, .b, .a, A { color: red } .c:is(b, a, b), .c:not(.b , .a, .b), :where
 
 .c:is(b,a,b), .c:not(:is(a,a),:is(a)), a:nth-child(2n+1 of a,a), .d:is(*.a,.a) { color: red } a, { left: 0 }
 
+a:nth-child(1)b(c,
+), a:nth-child(1)b(
+, d
+) e, a:nth-of-type(1)b(c:is(d, ) e >
+)
+f { left: 0 }
+
 a > , > b, + c { color: red }
 
 a:not(:is(b, a), :hover), :host(.a) b, ::slotted(b), ::part(c d), :lang(EN), :dir(RTL) { color: red }
@@ -359,9 +366,24 @@ a { background: url(http://0/a) url(http://0X7f.1/) url(http://256/) url(http://
 
 a { background: url(http://1.2.3.4.5/) url(http://1.2.3.256/) url(http://256.1/) url(http://08/) url(http://a.0x/) url(http://1..2/) url(http://4294967296/) url(http://a%zz/) }
 
+a { background: url(http://1../a) url(http://1.2.3.4.5../a) url(http://1.2.3.4../a) url(http://a../a) url(http://./a) url(http://../a) url(http://1...) url(file://127.1../a) }
+
 a { background: url(http://[1:0:0:2:0:0:0:3]:80/a) url(http://[::FFFF:1.2.3.4]/) url(//[FE80::1]:8080/) url(http://[::1%25eth0]/) url(http://[1:2]/) url(http://[::1/) url(a.b://[::1]:99999) url(a.b://[1:2]/) }
 
 a { background: url(data:image/png;base64,iVBORw0KGgo=) url("data:font/woff2;base64,d09G") url(chrome-extension://a/b) url(about:blank) url(#a) url("#b c") url(/a/./b/../c) url(a/../../b) url(..) }
+
+a { background: url("data:image/PNG;
+base64, YQ== #") url("data:
+Text/Plain; x = 1;base64, YQ== #a") url("data:text/plain;charset=US-ASCII;
+,a") url("data:;
+charset = UTF-8 = x ; A = B;=c,a#b c") url("DATA:
+,a#") url("data:
+,a#b
+c") url("data:base64
+,a#") url("data:text/plain
+,a#") url("data:text/plain;
+,a#") url(data:
+base64,a#) }
 
 @import url("a.css"); @import url( 'b.css' ) screen; @namespace url("http://www.w3.org/1999/xhtml"); @namespace svg "http://www.w3.org/2000/svg";
 

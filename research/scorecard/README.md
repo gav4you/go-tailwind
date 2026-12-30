@@ -98,6 +98,11 @@ A score also goes down: when Tailwind has something new, when a new gap is found
    The test fails when a table is older than its data, when a score has changed and `history.csv` doesn't know it, and when a gap has no source.
 3. The question in [the log](../README.md), if there is one, with the new decision.
 
+Two pull requests that both change a score are in conflict here, in `README.md` and `history.csv`. When you merge `main` into your branch, take its version of both and make them new:
+
+    git checkout --theirs research/scorecard/README.md research/scorecard/history.csv
+    (cd research && go run ./scorecard record)
+
 `go run ./scorecard json` prints everything with its scores, for a page or another tool.
 
 ## Measure it again
@@ -136,7 +141,7 @@ A score also goes down: when Tailwind has something new, when a new gap is found
 
 ## What the scores don't show
 
-- **Rare differences.** The sections about CSS count recorded cases, and all of these are right. The random tests of each night try new ones, and find a difference now and then. [STATUS.md](../../STATUS.md#2-what-the-random-tests-found) and [issue 243](https://github.com/gav4you/go-tailwind/issues/243) have what is open.
+- **Rare differences.** The sections about CSS count recorded cases, and all of these are right. The random tests of each night try new ones, and find a difference now and then. [STATUS.md](../../STATUS.md#2-what-the-random-tests-found) has what is open.
 - **Gaps that nobody has reported.** A gap is on the list when there is a source for it.
 
 ## Decisions

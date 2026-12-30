@@ -25,7 +25,7 @@ type folder struct {
 	vars   map[string]declared    // the types of variables that have one written there
 	fixed  map[string]bool        // the constants
 	known  map[string]value       // the values that something has asked for
-	funcs  map[string]*function   // a method as "Type.Name" and ".Name"
+	funcs  map[string]*function   // a method as "Type.Name"
 	named  map[string][]*function // the methods by their names alone
 	kinds  map[string]typeKind
 	types  map[string]declared
@@ -286,10 +286,6 @@ func (f *file) addFunction(d *ast.FuncDecl) {
 		f.folder.funcs[name.Name+"."+d.Name.Name] = fn
 	}
 	f.folder.named[d.Name.Name] = append(f.folder.named[d.Name.Name], fn)
-	if _, ok := f.folder.funcs["."+d.Name.Name]; ok {
-		fn = nil // there are several
-	}
-	f.folder.funcs["."+d.Name.Name] = fn
 }
 
 var versionRe = lazyregexp.New(`^v\d+$`)

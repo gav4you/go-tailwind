@@ -17,7 +17,7 @@ reopen: Somebody gets a report for a page that no phone should show in another w
 
 ## Measured
 
-[Pages that a phone shows very small](../data/viewport-2026-12-30.md) (S419):
+[Pages that a phone shows very small](../data/viewport-2026-12-30.md) (S427):
 
 - **45 of 948 public projects have such a page,** in 71 places. I looked at all of them, and 70 are right. The other one is a page that is only made for a video.
 - **The text has 40% of its size.** In a browser that acts as a phone, 148 pages of 42 projects are 980 pixels wide, with text of 6.4 pixels in the median. With the line it is 16, and 120 of the pages fit.

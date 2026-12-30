@@ -1666,7 +1666,7 @@ Optimized by Bruce D. Evans.
 
 ================================================================================
 
-how V8 writes a number with a base (BSD-3-Clause)
+how V8 writes a number with a base, and reads one (BSD-3-Clause)
 https://github.com/v8/v8/blob/main/src/numbers/conversions.cc
 Copyright: the V8 project authors
 
