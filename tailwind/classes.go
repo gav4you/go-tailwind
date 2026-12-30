@@ -55,29 +55,6 @@ func (c *Context) ClassList() []string {
 	return out
 }
 
-// ClassOrder returns for each class the place of its first rule among those of all of
-// them in the stylesheet, or -1 for one without CSS. Tailwind's own marks group and peer
-// come first. It is getClassOrder.
-func (c *Context) ClassOrder(classes []string) (order []int, err error) {
-	defer catchBuildError(&err)
-	marks := []string{c.prefixIdentifier("group", true), c.prefixIdentifier("peer", true)}
-	places := map[string]int{}
-	for i, r := range c.rulesOf(classes) {
-		if _, ok := places[r.class]; !ok {
-			places[r.class] = i + len(marks)
-		}
-	}
-	order = make([]int, len(classes))
-	for i, class := range classes {
-		place, ok := places[class]
-		if !ok {
-			place = slices.Index(marks, class)
-		}
-		order[i] = place
-	}
-	return order, nil
-}
-
 // ClassRules returns the rules of classes as CSS, in the order of the stylesheet.
 func (c *Context) ClassRules(classes []string) (css []string, err error) {
 	defer catchBuildError(&err)
