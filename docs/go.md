@@ -364,7 +364,7 @@ Good to know:
 
 - A class goes when the ones after it set everything it sets, under the same variants. So `px-4 pl-8` stays as it is, and so does `p-2 hover:p-4`. The others keep their order.
 - Classes that aren't in the stylesheet stay. With Tailwind 4, so do your own classes that are no utilities, such as those in `@layer components`.
-- daisyUI's components replace each other, so `btn btn-primary btn-error` becomes `btn btn-error`. They replace no utilities.
+- daisyUI's components replace each other, so `btn btn-primary btn-error` becomes `btn btn-error`. They replace no utilities. With [`@import "go4wind/fixes.css";`](fixes.md) from version 1.2 on, your own classes in `@layer components` do the same, as with Tailwind 3.
 - When a class is missing in a page, `Explain` takes the same lists and tells which later classes replaced it.
 - It takes about 2 µs for a button with 25 classes.
 - Version 1.1 is the first that has it.

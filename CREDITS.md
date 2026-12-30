@@ -105,6 +105,35 @@ Its other plugins are those in `tailwind/`, see above.
 
 `css/go4wind/extra.css` was written for go4wind. The names of its classes for the safe areas of a phone, such as `pb-safe-or-4`, are those of [tailwindcss-safe-area](https://github.com/mvllow/tailwindcss-safe-area) (MIT, mvllow), and `corner-*`, `content-visibility-*`, `interpolate-size-*`, `text-stable` and `standalone` are named as in open pull requests of tailwindcss. The CSS is not from there.
 
+Most of [the corrections](docs/fixes.md) behind `@import "go4wind/fixes.css"` are ported from pull requests of tailwindcss (MIT) that were open on 30 December 2026. They are in the files of the port, each with the number of its pull request, and `reference/tailwind4/fixes.patch` has them for Tailwind's own source. It also has six corrections for shorter class names that Tailwind has merged and not released. [The notes](tailwind4/NOTES.md#corrected-mistakes) say where go4wind goes further, and which corrections are its own. These are the authors, with the numbers of their pull requests:
+
+- abdelrhmanahmed: 20521
+- adityajai119: 20783, 20788
+- Amiraslan Muradov: 20789
+- Amirul Ikmal: 20859
+- Archit Singh: 20861
+- asssslay: 20825, 20826, 20827, 20828, 20829, 20830, 20832, 20833, 20834, 20835
+- b84330808: 20630, 20664
+- Brandon McConnell: 17945
+- Faris Basha TM: 20872
+- James Gore: 20394
+- Jeshua Castro: 20887
+- Johann Pinson: 20555
+- Jordan Pittman: 19254
+- konaito: 20797
+- koreahghg: 20445, 20606
+- Mantas Kantautas: 20598
+- Margulan Baizhakyp: 20853
+- Mufasil Iqbal: 20784
+- Nick Kotte: 20886
+- Otavio Rampinelli and Robin Malfait: 20609
+- Ragib MRB: 20732
+- Robin Malfait: 20735
+- Robin Malfait and Ragib MRB: 20738
+- Siyan Zhao: 20875
+- Vitor Felicio: 20766
+- Yarchik: 20604
+
 Tailwind's scanner also uses the Rust library [bexpand](https://crates.io/crates/bexpand) (MPL-2.0) for patterns with braces. No code of it was read for this port: `scanner/braces.go` was written from what the scanner returns for such patterns.
 
 ## internal/lightningcss/ (MPL-2.0)

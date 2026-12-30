@@ -87,7 +87,7 @@ func (s *Search) Missing() []string { return s.walk.missing() }
 // program nothing does.
 func Extract(text []byte, extension string) []string {
 	found := map[string]bool{}
-	for name := range names(text, extension) {
+	for name := range names(text, extension, usedVariables) {
 		found[name] = true
 	}
 	return slices.Sorted(maps.Keys(found))
@@ -121,7 +121,7 @@ func New(sources []tailwind4.Source) (*Scanner, error) {
 // Files returns the files that the last Scan found, sorted.
 func (s *Scanner) Files() []string { return slices.Sorted(maps.Keys(s.files)) }
 
-// Scan returns what Extract finds in the files, sorted. It looks for new files
+// Scan returns what a Content has for the files, sorted. It looks for new files
 // each time, but reads the others again only when they have changed. Names that
 // are no longer in a file stay, as in the npm package. Files that cannot be read
 // are skipped.

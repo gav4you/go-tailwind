@@ -171,6 +171,39 @@ func TestReasons4(t *testing.T) {
 	`)
 }
 
+// TestCorrected4: a class that has no CSS because a mistake of Tailwind is corrected is not one
+// that only the default theme has.
+func TestCorrected4(t *testing.T) {
+	const corrected = defaults4 + `@import "go4wind/fixes.css";`
+	classes := map[string]string{ // with what is said about each
+		"bg-red-500/150":             "has no CSS, because an opacity can't be more than 100: ",
+		"hover:bg-red-500/101!":      "has no CSS, because an opacity can't be more than 100: ",
+		"bg-inherit/50":              ": bg-inherit",
+		"mask-conic-from-4":          ": mask-conic-from-4%",
+		"text-stroke-brand":          ": ",
+		"text-lg/150 bg-red-500/100": "",
+	}
+	const theme = `@theme { --text-stroke-brand: red; } @utility text-stroke-* { -webkit-text-stroke-color: --value(--text-stroke-*); }`
+	for _, css := range []string{defaults4 + theme, corrected + theme} {
+		c := newChecker4(t, css)
+		for list, want := range classes {
+			for _, class := range strings.Fields(list) {
+				f, ok := c.Judge(class), c.Exists(class)
+				if strings.HasPrefix(css, corrected) && want != "" && class != "text-stroke-brand" {
+					if got := f.Reason + ": " + strings.Join(f.Suggestions, " "); ok || f.Default || !f.Likely || got != want {
+						t.Errorf("%s: exists %v, default %v, likely %v, %q, want %q", class, ok, f.Default, f.Likely, got, want)
+					}
+				} else if !ok {
+					t.Errorf("%s does not exist", class)
+				}
+			}
+		}
+	}
+	if f := newChecker4(t, corrected+"@theme { --text-*: initial; }").Judge("text-lg"); !f.Default {
+		t.Error("the default theme has text-lg")
+	}
+}
+
 func TestVariants4(t *testing.T) {
 	c := newChecker4(t, defaults4+"@custom-variant hocus (&:hover, &:focus);")
 	for class, want := range map[string]string{

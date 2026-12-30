@@ -7,13 +7,18 @@ import (
 )
 
 // themed builds a stylesheet with nothing in it but a theme and the classes. It returns the
-// CSS without the variables of the classes.
+// CSS without the variables of the classes. The corrections of Tailwind's mistakes don't change it.
 func themed(t *testing.T, css, classes string) string {
 	t.Helper()
-	css = build(t, themeSwitch+css+"@tailwind utilities;", strings.Fields(classes))
-	_, css, _ = strings.Cut(css, "*/\n")
-	css, _, _ = strings.Cut(strings.TrimPrefix(css, "@layer properties;\n"), "@property")
-	return css
+	outs := [2]string{themeSwitch, themeSwitch + forFixes}
+	for i, start := range outs {
+		_, out, _ := strings.Cut(build(t, start+css+"@tailwind utilities;", strings.Fields(classes)), "*/\n")
+		outs[i], _, _ = strings.Cut(strings.TrimPrefix(out, "@layer properties;\n"), "@property")
+	}
+	if with := strings.ReplaceAll(outs[1], " or (device-width >= 1200px)", ""); with != outs[0] {
+		t.Errorf("%s with the corrections:\n%s\nwithout them:\n%s", css, with, outs[0])
+	}
+	return outs[0]
 }
 
 const (
@@ -489,6 +494,7 @@ func TestThemeVariantFiles(t *testing.T) {
 		{files["app.css"] + "@tailwind utilities;", variables + classes},
 		{`@reference "./app.css"; @tailwind utilities;`, reference},
 		{`@reference "./app.css"; .bg-surface { @apply bg-surface; } .text-shadow-sm { @apply text-shadow-sm; }`, reference},
+		{forFixes + `@reference "./app.css"; .bg-surface { @apply bg-surface; } .text-shadow-sm { @apply text-shadow-sm; }`, reference},
 	} {
 		c, err := Compile(tt.css, Options{LoadStylesheet: load})
 		if err != nil {

@@ -45,10 +45,12 @@ func (a *pluginAPI) functions() *tailwind.Obj {
 		return nil
 	})
 	for _, name := range []string{"addUtilities", "addComponents"} {
-		add(name, func(args arguments) any { a.addUtilities(args.at(0)); return nil })
+		isComponent := name == "addComponents" && a.ds.corrected
+		add(name, func(args arguments) any { a.addUtilities(args.at(0), isComponent); return nil })
 	}
 	for _, name := range []string{"matchUtilities", "matchComponents"} {
-		add(name, func(args arguments) any { a.matchUtilities(args.at(0), args.at(1)); return nil })
+		isComponent := name == "matchComponents" && a.ds.corrected
+		add(name, func(args arguments) any { a.matchUtilities(args.at(0), args.at(1), isComponent); return nil })
 	}
 	add("theme", func(args arguments) any { return a.ds.legacy.get(jsString(args.at(0)), args.at(1)) })
 	add("prefix", func(args arguments) any { return args.at(0) })
@@ -102,7 +104,7 @@ func (a *pluginAPI) addRule(n *node) {
 
 var validUtilityName = lazyregexp.New(`^[a-z@][a-zA-Z0-9/%._-]*$`)
 
-func (a *pluginAPI) addUtilities(utilities any) {
+func (a *pluginAPI) addUtilities(utilities any, isComponent bool) {
 	list, ok := utilities.([]any)
 	if !ok {
 		list = []any{utilities}
@@ -115,16 +117,16 @@ func (a *pluginAPI) addUtilities(utilities any) {
 				name = trim(name)
 				if strings.HasPrefix(name, "@keyframes ") {
 					if !a.reference {
-						a.addRule(rule(name, a.css(css)...))
+						a.addRule(a.ds.rule(name, a.css(css)...))
 					}
 					continue
 				}
 				found := false
-				eachClass(name, func(class, selector string) {
+				a.ds.eachClass(name, func(class, selector string) {
 					found = true
 					nodes := a.css(css)
 					if selector != "&" {
-						nodes = []*node{rule(selector, nodes...)}
+						nodes = []*node{a.ds.rule(selector, nodes...)}
 					}
 					others, _ := classes.get(class)
 					classes.set(class, append(others, nodes...))
@@ -139,23 +141,23 @@ func (a *pluginAPI) addUtilities(utilities any) {
 	for class, nodes := range classes.all() {
 		// All class names in the selectors have the prefix of the theme
 		if prefix := a.ds.theme.prefix; prefix != "" {
-			replaceClasses(nodes, func(class string) string { return "." + prefix + `\:` + class[1:] })
+			a.ds.replaceClasses(nodes, func(class string) string { return "." + prefix + `\:` + class[1:] })
 		}
-		a.ds.utilities.add(class, staticUtility, utility{compile: func(c *candidate) []*node {
+		a.ds.utilities.add(class, staticUtility, utility{isComponent: isComponent, compile: func(c *candidate) []*node {
 			return a.finish(cloneNodes(nodes), class, c)
 		}})
 	}
 }
 
-// eachClass calls f for each class name in a selector that can be a utility,
+// eachClass calls found for each class name in a selector that can be a utility,
 // with the selector that has `&` in its place.
-func eachClass(name string, f func(class, selector string)) {
-	ast := parseSelector(name)
+func (f fixes) eachClass(name string, found func(class, selector string)) {
+	ast := f.parseSelector(name)
 	walk(&ast, func(n *selectorNode, _ *visit[*selectorNode]) selectorAction {
 		if n.startsWith('.') && validUtilityName.MatchString(n.value[1:]) {
 			class := n.value
 			n.value = "&"
-			f(class[1:], selectorToCSS(ast))
+			found(class[1:], selectorToCSS(ast))
 			n.value = class
 			return selectorAction{}
 		}
@@ -173,10 +175,10 @@ func eachClass(name string, f func(class, selector string)) {
 
 // replaceClasses changes the class names in the selectors of all rules. They
 // have their dot.
-func replaceClasses(nodes []*node, replace func(class string) string) {
+func (f fixes) replaceClasses(nodes []*node, replace func(class string) string) {
 	walk(&nodes, func(n *node, _ *visit[*node]) nodeAction {
 		if n.kind == ruleNode {
-			ast := parseSelector(n.selector)
+			ast := f.parseSelector(n.selector)
 			walk(&ast, func(n *selectorNode, _ *visit[*selectorNode]) selectorAction {
 				if n.startsWith('.') {
 					n.value = replace(n.value)
@@ -192,7 +194,7 @@ func replaceClasses(nodes []*node, replace func(class string) string) {
 // finish completes what a utility makes: where its selectors have the name of
 // the utility they get that of the class.
 func (a *pluginAPI) finish(nodes []*node, name string, c *candidate) []*node {
-	replaceClasses(nodes, func(class string) string {
+	a.ds.replaceClasses(nodes, func(class string) string {
 		if class == "."+name {
 			return "." + escape(c.raw)
 		}
@@ -238,7 +240,7 @@ func (o *pluginOptions) values(key string) any {
 	return o.letters[s]
 }
 
-func (a *pluginAPI) matchUtilities(utilities, from any) {
+func (a *pluginAPI) matchUtilities(utilities, from any, isComponent bool) {
 	options := a.options(from)
 	types := []string{"any"}
 	switch t := options.get("type").(type) {
@@ -260,9 +262,9 @@ func (a *pluginAPI) matchUtilities(utilities, from any) {
 		if !validUtilityName.MatchString(name) {
 			throwToPlugin("`matchUtilities({ '%s' : … })` defines an invalid utility name. Utilities should be alphanumeric and start with a lowercase letter, eg. `scrollbar`.", name)
 		}
-		m := matchedUtility{types, options}
+		m := matchedUtility{types, options, a.ds.fixes}
 		add := func(prefix string) {
-			a.ds.utilities.add(prefix+name, functionalUtility, utility{types: types, compile: func(c *candidate) []*node {
+			a.ds.utilities.add(prefix+name, functionalUtility, utility{types: types, isOwn: true, isComponent: isComponent, compile: func(c *candidate) []*node {
 				value, modifier, ok := m.resolve(c)
 				switch {
 				case !ok && c.value != nil && c.value.arbitrary && value != nil && len(types) > 0:
@@ -306,6 +308,7 @@ func (a *pluginAPI) matchUtilities(utilities, from any) {
 type matchedUtility struct {
 	types   []string
 	options *pluginOptions
+	fixes
 }
 
 // resolve returns the value and the modifier for a class name. A value that is
@@ -317,7 +320,7 @@ func (m *matchedUtility) resolve(c *candidate) (value, modifier any, ok bool) {
 			if !slices.Contains(m.types, v.dataType) {
 				return nil, nil, false
 			}
-		} else if inferDataType(v.value, m.types...) == "" {
+		} else if m.inferDataType(v.value, m.types...) == "" {
 			return nil, nil, false
 		}
 	}
@@ -361,7 +364,7 @@ func (m *matchedUtility) resolve(c *candidate) (value, modifier any, ok bool) {
 			modifier = c.modifier.value
 		} else if known, ok := own(m.options.values("modifiers"), c.modifier.value); ok {
 			modifier = known
-		} else if isColor && toNumber(c.modifier.value) == toNumber(c.modifier.value) {
+		} else if n := toNumber(c.modifier.value); isColor && n == n && (n <= 100 || !m.corrected) { // #20609
 			modifier = c.modifier.value + "%"
 		}
 		if modifier == any(tailwind.Null{}) && !ignoreModifier {
@@ -369,7 +372,7 @@ func (m *matchedUtility) resolve(c *candidate) (value, modifier any, ok bool) {
 		}
 	}
 	if isColor && modifier != any(tailwind.Null{}) {
-		value = withAlpha(jsString(value), jsString(modifier))
+		value = m.withAlpha(jsString(value), jsString(modifier))
 	}
 	return value, modifier, true
 }
@@ -411,6 +414,9 @@ func (a *pluginAPI) addVariant(name string, variant any) {
 	selectors := variantSelectors(variant)
 	if slices.ContainsFunc(selectors, isMerge) {
 		return
+	}
+	for i, selector := range selectors {
+		selectors[i] = a.ds.atRuleName(selector)
 	}
 	a.ds.variants.static(name, compoundsForSelectors(selectors), func(n *node) {
 		n.nodes = a.variantNodes(selectors, n.nodes)
@@ -457,7 +463,7 @@ func (a *pluginAPI) variantNodes(selectors []string, nodes []*node) []*node {
 	var out []*node
 	for _, selector := range selectors {
 		if strings.HasSuffix(trim(selector), "}") {
-			body := parseCSS(strings.Replace(selector, "}", "{@slot}}", 1))
+			body := a.ds.parseCSS(strings.Replace(selector, "}", "{@slot}}", 1))
 			if strings.Contains(selector, "@scope") {
 				a.ds.substituteSlots(&body, []*node{context(contextValues{source: "user"}, shared(nodes)...)})
 				body = []*node{context(contextValues{source: "variant"}, body...)}
@@ -467,7 +473,7 @@ func (a *pluginAPI) variantNodes(selectors []string, nodes []*node) []*node {
 			out = append(out, body...)
 			continue
 		}
-		n := rule(selector, shared(nodes)...)
+		n := a.ds.rule(selector, shared(nodes)...)
 		if n.kind == atRuleNode && n.name == "@scope" {
 			n.nodes = []*node{context(contextValues{source: "user"}, n.nodes...)}
 			n = context(contextValues{source: "variant"}, n)
@@ -599,15 +605,23 @@ func isLess(a, z any) bool {
 
 // css returns the nodes for what a plugin adds.
 func (a *pluginAPI) css(rules any) []*node {
-	nodes := cssInJS(a.ds.budget, rules)
+	nodes := a.ds.cssInJS(a.ds.budget, rules)
 	a.ds.budget.spendTree(nodes)
 	return nodes
 }
 
 var upperLetter = lazyregexp.New(`[A-Z]`)
 
+// propertyName is the name that CSS has for a property such as `backgroundColor`.
+func propertyName(name string) string {
+	if strings.HasPrefix(name, "--") {
+		return name
+	}
+	return strings.ToLower(upperLetter.ReplaceAllString(name, "-$0"))
+}
+
 // cssInJS is objectToAst: the nodes for `{ '.btn': { color: 'red' } }`.
-func cssInJS(b *budget, rules any) []*node {
+func (f fixes) cssInJS(b *budget, rules any) []*node {
 	list, ok := rules.([]any)
 	if !ok {
 		list = []any{rules}
@@ -623,25 +637,26 @@ func cssInJS(b *budget, rules any) []*node {
 			case []any:
 				for _, item := range value {
 					if s, ok := item.(string); ok {
-						nodes = append(nodes, decl(name, s))
+						property := name
+						if f.corrected {
+							property = propertyName(name) // #20830
+						}
+						nodes = append(nodes, decl(property, s))
 					} else {
-						nodes = append(nodes, rule(name, cssInJS(b, item)...))
+						nodes = append(nodes, f.rule(name, f.cssInJS(b, item)...))
 					}
 				}
 			case *tailwind.Obj:
-				nodes = append(nodes, rule(name, cssInJS(b, value)...))
+				nodes = append(nodes, f.rule(name, f.cssInJS(b, value)...))
 			default:
 				if value == false {
 					continue
 				}
-				if !strings.HasPrefix(name, "--") {
-					if value == "@slot" {
-						nodes = append(nodes, rule(name, atRule("@slot", "")))
-						continue
-					}
-					name = strings.ToLower(upperLetter.ReplaceAllString(name, "-$0"))
+				if value == "@slot" && !strings.HasPrefix(name, "--") {
+					nodes = append(nodes, f.rule(name, atRule("@slot", "")))
+					continue
 				}
-				nodes = append(nodes, decl(name, jsString(value)))
+				nodes = append(nodes, decl(propertyName(name), jsString(value)))
 			}
 		}
 	}

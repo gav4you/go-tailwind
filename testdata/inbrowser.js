@@ -1,7 +1,7 @@
 // Says what a browser makes of pieces of a page. TestInBrowser, in go4wind/inbrowser_test.go,
 // puts this into a page behind its question, and reads the answer from what is left of that.
 
-const { css, width, look, groups } = JSON.parse(document.querySelector('script').textContent)
+const { css, other, width, look, groups } = JSON.parse(document.querySelector('script').textContent)
 const long = 'longword '.repeat(400).trim() // some 29,000 pixels
 
 /** Makes an empty page in a frame, which can have any width. */
@@ -166,6 +166,30 @@ function lookInShadowRoot() {
     for (const place of places) place.innerHTML = group.join('')
     return group.map((_, i) => difference(...places.map((place) => place.children[i])))
   })
+}
+
+/** Names all that the other stylesheet changes about the first element of each piece. */
+function lookWithOther() {
+  const there = newPage()
+  const places = [[page, view], [there.contentDocument, there.contentWindow]].map(([page, view]) => {
+    const sheet = page.head.appendChild(page.createElement('style'))
+    sheet.textContent = view === there.contentWindow ? other : css
+    return page.body.appendChild(page.createElement('div'))
+  })
+  page.adoptedStyleSheets = []
+  return groups.map((group) => group.map((html) => {
+    const all = places.map((place) => {
+      place.setHTMLUnsafe(html) // that can have a shadow root
+      const all = new Map(), view = place.ownerDocument.defaultView
+      for (const pseudo of ['', '::before', '::after', '::file-selector-button', '::placeholder']) {
+        const style = view.getComputedStyle(place.firstElementChild, pseudo || null)
+        for (const name of properties) all.set(pseudo + name, style.getPropertyValue(name))
+      }
+      return all
+    })
+    const names = [...all[0].keys()].filter((name) => all[0].get(name) !== all[1].get(name))
+    return names.map((name) => `${name}: ${all[0].get(name)} -> ${all[1].get(name)}`).join('; ')
+  }))
 }
 
 /** Says of a whole page whether the element with data-target ever sticks when somebody scrolls. */
@@ -353,6 +377,7 @@ function answer() {
   if (look === 'lists') return lookAtLists()
   if (look === 'pixels') return lookAtPixels()
   if (look === 'shadow root') return lookInShadowRoot()
+  if (look === 'other stylesheet') return lookWithOther()
   if (look === 'sticky') return groups.map((group) => group.map(lookAtSticky))
   if (look === 'themes') return groups.map((group) => group.map(lookAtThemes))
   if (look === 'colors') return groups.map((group) => group.map(lookAtColor))

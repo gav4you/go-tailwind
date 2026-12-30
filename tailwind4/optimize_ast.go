@@ -82,7 +82,7 @@ func (ds *designSystem) optimizeAST(ast []*node, p polyfills, b *budget) []*node
 		}
 	}
 	o.addPropertyFallbacks(root)
-	return flattenNesting(root.nodes, b)
+	return ds.flattenNesting(root.nodes, b)
 }
 
 // transform adds what is left of a node to the new list of its parent.
@@ -178,10 +178,10 @@ func (o *optimizer) transformDeclaration(n *node, parent *[]*node, context conte
 		}
 	}
 
-	if strings.Contains(n.value, "var(") {
+	if o.ds.hasVariable(n.value) {
 		// A variable that is used by one that is not used is not used either
 		if isThemeVariable {
-			for _, used := range extractUsedVariables(n.value) {
+			for _, used := range o.ds.extractUsedVariables(n.value) {
 				if o.dependents[used] == nil {
 					o.dependents[used] = &orderedMap[string, struct{}]{}
 				}
@@ -191,7 +191,7 @@ func (o *optimizer) transformDeclaration(n *node, parent *[]*node, context conte
 			o.ds.trackUsedVariables(n.value)
 		}
 	}
-	if n.property == "animation" {
+	if n.property == "animation" || n.property == "animation-name" && o.ds.corrected { // #20598
 		o.useKeyframes(n.value)
 	}
 	if o.polyfills&colorMixPolyfill != 0 && !context.supportsColorMix && !context.keyframes &&
@@ -269,8 +269,8 @@ func (o *optimizer) isVariableUsed(variable string) bool {
 }
 
 // removeEmptyRule removes the rule with an empty list of children, and the
-// at-rules around it. Tailwind does not look at what else is in those. That can be
-// the values for variants.
+// at-rules around it. Tailwind does not look at what else is in those, so that is lost
+// without the corrections: #20829. It can also be the values for variants.
 func (o *optimizer) removeEmptyRule(root *node, list *[]*node) {
 	var path []*node
 	walk(&root.nodes, func(n *node, at *visit[*node]) nodeAction {
@@ -288,7 +288,7 @@ func (o *optimizer) removeEmptyRule(root *node, list *[]*node) {
 			return
 		}
 		splice(&parent.nodes, slices.Index(parent.nodes, n), 1)
-		if len(o.ds.theme.variants) > 0 && len(parent.nodes) > 0 {
+		if (o.ds.corrected || len(o.ds.theme.variants) > 0) && len(parent.nodes) > 0 {
 			return
 		}
 	}
@@ -371,7 +371,7 @@ func (o *optimizer) addColorMixFallback(list *[]*node, n *node) {
 	if i < 0 {
 		return
 	}
-	ast := parseValue(n.value)
+	ast := o.ds.parseValue(n.value)
 	mix := colorMix{comments: strings.Contains(n.value, "/*")}
 	walk(&ast, func(fn *valueNode, _ *visit[*valueNode]) valueAction {
 		if !fn.isFunction("color-mix") {
@@ -406,7 +406,7 @@ func (o *optimizer) replaceColorMix(fn *valueNode, mix *colorMix) valueAction {
 		args := valueToCSS(fn.nodes)
 		o.budget.spend(int64(len(args)))
 		if strings.Contains(args, "/*") {
-			fn.nodes = parseValue(cssComment.ReplaceAllString(args, " "))
+			fn.nodes = o.ds.parseValue(cssComment.ReplaceAllString(args, " "))
 		}
 	}
 	// Without `in oklab` Lightning CSS does not compute it
@@ -440,6 +440,14 @@ func (o *optimizer) replaceColorMix(fn *valueNode, mix *colorMix) valueAction {
 			}
 			seen[variable] = true
 			mix.needed = true
+			if o.ds.corrected {
+				// The names in the theme have no prefix (#20606) and no escapes (#20735)
+				if !strings.HasPrefix(variable, o.ds.theme.prefixKey("--")) {
+					unknown = true
+					return valueAction{}
+				}
+				variable = unescape(o.ds.theme.unprefixKey(variable))
+			}
 			color, _ = o.ds.theme.resolveKeyValue(variable)
 			o.budget.spend(nodeSize + int64(len(color)))
 			if color == "" || asciiLower(color) == "currentcolor" {
@@ -448,7 +456,7 @@ func (o *optimizer) replaceColorMix(fn *valueNode, mix *colorMix) valueAction {
 			}
 			n = nil
 			if strings.HasPrefix(color, "var(") {
-				n = o.budget.parseValue(color)[0]
+				n = o.budget.parseValue(o.ds.fixes, color)[0]
 			}
 		}
 		mix.comments = mix.comments || strings.Contains(color, "/*")

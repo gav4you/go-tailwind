@@ -44,6 +44,15 @@ func TestAfterMistakes(t *testing.T) {
 			".box { /* col */ top: 0; } .tab { /* col */ } .a { /* --b */ color: var(--color-navy); /* --c */ }",
 		},
 		{"@theme { --color-new: red; --col } .a { color: theme(colors.new); @apply flexx }", "Invalid custom property, expected a value", "text-new text-navy", "", ".a { color: red; /* @apply flexx */ }"},
+		// With the corrections of Tailwind's mistakes
+		{
+			`@import "go4wind/fixes.css"; @utility tab { @apply flexx; border: 0; } @custom-variant new { @variant nope { @slot; } } .a { @apply hover:text-navy; }`, flexx, "tab hover:tab text-navy", "flexx group-new:tab",
+			".tab { /* @apply flexx */ border: 0; } @media (hover: hover) or (device-width >= 1200px) { .a:hover { color: var(--color-navy); } }",
+		},
+		{ // a comment that somebody writes just now
+			`@import "go4wind/fixes.css"; @utility tab { top: 0; } /* now .a { @apply text-navy; }`, "Unterminated comment", "tab hover:tab text-navy", "",
+			".tab { top: 0; } * now .a { color: var(--color-navy); }",
+		},
 		// The first mistake is the one to know about, also if a later one stops all
 		{".a { @apply flexx; } .b { color: theme(colors.none); }", "Could not resolve value for theme function", "text-navy", "", ""},
 		{".a { @apply flexx; } @theme { color: red; }", "`@theme` blocks must only contain custom properties", "", "", ""},

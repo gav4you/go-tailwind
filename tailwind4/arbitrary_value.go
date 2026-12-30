@@ -10,12 +10,12 @@ import (
 
 // decodeArbitraryValue turns what stands between the brackets of a class name
 // into CSS: underscores become spaces and math gets its whitespace.
-func decodeArbitraryValue(input string) string {
+func (f fixes) decodeArbitraryValue(input string) string {
 	if strings.IndexByte(input, '(') < 0 {
 		return underscoresToSpaces(input)
 	}
-	ast := parseValue(input)
-	decodeUnderscores(ast)
+	ast := f.parseValue(input)
+	f.decodeUnderscores(ast)
 	return addWhitespaceAroundMathOperators(valueToCSS(ast))
 }
 
@@ -29,7 +29,7 @@ func unescapeUnderscores(input string) string {
 	return strings.ReplaceAll(input, `\_`, "_")
 }
 
-func decodeUnderscores(ast []*valueNode) {
+func (f fixes) decodeUnderscores(ast []*valueNode) {
 	for _, n := range ast {
 		if n.kind != functionValue {
 			n.value = underscoresToSpaces(n.value)
@@ -40,7 +40,8 @@ func decodeUnderscores(ast []*valueNode) {
 			// Underscores inside `url()` stay
 			n.value = underscoresToSpaces(name)
 		case name == "var" || strings.HasSuffix(name, "_var"),
-			name == "theme" || strings.HasSuffix(name, "_theme"):
+			name == "theme" || strings.HasSuffix(name, "_theme"),
+			f.corrected && (calls(name, "var") || calls(name, "theme")):
 			n.value = underscoresToSpaces(name)
 			rest := n.nodes
 			if len(rest) > 0 && rest[0].kind == wordValue {
@@ -48,10 +49,10 @@ func decodeUnderscores(ast []*valueNode) {
 				rest[0].value = unescapeUnderscores(rest[0].value)
 				rest = rest[1:]
 			}
-			decodeUnderscores(rest)
+			f.decodeUnderscores(rest)
 		default:
 			n.value = underscoresToSpaces(name)
-			decodeUnderscores(n.nodes)
+			f.decodeUnderscores(n.nodes)
 		}
 	}
 }

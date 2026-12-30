@@ -50,7 +50,7 @@ func (s *stylesheet) themeFor(variants []string, n *node) *theme {
 	i := slices.IndexFunc(s.theme.variants, func(v *themeVariant) bool { return v.name == name })
 	if i < 0 {
 		i = len(s.theme.variants)
-		s.theme.variants = append(s.theme.variants, &themeVariant{name: name, src: n.src, theme: theme{budget: s.budget}})
+		s.theme.variants = append(s.theme.variants, &themeVariant{name: name, src: n.src, theme: theme{budget: s.budget, fixes: s.theme.fixes}})
 	}
 	return &s.theme.variants[i].theme
 }
@@ -68,6 +68,9 @@ func (s *stylesheet) warnPassedOver() {
 // addThemeVariants puts the values for variants behind the theme.
 func (s *stylesheet) addThemeVariants() {
 	t := s.theme
+	if s.themeVariants == nil { // all of the theme is in a `@reference`, and corrected
+		s.themeVariants = context(contextValues{})
+	}
 	slices.SortStableFunc(t.variants, func(a, z *themeVariant) int { return a.count() - z.count() })
 	for _, v := range t.variants {
 		v.places = s.ds.themePlaces(v)
@@ -152,7 +155,7 @@ var usedInTheme = lazyregexp.New(`--(?:theme|alpha)\(\s*(--[\w-]+)|(--spacing)\(
 func (t *theme) derived(v *themeVariant) (keys []string) {
 	users := map[string][]string{}
 	for key, value := range t.values.all() {
-		used := extractUsedVariables(value.value)
+		used := t.extractUsedVariables(value.value)
 		for i, name := range used {
 			used[i] = unescape(t.unprefixKey(name))
 		}
@@ -221,13 +224,13 @@ func (v *themeVariant) around(nodes []*node) (rules []*node) {
 // forVariant is what a class has for a variant of the theme.
 type forVariant struct {
 	*themeVariant
-	nodes []*node
+	contents
 }
 
 // compileFor returns what is different in the rules of a class with the values for a variant.
 // That is only something for values that are written into a rule, such as those of a shadow.
 // The other classes have the name of a variable.
-func (ds *designSystem) compileFor(c *candidate) (rules [][]*node, others [][]forVariant) {
+func (ds *designSystem) compileFor(c *candidate) (rules []contents, others [][]forVariant) {
 	t := ds.theme
 	if len(t.variants) == 0 {
 		return ds.utilities.compile(c), nil
@@ -238,12 +241,12 @@ func (ds *designSystem) compileFor(c *candidate) (rules [][]*node, others [][]fo
 	t.written = nil
 	others = make([][]forVariant, len(rules))
 	for _, v := range t.variants {
-		for i, nodes := range ds.compileWith(c, v, written) {
+		for i, other := range ds.compileWith(c, v, written) {
 			if i >= len(rules) {
 				break
 			}
-			if nodes = different(rules[i], nodes); len(nodes) > 0 {
-				others[i] = append(others[i], forVariant{v, nodes})
+			if other.nodes = different(rules[i].nodes, other.nodes); len(other.nodes) > 0 {
+				others[i] = append(others[i], forVariant{v, other})
 			}
 		}
 	}
@@ -251,7 +254,7 @@ func (ds *designSystem) compileFor(c *candidate) (rules [][]*node, others [][]fo
 }
 
 // compileWith is utilities.compile with the values for a variant, if it has any of these.
-func (ds *designSystem) compileWith(c *candidate, v *themeVariant, written map[string]bool) [][]*node {
+func (ds *designSystem) compileWith(c *candidate, v *themeVariant, written map[string]bool) []contents {
 	t, isOther := ds.theme, false
 	for key := range written {
 		if other, ok := v.values.get(key); ok {
@@ -363,7 +366,7 @@ func (ds *designSystem) themePlace(path []*node) (p themePlace, ok bool) {
 			p.atRules = append(p.atRules, &r)
 		case n.kind == ruleNode:
 			var next [][]condition
-			for _, selector := range selectorList(parseSelector(n.selector)) {
+			for _, selector := range selectorList(ds.parseSelector(n.selector)) {
 				conditions, ok := conditionsOf(selector)
 				if !ok {
 					return p, false

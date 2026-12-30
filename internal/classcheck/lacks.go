@@ -106,6 +106,9 @@ func (c *Checker) variantPlugin(variant string) string { return c.plugin(variant
 func (c *Checker) withPlugin(name string) func(class string) bool {
 	if c.plugins[name] == nil {
 		has, css, names := func(string) bool { return false }, `@import "tailwindcss";`, []any(nil)
+		if c.corrected { // bg-red-500/150 is no class of the default theme then
+			css += ` @import "go4wind/fixes.css";`
+		}
 		if name != "" {
 			css, names = css+` @plugin "`+name+`";`, []any{name}
 		}
