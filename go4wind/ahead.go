@@ -6,6 +6,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/gav4you/go4wind/internal/workers"
 	"github.com/gav4you/go4wind/tailwind4"
 )
 
@@ -23,15 +24,15 @@ type aheadReader struct {
 	found    *found
 	paths    []string
 	read     []*source // or nil, for each path
-	reading  *sharedWork
+	reading  *workers.Shared
 
 	files map[string]*source // those that it has read, after finish
 }
 
 // readAhead begins to read the files that sources name.
 func (b *Builder) readAhead(sources []tailwind4.Source) {
-	workers := runtime.GOMAXPROCS(0) - 1 // one is for the plugins
-	if b.ahead != nil || b.content != nil || b.o.Candidates != nil || workers < 1 {
+	processors := runtime.GOMAXPROCS(0) - 1 // one is for the plugins
+	if b.ahead != nil || b.content != nil || b.o.Candidates != nil || processors < 1 {
 		return
 	}
 	r := &aheadReader{sources: withoutProgram(sources), since: clock(), content: b.o.newContent4(), hasFound: make(chan bool)}
@@ -41,7 +42,7 @@ func (b *Builder) readAhead(sources []tailwind4.Source) {
 		r.found, _ = search(func() (*found, error) { return findFiles(r.sources) })
 		r.paths = slices.Clone(r.found.files)
 		r.read = make([]*source, len(r.paths))
-		r.reading = beginWork(workers, len(r.paths), func(i int) {
+		r.reading = workers.Begin(processors, len(r.paths), func(i int) {
 			if r.isStopped.Load() {
 				return
 			}
@@ -70,7 +71,7 @@ func (r *aheadReader) take(sources []tailwind4.Source) *found {
 // finish waits until all files are read.
 func (r *aheadReader) finish() {
 	<-r.hasFound
-	r.reading.join()
+	r.reading.Join()
 	r.files = map[string]*source{}
 	for i, s := range r.read {
 		if s != nil {
