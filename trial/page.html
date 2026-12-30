@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Lists on a dark page</title>
+<style>
+/* What Tailwind 4 writes for these fields, without anything else. Nothing here is from a project. */
+*, ::before, ::after { box-sizing: border-box; margin: 0; padding: 0; border: 0 solid }
+html { line-height: 1.5; font-family: sans-serif }
+button, input, select, optgroup, textarea { font: inherit; color: inherit; background-color: transparent; border-radius: 0; opacity: 1 }
+body { background-color: rgb(3 7 18); color: rgb(243 244 246); padding: 2rem; font-size: 20px }
+section { display: grid; grid-template-columns: 22rem 14rem; gap: 1rem; margin-bottom: 2rem }
+select, input { border: 1px solid rgb(107 114 128); padding: .25rem .5rem }
+.says { color-scheme: dark }
+</style>
+</head>
+<body>
+<section>
+  <label for="a">A: no background</label>
+  <select id="a"><option>first option</option><option>second option</option><option>third option</option></select>
+  <label for="b">B: white with 5% opacity</label>
+  <select id="b" style="background-color: rgb(255 255 255 / 5%)"><option>first option</option><option>second option</option><option>third option</option></select>
+  <label for="c">C: dark background</label>
+  <select id="c" style="background-color: rgb(31 41 55)"><option>first option</option><option>second option</option><option>third option</option></select>
+  <label for="d">D: no background, options with a dark one</label>
+  <select id="d"><option style="background-color: rgb(31 41 55)">first option</option><option style="background-color: rgb(31 41 55)">second option</option></select>
+  <label for="e">E: a date</label>
+  <input id="e" type="date" value="2026-12-30">
+</section>
+<section class="says">
+  <label for="f">F: as A, with color-scheme: dark around it</label>
+  <select id="f"><option>first option</option><option>second option</option><option>third option</option></select>
+  <label for="g">G: as A, with color-scheme: dark on the field itself</label>
+  <select id="g" class="says"><option>first option</option><option>second option</option><option>third option</option></select>
+  <label for="h">H: a date, with color-scheme: dark around it</label>
+  <input id="h" type="date" value="2026-12-30">
+</section>
+</body>
+</html>

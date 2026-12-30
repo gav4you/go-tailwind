@@ -1,0 +1,25 @@
+# A trial: what color the lists of a dark page have in Edge on Windows. Only on this branch.
+name: dark lists, a trial
+
+on:
+  push:
+    branches: [claude/dark-lists-trial-17986474285290]
+
+permissions:
+  contents: read
+
+jobs:
+  edge:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Open the lists
+        run: |
+          driver=$(command -v msedgedriver || ls "$EDGEWEBDRIVER"/msedgedriver* /c/SeleniumWebDrivers/EdgeDriver/msedgedriver.exe 2>/dev/null | head -1)
+          DRIVER=$(cygpath -w "$driver") node trial/lists.mjs
