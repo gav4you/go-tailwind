@@ -84,8 +84,8 @@ export default (options = {}) => {
           vite: { file: fileOf(id), environment, sourceMap: Boolean(config.css.devSourcemap) },
         }
         const build = () => ask(command, request, finders.get(environment))
-        // The date of a file can be ahead of this clock by so many milliseconds on Windows, and behind it on Linux
-        const start = Date.now() + (process.platform === 'win32' ? 20 : -4)
+        // The date of a file can be behind this clock by so many milliseconds
+        const start = Date.now() - (process.platform === 'win32' ? 20 : 4)
         const key = `${name ?? ssr} ${id}`
         runs.set(key, { text: css, build, start, going: build() })
         const { answer, ...run } = await lastRun(key)

@@ -215,8 +215,10 @@ func (ds *designSystem) containerNodes(container any) []*node {
 			case []any:
 				continue
 			}
-			width := jsString(value)
-			replaced.set(name, atRule("@media", "(width >= "+width+")", decl("max-width", width)))
+			replaced.set(name, containerScreen(jsString(value)))
+		}
+		if ds.corrected {
+			replaced = sortContainerScreens(replaced)
 		}
 	}
 
@@ -245,6 +247,36 @@ func (ds *designSystem) containerNodes(container any) []*node {
 		}
 	}
 	return nodes
+}
+
+func containerScreen(width string) *node {
+	return atRule("@media", "(width >= "+width+")", decl("max-width", width))
+}
+
+// sortContainerScreens puts the smallest one first, as Tailwind 3 does: #20872. Of two that
+// match, the browser takes the last one.
+func sortContainerScreens(screens *orderedMap[string, *node]) *orderedMap[string, *node] {
+	names := screens.keys()
+	width := func(name string) float64 {
+		screen, _ := screens.get(name)
+		return parseFloatPrefix(screen.nodes[0].value)
+	}
+	slices.SortStableFunc(names, func(a, z string) int {
+		// One that isn't a number is equal to all others
+		switch a, z := width(a), width(z); {
+		case a < z:
+			return -1
+		case a > z:
+			return 1
+		}
+		return 0
+	})
+	sorted := &orderedMap[string, *node]{}
+	for _, name := range names {
+		screen, _ := screens.get(name)
+		sorted.set(name, screen)
+	}
+	return sorted
 }
 
 type breakpoint struct{ name, width string }

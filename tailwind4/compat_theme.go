@@ -26,13 +26,19 @@ type themeFunction struct {
 
 // get returns the value for a path, or def when there is none.
 func (f *themeFunction) get(path string, def any) any {
-	opacity := ""
-	if i := strings.LastIndexByte(path, '/'); i >= 0 {
-		path, opacity = trim(path[:i]), trim(path[i+1:])
+	var value any
+	if f.theme.corrected { // `width.1/2` has a slash in its name: #20604
+		value = f.lookup(keyPath(path))
 	}
-	value := f.lookup(keyPath(path))
-	if s, ok := value.(string); ok && opacity != "" {
-		value = withAlpha(s, opacity)
+	if isNullish(value) {
+		opacity := ""
+		if i := strings.LastIndexByte(path, '/'); i >= 0 {
+			path, opacity = trim(path[:i]), trim(path[i+1:])
+		}
+		value = f.lookup(keyPath(path))
+		if s, ok := value.(string); ok && opacity != "" {
+			value = f.theme.withAlpha(s, opacity)
+		}
 	}
 	if isNullish(value) {
 		return def
@@ -145,7 +151,7 @@ func (t *theme) lookup(keys []string) (value, options any) {
 		return nil, 0.0
 	}
 
-	name, ok := variableName(keys)
+	name, ok := t.variableName(keys)
 	if !ok {
 		name = "null"
 	}
@@ -249,29 +255,56 @@ var variablePrefixes = map[string]string{
 
 // variableName is keyPathToCssProperty: the variable for a path, without its
 // `--`. Not every path can have one.
-func variableName(keys []string) (string, bool) {
+func (f fixes) variableName(keys []string) (string, bool) {
+	names := f.variableNames(keys)
+	if len(names) == 0 {
+		return "", false
+	}
+	return names[0], true
+}
+
+// variableNames is keyPathsToCssProperty. A `1` in a path is what belongs to a font size, as
+// in `fontSize.xs[1].lineHeight`, or a name, as in `colors.gray.1.light`. That can't be
+// told, so with the corrections there can be a variable for both: #19254.
+func (f fixes) variableNames(keys []string) []string {
 	if len(keys) > 1 && keys[1] == "DEFAULT" {
 		switch keys[0] {
 		case "borderWidth", "outlineWidth", "ringColor", "ringWidth", "transitionDuration", "transitionTimingFunction":
-			return "default-" + kebabCase(keys[0]), true
+			return []string{"default-" + kebabCase(keys[0])}
 		}
 	}
-	if len(keys) == 0 || keys[0] == "container" {
-		return "", false
+	if len(keys) == 0 || keys[0] == "container" ||
+		slices.ContainsFunc(keys, func(key string) bool { return !isThemeKey(key) }) {
+		return nil
 	}
 
+	last := len(keys) - 1
+	if !f.corrected {
+		return []string{joinKeys(keys, func(i int) bool { return keys[i] == "1" && i < last })}
+	}
+	names := []string{joinKeys(keys, func(int) bool { return false })}
+	one := last
+	for one >= 0 && keys[one] != "1" {
+		one--
+	}
+	if one >= 0 && one < last && keys[last] != "DEFAULT" {
+		names = []string{joinKeys(keys, func(i int) bool { return i == one }), names[0]}
+	}
+	return names
+}
+
+// joinKeys makes the name of a variable. isTuple says which keys only stand for the second
+// value of a list: `fontSize.xs[1].lineHeight` is `--text-xs--line-height`.
+func joinKeys(keys []string, isTuple func(i int) bool) string {
 	parts := make([]string, 0, len(keys))
 	for i, key := range keys {
-		if !isThemeKey(key) {
-			return "", false
-		}
 		last := i == len(keys)-1
 		if prefix, ok := variablePrefixes[key]; ok && i == 0 {
 			key = prefix
 		}
 		switch {
-		case key == "1" && !last:
-			key = "" // `fontSize.xs[1].lineHeight` is `--text-xs--line-height`
+		case isTuple(i):
+			key = ""
 		case key == "DEFAULT" && last:
 			continue
 		}
@@ -281,7 +314,7 @@ func variableName(keys []string) (string, bool) {
 		}
 		parts = append(parts, key)
 	}
-	return strings.Join(parts, "-"), true
+	return strings.Join(parts, "-")
 }
 
 func isThemeKey(key string) bool {
@@ -351,8 +384,10 @@ func keyPath(path string) []string {
 // to the CSS: a utility gets the value itself.
 func (t *theme) applyConfig(config *mergedTheme) {
 	for _, section := range config.replaced {
-		if name, ok := variableName([]string{section}); ok && name != "" {
-			t.clearNamespace("--"+name, themeDefault)
+		for _, name := range t.variableNames([]string{section}) {
+			if name != "" {
+				t.clearNamespace("--"+name, themeDefault)
+			}
 		}
 	}
 
@@ -372,8 +407,10 @@ func (t *theme) applyConfig(config *mergedTheme) {
 		if keys[0] == "opacity" && n >= 0 && n <= 1 {
 			s = numberString(n*100) + "%"
 		}
-		if name, ok := variableName(keys); ok && name != "" {
-			t.add("--"+name, s, themeInline|themeReference|themeDefault, nil)
+		for _, name := range t.variableNames(keys) {
+			if name != "" {
+				t.add("--"+name, t.wideKeyword(s), themeInline|themeReference|themeDefault, nil)
+			}
 		}
 	})
 
@@ -400,11 +437,11 @@ func (t *theme) applyConfig(config *mergedTheme) {
 			const options = themeInline | themeDefault
 			setting := func(key string) string {
 				if s, _ := own(extra, key); !isNullish(s) {
-					return jsString(s)
+					return t.wideKeyword(jsString(s))
 				}
 				return "normal"
 			}
-			t.add(font.variable+"-family", family, options, nil)
+			t.add(font.variable+"-family", t.wideKeyword(family), options, nil)
 			t.add(font.variable+"-feature-settings", setting("fontFeatureSettings"), options, nil)
 			t.add(font.variable+"-variation-settings", setting("fontVariationSettings"), options, nil)
 		}

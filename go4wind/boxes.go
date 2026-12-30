@@ -232,7 +232,7 @@ func (b *box) read(tag string) {
 	isPartly := func(tag string) bool {
 		return attrsRe.MatchString(tag) || partlyRe.MatchString(quotesRe.ReplaceAllString(tag, `""`))
 	}
-	b.isBound = len(attr) > 1 || len(anyClassRe.FindAllStringIndex(tag, 2)) != len(attr) || boundRe.MatchString(tag) ||
+	b.isBound = len(attr) > 1 || len(anyClassRe.FindAllStringIndex(tag, 2)) != len(attr) || canChange(tag) ||
 		len(attr) == 0 && isPartly(tag) ||
 		len(attr) == 1 && isPartly(tag[:attr[0][0]]) && !wholeRe.MatchString(b.file) // of two attributes a browser takes the first
 	_, isKnown := displayOf[b.tag]

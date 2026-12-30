@@ -179,10 +179,18 @@ func (e *Editor) ThemeValue(path string) (value string, ok bool) {
 	return value, ok
 }
 
+// WithoutFunctions returns a value with what --alpha(), --spacing() and theme() stand for in it.
+func (e *Editor) WithoutFunctions(value string) string {
+	if callsFunction(value) {
+		e.try(func() { value = e.ds.substituteFunctionsInValue(value, false) })
+	}
+	return value
+}
+
 // VariableName returns the variable that a path of Tailwind 3's theme stands for:
 // "--color-red-500" for "colors.red.500". It is "" if there can be none.
 func (e *Editor) VariableName(path string) string {
-	name, ok := variableName(keyPath(path))
+	name, ok := e.ds.variableName(keyPath(path))
 	if !ok {
 		return ""
 	}
@@ -205,11 +213,57 @@ func (e *Editor) Variables() []Variable {
 	return all
 }
 
+// ThemeVariants returns the variants without a value that a `@theme` can have values for, such as
+// dark, or nil if the stylesheet doesn't turn that on. They are in their order in the CSS.
+func (e *Editor) ThemeVariants() (names []string) {
+	if !e.compiler.on.theme {
+		return nil
+	}
+	for _, name := range e.ds.variants.names {
+		if e.ds.variants.get(name).kind == staticVariant && e.try(func() { e.ds.themePlaces(&themeVariant{name: name}) }) {
+			names = append(names, name)
+		}
+	}
+	return names
+}
+
+// ThemePart is a part of the page, or a state of it, in which the theme has other values: what
+// `@theme dark` is for.
+type ThemePart struct {
+	Variant  string            // as the stylesheet has it, such as "dark"
+	Media    string            // the at-rules, such as "@media (prefers-color-scheme: dark)", or ""
+	Selector string            // of the outermost elements in it, or "" for all of the page
+	Values   map[string]string // by the name of the variable, with the prefix
+}
+
+// ThemeParts returns the parts for which the theme has other values, in the order in which they
+// count.
+func (e *Editor) ThemeParts() (parts []ThemePart) {
+	t := e.ds.theme
+	for _, v := range t.variants {
+		values := map[string]string{}
+		for key, value := range v.values.all() {
+			values[t.prefixKey(key)] = e.WithoutFunctions(value.value)
+		}
+		for _, p := range v.places {
+			part := ThemePart{Variant: v.name, Selector: strings.Join(p.tops, ", "), Values: values}
+			if p.within == nil {
+				part.Selector = ""
+			}
+			for _, r := range p.atRules {
+				part.Media = strings.TrimSpace(part.Media + " " + r.name + " " + r.params)
+			}
+			parts = append(parts, part)
+		}
+	}
+	return parts
+}
+
 // ParseNodes returns the rules and declarations of a stylesheet as they are written, without
 // their places.
 func ParseNodes(css string) (nodes []*TreeNode, err error) {
 	defer catch(&err)
-	return treeOf(parseCSS(css), nil), nil
+	return treeOf(fixes{}.parseCSS(css), nil), nil
 }
 
 // ExpandBraces returns what a pattern with braces stands for, such as the names in

@@ -123,6 +123,11 @@ func (s *stylesheet) loadModules(load loaders) {
 			}
 		}
 	}
+	if s.on.typography && slices.ContainsFunc(plugins, func(r moduleRule) bool {
+		return r.id == "@tailwindcss/typography" && !r.options.Has("className")
+	}) {
+		s.warnings = append(s.warnings, "`@plugin \"@tailwindcss/typography\"` and `@import \"go4wind/typography.css\"` have the same classes, so each of them is there twice. Remove the plugin")
+	}
 	var files []configFile
 	for _, rule := range slices.Concat(plugins, configs) {
 		files = append(files, rule.configFile())
@@ -247,7 +252,7 @@ func (s *stylesheet) applyConfigs(files []configFile) {
 	ds.theme.applyConfig(user.theme)
 	section := func(name string) any { v, _ := user.theme.section(name); return v }
 	for name, steps := range entries(section("keyframes")) {
-		ds.theme.addKeyframes(atRule("@keyframes", name, cssInJS(ds.budget, steps)...))
+		ds.theme.addKeyframes(atRule("@keyframes", name, ds.cssInJS(ds.budget, steps)...))
 	}
 	ds.applyVariantValues(user.theme)
 	ds.applyScreens(section("screens"))
@@ -267,8 +272,11 @@ func (s *stylesheet) applyConfigs(files []configFile) {
 	case bool:
 		ds.important = ds.important || important
 	case string:
+		s.scope = important
 		walk(&s.ast, func(n *node, at *visit[*node]) nodeAction {
-			if n.kind != atRuleNode || n.name != "@tailwind" || n.params != "utilities" {
+			// With `source(…)` in the params it is the same rule: #20826
+			if n.kind != atRuleNode || n.name != "@tailwind" ||
+				n.params != "utilities" && !(ds.corrected && strings.HasPrefix(n.params, "utilities")) {
 				return nodeAction{}
 			}
 			if parent := cssParent(at); parent != nil && parent.kind == ruleNode && parent.selector == important {

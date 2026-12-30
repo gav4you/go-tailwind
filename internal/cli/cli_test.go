@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"runtime/debug"
 	"runtime/metrics"
@@ -251,5 +252,21 @@ func TestInputMissing(t *testing.T) {
 		if got := inputMissing(tt.err, tt.input).Error(); got != tt.want {
 			t.Errorf("%v for %q: got %s, want %s", tt.err, tt.input, got, tt.want)
 		}
+	}
+}
+
+// TestStarted has a command crash outside of what package go4wind looks after.
+func TestStarted(t *testing.T) {
+	defer func(was string) { command = was }(command)
+	command = "go4wind"
+	var out strings.Builder
+	if status := started(func() int { return []int{1}[len(os.Args)] }, &out); status != 2 {
+		t.Errorf("status %d", status)
+	}
+	if !regexp.MustCompile(`^go4wind: runtime error: index out of range \[\d+\] with length 1\nThis is a mistake in go4wind, .*: internal/cli/cli_test\.go:\d+, internal/cli/cli\.go:\d+\n$`).MatchString(out.String()) {
+		t.Error(out.String())
+	}
+	if status := started(func() int { return 1 }, &out); status != 1 {
+		t.Errorf("status %d", status)
 	}
 }

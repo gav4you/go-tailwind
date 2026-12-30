@@ -112,7 +112,7 @@ func (u *Upgrader) Config(config *tailwind.Obj) (result *UpgradedConfig, err err
 
 	var keyframes []*node
 	for name, steps := range entries(drop("keyframes")) {
-		keyframes = append(keyframes, atRule("@keyframes", name, cssInJS(u.ds.budget, steps)...))
+		keyframes = append(keyframes, atRule("@keyframes", name, fixes{}.cssInJS(u.ds.budget, steps)...))
 	}
 	if container := drop("container"); container != nil {
 		if nodes := u.ds.containerNodes(container); len(nodes) > 0 {
@@ -166,10 +166,10 @@ func inVariant(selector string) *node {
 		return outer
 	}
 	before, inner, hasBlock := strings.Cut(strings.TrimSuffix(trim(selector), "}"), "{")
-	if n := rule(trim(before), atRule("@slot", "")); !hasBlock || trim(inner) == "" || trim(inner) == "&" {
+	if n := (fixes{}).rule(trim(before), atRule("@slot", "")); !hasBlock || trim(inner) == "" || trim(inner) == "&" {
 		return n
 	}
-	return rule(trim(before), inVariant(trim(inner)))
+	return fixes{}.rule(trim(before), inVariant(trim(inner)))
 }
 
 // onlyMinimum returns the width of a screen that is one: `640px` or `{ min: '640px' }`.
@@ -188,7 +188,7 @@ func onlyMinimum(screen any) (any, bool) {
 // isVariableTest reports whether a condition such as `(gap: var(--x))` is what `supports-gap`
 // tests without a config.
 func isVariableTest(name, value string) bool {
-	ast := parseValue(value)
+	ast := fixes{}.parseValue(value)
 	if len(ast) == 1 && ast[0].isFunction("") {
 		ast = ast[0].nodes
 	}
@@ -244,7 +244,7 @@ func (u *Upgrader) themeCSS(theme *tailwind.Obj, resets map[string]bool, rules [
 	reset := func(section, name string) {
 		if resets[name] && !isDone[name] {
 			isDone[name] = true
-			if namespace, ok := variableName([]string{name}); ok && namespace != "" {
+			if namespace, ok := (fixes{}).variableName([]string{name}); ok && namespace != "" {
 				add(section, escape("--"+namespace)+"-*: initial;")
 			}
 		}
@@ -269,7 +269,7 @@ func (u *Upgrader) themeCSS(theme *tailwind.Obj, resets map[string]bool, rules [
 				return
 			}
 		}
-		name, ok := variableName(keys)
+		name, ok := fixes{}.variableName(keys)
 		if !ok || name == "border-color" { // which only the base styles of Tailwind 3 have
 			return
 		}
@@ -364,7 +364,7 @@ func (u *Upgrader) Value(value string, isCondition bool) string {
 	converted := value
 	u.z.try(func() {
 		if isCondition {
-			converted = replaceTheme(parseValue(value), u.z.themeCall)
+			converted = fixes{}.replaceTheme(fixes{}.parseValue(value), u.z.themeCall)
 		} else {
 			converted, _ = u.z.convertTheme(value, false)
 		}

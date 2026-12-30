@@ -127,8 +127,9 @@ var engines = []engine{
 			{{file: "plugins.mjs"}},
 			{{file: "daisyui.mjs"}},
 			{{file: "packages.mjs"}},
-			// Stops when Tailwind has got one of the classes itself
+			// These stop when Tailwind has got one of the classes itself
 			{{file: "extra.mjs"}},
+			{{file: "typography.mjs"}},
 			{{file: "switched-off.mjs"}},
 		},
 		names:    []string{"reference/tailwind4/package.json", "reference/tailwind4/lib.mjs", "tailwind4/*.go"},
@@ -169,6 +170,7 @@ var otherScripts = map[string]string{
 	"reference/export-daisyui.cjs":             "is about daisyUI",
 	"reference/tailwind4/export-daisyui.mjs":   "is about daisyUI",
 	"reference/tailwind4/export-packages.mjs":  "is about tw-animate-css and shadcn",
+	"reference/tailwind4/fixes.mjs":            "needs its patch to fit the new version first, see research/tailwind-next.md",
 	"reference/export-flowbite.cjs":            "is about Flowbite",
 	// From Tailwind's next release on they belong to its engine, see "Shorter class names" in
 	// tailwind4/NOTES.md

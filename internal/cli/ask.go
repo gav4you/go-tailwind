@@ -64,6 +64,15 @@ lists all that there is of it, also Tailwind's own. The parts are:
   ` + strings.Join(intellisense.Parts[:7], ", ") + `,
   ` + strings.Join(intellisense.Parts[7:], ", ") + `
 
+With -o it writes the values into a file for a program, for mails, images and
+charts: colors as #3f3cbb and sizes in pixels.
+
+With -shades and a color, such as brand=#3f3cbb, it makes the shades of that color
+from brand-50 to brand-950. Text can be read on each one that is 500 away from it.
+
+With -switch it has a script for pages, with which people choose a light or a dark
+one. That is the same for all projects.
+
 `,
 }}
 
@@ -83,6 +92,13 @@ func (q question) run(o go4wind.Options, args []string, stdin io.Reader, stdout,
 	input := f.String("i, input", "", "`file` with the stylesheet of the project (default: the one in the current folder that loads Tailwind, or else in the project around it)")
 	config := f.String("c, config", "", "config `file` for Tailwind 3")
 	page := f.String("file", "", "`page` of the project that the answer should be about, if the folder has several of them")
+	output, asJSON, isShades, isSwitch := new(string), new(bool), new(bool), new(bool)
+	if q.name == "theme" {
+		output = f.String("o, output", "", "write the values into this `file`: constants for theme.go, and data for theme.json")
+		asJSON = f.Bool("json", "print the values as they are in theme.json")
+		isShades = f.Bool("shades", "print the shades of a color, or write them into the file of -o: brand.css for Tailwind 4, and brand.json for Tailwind 3")
+		isSwitch = f.Bool("switch", "print the script for a button that changes the theme of a page, or write it into the file of -o")
+	}
 	limit := new(int)
 	if q.name == "find" {
 		limit = f.Int("limit", "for words: how many classes to list with their CSS, as a `number` (default: 20)")
@@ -94,10 +110,11 @@ func (q question) run(o go4wind.Options, args []string, stdin io.Reader, stdout,
 	words, err := f.Parse(args)
 	name := command + " " + q.name
 	fail := func(err error) int {
-		text := strings.TrimPrefix(err.Error(), "go4wind ") // as in "go4wind can't load input.css"
+		text := strings.TrimPrefix(strings.TrimPrefix(err.Error(), "go4wind: "), "go4wind ") // as in "go4wind can't load input.css"
 		fmt.Fprintln(stderr, command+": "+shortPaths(text))
 		return 1
 	}
+	var colors []*shaded
 	switch {
 	case err == flag.ErrHelp:
 		fmt.Fprintf(stdout, q.usage, command)
@@ -111,9 +128,32 @@ func (q question) run(o go4wind.Options, args []string, stdin io.Reader, stdout,
 		return Misused(stderr, name, fmt.Errorf("the option -tailwind can be 3 or 4, not %d", *version))
 	case *version != 0 && *input+*config+*page+*css+*cwd != "":
 		return Misused(stderr, name, errors.New("-tailwind is for Tailwind without a project, so the options for one can't be with it"))
+	case *isSwitch && (len(words) > 0 || *asJSON || *isShades || *version != 0 || *page != ""):
+		return Misused(stderr, name, errors.New("-switch is for a script that is the same for all themes, so it goes with no other option than -o and those for the stylesheet"))
+	case *isSwitch && *output != "" && filepath.Ext(*output) != ".js":
+		return Misused(stderr, name, fmt.Errorf("with -switch the option -o takes a file for a script, such as theme.js, not %s", *output))
+	case *isSwitch:
+	case *isShades && (*version != 0 || *page != ""):
+		return Misused(stderr, name, errors.New("-shades is for a color of a project, so it goes with no other option than -o, -json and those for the stylesheet"))
+	case *isShades && *output != "" && !slices.Contains([]string{".css", ".json"}, filepath.Ext(*output)):
+		return Misused(stderr, name, fmt.Errorf("with -shades the option -o takes a file for a stylesheet or a config, such as brand.css or brand.json, not %s", *output))
+	case *output != "" && *asJSON:
+		return Misused(stderr, name, errors.New("-json prints the values and -o writes them, so only one of them can be there"))
+	case *isShades:
+		if colors, err = shadesOf(words); err != nil {
+			return Misused(stderr, name, err)
+		}
+	case *output != "" && !slices.Contains([]string{".go", ".json"}, filepath.Ext(*output)):
+		return Misused(stderr, name, fmt.Errorf("the option -o takes a file for Go or JavaScript, such as theme.go or theme.json, not %s", *output))
+	case (*output != "" || *asJSON) && *page != "":
+		return Misused(stderr, name, errors.New("name the stylesheet with -i in place of a page with -file, if the values are for a program"))
 	}
+	isFile := *output != "" || *asJSON
 
 	asked := strings.Join(words, " ")
+	if *isShades {
+		asked = "" // the words are colors
+	}
 	if asked == "-" && q.needs != "" { // never without being told, because it may have no end
 		text, err := io.ReadAll(stdin)
 		if err != nil {
@@ -125,7 +165,7 @@ func (q question) run(o go4wind.Options, args []string, stdin io.Reader, stdout,
 	switch asked = strings.TrimSpace(asked); {
 	case asked == "" && q.needs != "":
 		return Misused(stderr, name, errors.New("it needs "+q.needs))
-	case asked == "" && *version != 0:
+	case asked == "" && *version != 0 && !isFile:
 		return Misused(stderr, name, errors.New("with -tailwind it needs a part, such as "+intellisense.Parts[0]))
 	case asked != "" && q.needs == "" && !slices.Contains(intellisense.Parts, asked):
 		return Misused(stderr, name, fmt.Errorf("the theme has no part %q, only %s", asked, strings.Join(intellisense.Parts, ", ")))
@@ -156,6 +196,24 @@ func (q question) run(o go4wind.Options, args []string, stdin io.Reader, stdout,
 		}
 		defer os.RemoveAll(empty)
 		o.Dir, o.Version = empty, *version
+	}
+	if *isSwitch {
+		if err := writeSwitch(o, co, *output, stdout, stderr); err != nil {
+			return fail(err)
+		}
+		return 0
+	}
+	if *isShades {
+		if err := writeShades(o, colors, PathIn(cmp.Or(*cwd, "."), *output), *asJSON, stdout, stderr); err != nil {
+			return fail(err)
+		}
+		return 0
+	}
+	if isFile {
+		if err := writeTheme(o, asked, PathIn(cmp.Or(*cwd, "."), *output), command+" "+q.name+" "+strings.Join(args, " "), stdout, stderr); err != nil {
+			return fail(err)
+		}
+		return 0
 	}
 	answer, err := ask(o, co, q.tool, arguments)
 	if err != nil {

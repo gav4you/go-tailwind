@@ -38,6 +38,21 @@ type recorded struct {
 	Sources  []Source
 	Builds   []recordedBuild
 	Maps     struct{ Plain, Optimized string } // see checkSourceMaps; the fixtures have these in another file
+
+	fixes fixes // whether it was npm tailwindcss with the corrections of its mistakes
+}
+
+// withFixes are the corrections of Tailwind's mistakes. The variable TAILWIND4_FIXES turns them
+// on in the tests that compare. It names a folder with recordings of a Tailwind that has them:
+// see reference/tailwind4/fixes.mjs.
+var withFixes = fixes{os.Getenv("TAILWIND4_FIXES") != ""}
+
+// asked returns a stylesheet that asks for these corrections, if they are on.
+func asked(css string) string {
+	if withFixes.corrected {
+		return `@import "go4wind/fixes.css";` + css
+	}
+	return css
 }
 
 type recordedBuild struct {
@@ -47,6 +62,11 @@ type recordedBuild struct {
 
 func readRecorded(t testing.TB, path string, data any) {
 	t.Helper()
+	if withFixes.corrected {
+		if _, err := os.Stat(filepath.Join(os.Getenv("TAILWIND4_FIXES"), filepath.Base(path))); err == nil {
+			path = filepath.Join(os.Getenv("TAILWIND4_FIXES"), filepath.Base(path))
+		}
+	}
 	f, err := os.Open(path)
 	if err != nil {
 		t.Fatal(err)
@@ -78,7 +98,7 @@ func (r *recorded) load(id, base string) (Stylesheet, error) {
 			return Stylesheet{Content: s.Content, Base: s.Base}, nil
 		}
 	}
-	if css, _, ok := builtIn(id); ok {
+	if css, _, ok := r.fixes.builtIn(id); ok {
 		return Stylesheet{Content: css}, nil
 	}
 	if sheet, ok := PackageStylesheet(id); ok {
@@ -112,7 +132,7 @@ func (r *recorded) compile(from string) (c *Compiler, err error) {
 	if r.Polyfills != nil {
 		p = polyfills(*r.Polyfills)
 	}
-	load := loaders{stylesheet: r.load, module: r.loadModule, budget: newBudget(0), unclosed: new([]*Place)}
+	load := loaders{stylesheet: r.load, module: r.loadModule, budget: newBudget(0), unclosed: new([]*Place), fixes: r.fixes}
 	if from != "" {
 		load.stylesheet = func(id, base string) (Stylesheet, error) {
 			s, err := r.load(id, base)
@@ -123,10 +143,10 @@ func (r *recorded) compile(from string) (c *Compiler, err error) {
 	if strings.HasPrefix(r.Error, "No `loadModule` function") {
 		load.module = nil
 	}
-	ast, _ := Stylesheet{Content: r.CSS, Path: from}.parse(nil)
+	ast, _ := Stylesheet{Content: r.CSS, Path: from}.parse(r.fixes, nil)
 	c = compile(ast, r.Base, load, p)
 	c.input = r.CSS
-	return c, nil
+	return c, c.mistakes.first
 }
 
 // place is where in a plugin an error is.
@@ -214,14 +234,19 @@ func difference(got, want string) string {
 
 // TestUpstream compiles the stylesheets in Tailwind's own unit tests.
 func TestUpstream(t *testing.T) {
+	path := os.Getenv("TAILWIND4_UPSTREAM")
+	if path == "" {
+		path = "../testdata/tailwind4/upstream.json.gz"
+	}
 	var data struct{ Files map[string][]recorded }
-	readRecorded(t, "../testdata/tailwind4/upstream.json.gz", &data)
+	readRecorded(t, path, &data)
 	for name, cases := range data.Files {
 		t.Run(name, func(t *testing.T) {
 			for i, r := range cases {
 				if r.JS {
 					continue
 				}
+				r.fixes = withFixes
 				t.Run(fmt.Sprintf("%d %s", i, r.Test), r.check)
 			}
 		})
@@ -238,6 +263,7 @@ func TestStylesheets(t *testing.T) {
 	readRecorded(t, path, &data)
 	for i, r := range data.Cases {
 		t.Run(fmt.Sprintf("%d %s", i, r.Test), func(t *testing.T) {
+			r.fixes = withFixes
 			r.check(t)
 			if r.Maps.Plain != "" {
 				r.checkSourceMaps(t, "source maps")

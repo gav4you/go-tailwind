@@ -1,6 +1,7 @@
 package notify
 
 import (
+	"os"
 	"path/filepath"
 	"slices"
 	"testing"
@@ -25,9 +26,11 @@ func TestFollowLimits(t *testing.T) {
 	}
 	for l.tells(100 * time.Millisecond) {
 	}
-	write(t, file, "two")
+	if err := os.Remove(file); err != nil {
+		t.Fatal(err)
+	}
 	if !l.tells(10 * time.Second) {
-		t.Error("nothing was told about a file that was to be a folder")
+		t.Error("nothing was told about a file that was to be a folder, and is gone")
 	}
 
 	l.full = true // the system had no more numbers, and may have some for others now

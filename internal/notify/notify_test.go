@@ -59,11 +59,13 @@ func testListener(t *testing.T, inTree bool) {
 		t.Fatal(err)
 	}
 	pages, page, other := filepath.Join(dir, "web", "pages"), filepath.Join(dir, "web", "pages", "a.html"), filepath.Join(far, "b.html")
+	logs := []string{filepath.Join(dir, "a.html"), filepath.Join(pages, "a.log"), filepath.Join(far, "b.log")}
 	if err := os.MkdirAll(pages, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	write(t, page, "one")
-	write(t, other, "one")
+	for _, path := range append(logs, page, other) {
+		write(t, path, "one")
+	}
 
 	l := listener(t)
 	defer l.Close()
@@ -94,6 +96,15 @@ func testListener(t *testing.T, inTree bool) {
 	}
 	follow(true)
 	follow(false)
+
+	for l.tells(100 * time.Millisecond) {
+	}
+	for _, path := range logs {
+		write(t, path, "two")
+	}
+	if l.tells(300 * time.Millisecond) {
+		t.Error("something was told about files that don't matter")
+	}
 
 	each("a file with another text", into(page, "two"))
 	each("the same in another folder", into(other, "two"))

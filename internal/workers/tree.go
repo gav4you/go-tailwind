@@ -28,7 +28,7 @@ type tree[T any] struct {
 	busy    int // how many goroutines have an item, and may find others
 	helpers int // how many there are besides the first
 
-	crash crash
+	crash firstCrash
 }
 
 func (t *tree[T]) work() {

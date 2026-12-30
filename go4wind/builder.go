@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/gav4you/go4wind/internal/crash"
 	"github.com/gav4you/go4wind/internal/filekind"
 	"github.com/gav4you/go4wind/internal/jsmodule"
 	"github.com/gav4you/go4wind/internal/lightningcss"
@@ -70,6 +71,8 @@ type Builder struct {
 	renewed bool               // the input CSS or the config was loaded since then
 
 	unsaved func(path string) (text string, ok bool) // the stylesheets that an editor has open, or nil
+	goesOn  bool                                     // for an editor: after a mistake in the stylesheet, without the part that has it
+	mistake error                                    // which a build would stop at then, or nil
 
 	stale     bool                // something changed since the last build
 	engine    engine              // for cfg and css, nil when either changed
@@ -765,13 +768,16 @@ func (b *Builder) changedSince(rev int) []string {
 	return out
 }
 
-// guard runs fn and returns a panic, which is how the Go ports refuse some
-// input, as an error.
+// guard runs fn and returns a panic as an error, see caught.
 func guard(fn func() error) (err error) {
-	defer func() {
-		if r := recover(); r != nil {
-			err = fmt.Errorf("go4wind: %v", r)
-		}
-	}()
+	defer caught(&err)
 	return fn()
+}
+
+// caught, deferred, makes an error of a panic. That is how the Go ports refuse some input, and a
+// mistake in them comes the same way.
+func caught(err *error) {
+	if r := recover(); r != nil {
+		*err = crash.Error(r)
+	}
 }

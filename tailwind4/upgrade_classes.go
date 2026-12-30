@@ -458,7 +458,7 @@ func oldValues() map[string]string {
 		return values
 	}
 	eachThemeValue(config.Theme, nil, func(keys []string, value any) {
-		if name, ok := variableName(keys); ok {
+		if name, ok := (fixes{}).variableName(keys); ok {
 			values["--"+name] = jsString(value)
 		}
 	})
@@ -600,8 +600,8 @@ func (u *Upgrader) rulesOf(v *variant) (rules []*node) {
 		return nil
 	}
 	nodes := []*node{n}
-	u.ds.substituteFunctions(&nodes)
-	u.ds.substituteVariants(&nodes)
+	u.ds.substituteFunctions(&nodes, nil)
+	u.ds.substituteVariants(&nodes, nil)
 	walk(&n.nodes, func(n *node, _ *visit[*node]) nodeAction {
 		if n.kind != declarationNode {
 			rules = append(rules, n)
@@ -653,7 +653,7 @@ func withVar(value string) string {
 	if strings.HasPrefix(value, " --") { // which kept it from getting one
 		return value[1:]
 	}
-	if !strings.HasPrefix(value, "--") || strings.Contains(value, "(") && parseValue(value)[0].kind == functionValue {
+	if !strings.HasPrefix(value, "--") || strings.Contains(value, "(") && (fixes{}).parseValue(value)[0].kind == functionValue {
 		return value
 	}
 	return "var(" + value + ")"

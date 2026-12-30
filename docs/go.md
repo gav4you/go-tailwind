@@ -115,6 +115,14 @@ It goes when the page fits. If something else is too wide as well, it says so, a
 
 A phone shows all of a page very small when its `<head>` lacks `<meta name="viewport" content="width=device-width, initial-scale=1">`. Then `md:flex` is on, and nobody can read the text. Such a page says that too, and [`go4wind check`](check.md) finds it in your templates.
 
+An iPhone makes the whole page larger when someone taps a field to write in whose text is smaller than 16 pixels, as with `text-sm`, and leaves it so. No other phone does that, and no browser on a computer, so it is easy to miss. The page says so when you tap such a field, on each phone, and also in Chrome on a computer while it acts as one:
+
+    On an iPhone the page gets larger when someone taps this field, and stays so, because its text has 14 pixels and not 16:
+
+    <input name="email" class="w-full border text-sm">
+
+    With "text-base md:text-sm" in place of "text-sm" it stays as it is.
+
 [`examples/webapp`](../examples/webapp) does both, with Tailwind 4. Try it with `go run . -dev` in that folder, then edit `templates/index.html` or `input.css`.
 
 Good to know:
@@ -127,6 +135,8 @@ Good to know:
 - With [air](https://github.com/air-verse/air), you don't need its proxy. Pages notice by themselves that the app was restarted.
 - The stylesheet is under `/styles/`, so write addresses in `url()` in full: `url(/images/logo.svg)`.
 - If your app sends a `Content-Security-Policy`, it has to allow `'self'` in `script-src`, `style-src` and `connect-src` for `go4winddev`. With nonces alone, the browser blocks the script that follows your edits. In production `style-src 'self'` is enough.
+- From version 1.2 on, `styles.ThemeSwitch = true` puts [a script for a light and a dark page](themes.md#a-switch-for-the-theme) into `styles.Tags()`. It remembers what somebody chose, and sets it before the page shows. A policy then needs `script-src 'self'` in production too.
+- If each customer of your app has a color, one stylesheet is enough. From version 1.2 on, [`go4windcolor.Shades`](themes.md#a-color-for-each-customer) makes the shades of a color while the app runs.
 
 ## Component libraries
 
@@ -356,7 +366,7 @@ Good to know:
 
 - A class goes when the ones after it set everything it sets, under the same variants. So `px-4 pl-8` stays as it is, and so does `p-2 hover:p-4`. The others keep their order.
 - Classes that aren't in the stylesheet stay. With Tailwind 4, so do your own classes that are no utilities, such as those in `@layer components`.
-- daisyUI's components replace each other, so `btn btn-primary btn-error` becomes `btn btn-error`. They replace no utilities.
+- daisyUI's components replace each other, so `btn btn-primary btn-error` becomes `btn btn-error`. They replace no utilities. With [`@import "go4wind/fixes.css";`](fixes.md) from version 1.2 on, your own classes in `@layer components` do the same, as with Tailwind 3.
 - When a class is missing in a page, `Explain` takes the same lists and tells which later classes replaced it.
 - It takes about 2 µs for a button with 25 classes.
 - Version 1.1 is the first that has it.

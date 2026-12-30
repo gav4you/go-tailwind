@@ -30,6 +30,15 @@ type utility struct {
 	compile compileFunc
 	types   []string // the types of arbitrary values that a plugin's utility takes
 	after   int      // how many patterns of utilities.leftOut were there before it
+
+	isOwn       bool // it takes values and is not Tailwind's, but the project's or a plugin's
+	isComponent bool // a plugin adds it as a component, see components
+}
+
+// contents are what is in the rule of a class name.
+type contents struct {
+	nodes       []*node
+	isComponent bool
 }
 
 // isFallback reports whether a utility only gets the values that no other one
@@ -37,6 +46,7 @@ type utility struct {
 func (u *utility) isFallback() bool { return len(u.types) > 1 && slices.Contains(u.types, "any") }
 
 type utilities struct {
+	fixes
 	theme  *theme
 	byName [2]map[string][]utility // by kind
 	names  []string                // of the functional ones, in the order in which they were added
@@ -55,7 +65,7 @@ var fixedUtilitiesCSS string
 // fixedUtilities are the utilities that always make the same declarations.
 var fixedUtilities = sync.OnceValue(func() map[string][]*node {
 	fixed := map[string][]*node{}
-	for _, n := range parseCSS(fixedUtilitiesCSS) {
+	for _, n := range (fixes{}).parseCSS(fixedUtilitiesCSS) {
 		fixed[n.selector[1:]] = n.nodes
 	}
 	return fixed
@@ -111,14 +121,14 @@ func (u *utilities) functionalNames() []string {
 
 // compile makes the contents of the rules of a candidate: one for each utility
 // of that name that knows the value.
-func (u *utilities) compile(c *candidate) [][]*node {
+func (u *utilities) compile(c *candidate) []contents {
 	if c.kind == arbitraryCandidate {
 		// The modifier of an arbitrary property is an opacity
-		value, ok := asColor(c.arbitrary, c.modifier, u.theme)
+		value, ok := u.theme.asColor(c.arbitrary, c.modifier)
 		if !ok {
 			return nil
 		}
-		return [][]*node{{decl(c.property, value)}}
+		return []contents{{nodes: []*node{decl(c.property, value)}}}
 	}
 
 	leftOut := 0
@@ -126,11 +136,11 @@ func (u *utilities) compile(c *candidate) [][]*node {
 		leftOut = u.leavesOut(c.name())
 	}
 	kind := functionalUtility
-	var rules [][]*node
+	var rules []contents
 	if c.kind == staticCandidate {
 		kind = staticUtility
 		if nodes, ok := fixedUtilities()[c.root]; ok && leftOut == 0 {
-			rules = append(rules, cloneNodes(nodes))
+			rules = append(rules, contents{nodes: cloneNodes(nodes)})
 		}
 	}
 	for _, fallback := range []bool{false, true} {
@@ -143,7 +153,7 @@ func (u *utilities) compile(c *candidate) [][]*node {
 				return rules
 			}
 			if nodes != nil {
-				rules = append(rules, nodes)
+				rules = append(rules, contents{nodes, u.isComponent})
 			}
 		}
 		if len(rules) > 0 {
@@ -211,12 +221,27 @@ type description struct {
 // functional registers a utility with a value.
 func (u *utilities) functional(name string, d description) {
 	if d.negative {
-		u.typed("-"+name, func(c *candidate) []*node { return d.compile(u.theme, c, true) })
+		u.typed("-"+name, func(c *candidate) []*node { return d.compile(u, c, true) })
 	}
-	u.typed(name, func(c *candidate) []*node { return d.compile(u.theme, c, false) })
+	u.typed(name, func(c *candidate) []*node { return d.compile(u, c, false) })
 }
 
-func (d *description) compile(t *theme, c *candidate, negative bool) []*node {
+// functionalLater registers a utility with a value whose description has values of the
+// theme in it. Tailwind reads these before a config can change them, so without the
+// corrections it can't: #20825.
+func (u *utilities) functionalLater(name string, describe func() description) {
+	if !u.corrected {
+		u.functional(name, describe())
+		return
+	}
+	u.typed(name, func(c *candidate) []*node {
+		d := describe()
+		return d.compile(u, c, false)
+	})
+}
+
+func (d *description) compile(u *utilities, c *candidate, negative bool) []*node {
+	t := u.theme
 	var value string
 	var ok bool
 	switch v := c.value; {
@@ -239,7 +264,11 @@ func (d *description) compile(t *theme, c *candidate, negative bool) []*node {
 		if v.fraction != "" {
 			name = v.fraction
 		}
-		value, ok = t.resolve(name, d.keys...)
+		keys := d.keys
+		if u.corrected && d.hasOwnMeaning(u, c, negative) {
+			keys = slices.DeleteFunc(slices.Clone(keys), func(key string) bool { return key == "--spacing" })
+		}
+		value, ok = t.resolve(name, keys...)
 
 		// Only a fraction uses the modifier. `w-4/foo` is not `w-4`.
 		if ok && c.modifier != nil && v.fraction == "" {
@@ -279,6 +308,18 @@ func (d *description) compile(t *theme, c *candidate, negative bool) []*node {
 		value = addWhitespaceAroundMathOperators("calc(" + value + " * -1)")
 	}
 	return d.handle(value)
+}
+
+// hasOwnMeaning reports whether a name such as `none` in `leading-none` stands for a value by
+// itself. A key such as `--spacing-none` is there for many utilities and doesn't mean this one,
+// but takes the place of its value in Tailwind: #20394, which corrects it for `leading-none`.
+// The same goes for `max-w-none` and `w-full`. `px` is a part of the spacing scale.
+func (d *description) hasOwnMeaning(u *utilities, c *candidate, negative bool) bool {
+	name := c.value.value
+	if c.value.fraction != "" || c.modifier != nil || name == "px" {
+		return false
+	}
+	return !negative && d.named[name] != nil || u.has(c.root+"-"+name, staticUtility)
 }
 
 // spacing registers a utility whose bare values are multiples of `--spacing`.
@@ -328,7 +369,7 @@ func (u *utilities) color(name string, keys keys, handle handle) {
 		}
 		value, ok := "", false
 		if c.value.arbitrary {
-			value, ok = asColor(c.value.value, c.modifier, u.theme)
+			value, ok = u.theme.asColor(c.value.value, c.modifier)
 		} else {
 			value, ok = u.themeColor(c, keys...)
 		}
@@ -382,8 +423,8 @@ func property(name string, options ...string) *node {
 }
 
 // withAlpha gives a color an opacity.
-func withAlpha(color, alpha string) string {
-	alpha = percentage(alpha)
+func (f fixes) withAlpha(color, alpha string) string {
+	alpha = f.alpha(alpha)
 	if alpha == "100%" {
 		return color
 	}
@@ -391,35 +432,44 @@ func withAlpha(color, alpha string) string {
 }
 
 // replaceAlpha replaces the opacity of a color.
-func replaceAlpha(color, alpha string) string {
-	return "oklab(from " + color + " l a b / " + percentage(alpha) + ")"
+func (f fixes) replaceAlpha(color, alpha string) string {
+	return "oklab(from " + color + " l a b / " + f.alpha(alpha) + ")"
 }
 
-// percentage converts a number to a percentage: `0.5` to `50%`. Other values,
-// such as `var(--x)`, stay as they are.
-func percentage(alpha string) string {
+// alpha converts a number to a percentage: `0.5` to `50%`. Other values, such
+// as `var(--x)`, stay as they are.
+func (f fixes) alpha(alpha string) string {
 	if n := toNumber(alpha); n == n {
-		return numberString(n*100) + "%"
+		return f.percentage(n)
 	}
 	return alpha
 }
 
 // asColor applies a modifier, which is an opacity, to a color. It returns false
 // when the modifier is not a valid opacity.
-func asColor(color string, m *modifier, t *theme) (string, bool) {
+func (t *theme) asColor(color string, m *modifier) (string, bool) {
 	if m == nil {
 		return color, true
 	}
+	if t.corrected && isWideKeyword(color) {
+		return "", false // `inherit` can't be in a color-mix(): #20784
+	}
 	if m.arbitrary {
-		return withAlpha(color, m.value), true
+		return t.withAlpha(color, m.value), true
 	}
 	if alpha, _ := t.resolve(m.value, "--opacity"); alpha != "" {
-		return withAlpha(color, alpha), true
+		return t.withAlpha(color, alpha), true
 	}
-	if !isValidOpacityValue(m.value) {
+	if !t.isOpacity(m.value) {
 		return "", false
 	}
-	return withAlpha(color, m.value+"%"), true
+	return t.withAlpha(color, m.value+"%"), true
+}
+
+// isOpacity reports whether a modifier is an opacity such as 50. Browsers drop a color-mix()
+// with more than 100%: #20609.
+func (f fixes) isOpacity(value string) bool {
+	return isValidOpacityValue(value) && !(f.corrected && toNumber(value) > 100)
 }
 
 // themeColor finds the color that a class name names, with its opacity.
@@ -436,15 +486,14 @@ func (u *utilities) themeColor(c *candidate, keys ...string) (string, bool) {
 	if color == "" {
 		return "", false
 	}
-	color, ok := asColor(color, c.modifier, u.theme)
-	return color, ok
+	return u.theme.asColor(color, c.modifier)
 }
 
 // typeOf is the data type of an arbitrary value: the one it is marked with, as
 // in `bg-[length:var(--x)]`, or the first of the types that it looks like.
-func (v *candidateValue) typeOf(types ...string) string {
+func (v *candidateValue) typeOf(f fixes, types ...string) string {
 	if v.dataType != "" {
 		return v.dataType
 	}
-	return inferDataType(v.value, types...)
+	return f.inferDataType(v.value, types...)
 }

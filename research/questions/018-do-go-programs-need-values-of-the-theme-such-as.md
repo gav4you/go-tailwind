@@ -9,9 +9,9 @@ from: Q1: Tailwind discussion 14764, 55 votes
 opened: 2026-12-24
 closed: 2026-12-24
 because: answered
-decision: wait
-outcome: Some do. 6% of the public projects have three or more of Tailwind's colours as numbers in Go files. They change so rarely that copying them works, and nobody in Go asks for more.
-reopen: Somebody asks for it. The engine has the values, so it is a function of a few lines.
+decision: build
+outcome: Some do. 6% of the public projects have three or more of Tailwind's colours as numbers in Go files. They change so rarely that copying them works, and nobody in Go asks for more. Since 27 December 2026 go4wind is to have more than Tailwind, so there is a command that writes them into a file, go4wind theme -o.
+reopen: A project needs them in another form.
 ---
 
 ## Measured

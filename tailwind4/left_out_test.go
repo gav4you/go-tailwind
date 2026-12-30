@@ -20,6 +20,11 @@ func leaving(patterns string) string {
 }
 
 func TestLeftOut(t *testing.T) {
+	testLeftOut(t, themeInput)
+	testLeftOut(t, themeInput+forFixes) // corrected mistakes of Tailwind change nothing about it
+}
+
+func testLeftOut(t *testing.T, input string) {
 	for _, test := range []struct {
 		css       string
 		out, stay string
@@ -55,7 +60,7 @@ func TestLeftOut(t *testing.T) {
 		{`@plugin "@tailwindcss/typography";` + leaving("prose-lg prose-invert"), "prose-lg prose-invert md:prose-lg", "prose prose-xl"},
 		{leaving("btn btn-*") + `@plugin "daisyui";`, "btn btn-primary", "card badge"},
 	} {
-		c := compiled(t, themeInput+test.css)
+		c := compiled(t, input+test.css)
 		out, stay := strings.Fields(test.out), strings.Fields(test.stay)
 		list := c.ClassList()
 		for _, class := range out {
@@ -86,7 +91,7 @@ func TestLeftOut(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if want, _ := compiled(t, themeInput+test.css).Build(stay); got != want {
+		if want, _ := compiled(t, input+test.css).Build(stay); got != want {
 			t.Errorf("%s\n%s", test.css, difference(got, want))
 		}
 	}

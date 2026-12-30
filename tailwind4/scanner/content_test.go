@@ -31,6 +31,20 @@ func TestContent(t *testing.T) {
 	}
 }
 
+// TestVariablesInCapitals: a variable is also read by `VAR(--x)`. That is said in another way
+// than by its name alone, because Tailwind doesn't see it, and Extract is what Tailwind finds.
+func TestVariablesInCapitals(t *testing.T) {
+	const css = "a { b: VAR(--a) Var( --b) var(--c), vAr(--d-e, --f) xvar(--g) VAR--h }"
+	c := NewContent()
+	c.Set("a.css", []byte(css), "css")
+	if got, want := slices.Sorted(slices.Values(c.Names())), []string{"--c", "--g", "VAR(--a)", "vAr(--d-e)"}; !slices.Equal(got, want) {
+		t.Errorf("got %q, want %q", got, want)
+	}
+	if got, want := Extract([]byte(css), "css"), []string{"--c", "--g"}; !slices.Equal(got, want) {
+		t.Errorf("as Tailwind: got %q, want %q", got, want)
+	}
+}
+
 // TestPlainName compares the short way for plain names with variant and
 // utility, for all texts of up to five characters that matter to them.
 func TestPlainName(t *testing.T) {

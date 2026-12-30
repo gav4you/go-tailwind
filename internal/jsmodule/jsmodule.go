@@ -28,6 +28,31 @@ import (
 // ReadFile reads a file by its absolute path.
 type ReadFile func(path string) ([]byte, error)
 
+// A Finder finds modules. It remembers the files that it has read, those that are not there, and
+// where links lead to, because the modules of a package ask for the same ones again and again.
+// It is not for several goroutines at a time.
+type Finder struct {
+	Read        ReadFile
+	files       map[string]readFile
+	packages    map[string]*packageJSON // by their folders, nil for one that has none
+	real, shown map[string]string       // see RealPath and RelPath
+}
+
+// New returns a Finder that reads with this function.
+func New(read ReadFile) *Finder {
+	return &Finder{read, map[string]readFile{}, map[string]*packageJSON{}, map[string]string{}, map[string]string{}}
+}
+
+// readFile is what a Finder knows of a file.
+type readFile struct {
+	text   []byte // nil if there is no such file
+	isLong bool   // there is one, but its text is too long to keep
+}
+
+// Forget is for the time after a config or a plugin has loaded: what a function in it asks for
+// later is as the files are then, and the memory is free for something else.
+func (r *Finder) Forget() { *r = *New(r.Read) }
+
 // endless is after how much FromDisk gives up on what is no regular file.
 const endless = 64 << 20
 
@@ -192,18 +217,18 @@ var (
 
 // Require returns the file that require(name) means for Node itself in a file of
 // the directory dir, and its content, like Find.
-func (r ReadFile) Require(dir, name string) (string, []byte) {
+func (r *Finder) Require(dir, name string) (string, []byte) {
 	return r.find(dir, name, forRequire)
 }
 
 // RequireOlder is Require for the versions of Node before 20.19 and 22.10, with which
 // Tailwind 3 is compared. They don't know the condition "module-sync".
-func (r ReadFile) RequireOlder(dir, name string) (string, []byte) {
+func (r *Finder) RequireOlder(dir, name string) (string, []byte) {
 	return r.find(dir, name, forOlder)
 }
 
 // Import does the same for an import statement.
-func (r ReadFile) Import(dir, name string) (string, []byte) {
+func (r *Finder) Import(dir, name string) (string, []byte) {
 	if u, err := url.Parse(name); err == nil && IsLocal(name) {
 		name = u.Path
 	}
@@ -212,7 +237,10 @@ func (r ReadFile) Import(dir, name string) (string, []byte) {
 
 // DependsOnNode reports whether versions of Node find different files. From 22.10 on it
 // knows the condition "module-sync" for the "exports" of a package.
-func (r ReadFile) DependsOnNode(dir, name string, isRequire bool) bool {
+func (r *Finder) DependsOnNode(dir, name string, isRequire bool) bool {
+	if IsLocal(name) {
+		return false
+	}
 	how := forImport
 	if isRequire {
 		how = forRequire
@@ -223,19 +251,19 @@ func (r ReadFile) DependsOnNode(dir, name string, isRequire bool) bool {
 	return file != older
 }
 
-func (r ReadFile) find(dir, name string, how rules) (string, []byte) {
+func (r *Finder) find(dir, name string, how rules) (string, []byte) {
 	f, b := r.resolve(dir, name, how)
 	if b == nil {
 		return "", nil
 	}
-	return RealPath(f), b
+	return r.realPath(f), b
 }
 
 // Find returns the file that name means for the loader of Tailwind 3 in a file of
 // the directory dir, and its content. The content is nil when there is no such
 // file. A package that is only for import statements counts too, which that loader
 // does not find.
-func (r ReadFile) Find(dir, name string) (string, []byte) {
+func (r *Finder) Find(dir, name string) (string, []byte) {
 	names := []string{name}
 	for _, ext := range []string{".mjs", ".cjs", ".ts", ".mts", ".cts"} { // added by the loader
 		names = append(names, name+ext, name+"/index"+ext)
@@ -251,7 +279,7 @@ func (r ReadFile) Find(dir, name string) (string, []byte) {
 
 // Find4 is Find for the loader of Tailwind 4. In a package with files for both,
 // an import statement prefers the ES module, and require() the other one.
-func (r ReadFile) Find4(dir, name string, isImport bool) (string, []byte) {
+func (r *Finder) Find4(dir, name string, isImport bool) (string, []byte) {
 	names := []string{name}
 	for _, folder := range []string{"", "/index"} {
 		for _, ext := range []string{".js", ".mjs", ".cjs", ".ts", ".tsx", ".mts", ".cts"} {
@@ -274,7 +302,7 @@ func (r ReadFile) Find4(dir, name string, isImport bool) (string, []byte) {
 	return r.findAny(dir, names, forRequire)
 }
 
-func (r ReadFile) findAny(dir string, names []string, how rules) (string, []byte) {
+func (r *Finder) findAny(dir string, names []string, how rules) (string, []byte) {
 	for _, n := range names {
 		if f, b := r.find(dir, n, how); b != nil {
 			return f, b
@@ -294,6 +322,18 @@ func RealPath(p string) string {
 	return p
 }
 
+// realPath is RealPath, and looks at each path only once.
+func (r *Finder) realPath(p string) string { return once(r.real, p, RealPath) }
+
+func once(known map[string]string, p string, find func(string) string) string {
+	found, ok := known[p]
+	if !ok {
+		found = find(p)
+		known[p] = found
+	}
+	return found
+}
+
 // RelPath shortens a path for messages when it is below the working directory.
 func RelPath(p string) string {
 	wd, err := os.Getwd()
@@ -308,9 +348,12 @@ func RelPath(p string) string {
 	return p
 }
 
+// RelPath is RelPath, and looks at each path only once.
+func (r *Finder) RelPath(p string) string { return once(r.shown, p, RelPath) }
+
 // resolve is Node's require.resolve(). The names of the steps below are those
 // in its documentation.
-func (r ReadFile) resolve(dir, name string, how rules) (string, []byte) {
+func (r *Finder) resolve(dir, name string, how rules) (string, []byte) {
 	if IsLocal(name) {
 		p := From(dir, name)
 		if how.exact {
@@ -354,7 +397,7 @@ func (r ReadFile) resolve(dir, name string, how rules) (string, []byte) {
 }
 
 // places are the folders where a package can be for the files in dir, the nearest one first.
-func (r ReadFile) places(dir, pkg string) iter.Seq[string] {
+func (r *Finder) places(dir, pkg string) iter.Seq[string] {
 	return func(yield func(string) bool) {
 		for up := dir; ; up = filepath.Dir(up) {
 			if filepath.Base(up) != "node_modules" && !yield(filepath.Join(up, "node_modules", filepath.FromSlash(pkg))) {
@@ -364,7 +407,7 @@ func (r ReadFile) places(dir, pkg string) iter.Seq[string] {
 				break
 			}
 		}
-		if folder := r.FromYarn(dir, pkg); folder != "" {
+		if folder := ReadFile(r.lookFor).FromYarn(dir, pkg); folder != "" {
 			yield(folder)
 		}
 	}
@@ -385,7 +428,7 @@ func packageOf(name string) (pkg, sub string) {
 }
 
 // HasPackage reports whether the package of a module is installed for the files in dir.
-func (r ReadFile) HasPackage(dir, name string) bool {
+func (r *Finder) HasPackage(dir, name string) bool {
 	pkg, _ := packageOf(name)
 	_, p := r.folder(dir, pkg)
 	return pkg != "" && p != nil
@@ -396,7 +439,7 @@ var baseStyles = []string{"tailwindcss/lib/css/preflight.css", "tailwindcss/src/
 
 // IsBaseStyles reports whether a path is that of this file, in a project that does not
 // have the package. Configs read the file to change the styles, and go4wind has it.
-func (r ReadFile) IsBaseStyles(path string) bool {
+func (r *Finder) IsBaseStyles(path string) bool {
 	const folder = "/node_modules/"
 	p := filepath.ToSlash(path)
 	i := strings.LastIndex(p, folder)
@@ -404,21 +447,44 @@ func (r ReadFile) IsBaseStyles(path string) bool {
 }
 
 // BaseStyles returns such a path for require.resolve(name) in a file of the folder dir.
-func (r ReadFile) BaseStyles(dir, name string) (path string, ok bool) {
+func (r *Finder) BaseStyles(dir, name string) (path string, ok bool) {
 	path = filepath.Join(dir, "node_modules", filepath.FromSlash(name))
 	return path, slices.Contains(baseStyles, name) && r.IsBaseStyles(path)
 }
 
-func (r ReadFile) read(p string) []byte {
-	if b, err := r(p); err == nil {
-		return append([]byte{}, b...) // not nil, even when empty
+// maxKept is the length from which on a Finder does not keep the text of a file.
+const maxKept = 1 << 20
+
+// read returns the text of a file, or nil if there is none.
+func (r *Finder) read(p string) []byte {
+	if f, ok := r.files[p]; ok && !f.isLong {
+		return f.text
 	}
-	return nil
+	b, err := r.Read(p)
+	switch {
+	case err != nil:
+		b = nil
+	case b == nil:
+		b = []byte{}
+	case len(b) >= maxKept:
+		r.files[p] = readFile{isLong: true}
+		return b
+	}
+	r.files[p] = readFile{text: b}
+	return b
+}
+
+// lookFor is for [ReadFile.FromYarn], which only wants to know whether a file is there.
+func (r *Finder) lookFor(p string) ([]byte, error) {
+	if !r.files[p].isLong && r.read(p) == nil {
+		return nil, fs.ErrNotExist
+	}
+	return nil, nil
 }
 
 // fileOrDirectory is LOAD_AS_FILE and LOAD_AS_DIRECTORY. name is what was
 // imported: one that ends in a slash can't be a file.
-func (r ReadFile) fileOrDirectory(p, name string) (string, []byte) {
+func (r *Finder) fileOrDirectory(p, name string) (string, []byte) {
 	switch name[strings.LastIndex(name, "/")+1:] {
 	case "", ".", "..":
 	default:
@@ -441,7 +507,7 @@ func (r ReadFile) fileOrDirectory(p, name string) (string, []byte) {
 }
 
 // file is LOAD_AS_FILE.
-func (r ReadFile) file(p string) (string, []byte) {
+func (r *Finder) file(p string) (string, []byte) {
 	for _, ext := range []string{"", ".js", ".json"} {
 		if b := r.read(p + ext); b != nil {
 			return p + ext, b
@@ -451,7 +517,7 @@ func (r ReadFile) file(p string) (string, []byte) {
 }
 
 // index is LOAD_INDEX.
-func (r ReadFile) index(dir string) (string, []byte) {
+func (r *Finder) index(dir string) (string, []byte) {
 	for _, name := range []string{"index.js", "index.json"} {
 		if b := r.read(filepath.Join(dir, name)); b != nil {
 			return filepath.Join(dir, name), b
@@ -463,7 +529,7 @@ func (r ReadFile) index(dir string) (string, []byte) {
 // Version returns the version of the package that the files of the directory dir
 // find in node_modules for a module. If it is not installed, it returns what the
 // nearest package.json asks for, such as "^4.12.0", or "".
-func (r ReadFile) Version(dir, name string) string {
+func (r *Finder) Version(dir, name string) string {
 	if v, ok := r.Installed(dir, name); ok {
 		return v
 	}
@@ -484,7 +550,7 @@ func (r ReadFile) Version(dir, name string) string {
 }
 
 // Installed returns the version of that package. ok is false if it is not installed.
-func (r ReadFile) Installed(dir, name string) (version string, ok bool) {
+func (r *Finder) Installed(dir, name string) (version string, ok bool) {
 	pkg, _ := packageOf(name)
 	_, p := r.folder(dir, pkg)
 	if p == nil {
@@ -495,16 +561,16 @@ func (r ReadFile) Installed(dir, name string) (version string, ok bool) {
 }
 
 // Folder is where that package is, links followed, or "" if it is not installed.
-func (r ReadFile) Folder(dir, name string) string {
+func (r *Finder) Folder(dir, name string) string {
 	pkg, _ := packageOf(name)
 	folder, p := r.folder(dir, pkg)
 	if p == nil {
 		return ""
 	}
-	return RealPath(folder)
+	return r.realPath(folder)
 }
 
-func (r ReadFile) folder(dir, pkg string) (string, *packageJSON) {
+func (r *Finder) folder(dir, pkg string) (string, *packageJSON) {
 	for folder := range r.places(dir, pkg) {
 		if p := r.packageJSON(folder); p != nil {
 			return folder, p
@@ -517,7 +583,7 @@ func (r ReadFile) folder(dir, pkg string) (string, *packageJSON) {
 // from another major version than the one given. That is so in a package that
 // needs the other one and brings it along: the modules that are built in are not
 // for it.
-func (r ReadFile) HasOtherTailwind(file, name, major string) bool {
+func (r *Finder) HasOtherTailwind(file, name, major string) bool {
 	if name != "tailwindcss" && !strings.HasPrefix(name, "tailwindcss/") ||
 		!strings.Contains(filepath.ToSlash(file), "/node_modules/") {
 		return false
@@ -565,6 +631,11 @@ var moduleSyntax = words{
 	{"export", afterStatement, lazyregexp.New(`^export\b\s*(?:[*{]|default|class|type|function|const|var|let|async function)`)},
 }
 
+// IsTypeScript reports whether a file is in TypeScript.
+func IsTypeScript(file string) bool {
+	return slices.Contains([]string{".ts", ".mts", ".cts"}, filepath.Ext(file))
+}
+
 // HasModuleSyntax reports whether a file looks like an ES module to the loader of
 // Tailwind 3.
 func HasModuleSyntax(src []byte) bool { return moduleSyntax.isIn(src) }
@@ -582,9 +653,23 @@ var saysES = words{
 // does not if the file only gets that export when it runs, such as one that esbuild has made.
 func SaysES(src []byte) bool { return saysES.isIn(src) }
 
+// passesOn is where Node finds that a CommonJS file has the exports of another one.
+var passesOn = words{
+	{"module.exports", afterOther, lazyregexp.New(`^module\.exports\s*=\s*require\b`)},
+	{"__export", afterAll, lazyregexp.New(`^__export(?:Star)?\(\s*require\b`)},
+	{"...", afterAll, lazyregexp.New(`^\.\.\.\s*require\b`)},
+	{"Object.keys", afterOther, lazyregexp.New(`^Object\.keys\(`)}, // as Babel writes it
+}
+
+// LacksExport reports whether it is certain that Node finds no export with this name in the
+// text of a CommonJS file.
+func LacksExport(src []byte, name string) bool {
+	return !bytes.Contains(src, []byte(name)) && !passesOn.isIn(src)
+}
+
 // IsForNode reports whether the loader of Tailwind 3 lets Node run a file, and
 // compiles it only if that fails.
-func (r ReadFile) IsForNode(file string, src []byte) bool {
+func (r *Finder) IsForNode(file string, src []byte) bool {
 	switch filepath.Ext(file) {
 	case ".cjs", ".json":
 		return true
@@ -596,7 +681,7 @@ func (r ReadFile) IsForNode(file string, src []byte) bool {
 
 // PackageType is the "type" in the nearest package.json: "module" when files with the
 // extension .js are ES modules.
-func (r ReadFile) PackageType(file string) string {
+func (r *Finder) PackageType(file string) string {
 	for dir := filepath.Dir(file); ; dir = filepath.Dir(dir) {
 		if p := r.packageJSON(dir); p != nil {
 			s, _ := p.Type.(string)
@@ -615,18 +700,20 @@ type packageJSON struct {
 	Exports, Imports              value
 }
 
-func (r ReadFile) packageJSON(dir string) *packageJSON {
-	b := r.read(filepath.Join(dir, "package.json"))
-	if b == nil {
-		return nil
+func (r *Finder) packageJSON(dir string) *packageJSON {
+	p, ok := r.packages[dir]
+	if !ok {
+		if b := r.read(filepath.Join(dir, "package.json")); b != nil {
+			p = &packageJSON{}
+			_ = json.Unmarshal(b, p)
+		}
+		r.packages[dir] = p
 	}
-	p := &packageJSON{}
-	_ = json.Unmarshal(b, p)
 	return p
 }
 
 // scope finds the package that a directory is in.
-func (r ReadFile) scope(dir string) (string, *packageJSON) {
+func (r *Finder) scope(dir string) (string, *packageJSON) {
 	for ; filepath.Base(dir) != "node_modules"; dir = filepath.Dir(dir) {
 		if p := r.packageJSON(dir); p != nil {
 			return dir, p
@@ -639,7 +726,7 @@ func (r ReadFile) scope(dir string) (string, *packageJSON) {
 }
 
 // export is LOAD_PACKAGE_EXPORTS.
-func (r ReadFile) export(root string, p *packageJSON, sub string, how rules) (string, []byte) {
+func (r *Finder) export(root string, p *packageJSON, sub string, how rules) (string, []byte) {
 	target := how.packageExport(p.Exports, sub)
 	if target == "" {
 		return "", nil

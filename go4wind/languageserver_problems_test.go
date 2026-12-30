@@ -248,6 +248,7 @@ func TestEditorProblemsInPages(t *testing.T) {
 <a class="outline-none" href="/">Home</a>
 <div><div class="overflow-hidden rounded-lg"><h2 class="sticky top-0">Name</h2></div></div>
 <p class="w-[500] h-[100vh-4rem]"></p>
+<div class="bg-gray-900 text-white"><select class="rounded-md bg-white/5"><option>1</option></select></div>
 `, `{}`)
 	c.openFile("views/a.html")
 	c.shows("views/a.html", `
@@ -258,6 +259,7 @@ func TestEditorProblemsInPages(t *testing.T) {
 5:6-10 neverSticks: "sticky" in line 5 never sticks, because "overflow-hidden" keeps it to this <div>, which never scrolls; write "overflow-clip" in its place
 6:11-18 invalidValue: "w-[500]" has a value that browsers ignore, because 500 has no unit; did you mean "w-[500px]"?
 6:19-33 invalidValue: "h-[100vh-4rem]" has a value that browsers ignore, because they only calculate in calc(); did you mean "h-[calc(100vh-4rem)]"?
+7:37-44 noColorScheme: the list of this <select> has light text on white in Chrome and Edge on Windows and Linux, because its options have no dark background; give it the class "*:bg-gray-800"
 `)
 }
 
@@ -359,6 +361,103 @@ module.exports = {content: ['./views/*.html'], theme: {extend: {colors: {brand: 
 1:11-21 unknownClass: unknown class "text-brand": the theme has no color "brand"
 1:22-25 cssConflict: "p-4" has no effect next to "p-6", which comes later in Tailwind's CSS
 `)
+}
+
+// TestEditorGoesOn: with a mistake in one rule of a stylesheet, all else that it defines counts.
+func TestEditorGoesOn(t *testing.T) {
+	t.Parallel()
+	const flexx = "invalidApply: can't apply the unknown class \"flexx\"; did you mean \"flex\"?"
+	for name, tt := range map[string]struct{ files, sheet, inSheet, page, inPage string }{
+		"Tailwind 4": {
+			"\n-- app.css --\n@import \"tailwindcss\";\n",
+			`@import "tailwindcss";
+@theme { --color-navy: navy; --spacing-bay: 9px; }
+@utility tab { @apply flexx; }
+@utility box { color: theme(colors.none); top: 0; }
+@utility row-* { @apply p-bay flexx; width: --value(integer); }
+.btn { @variant nope { @apply p-bay; } }
+`,
+			"3:23-28 " + flexx + `
+4:29-40 invalidConfigPath: the theme has no "colors.none"
+5:31-36 ` + flexx + `
+6:17-21 invalidVariant: unknown variant "nope"
+`,
+			`<p class="hover:tab hover:box row-2 hover:btn text-navy text-navyy m-bay">`,
+			`1:37-46 unknownClass: "hover:btn" does nothing, because "btn" is not a @utility
+1:57-67 unknownClass: unknown class "text-navyy"; did you mean "text-navy"?
+`,
+		},
+		"Tailwind 3": {
+			"\n-- tailwind.config.js --\nmodule.exports = {content: ['./page.html'], theme: {extend: {colors: {navy: 'navy'}}}}\n-- app.css --\n@tailwind utilities;\n",
+			`@tailwind components;
+@tailwind utilities;
+@layer components { .tab { @apply flexx; } .box { color: theme('colors.none'); top: 0; } }
+@layer utilities { @screen nope { .row { @apply p-4 flexx; } } }
+.btn { top: 0; }
+`,
+			"3:35-40 " + flexx + `
+3:65-76 invalidConfigPath: the theme has no "colors.none"
+4:28-32 invalidScreen: the theme has no screen "nope"
+4:53-58 ` + flexx + `
+`,
+			`<p class="hover:tab hover:box hover:row btn text-navy text-navyy">`,
+			`1:55-65 unknownClass: unknown class "text-navyy"; did you mean "text-navy"?
+`,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			c := editor(t, "\n-- package.json --\n{}\n-- page.html --\n"+tt.page+tt.files, `{}`)
+			c.save("app.css", tt.sheet, false)
+			c.openFile("page.html")
+			c.shows("page.html", "\n"+tt.inPage)
+			c.openFile("app.css")
+			c.shows("app.css", "\n"+tt.inSheet)
+		})
+	}
+}
+
+// TestEditorTypedTheme: what somebody adds to a stylesheet counts in it before it is saved, and in
+// others that are open.
+func TestEditorTypedTheme(t *testing.T) {
+	t.Parallel()
+	const page = `<p class="hover:tab text-navy"></p>`
+	c := editor(t, `
+-- package.json --
+{}
+-- app.css --
+@import "tailwindcss";
+@import "./more.css";
+-- more.css --
+.a { top: 0; }
+-- page.html --
+`+page, `{}`)
+	c.openFile("page.html")
+	c.shows("page.html", `
+1:11-20 unknownClass: unknown class "hover:tab"
+`)
+	c.openFile("app.css")
+	c.shows("app.css", "")
+	c.openFile("more.css")
+	c.shows("more.css", "")
+	const text = `@import "tailwindcss";
+@import "./more.css";
+@theme { --color-navy: navy; }
+@utility tab { color: theme(colors.navy); @apply text-navy text-navyy; }
+.b { color: theme(colors.navyy); @apply tab hover:tabb; }
+`
+	c.write("app.css", text)
+	c.shows("app.css", `
+4:60-70 invalidApply: can't apply the unknown class "text-navyy"; did you mean "text-navy"?
+5:19-31 invalidConfigPath: the theme has no "colors.navyy"; did you mean "--color-navy"?
+5:45-55 invalidApply: can't apply the unknown class "hover:tabb"; did you mean "hover:tab"?
+`)
+	c.write("more.css", ".a { @apply tab text-navy text-navyy; }\n")
+	c.shows("more.css", `
+1:27-37 invalidApply: can't apply the unknown class "text-navyy"; did you mean "text-navy"?
+`)
+	c.save("app.css", text, true)
+	c.shows("page.html", "")
 }
 
 func TestFinderKeepsProjects(t *testing.T) {

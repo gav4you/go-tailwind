@@ -4,6 +4,8 @@ import (
 	"runtime"
 	"sync"
 	"sync/atomic"
+
+	"github.com/gav4you/go4wind/internal/crash"
 )
 
 // Each calls fn with each number below n, on as many goroutines as there are processors to
@@ -16,7 +18,7 @@ type Shared struct {
 	fn    func(i int)
 	next  atomic.Int64
 	busy  sync.WaitGroup
-	crash crash
+	crash firstCrash
 }
 
 // Begin begins to call fn with each number below n, on that many goroutines.
@@ -46,18 +48,19 @@ func (w *Shared) Join() {
 	w.crash.goOn()
 }
 
-// crash is the first panic of several goroutines. A program can only catch what panics on its
+// firstCrash is the first panic of several goroutines. A program can only catch what panics on its
 // own goroutine, and anywhere else that ends it. So a panic goes on where the work was given out.
-type crash struct{ first atomic.Pointer[any] }
+type firstCrash struct{ first atomic.Pointer[any] }
 
 // catch is for a defer statement.
-func (c *crash) catch() {
+func (c *firstCrash) catch() {
 	if r := recover(); r != nil {
+		r = crash.Keep(r)
 		c.first.CompareAndSwap(nil, &r)
 	}
 }
 
-func (c *crash) goOn() {
+func (c *firstCrash) goOn() {
 	if r := c.first.Load(); r != nil {
 		panic(*r)
 	}

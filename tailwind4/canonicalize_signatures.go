@@ -255,12 +255,12 @@ func (z *Canonicalizer) normalizeValue(value string) normalValue {
 		slices.SortFunc(inlined, compareUnits)
 		v.inlined = strings.Join(inlined, " ")
 	}
-	ast := parseValue(v.value)
-	folded := foldValue(&ast, z.options.Rem, true)
+	ast := z.parseValue(v.value)
+	folded := z.foldValue(&ast, z.options.Rem, true)
 	if orderOperands(&ast) || folded {
 		v.value = valueToCSS(ast)
 	}
-	v.value = printArbitraryValue(v.value)
+	v.value = z.printArbitraryValue(v.value)
 	z.values[value] = v
 	return v
 }
@@ -268,9 +268,9 @@ func (z *Canonicalizer) normalizeValue(value string) normalValue {
 // inlineVariables is resolveVariablesInValue: it puts the values of the theme in the place
 // of its variables, so that `[color:var(--color-red-500)]` means the same as `text-red-500`
 // and as the color itself. A variable with a fallback is replaced only when that is the
-// value in the theme.
+// value in the theme. One with another value for a variant is not the same as any value.
 func (z *Canonicalizer) inlineVariables(value string, onInline func(variable string)) string {
-	ast := parseValue(value)
+	ast := z.parseValue(value)
 	changed := false
 	seen := map[string]bool{} // a variable can have itself in its value
 	walk(&ast, func(n *valueNode, _ *visit[*valueNode]) valueAction {
@@ -283,7 +283,7 @@ func (z *Canonicalizer) inlineVariables(value string, onInline func(variable str
 			return valueAction{}
 		}
 		value, ok := z.ds.resolveThemeValue(variable, themeInline)
-		if seen[variable] {
+		if seen[variable] || z.ds.theme.varies(variable) {
 			return valueAction{}
 		}
 		seen[variable] = true
@@ -292,14 +292,14 @@ func (z *Canonicalizer) inlineVariables(value string, onInline func(variable str
 		}
 		if len(n.nodes) == 1 {
 			changed = true
-			n.nodes = append(n.nodes, parseValue(","+value)...)
+			n.nodes = append(n.nodes, z.parseValue(","+value)...)
 		}
 		if len(n.nodes) < 3 || valueToCSS(n.nodes) != written+","+value {
 			return valueAction{}
 		}
 		changed = true
 		onInline(variable)
-		return valueAction{kind: walkReplace, nodes: parseValue(value)}
+		return valueAction{kind: walkReplace, nodes: z.parseValue(value)}
 	}, nil)
 	if changed {
 		return valueToCSS(ast)
@@ -353,12 +353,12 @@ func (z *Canonicalizer) variantSignature(name string) string {
 				return nodeAction{kind: walkReplace, nodes: n.nodes}
 			case atRuleNode:
 				// `64rem` is 1024px when the size of a `rem` is known
-				n.params = foldConstants(n.params, z.options.Rem)
+				n.params = z.foldConstants(n.params, z.options.Rem)
 				if strings.Contains(n.params, " ") {
 					n.params = trimParams(n.params, n.name != "@media" && n.name != "@container")
 				}
 			case ruleNode:
-				n.selector = minimalSelector(n.selector)
+				n.selector = z.minimalSelector(n.selector)
 			}
 			return nodeAction{}
 		}, nil)
@@ -369,9 +369,9 @@ func (z *Canonicalizer) variantSignature(name string) string {
 }
 
 // minimalSelector writes a selector without what it doesn't need.
-func minimalSelector(selector string) string {
-	ast := parseSelector(selector)
-	changed := false
+func (f fixes) minimalSelector(selector string) string {
+	ast := f.parseSelector(selector)
+	changed := f.corrected // for names in capital letters
 	walk(&ast, func(n *selectorNode, _ *visit[*selectorNode]) selectorAction {
 		replace := func(nodes ...*selectorNode) selectorAction {
 			changed = true

@@ -23,7 +23,7 @@ From [`data/upgrade-2026-12-24.md`](../data/upgrade-2026-12-24.md) (S90), Tailwi
 - **Seven renames are needed** for a page to look the same, first `outline-none` and `shadow-sm`. Three quarters of its 9,628 changes in templates are only another spelling.
 - **It misses one.** `bg-opacity-50` and its relatives have no rules in version 4. 15% of the projects use them, and they are still there after the upgrade, without a word.
 
-From [`data/upgrade-looks-2026-12-29.md`](../data/upgrade-looks-2026-12-29.md) (S428), after `go4wind upgrade` was there: 522 of 539 projects go through, 380 with Tailwind's own tool. Where both do, 295 of 330 look as before in every element, and 24 after Tailwind's.
+From [`data/upgrade-looks-2026-12-29.md`](../data/upgrade-looks-2026-12-29.md) (S452), after `go4wind upgrade` was there: 522 of 539 projects go through, 380 with Tailwind's own tool. Where both do, 295 of 330 look as before in every element, and 24 after Tailwind's.
 
 From the survey (S10), templ projects by the year of their last change:
 

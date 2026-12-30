@@ -93,6 +93,7 @@ The packages `tailwind4/` and `tailwind4/scanner/` are a Go port of the compiler
 | [daisyUI](https://github.com/saadeghi/daisyui) | 5.8.3 | Pouya Saadeghi | `daisyui.go`; `daisyui/*.json` (its styles and themes, exported by `reference/tailwind4/export-daisyui.mjs`) |
 | [tw-animate-css](https://github.com/Wombosvideo/tw-animate-css) | 1.5.0 | Wombosvideo (Luca Bosin) | `css/tw-animate-css/` (its stylesheets, unchanged, copied by `reference/tailwind4/export-packages.mjs`) |
 | [shadcn](https://github.com/shadcn-ui/ui) | 4.24.1 | shadcn | `css/shadcn/` (its stylesheet, unchanged, copied by `reference/tailwind4/export-packages.mjs`) |
+| [@tailwindcss/typography](https://github.com/tailwindlabs/tailwindcss-typography) | 0.5.20 | Tailwind Labs, Inc. | `css/go4wind/typography.css` (its classes, variants and look, in rules of another form) |
 | [postcss-import](https://github.com/postcss/postcss-import) | as adapted in tailwindcss 4.3.5 | Maxime Thirouin, Jason Campbell, Kevin Mårtensson | `parseImport` in `at_import.go` |
 | [Vite](https://github.com/vitejs/vite) | as adapted in tailwindcss 4.3.5 | VoidZero Inc. and Vite contributors | `urls.go` |
 | [enhanced-resolve](https://github.com/webpack/enhanced-resolve) | 5.27.3 | JS Foundation and other contributors | `resolve.go` |
@@ -104,6 +105,41 @@ The packages `tailwind4/` and `tailwind4/scanner/` are a Go port of the compiler
 Its other plugins are those in `tailwind/`, see above.
 
 `css/go4wind/extra.css` was written for go4wind. The names of its classes for the safe areas of a phone, such as `pb-safe-or-4`, are those of [tailwindcss-safe-area](https://github.com/mvllow/tailwindcss-safe-area) (MIT, mvllow), and `corner-*`, `content-visibility-*`, `interpolate-size-*`, `text-stable` and `standalone` are named as in open pull requests of tailwindcss. The CSS is not from there.
+
+The idea of [base styles for a part of the page](docs/config.md#base-styles-for-a-part-of-the-page) is from [tailwindcss-scoped-preflight](https://github.com/Roman86/tailwindcss-scoped-preflight) (MIT, Roman Kozodoi). No code of it is here.
+
+[The shades of a color](docs/themes.md#shades-of-a-color), `internal/shades`, were written for go4wind. The table in it has the colors of the theme of tailwindcss 4.3.5 (MIT, Tailwind Labs, Inc.), and the color space is [OKLCH](https://bottosson.github.io/posts/oklab/) by Björn Ottosson. That the difference of two numbers says whether a text can be read is the idea of the [magic number](https://designsystem.digital.gov/design-tokens/color/overview/) in the design system of the government of the United States, which is in the public domain. No code of it is here.
+
+[The switch for the theme](docs/themes.md#a-switch-for-the-theme), `internal/themeswitch/switch.js`, was written for go4wind. The attribute `data-set-theme` is the one of [theme-change](https://github.com/saadeghi/theme-change) (MIT, Pouya Saadeghi). That a script in the head sets the theme before the page shows, and that all tabs follow, is as in [next-themes](https://github.com/pacocoursey/next-themes) (MIT, Paco Coursey).
+
+Most of [the corrections](docs/fixes.md) behind `@import "go4wind/fixes.css"` are ported from pull requests of tailwindcss (MIT) that were open on 30 December 2026. They are in the files of the port, each with the number of its pull request, and `reference/tailwind4/fixes.patch` has them for Tailwind's own source. It also has six corrections for shorter class names that Tailwind has merged and not released. [The notes](tailwind4/NOTES.md#corrected-mistakes) say where go4wind goes further, and which corrections are its own. These are the authors, with the numbers of their pull requests:
+
+- abdelrhmanahmed: 20521
+- adityajai119: 20783, 20788
+- Amiraslan Muradov: 20789
+- Amirul Ikmal: 20859
+- Archit Singh: 20861
+- asssslay: 20825, 20826, 20827, 20828, 20829, 20830, 20832, 20833, 20834, 20835
+- b84330808: 20630, 20664
+- Brandon McConnell: 17945
+- Faris Basha TM: 20872
+- James Gore: 20394
+- Jeshua Castro: 20887
+- Johann Pinson: 20555
+- Jordan Pittman: 19254
+- konaito: 20797
+- koreahghg: 20445, 20606
+- Mantas Kantautas: 20598
+- Margulan Baizhakyp: 20853
+- Mufasil Iqbal: 20784
+- Nick Kotte: 20886
+- Otavio Rampinelli and Robin Malfait: 20609
+- Ragib MRB: 20732
+- Robin Malfait: 20735
+- Robin Malfait and Ragib MRB: 20738
+- Siyan Zhao: 20875
+- Vitor Felicio: 20766
+- Yarchik: 20604
 
 Tailwind's scanner also uses the Rust library [bexpand](https://crates.io/crates/bexpand) (MPL-2.0) for patterns with braces. No code of it was read for this port: `scanner/braces.go` was written from what the scanner returns for such patterns.
 

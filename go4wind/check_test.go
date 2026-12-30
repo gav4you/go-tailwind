@@ -246,8 +246,10 @@ func TestCheckSpaces(t *testing.T) {
 <p class="flex hovr:w-[calc(100% - 2rem)] p-4">
 <p class="flex hover: underline p-4">
 <p class="flex w-[calc(100% flex p-4">
+-- b.js --
+const looks = { open: "data-[state='is-open':flex", closed: "hidden", small: "text-sm", other: "p-4" }
 `)
-	o.Content = []string{"./*.html"}
+	o.Content = []string{"./*.{html,js}"}
 	want(t, problems(t, o, CheckOptions{}), `
 a.html:1:16: "w-[calc(100% - 2rem)]" has a space in it; did you mean "w-[calc(100%_-_2rem)]"?
 a.html:2:16: "w-[calc(100% - 2rem]" has a space in it; did you mean "w-[calc(100%_-_2rem)]"?
@@ -255,6 +257,7 @@ a.html:3:16: "h-calc(100% - 2rem)" has a space in it; did you mean "h-[calc(100%
 a.html:4:16: unknown variant "hovr" in "hovr:w-[calc(100% - 2rem)]"; did you mean "hover:w-[calc(100%_-_2rem)]"?
 a.html:5:16: "hover: underline" has a space in it; did you mean "hover:underline"?
 a.html:6:16: unknown class "w-[calc(100%"; did you mean "w-[calc(100%)]"?
+b.js:1:24: unknown class "data-[state='is-open':flex"
 `)
 }
 
@@ -1056,6 +1059,7 @@ func TestCheckEveryClass(t *testing.T) {
 			for _, one := range []string{"truncate", "hidden hover:block", "group-hover:opacity-100 opacity-0", "outline-none", "sticky top-0"} {
 				page = append(page, fmt.Sprintf(`<button class="%s %s">{{.Name}}</button><div class="%[2]s"><p class="%[1]s">{{.Name}}</p></div>`, one, class))
 			}
+			page = append(page, fmt.Sprintf(`<div class="%[1]s"><select class="border %[1]s"><option class="%[1]s">1</option></select><input type="date" class="border %[1]s"></div>`, class))
 		}
 		res, err := Check(r.project(t, []markup{page}), CheckOptions{})
 		if err != nil {

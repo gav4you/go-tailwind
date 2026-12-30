@@ -174,7 +174,7 @@ func (p *selectorParser) finish() {
 	}
 }
 
-func parseSelector(input string) []*selectorNode {
+func (f fixes) parseSelector(input string) []*selectorNode {
 	checkNesting(input)
 	input = strings.ReplaceAll(input, "\r\n", "\n")
 
@@ -183,10 +183,17 @@ func parseSelector(input string) []*selectorNode {
 	var stack []selectorParser // what was being filled outside the open functions
 
 	start := -1 // where the selector being read starts
+	// read returns it. The names in it are the project's own, unless it starts with a `:`
+	read := func(end int) string {
+		selector := input[start:end]
+		if start = -1; f.corrected && selector[0] == ':' {
+			return lowerPseudoName(selector)
+		}
+		return selector
+	}
 	flush := func(end int) {
 		if start >= 0 {
-			p.append(&selectorNode{value: input[start:end]})
-			start = -1
+			p.append(&selectorNode{value: read(end)})
 		}
 	}
 
@@ -221,8 +228,7 @@ func parseSelector(input string) []*selectorNode {
 		case c == '(':
 			n := &selectorNode{kind: functionSelector}
 			if start >= 0 {
-				n.value = input[start:i]
-				start = -1
+				n.value = read(i)
 			}
 			p.append(n)
 
@@ -250,12 +256,14 @@ func parseSelector(input string) []*selectorNode {
 			i = end
 
 			// But `:nth-child(2n + 1 of .foo, .bar)` holds both
-			if n.value == ":nth-child" || n.value == ":nth-last-child" {
-				if of := strings.Index(contents, "of "); of >= 0 {
-					n.nodes = append([]*selectorNode{{kind: valueSelector, value: contents[:of+3]}},
-						parseSelector(contents[of+3:])...)
-					continue
-				}
+			of := strings.Index(contents, "of ")
+			if f.corrected && strings.HasPrefix(n.value, ":nth-") {
+				contents, of = lowerNth(contents)
+			}
+			if of >= 0 && (n.value == ":nth-child" || n.value == ":nth-last-child") {
+				n.nodes = append([]*selectorNode{{kind: valueSelector, value: contents[:of+3]}},
+					f.parseSelector(contents[of+3:])...)
+				continue
 			}
 			n.nodes = []*selectorNode{{kind: valueSelector, value: contents}}
 
@@ -270,11 +278,13 @@ func parseSelector(input string) []*selectorNode {
 			}
 
 		case c == '.' || c == ':' || c == '#':
-			if c == ':' && start >= 0 && input[start:i] == ":" {
-				continue // `::`
+			if c != ':' || start < 0 || input[start:i] != ":" { // not the second one of `::`
+				flush(i)
+				start = i
 			}
-			flush(i)
-			start = i
+			if f.corrected && c == ':' {
+				i = nameEnd(input, i+1) - 1
+			}
 
 		case c == '[':
 			flush(i)
@@ -322,9 +332,7 @@ func parseSelector(input string) []*selectorNode {
 		}
 	}
 
-	if start >= 0 {
-		p.append(&selectorNode{value: input[start:]})
-	}
+	flush(len(input))
 	p.finish()
 	return ast
 }

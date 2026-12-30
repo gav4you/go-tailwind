@@ -41,11 +41,12 @@ type TreeNode struct {
 
 // HasTailwind reports whether there is a rule in the tree that Tailwind could
 // replace. npm @tailwindcss/postcss looks for the same ones before it does
-// anything else.
+// anything else. An `@IMPORT` counts only with the corrections of its mistakes.
 func (t *Tree) HasTailwind() bool {
 	var has func(n *TreeNode) bool
 	has = func(n *TreeNode) bool {
-		return n.Type == "atrule" && slices.Contains(tailwindRules, n.Name) || slices.ContainsFunc(n.Nodes, has)
+		return n.Type == "atrule" && (slices.Contains(tailwindRules, n.Name) || strings.Contains(n.Params, corrections)) ||
+			slices.ContainsFunc(n.Nodes, has)
 	}
 	return slices.ContainsFunc(t.Nodes, has)
 }
@@ -63,7 +64,7 @@ func MayHaveTailwind(css string) bool {
 // does. from is its file.
 func CheckSyntax(css, from string) (err error) {
 	defer catch(&err)
-	Stylesheet{Content: css, Path: from}.parse(nil)
+	Stylesheet{Content: css, Path: from}.parse(fixes{}, nil)
 	return nil
 }
 
@@ -71,7 +72,7 @@ func CheckSyntax(css, from string) (err error) {
 // mistake alone.
 var tailwindWords = []string{
 	"@import", "@reference", "@theme", "@variant", "@config", "@plugin", "@apply", "@tailwind",
-	"@utility", "@custom-variant", "@source", "@slot", "theme(", "--spacing(", "--alpha(",
+	"@utility", "@custom-variant", "@source", "@slot", "theme(", "--spacing(", "--alpha(", corrections,
 }
 
 // splitWord matches a comment inside a word, such as `@tail/**/wind`. Tailwind reads that
@@ -88,6 +89,7 @@ func (t *Tree) Rebase(urls bool) {
 		return
 	}
 	root := filepath.Dir(t.Files[0].Path)
+	f := fixes{slices.ContainsFunc(t.Nodes, func(n *TreeNode) bool { return strings.Contains(n.Params, corrections) })}
 	var rebaseAll func(nodes []*TreeNode)
 	rebaseAll = func(nodes []*TreeNode) {
 		for _, n := range nodes {
@@ -101,7 +103,7 @@ func (t *Tree) Rebase(urls bool) {
 			case n.Type == "atrule":
 				n.rebaseParams(folder, root)
 			case n.Type == "decl" && urls && file.Path != t.Files[0].Path:
-				n.Value = rebaseValue(n.Value, func(url string) string { return rebase(url, folder, root) })
+				n.Value = f.rebaseValue(n.Value, func(url string) string { return rebase(url, folder, root) })
 			}
 		}
 	}
@@ -134,19 +136,25 @@ func (t *Tree) fileOf(n *TreeNode) *File {
 }
 
 // parse returns the nodes for the compiler, new ones each time.
-func (t *Tree) parse() []*node {
-	var parse func(nodes []*TreeNode) []*node
-	parse = func(nodes []*TreeNode) []*node {
+func (t *Tree) parse(f fixes) []*node {
+	var parse func(parent *TreeNode, nodes []*TreeNode) []*node
+	parse = func(parent *TreeNode, nodes []*TreeNode) []*node {
 		var out []*node
 		for _, from := range nodes {
 			var n *node
 			switch from.Type {
 			case "rule":
-				n = rule(from.Selector, parse(from.Nodes)...)
+				n = f.rule(from.Selector, parse(from, from.Nodes)...)
 			case "atrule":
-				n = atRule("@"+from.Name, from.Params, parse(from.Nodes)...)
+				n = atRule("@"+from.Name, from.Params, parse(from, from.Nodes)...)
+				if f.corrected {
+					n.name = lowerLetters(n.name)
+				}
 			case "decl":
 				n = decl(from.Prop, from.Value)
+				if parent == nil || parent.Type != "atrule" || lowerLetters(parent.Name) != "plugin" {
+					n.value = f.wideKeyword(n.value)
+				}
 				n.important = from.Important
 			case "comment":
 				if !strings.HasPrefix(from.Text, "!") {
@@ -163,7 +171,7 @@ func (t *Tree) parse() []*node {
 		}
 		return out
 	}
-	return parse(t.Nodes)
+	return parse(nil, t.Nodes)
 }
 
 // Tree returns what Build returned last as a tree. After [CompileTree] its files

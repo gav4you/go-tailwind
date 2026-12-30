@@ -67,11 +67,7 @@ func (c Change) String() string {
 //     some of these are only known at run time, no two classes are put together.
 //   - A list with code in it that isn't known, such as @if($on) from Laravel.
 func Canonicalize(o Options, co CanonicalizeOptions) (res CanonicalizeResult, err error) {
-	defer func() {
-		if r := recover(); r != nil {
-			err = fmt.Errorf("go4wind: %v", r)
-		}
-	}()
+	defer caught(&err)
 	b, err := o.tailwind4()
 	if err != nil {
 		return res, err

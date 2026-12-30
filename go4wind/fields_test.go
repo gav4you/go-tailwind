@@ -56,12 +56,14 @@ export const Field = (props) => <>
 	<input onChange={(e) => set(e.target.value)} className="border-gray-300" />
 	<input {...props} className="border-gray-300" />
 	<input className="border-gray-300" {...props} />
+	<input onChange={(e) => setForm({ ...form, name: e.target.value })} className="border-gray-300" />
 </>
 -- docs/a.html --
 <input class="border-gray-300">
 `
 	const want3 = `
 App.tsx:2:58: "border-gray-300" has no effect, because nothing gives this <input> a border; add "border", or load the plugin @tailwindcss/forms
+App.tsx:5:81: "border-gray-300" has no effect, because nothing gives this <input> a border; add "border", or load the plugin @tailwindcss/forms
 form.templ:4:32: "border-gray-300" and "focus:ring-blue-500" have no effect, because nothing gives this <input> a border or a ring; add "border" and "focus:ring-2", or load the plugin @tailwindcss/forms
 form.templ:5:63: "focus:ring-red-500" has no effect, because nothing gives this <input> a ring; add "focus:ring-2", or load the plugin @tailwindcss/forms
 form.templ:6:25: "border-gray-300" has no effect, because nothing gives this <select> a border; add "border", or load the plugin @tailwindcss/forms
@@ -97,6 +99,34 @@ form.templ:5:63: "focus:ring-red-500" has no effect, because nothing gives this 
 	for _, p := range res.Problems {
 		if strings.HasPrefix(p.Class, "text-") && (len(p.Suggestions) != 1 || p.Suggestions[0] != "accent-blue-600") {
 			t.Errorf("%s: suggestions %q", p.Class, p.Suggestions)
+		}
+	}
+}
+
+// TestHasSpread tells an object whose attributes an element gets from one that is copied.
+func TestHasSpread(t *testing.T) {
+	for tag, want := range map[string]bool{
+		`<input {...props}>`:                       true,
+		`<input value={a}{ ...props }>`:            true,
+		"<input\n\t{\n\t\t...props\n\t}\n>":        true,
+		`<input {...(on && { ...a })}>`:            true,
+		`<input v-bind="{ ...$attrs, id }">`:       true,
+		`<input value={{ ...a }} {...register()}>`: true,
+
+		`<input>`:                                  false,
+		`<input placeholder="Search ...">`:         false,
+		`<input value={[...a, ...b]}>`:             false,
+		`<input style={{ ...a }}>`:                 false,
+		`<input value={f({ ...a }, { ...b })}>`:    false,
+		`<input value={on ? { ...a } : { ...b }}>`: false,
+		`<input value={{ a: { ...b } }}>`:          false,
+		`<input value={[{ ...a }]}>`:               false,
+		`<input value={a || { ...b }}>`:            false,
+		`<input value={a && { ...b }}>`:            false,
+		"<input onChange={(e) => {\n\tconst a = { ...b };\n\tset((c) => { return {\n\t\t...a } }) }}>": false,
+	} {
+		if got := hasSpread(tag); got != want {
+			t.Errorf("hasSpread(%q) = %v", tag, got)
 		}
 	}
 }

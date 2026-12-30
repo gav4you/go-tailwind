@@ -10,6 +10,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -102,7 +103,7 @@ func next(t *testing.T, events <-chan Event) Event {
 	select {
 	case e := <-events:
 		return e
-	case <-time.After(10 * time.Second):
+	case <-time.After(30 * time.Second): // on a busy computer a search for new files can be due late
 		t.Fatal("no event")
 		panic("unreachable")
 	}
@@ -396,6 +397,17 @@ func TestWatchTold(t *testing.T) {
 		}
 	}
 	tell := func() { news <- struct{}{} }
+	// settle gives the folders an older time. A new one could have more files within the same step of its clock
+	settle := func() {
+		t.Helper()
+		for _, folder := range []string{"", "far", "far/away"} {
+			old := time.Now().Add(-time.Hour)
+			if err := os.Chtimes(p.path(folder), old, old); err != nil {
+				t.Fatal(err)
+			}
+		}
+		wait(calm, calm)
+	}
 	want(0, "", "p-1")
 	wait(pace, time.Second)
 
@@ -411,13 +423,7 @@ func TestWatchTold(t *testing.T) {
 	tell()
 	want(0, "a.html", "p-3")
 	wait(calm, calm)
-	for _, folder := range []string{"", "far", "far/away"} { // a new one could have more files within the same step of its clock
-		old := time.Now().Add(-time.Hour)
-		if err := os.Chtimes(p.path(folder), old, old); err != nil {
-			t.Fatal(err)
-		}
-	}
-	wait(calm, calm)
+	settle()
 	searched := w.b.found
 	p.write("a.html", "p-4")
 	tell()
@@ -444,12 +450,20 @@ func TestWatchTold(t *testing.T) {
 	want(2, "node_modules/pkg/new.css", "p-4 p-5")
 	wait(calm, calm)
 
-	// Messages about other files. The first can be about the stylesheet
-	for i := range 3 {
+	// Messages about other files, without end. The first can be about the stylesheet. After each
+	// there is one look, and none for a search that isn't needed
+	settle()
+	for i := range 12 {
 		tell()
-		w.look()
-		if w.idle != i+1 || i == 0 && w.deaf != 0 {
-			t.Errorf("does not listen for %v after message %d of %d without a change", w.deaf, w.idle, i+1)
+		w.next = time.Time{}
+		w.search()
+		_, report, d := w.look()
+		least := min(time.Duration(i+1)*noise, pace)
+		if i == 0 {
+			least = 0
+		}
+		if report || d != calm || w.idle != i+1 || w.deaf < least || i == 0 && w.deaf != 0 {
+			t.Errorf("event %v, looks again after %v, and does not listen for %v after message %d of %d without a change", report, d, w.deaf, w.idle, i+1)
 		}
 	}
 	wait(calm, calm)
@@ -476,8 +490,9 @@ func TestWatchListens(t *testing.T) {
 		l.Close()
 	}
 	t.Cleanup(func() { after = time.After })
+	var looks atomic.Bool // whether it also looks at the files when nobody told it anything
 	after = func(d time.Duration) <-chan time.Time {
-		if d == pace || d >= calm {
+		if !looks.Load() && (d == pace || d >= calm) {
 			return nil
 		}
 		return time.After(d)
@@ -488,6 +503,7 @@ func TestWatchListens(t *testing.T) {
 			if version == 3 {
 				files["input.css"] = "@tailwind utilities;\n"
 			}
+			looks.Store(false)
 			p := newProject(t, files)
 			events := p.watch(NewBuilder(Options{Version: version, Dir: p.dir, Input: p.path("input.css")}))
 			want := func(changed, classes string) {
@@ -516,6 +532,11 @@ func TestWatchListens(t *testing.T) {
 			want("new/d.html", "p-4 p-7")
 			p.write("new/d.html", "p-8")
 			want("new/d.html", "p-4 p-8")
+
+			// Only a search finds this one. If the last one took long, because the computer is
+			// busy, the next one is due after some looks. That the system tells about this folder
+			// is for TestFollowsAll
+			looks.Store(true)
 			p.write("far/away/e.html", "p-9")
 			want("far/away/e.html", "p-4 p-8 p-9")
 		})
@@ -856,5 +877,39 @@ func TestToFollow(t *testing.T) {
 	want := notify.Files{Tree: p.dir, Files: []string{p.path("a.html"), p.path("web/empty.html")}, Folders: []string{p.dir, p.path("web"), p.path("css"), p.path("plugins")}}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("got %q\nwant %q", got, want)
+	}
+}
+
+// TestFollowsAll: when a program writes to a file, the system only tells about it if that is in
+// this list. So the list needs all that a build has read, and what decides which files it reads.
+// Another list has the folders in which it tells about new files.
+func TestFollowsAll(t *testing.T) {
+	const config, plugin = "module.exports = { content: ['./web/**/*.html'], plugins: [require('./plugin')] }\n", "module.exports = function () {}\n"
+	for version, files := range map[int]map[string]string{
+		3: {"input.css": "@import './more.css';\n@tailwind utilities;\n", "tailwind.config.js": config, "plugin.js": plugin},
+		4: {"input.css": "@import './more.css';\n@import 'tailwindcss/utilities';\n@config './tailwind.config.js';\n", "tailwind.config.js": config, "plugin.js": plugin, ".gitignore": "/none\n", "web/.gitignore": "/none\n"},
+	} {
+		files["more.css"], files["web/a.html"] = ".more { color: red }\n", "p-1"
+		p := newProject(t, files)
+		p.write("web/far/away/x.png", "")
+		b := NewBuilder(Options{Version: version, Dir: p.dir, Input: p.path("input.css")})
+		if _, err := b.Build(); err != nil {
+			t.Fatal(err)
+		}
+		list := b.toFollow(b.look(false))
+		for name := range files {
+			if !slices.Contains(list.Files, p.path(name)) {
+				t.Errorf("Tailwind %d: %s is missing", version, name)
+			}
+		}
+		folders := []string{"", "web", "web/far"}
+		if version == 4 { // for 3 every look searches everywhere, if that is due
+			folders = append(folders, "web/far/away")
+		}
+		for _, name := range folders {
+			if !slices.Contains(list.Folders, p.path(name)) {
+				t.Errorf("Tailwind %d: the folder %q is missing", version, name)
+			}
+		}
 	}
 }

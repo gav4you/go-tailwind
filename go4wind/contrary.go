@@ -437,11 +437,11 @@ func (c *checker) values(css string, names []string) (*values, error) {
 	if err != nil {
 		return nil, err
 	}
-	depth := 0
 	if c.missing.version == 3 {
-		depth = 1 // it has no layers
+		v.read(nodes, 1, true) // it has no layers
+	} else {
+		v.readSheet(nodes)
 	}
-	v.read(nodes, depth, true)
 	for _, class := range v.classes {
 		class.findVariables()
 	}

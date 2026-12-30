@@ -118,7 +118,7 @@ For Bun's development server, name it in `bunfig.toml`:
 +plugins = ["./go4wind-tailwind.js"]
 ```
 
-If there are other plugins, put it before them, so that it sees the files that they load. If the project has TypeScript, call it `go4wind-tailwind.ts`. Keep the word `tailwind` in the name, because the server looks for it. The page follows each save, from Bun 1.4.1 on also of a stylesheet that another one imports, of a new file and of the templates of a Go program, which `bun-plugin-tailwind` does not notice. Before Bun 1.5, the message about a mistake stays on the page after you mend it, as with any plugin. Then load the page again.
+If there are other plugins, put it before them, so that it sees the files that they load. If the project has TypeScript, call it `go4wind-tailwind.ts`. Keep the word `tailwind` in the name, because the server looks for it. The page follows each save, from Bun 1.4.1 on also of a stylesheet that another one imports, of a new file and of the templates of a Go program, which `bun-plugin-tailwind` does not notice. Before Bun 1.5, two things go wrong with any plugin. The message about a mistake stays on the page after you mend it, until you load the page again. And if two pages are open when the server starts again, one of them can lack a script, and says `Failed to load bundled module`. Then close one of them, and start the server once more.
 
 **With esbuild in a script,** the same file is a plugin for Tailwind 4, from version 1.2 on:
 
