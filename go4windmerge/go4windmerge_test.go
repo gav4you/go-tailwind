@@ -349,7 +349,13 @@ func TestOwnStyles(t *testing.T) {
 		}...))
 	})
 	t.Run("Tailwind 4", func(t *testing.T) {
-		checkLists(t, tailwind4+own+".bare { padding: 3px } @utility tall { height: 99px; @apply p-4; }", append(lists, []list{
+		const more = `
+			.bare { padding: 3px }
+			@utility tall { height: 99px; @apply p-4; }
+			@utility both { padding: 5px; }
+			.both { color: red }
+			.bare .p-3 { margin: 0 }`
+		checkLists(t, tailwind4+own+more, append(lists, []list{
 			{"card card-small"},
 			// A utility wins against this one, and loses against the next.
 			{"badge p-2"},
@@ -357,6 +363,9 @@ func TestOwnStyles(t *testing.T) {
 			{"p-2 bare"},
 			{"h-4 tall"},
 			{"tall h-4 p-2", "h-4 p-2"},
+			// This one has a rule outside of the layer too, and the next only one for elements that have to be inside of another.
+			{"both p-2"},
+			{"p-3 p-2", "p-2"},
 		}...))
 	})
 	t.Run("a prefix", func(t *testing.T) {

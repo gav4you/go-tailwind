@@ -1,20 +1,30 @@
-// Zoom measures when Safari on an iPhone zooms in at a field, and whether it zooms out again.
-// It taps fields in the iPhone simulator of a Mac, through Safari's own driver:
+// Zoom measures when Safari on an iPhone zooms in at a field, whether it zooms out again, and whether
+// the live preview says so. It taps fields in the iPhone simulator of a Mac, through Safari's own driver:
 //
 //	sudo safaridriver --enable
 //	go run ./phones/zoom
+//
+// Chrome never zooms in there. With its driver, this shows what the page says in Chrome while it acts
+// as a phone:
+//
+//	WEBDRIVER=chromedriver go run ./phones/zoom
 package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"log"
 	"net/http"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/gav4you/go4wind/go4wind"
+	"github.com/gav4you/go4wind/go4windhttp/go4winddev"
 )
 
 const (
@@ -38,8 +48,18 @@ func pages() (all []page) {
 		page{"textarea, 12 pixels", line, `<textarea class="f" style="font-size: 12px"></textarea>`},
 		page{"select, 12 pixels", line, `<select class="f" style="font-size: 12px"><option>One</option><option>Two</option></select>`},
 		page{"contenteditable, 12 pixels", line, `<div contenteditable class="f" style="font-size: 12px; border: 1px solid">Text</div>`},
-		page{"a field without any style", line, `<input class="f">`},
+		page{"a field without a size", line, `<input class="f">`},
+		page{"text-sm", line, `<input class="f border text-sm">`},
+		page{"text-base md:text-sm", line, `<input class="f border text-base md:text-sm">`},
+		page{"daisyUI, input", line, `<input class="f input">`},
+		page{"daisyUI, input input-xs", line, `<input class="f input input-xs">`},
+		page{"daisyUI, input text-xs", line, `<input class="f input text-xs">`},
+		page{"daisyUI, a label around it", line, `<label class="input">Mail <input class="f"></label>`},
+		page{"daisyUI, textarea", line, `<textarea class="f textarea"></textarea>`},
+		page{"daisyUI, select", line, `<select class="f select"><option>One</option><option>Two</option></select>`},
+		page{"readonly, 12 pixels", line, strings.Replace(sized("12"), "<input", "<input readonly", 1)},
 		page{"16 pixels with the focus, else 12", line + `<style>.g { font-size: 12px } .g:focus { font-size: 16px }</style>`, `<input class="f g">`},
+		page{"the same, only for iPhones", line + `<style>.g { font-size: 12px } @supports (-webkit-touch-callout: none) { .g:focus { font-size: 16px } }</style>`, `<input class="f g">`},
 		page{"in a fixed box, 12 pixels", line, `<div style="position: fixed; inset: auto 0 0; padding: 1rem; background: #ddd">` + sized("12") + `</div>`},
 		page{"maximum-scale=1, 12 pixels", strings.Replace(line, "=1", "=1, maximum-scale=1", 1), sized("12")},
 		page{"user-scalable=no, 12 pixels", strings.Replace(line, "=1", "=1, user-scalable=no", 1), sized("12")},
@@ -80,13 +100,14 @@ func (d *driver) do(method, path string, in, out any) error {
 type state struct {
 	Scale, Width, Left, Layout, Size float64
 	Has                              bool
-	Browser                          string
+	Browser, Says                    string
 }
 
 func (d *driver) look() (s state) {
 	if err := d.do("POST", "/execute/sync", map[string]any{"args": []any{}, "script": `const f = document.querySelector('.f'), v = visualViewport;
 		return { scale: v.scale, width: v.width, left: v.offsetLeft, layout: document.documentElement.clientWidth,
-			size: parseFloat(getComputedStyle(f).fontSize), has: document.activeElement === f, browser: navigator.userAgent };`}, &s); err != nil {
+			size: parseFloat(getComputedStyle(f).fontSize), has: document.activeElement === f, browser: navigator.userAgent,
+			says: document.querySelector('pre[role]')?.firstChild.data ?? '' };`}, &s); err != nil {
 		fmt.Println("  look:", err)
 	}
 	return s
@@ -111,15 +132,44 @@ func (d *driver) tap(selector string) error {
 
 func main() {
 	all := pages()
+	dir, err := os.MkdirTemp("", "zoom")
+	if err != nil {
+		log.Fatal(err)
+	}
+	input := filepath.Join(dir, "input.css")
+	if err := os.WriteFile(input, []byte(`@import "tailwindcss" source(none);
+@plugin "daisyui";
+@source inline("border text-xs text-sm text-base md:text-sm input input-xs textarea select");
+`), 0o644); err != nil {
+		log.Fatal(err)
+	}
+	styles := go4winddev.New(context.Background(), "/styles/", go4wind.Options{Input: input})
+	http.Handle("GET /styles/", styles)
 	http.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		var i int
 		fmt.Sscanf(r.URL.Path, "/%d", &i)
 		p := all[i%len(all)]
-		fmt.Fprintf(w, `<!doctype html><html lang="en"><head><title>Zoom</title>%s</head><body style="font: 16px sans-serif; margin: 1rem"><h1>%s</h1><p>%s</p>%s<p>%[3]s</p><button class="out">Out</button></body></html>`, p.head, p.what, text, p.field)
+		fmt.Fprintf(w, `<!doctype html><html lang="en"><head><title>Zoom</title>%s%s</head><body style="font: 16px sans-serif; margin: 1rem"><h1>%s</h1><p>%s</p>%s<p>%[4]s</p></body></html>`, styles.Tags(), p.head, p.what, text, p.field)
 	})
 	go func() { log.Fatal(http.ListenAndServe("127.0.0.1:8123", nil)) }()
 
+	want := map[string]any{"browserName": "safari", "platformName": "ios", "safari:useSimulator": true, "safari:deviceType": "iPhone"}
+	if udid := os.Getenv("PHONE"); udid != "" {
+		want["safari:deviceUDID"] = udid
+	}
 	cmd := exec.Command("safaridriver", "-p", "4723")
+	isChrome := os.Getenv("WEBDRIVER") != ""
+	if isChrome {
+		cmd = exec.Command(os.Getenv("WEBDRIVER"), "--port=4723")
+		options := map[string]any{
+			"args":            []string{"--headless=new", "--no-sandbox"},
+			"mobileEmulation": map[string]any{"deviceMetrics": map[string]any{"width": 390, "height": 844, "pixelRatio": 3, "touch": true}},
+		}
+		if name := os.Getenv("BROWSER"); name != "" {
+			options["binary"] = name
+		}
+		want = map[string]any{"goog:chromeOptions": options}
+	}
 	cmd.Stderr = os.Stderr
 	if err := cmd.Start(); err != nil {
 		log.Fatal(err)
@@ -135,10 +185,6 @@ func main() {
 	var session struct {
 		SessionID    string
 		Capabilities map[string]any
-	}
-	want := map[string]any{"browserName": "safari", "platformName": "ios", "safari:useSimulator": true, "safari:deviceType": "iPhone"}
-	if udid := os.Getenv("PHONE"); udid != "" {
-		want["safari:deviceUDID"] = udid
 	}
 	for try := range 3 {
 		err := d.do("POST", "/session", map[string]any{"capabilities": map[string]any{"alwaysMatch": want}}, &session)
@@ -188,6 +234,11 @@ func main() {
 		note := ""
 		if !during.Has {
 			note = "  the field has no focus"
+		}
+		if zooms, says := during.Scale > before.Scale+0.001, strings.Contains(during.Says, "On an iPhone"); zooms != says && !isChrome {
+			note += fmt.Sprintf("  THE PAGE SAYS %q", during.Says)
+		} else if says {
+			note += "  and it says so"
 		}
 		fmt.Printf("%-36s %6.2f %8.3f %8.3f %8.1f %8.3f %8.3f %8.0f%s\n", p.what, during.Size, before.Scale, during.Scale, during.Left, after.Scale, byScript.Scale, during.Layout, note)
 	}

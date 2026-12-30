@@ -34,7 +34,7 @@ It builds once and exits, unless you add `-watch`. If `go4wind` is [in your `go.
 | `-bun-plugin` | From version 1.2 on: write the plugin for [Bun's bundler and esbuild](front-ends.md#in-a-node-build) with Tailwind 4, and exit. |
 | `-version`, `-help` | Print the versions of `go4wind` and of Tailwind, or all options. |
 
-Two dashes work as well: `--minify`.
+Two dashes work as well: `--minify`. From version 1.2 on, `--no-minify` switches such an option off, and options also count behind two dashes that stand alone, as pnpm writes them for `pnpm run css -- --watch`.
 
 | Pipeline | Output |
 |---|---|

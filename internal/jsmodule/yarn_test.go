@@ -12,6 +12,7 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"time"
 )
 
 // plugAndPlayState is what Yarn 4 writes for a project, in short. NOTES.md says how the
@@ -176,6 +177,77 @@ func TestFromYarnHalf(t *testing.T) {
 		put(t, file, text)
 		if path := ReadFile(nil).FromYarn(filepath.Dir(file), "ui"); (path != "") != (text == whole) {
 			t.Errorf("after %d bytes of %d: %q", len(text), len(whole), path)
+		}
+	}
+}
+
+// TestPlugAndPlayData: the string in the script gives the JSON back that is in it, whatever
+// that has. A file that isn't as Yarn writes it, or not whole, has no packages.
+func TestPlugAndPlayData(t *testing.T) {
+	const state = "{\n  \"__info\": [\"Don't touch it\"],\n  \"ignorePatternData\": \"^(?:\\\\.git|it's \\\"x\\\"|é)$\"\n}"
+	want := strings.ReplaceAll(state, "\n", "")
+	for _, yarn := range []int{3, 4} {
+		script := scriptOf(state, yarn)
+		if got := string(plugAndPlayData([]byte(script))); got != want {
+			t.Errorf("Yarn %d: got %s, want %s", yarn, got, want)
+		}
+		for n := range len(script) {
+			if got := string(plugAndPlayData([]byte(script[:n]))); !strings.HasPrefix(want, strings.TrimSuffix(got, "\\")) {
+				t.Errorf("Yarn %d, the first %d bytes: got %s", yarn, n, got)
+			}
+		}
+	}
+	dir := RealPath(t.TempDir())
+	for _, registry := range []string{"5", "[]", "[5, null, {}]", `[["ui"]]`, `[["ui", 5]]`, `[["ui", [["npm:1.0.0"], 5, []]]]`, `[["ui", [["npm:1.0.0", {"packageLocation": 5}]]]]`,
+		`[["ui", [["npm:1.0.0", {"packageLocation": "./ui/", "packageDependencies": [["ui"], 5, []]}]]]]`} {
+		put(t, filepath.Join(dir, ".pnp.cjs"), scriptOf(`{"__info": [], "fallbackPool": [["ui"], 5], "packageRegistryData": `+registry+`}`, 4))
+		if got := ReadFile(nil).FromYarn(dir, "ui"); got != "" {
+			t.Errorf("with the packages %s: %s", registry, got)
+		}
+	}
+}
+
+func TestOnDisk(t *testing.T) {
+	for _, c := range [][2]string{
+		{"/app/virtual/a.css", "/app/virtual/a.css"},
+		{"/app/.yarn/__virtual__/ui-virtual-3b1f/1/packages/ui", "/app/packages/ui"},
+		{"/app/.yarn/__virtual__/ui-virtual-3b1f/1/packages/ui/", "/app/packages/ui/"},
+		{"/app/.yarn/__virtual__/ui-virtual-3b1f/0/__virtual__/b-virtual-12cd/1/b", "/app/b"},
+		{"/app/.yarn/__virtual__/ui-virtual-3b1f/2", "/"},
+		{"/app/.yarn/__virtual__/ui-virtual-3b1f/3/packages/ui", "/app/.yarn/__virtual__/ui-virtual-3b1f/3/packages/ui"},
+		{"/app/.yarn/__virtual__/ui-virtual-3b1f/packages/ui", "/app/.yarn/__virtual__/ui-virtual-3b1f/packages/ui"},
+	} {
+		if got := OnDisk(native(c[0])); got != native(c[1]) {
+			t.Errorf("OnDisk(%s) = %s, want %s", c[0], got, c[1])
+		}
+	}
+}
+
+// TestMemo: a file is read again when its size or its time is another one, and only then.
+func TestMemo(t *testing.T) {
+	file, now := filepath.Join(t.TempDir(), "a"), time.Now().Truncate(time.Second)
+	var m memo[string]
+	reads := 0
+	for i, step := range []struct {
+		text  string
+		at    time.Time
+		reads int
+	}{{"one", now, 1}, {"one", now, 1}, {"two", now.Add(time.Second), 2}, {"three", now.Add(time.Second), 3}, {"three", now.Add(time.Second), 3}} {
+		put(t, file, step.text)
+		if err := os.Chtimes(file, step.at, step.at); err != nil {
+			t.Fatal(err)
+		}
+		got := m.of(file, func(size int64) *string {
+			reads++
+			text, err := os.ReadFile(file)
+			if err != nil || int64(len(text)) != size {
+				t.Errorf("step %d: %d bytes, told %d, %v", i, len(text), size, err)
+			}
+			s := string(text)
+			return &s
+		})
+		if got == nil || *got != step.text || reads != step.reads {
+			t.Errorf("step %d: got %v after %d reads, want %s after %d", i, got, reads, step.text, step.reads)
 		}
 	}
 }

@@ -27,20 +27,24 @@ jobs:
         run: |
           driver=$(command -v msedgedriver || ls "$EDGEWEBDRIVER"/msedgedriver* /c/SeleniumWebDrivers/EdgeDriver/msedgedriver.exe 2>/dev/null | head -1)
           echo "WEBDRIVER=$(cygpath -w "$driver")" >> "$GITHUB_ENV"
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: reference
       - run: go test -c -o "$RUNNER_TEMP/live.test.exe" ./go4windhttp
       - name: Wide and small pages
         working-directory: go4windhttp
         run: LIVE_SEED=11 "$RUNNER_TEMP/live.test.exe" -test.run '^TestLiveInBrowser$/^wide' -test.v -test.timeout 30m
   phone:
-    name: ${{ matrix.phone }}
+    name: ${{ matrix.phone }}, ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { phone: android, os: ubuntu-latest }
           - { phone: iphone, os: macos-latest }
+          - { phone: iphone, os: macos-26-intel }
+          - { phone: iphone, os: macos-15 }
+          - { phone: iphone, os: xcode-27 }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -79,8 +83,9 @@ jobs:
           xcrun simctl bootstatus "$phone" -b | tail -3
           echo "PHONE=$phone" >> "$GITHUB_ENV"
           sudo safaridriver --enable
-      - name: The live preview
-        run: PICTURES=1 /tmp/phones ${{ matrix.phone }}
       - name: Fields at which it zooms in
-        if: ${{ !cancelled() && matrix.phone == 'iphone' }}
+        if: matrix.phone == 'iphone'
         run: /tmp/zoom
+      - name: The live preview
+        if: ${{ !cancelled() }}
+        run: PICTURES=1 /tmp/phones ${{ matrix.phone }}

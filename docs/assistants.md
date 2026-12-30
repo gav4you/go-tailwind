@@ -42,7 +42,7 @@ From version 1.2 on, `go4wind mcp` answers the questions of an assistant about t
 | `show_theme` | The colors, sizes, breakpoints and classes that your project has besides Tailwind's own, and what it lacks. |
 | `check_files` | What [`go4wind check`](check.md) finds in files or folders, such as those that the assistant has just written. |
 
-You ask your assistant for a page, as always. It asks the server when it needs to, and corrects what `check_files` reports.
+You ask your assistant for a page, as always. It asks the server when it needs to, and corrects what `check_files` reports. The server looks at your files for each question, so it knows of a new color or class at once.
 
 ### Set it up
 

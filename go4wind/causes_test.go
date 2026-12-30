@@ -1,6 +1,7 @@
 package go4wind
 
 import (
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -81,4 +82,17 @@ func TestCommonCauses(t *testing.T) {
 10 of the 30 problems have one cause: the theme in tailwind.config.json lacks the color "muted"
 10 of the 30 problems have one cause: tailwind.config.json doesn't load the plugin tailwindcss-animate
 10 of the 30 problems have one cause: the color "var(--primary)" is written without <alpha-value>`)
+
+	// Without a config there is no file to name
+	if err := os.Remove("tailwind.config.json"); err != nil {
+		t.Fatal(err)
+	}
+	res, err = Check(Options{Version: 3, Content: []string{"*.templ"}}, CheckOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want(t, strings.Join(res.Remarks, "\n")+"\n"+res.Problems[1].String(), `
+20 of the 30 problems have one cause: the theme lacks the colors "muted" and "primary"
+10 of the 30 problems have one cause: the plugin tailwindcss-animate is not loaded
+a.templ:1:29: unknown class "animate-in": it is in the plugin tailwindcss-animate, which is not loaded`)
 }

@@ -137,6 +137,11 @@ func TestNoClasses(t *testing.T) {
 			files: map[string]string{"tailwind.config.js": content(`'./views/*.{html, templ}'`), "views/a.templ": page},
 			why:   `the content patterns in DIR/tailwind.config.js match no file; write "./views/*.{html,templ}" in place of "./views/*.{html, templ}"`,
 		},
+		"a slip with one name": {
+			files: map[string]string{"input.css": for3, "views/a.templ": page},
+			o:     Options{Version: 3, Input: "input.css", Content: []string{"./views/*.{templ}"}},
+			why:   `the content patterns match no file; write "./views/*.templ" in place of "./views/*.{templ}"`,
+		},
 		"pages somewhere else": {
 			files: map[string]string{"tailwind.config.js": content(`'./templates/*.html', '!./dist/**', './*.html'`), "views/a.templ": page},
 			why:   `the content patterns in DIR/tailwind.config.js match no file: "./templates/*.html" and "./*.html". The pages are somewhere else, such as DIR/views/a.templ`,
