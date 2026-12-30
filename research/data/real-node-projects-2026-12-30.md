@@ -44,7 +44,7 @@ Each is large, active and known, and no two are built in the same way.
 | Supabase, website | 24 | 1,141 | the same | 242 s | 236 s |
 | cal.com | 8 | 434 | the same | 124 s | 113 s |
 
-- **The times are of one whole build each,** with nothing else running. Two builds of the same can be 10% apart, so 16 of 18 being quicker with go4wind says something, and a single row doesn't.
+- **The times are of one whole build each,** with nothing else running, and always with Tailwind first. Two builds of the same can be 20% apart: Immich with go4wind took between 27 and 33 s in four builds. So a single row says nothing. All together they say that go4wind makes these builds no slower.
 - **Names of Svelte's own classes** are left out of the comparison. Svelte makes them of the path of the package, and pnpm has the versions of all packages in it.
 - **shadcn/ui is built in four parts.** All pages at once need more than the 13 GB here, with Tailwind's packages too. **Supabase's website** is only compiled, because its pages ask Supabase for what they show in the last step.
 
