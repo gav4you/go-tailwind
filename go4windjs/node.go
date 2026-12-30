@@ -6,20 +6,25 @@ package go4windjs
 // config.
 
 import (
-	"encoding/base64"
-	"encoding/hex"
+	"cmp"
+	"encoding/binary"
 	"errors"
 	"fmt"
+	"io/fs"
 	"maps"
 	"math"
+	"math/big"
 	"net/url"
 	"os"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"slices"
 	"strings"
 	"syscall"
 	"time"
+	"unicode/utf16"
+	"unicode/utf8"
 
 	"github.com/dop251/goja"
 
@@ -31,13 +36,35 @@ import (
 // setGlobals defines Node's global names that goja does not have.
 func (e *engine) setGlobals() {
 	g := e.vm.GlobalObject()
+	// later makes the value when a config or a package asks for it.
+	later := func(name string, value func() goja.Value) {
+		get := func(goja.FunctionCall) goja.Value {
+			v := value()
+			e.hide(g, name, v)
+			return v
+		}
+		set := func(c goja.FunctionCall) goja.Value {
+			e.hide(g, name, c.Argument(0))
+			return goja.Undefined()
+		}
+		_ = g.DefineAccessorProperty(name, e.vm.ToValue(get), e.vm.ToValue(set), goja.FLAG_TRUE, goja.FLAG_FALSE)
+	}
+	later("console", e.consoleObject)
+	later("process", func() goja.Value { return e.process() })
+	later("Buffer", func() goja.Value { return e.bufferClass() })
+	later("URL", e.urlClass)
+	later("TextEncoder", e.textEncoder)
+	later("TextDecoder", e.textDecoder)
+	later("performance", e.performance)
+	later("navigator", e.navigator)
 	for name, v := range map[string]any{
-		"global":          g,
-		"console":         e.consoleObject(),
-		"process":         e.process(),
-		"Buffer":          e.bufferClass(),
-		"URL":             e.urlClass(),
-		"structuredClone": e.function("structuredClone", func(c goja.FunctionCall) goja.Value { return e.clone(c.Argument(0)) }),
+		"global": g,
+		"structuredClone": e.function("structuredClone", func(c goja.FunctionCall) goja.Value {
+			if len(c.Arguments) == 0 {
+				e.throwCode("TypeError", "ERR_MISSING_ARGS", `The "value" argument must be specified`)
+			}
+			return e.clone(c.Argument(0))
+		}),
 		"atob": e.function("atob", func(c goja.FunctionCall) goja.Value {
 			s, ok := jsuri.Atob(c.Argument(0).String())
 			if !ok {
@@ -52,9 +79,6 @@ func (e *engine) setGlobals() {
 			}
 			return e.vm.ToValue(s)
 		}),
-		"performance": e.performance(),
-		"TextEncoder": e.textEncoder(),
-		"TextDecoder": e.textDecoder(),
 	} {
 		e.hide(g, name, v)
 	}
@@ -62,18 +86,8 @@ func (e *engine) setGlobals() {
 		CompressionStream CountQueuingStrategy Crypto CryptoKey CustomEvent DOMException DecompressionStream Event EventTarget
 		File FormData Headers MessageChannel MessageEvent MessagePort Navigator Performance PerformanceEntry PerformanceObserver
 		ReadableStream Request Response SubtleCrypto TextDecoderStream TextEncoderStream TransformStream URLSearchParams
-		WebAssembly WebSocket WritableStream crypto fetch navigator`) {
-		// Made when a package asks for it, which few do
-		get := func(goja.FunctionCall) goja.Value {
-			v := e.unavailable(name)
-			e.hide(g, name, v)
-			return v
-		}
-		set := func(c goja.FunctionCall) goja.Value {
-			e.hide(g, name, c.Argument(0))
-			return goja.Undefined()
-		}
-		_ = g.DefineAccessorProperty(name, e.vm.ToValue(get), e.vm.ToValue(set), goja.FLAG_TRUE, goja.FLAG_FALSE)
+		WebAssembly WebSocket WritableStream crypto fetch`) {
+		later(name, func() goja.Value { return e.unavailable(name) })
 	}
 }
 
@@ -86,23 +100,20 @@ func (e *engine) performance() goja.Value {
 	return o
 }
 
-func latin1(b []byte) string {
-	r := make([]rune, len(b))
-	for i, c := range b {
-		r[i] = rune(c)
+// navigator is what Node has under this name from version 21 on. Packages look at it to find
+// out if they run in a browser.
+func (e *engine) navigator() goja.Value {
+	var platform string
+	switch arch := jsmodule.Arch(); jsmodule.Platform() {
+	case "darwin":
+		platform = "MacIntel"
+	case "win32":
+		platform = "Win32"
+	default:
+		platform = system() + " " + cmp.Or(map[string]string{"x64": "x86_64", "ia32": "i686"}[arch], arch)
 	}
-	return string(r)
-}
-
-func fromLatin1(s string) ([]byte, bool) {
-	var b []byte
-	for _, r := range s {
-		if r > 0xff {
-			return nil, false
-		}
-		b = append(b, byte(r))
-	}
-	return b, true
+	return e.toJS(tailwind.NewObj("hardwareConcurrency", runtime.NumCPU(), "language", "en-US", "languages", []string{"en-US"},
+		"userAgent", "Node.js/22", "platform", platform))
 }
 
 // nodeModule returns one of Node's modules by its name without "node:", or nil.
@@ -294,8 +305,11 @@ func (e *engine) pathModule() goja.Value {
 				return s
 			}
 			base, dir := part("base"), part("dir")
-			if base == "" {
-				base = part("name") + part("ext")
+			if ext := part("ext"); base == "" {
+				if ext != "" && ext[0] != '.' {
+					ext = "." + ext
+				}
+				base = part("name") + ext
 			}
 			switch {
 			case dir == "":
@@ -307,8 +321,18 @@ func (e *engine) pathModule() goja.Value {
 		},
 	})
 	set(o, "posix", o)
-	set(o, "win32", o)
 	e.builtins["path"] = &builtin{o}
+	// Paths have slashes here on Windows too, so there the functions for Windows are these.
+	windows := o
+	if jsmodule.Platform() != "win32" {
+		windows = e.vm.NewObject()
+		set(windows, "sep", `\`)
+		set(windows, "delimiter", ";")
+		set(windows, "posix", o)
+		set(windows, "win32", windows)
+		e.lacks(windows, "path.win32", "basename dirname extname format isAbsolute join normalize parse relative resolve")
+	}
+	set(o, "win32", windows)
 	return o
 }
 
@@ -331,15 +355,6 @@ func (e *engine) fsModule() goja.Value {
 			return e.filePath(s)
 		}
 		return s
-	}
-	encoding := func(v goja.Value) string {
-		if o, ok := v.(*goja.Object); ok {
-			v = o.Get("encoding")
-		}
-		if isNullish(v) {
-			return ""
-		}
-		return v.String()
 	}
 	fsError := func(err error, call, file string) {
 		err = jsmodule.Missing(err)
@@ -372,24 +387,110 @@ func (e *engine) fsModule() goja.Value {
 			return e.fileInfo(i)
 		}
 	}
+	read := func(c goja.FunctionCall) []byte {
+		abs, err := filepath.Abs(name(c))
+		if err != nil {
+			e.throw("%v", err)
+		}
+		b, err := e.readFile(abs)
+		if err != nil && !e.v4 && e.readFile.IsBaseStyles(abs) {
+			b, err = []byte(tailwind.Preflight()), nil
+		}
+		if err != nil {
+			fsError(err, "open", name(c))
+		}
+		return b
+	}
+	// What openSync opened: the first file has the number 3, because Node has 0 to 2 for
+	// the standard input and output. A closed file is nil.
+	type opened struct {
+		name string
+		rest []byte // what readSync gives next
+		data []byte
+	}
+	var files []*opened
+	file := func(c goja.FunctionCall, call string) (f *opened, i int) {
+		fd := c.Argument(0)
+		if !goja.IsNumber(fd) {
+			e.throwCode("TypeError", "ERR_INVALID_ARG_TYPE", fmt.Sprintf(`The "fd" argument must be of type number. Received %s`, fd))
+		}
+		if n := fd.ToFloat() - 3; n >= 0 && n < float64(len(files)) {
+			f, i = files[int(n)], int(n)
+		}
+		if f == nil {
+			e.throwCode("Error", "EBADF", "EBADF: bad file descriptor, "+call)
+		}
+		return f, i
+	}
+
 	o := e.vm.NewObject()
 	e.functions(o, map[string]func(c goja.FunctionCall) goja.Value{
+		"openSync": func(c goja.FunctionCall) goja.Value {
+			if flags := c.Argument(1).String(); !slices.Contains([]string{"undefined", "r", "rs", "0"}, flags) {
+				e.throw("go4wind's JavaScript engine can only open files to read them, not with the flags %q", flags)
+			}
+			b := read(c)
+			files = append(files, &opened{name(c), b, b})
+			return e.vm.ToValue(len(files) + 2)
+		},
+		"readSync": func(c goja.FunctionCall) goja.Value {
+			f, _ := file(c, "read")
+			b := e.bytes(c.Argument(1))
+			from, size, at := c.Argument(2), c.Argument(3), c.Argument(4)
+			if o, ok := from.(*goja.Object); ok {
+				from, size, at = o.Get("offset"), o.Get("length"), o.Get("position")
+			}
+			if !isNullish(from) {
+				b = b[e.offset(from, "offset", 0, len(b)):]
+			}
+			if !isNullish(size) {
+				b = b[:e.offset(size, "length", 0, len(b))]
+			}
+			if !isNullish(at) && at.ToInteger() >= 0 {
+				return e.vm.ToValue(copy(b, f.data[within(at.ToFloat(), len(f.data)):]))
+			}
+			n := copy(b, f.rest)
+			f.rest = f.rest[n:]
+			return e.vm.ToValue(n)
+		},
+		"fstatSync": func(c goja.FunctionCall) goja.Value {
+			f, _ := file(c, "fstat")
+			i, err := jsmodule.Stat(f.name)
+			if err != nil {
+				fsError(err, "fstat", f.name)
+			}
+			return e.fileInfo(i)
+		},
+		"closeSync": func(c goja.FunctionCall) goja.Value {
+			_, i := file(c, "close")
+			files[i] = nil
+			return goja.Undefined()
+		},
+		"accessSync": func(c goja.FunctionCall) goja.Value {
+			if e.offset(c.Argument(1), "mode", 0, 7)&^4 != 0 {
+				e.throw("go4wind's JavaScript engine can't find out if a file can be written to or run")
+			}
+			if _, err := jsmodule.Stat(name(c)); err != nil {
+				fsError(err, "access", name(c))
+			}
+			return goja.Undefined()
+		},
 		"readFileSync": func(c goja.FunctionCall) goja.Value {
-			abs, err := filepath.Abs(name(c))
-			if err != nil {
-				e.throw("%v", err)
+			var b []byte
+			if goja.IsNumber(c.Argument(0)) {
+				f, _ := file(c, "read")
+				b, f.rest = f.rest, nil
+			} else {
+				b = read(c)
 			}
-			b, err := e.readFile(abs)
-			if err != nil && !e.v4 && e.readFile.IsBaseStyles(abs) {
-				b, err = []byte(tailwind.Preflight()), nil
+			encoding := c.Argument(1)
+			if o, ok := encoding.(*goja.Object); ok {
+				encoding = o.Get("encoding")
 			}
-			if err != nil {
-				fsError(err, "open", name(c))
+			if !isTrue(encoding) {
+				return e.buffer(b)
 			}
-			if enc := encoding(c.Argument(1)); enc != "" {
-				return e.vm.ToValue(e.decode(b, enc))
-			}
-			return e.buffer(b)
+			return e.decode(b, e.encoding(encoding))
 		},
 		"existsSync": func(c goja.FunctionCall) goja.Value {
 			if isNullish(c.Argument(0)) {
@@ -454,9 +555,9 @@ func (e *engine) fsModule() goja.Value {
 			return e.vm.ToValue(filepath.ToSlash(p))
 		},
 	})
-	e.lacks(o, "fs", `access accessSync appendFile appendFileSync chmod chmodSync chown chownSync close closeSync copyFile
-		copyFileSync cp cpSync createReadStream createWriteStream exists fchmod fstat fstatSync fsync ftruncate futimes glob globSync
-		link linkSync lstat mkdir mkdirSync mkdtemp mkdtempSync open openSync opendir opendirSync read readFile readSync readdir
+	e.lacks(o, "fs", `access appendFile appendFileSync chmod chmodSync chown chownSync close copyFile
+		copyFileSync cp cpSync createReadStream createWriteStream exists fchmod fstat fsync ftruncate futimes glob globSync
+		link linkSync lstat mkdir mkdirSync mkdtemp mkdtempSync open opendir opendirSync read readFile readdir
 		readlink readlinkSync realpath rename renameSync rm rmSync rmdir rmdirSync stat statfs symlink symlinkSync truncate
 		truncateSync unlink unlinkSync unwatchFile utimes utimesSync watch watchFile write writeFile writeFileSync writeSync`)
 	promises := e.vm.NewObject()
@@ -485,6 +586,8 @@ func (e *engine) fileType(mode os.FileMode) *goja.Object {
 
 func (e *engine) fileInfo(i os.FileInfo) goja.Value {
 	o := e.fileType(i.Mode())
+	kind := map[fs.FileMode]int{0: 0o100000, fs.ModeDir: 0o40000, fs.ModeSymlink: 0o120000}[i.Mode().Type()]
+	set(o, "mode", kind|int(i.Mode().Perm()))
 	set(o, "size", i.Size())
 	ms := float64(i.ModTime().UnixNano()) / 1e6
 	set(o, "mtimeMs", ms)
@@ -601,7 +704,15 @@ func (e *engine) moduleModule() goja.Value {
 		return e.requireFunc(&module{file: file, name: jsmodule.RelPath(file), loader: node})
 	}))
 	set(o, "builtinModules", e.toJS([]string{"fs", "module", "os", "path", "process", "url", "util"}))
+	set(o, "globalPaths", e.vm.NewArray()) // folders that Node also looks in, and this engine doesn't
 	return o
+}
+
+// system is the name that the operating system has for itself.
+func system() string {
+	name := jsmodule.Platform()
+	return cmp.Or(map[string]string{"win32": "Windows_NT", "darwin": "Darwin", "linux": "Linux",
+		"freebsd": "FreeBSD", "netbsd": "NetBSD", "openbsd": "OpenBSD", "sunos": "SunOS"}[name], name)
 }
 
 func (e *engine) osModule() goja.Value {
@@ -616,6 +727,7 @@ func (e *engine) osModule() goja.Value {
 	constant("release", "")
 	constant("tmpdir", filepath.ToSlash(os.TempDir()))
 	constant("arch", jsmodule.Arch())
+	constant("type", system())
 	set(o, "cpus", e.function("cpus", func(goja.FunctionCall) goja.Value {
 		list := make([]any, runtime.NumCPU())
 		for i := range list {
@@ -623,7 +735,7 @@ func (e *engine) osModule() goja.Value {
 		}
 		return e.toJS(list)
 	}))
-	e.lacks(o, "os", "constants endianness freemem hostname loadavg networkInterfaces totalmem type uptime userInfo version")
+	e.lacks(o, "os", "constants endianness freemem hostname loadavg networkInterfaces totalmem uptime userInfo version")
 	return o
 }
 
@@ -693,9 +805,23 @@ func (e *engine) process() *goja.Object {
 			set(env, k, v)
 		}
 	}
-	set(o, "env", env)
+	// What a config writes to the environment is a text there.
+	set(o, "env", e.vm.NewProxy(env, &goja.ProxyTrapConfig{
+		Set: func(env *goja.Object, name string, v, _ goja.Value) bool {
+			if _, ok := v.(*goja.Symbol); ok {
+				panic(e.vm.NewTypeError("Cannot convert a Symbol value to a string"))
+			}
+			set(env, name, v.String())
+			return true
+		},
+	}))
 	set(o, "argv", e.vm.NewArray("node", "tailwindcss"))
+	set(o, "argv0", "node")
+	set(o, "title", "node")
+	set(o, "release", e.toJS(tailwind.NewObj("name", "node")))
 	set(o, "execArgv", e.vm.NewArray())
+	program, _ := os.Executable()
+	set(o, "execPath", filepath.ToSlash(program))
 	set(o, "platform", jsmodule.Platform())
 	set(o, "version", "v22.0.0")
 	set(o, "versions", e.toJS(tailwind.NewObj("node", "22.0.0")))
@@ -748,19 +874,29 @@ func (e *engine) process() *goja.Object {
 
 func (e *engine) consoleObject() goja.Value {
 	o := e.vm.NewObject()
-	for _, name := range []string{"debug", "dir", "error", "info", "log", "table", "trace", "warn"} {
+	for _, name := range []string{"debug", "dir", "dirxml", "error", "info", "log", "table", "trace", "warn"} {
 		set(o, name, e.function(name, func(c goja.FunctionCall) goja.Value {
 			e.console(e.format(c.Arguments))
 			return goja.Undefined()
 		}))
 	}
-	for _, name := range []string{"group", "groupCollapsed", "groupEnd", "time", "timeEnd"} {
+	for _, name := range []string{"clear", "count", "countReset", "group", "groupCollapsed", "groupEnd", "time", "timeEnd", "timeLog"} {
 		set(o, name, e.function(name, func(goja.FunctionCall) goja.Value { return goja.Undefined() }))
 	}
+	set(o, "assert", e.function("assert", func(c goja.FunctionCall) goja.Value {
+		if !isTrue(c.Argument(0)) {
+			text := "Assertion failed"
+			if len(c.Arguments) > 1 {
+				text += ": " + e.format(c.Arguments[1:])
+			}
+			e.console(text)
+		}
+		return goja.Undefined()
+	}))
 	return o
 }
 
-// format is util.format without its directives other than %s and the like.
+// format is util.format, but it writes objects as show does.
 func (e *engine) format(args []goja.Value) string {
 	var b strings.Builder
 	if len(args) > 0 && goja.IsString(args[0]) {
@@ -772,21 +908,34 @@ func (e *engine) format(args []goja.Value) string {
 				break
 			}
 			b.WriteString(f[:i])
-			switch f[i+1] {
-			case 's', 'd', 'i', 'f', 'o', 'O':
-				b.WriteString(e.show(args[0]))
-				args = args[1:]
+			next := true
+			switch v := args[0]; f[i+1] {
+			case 's', 'o', 'O':
+				b.WriteString(e.show(v))
+			case 'd', 'i', 'f':
+				convert := map[byte]string{'d': "Number", 'i': "parseInt", 'f': "parseFloat"}[f[i+1]]
+				if _, isBig := v.Export().(*big.Int); !isBig || convert == "parseFloat" {
+					number, _ := goja.AssertFunction(e.vm.Get(convert))
+					if _, isSymbol := v.(*goja.Symbol); isSymbol {
+						v = goja.NaN()
+					} else {
+						v = e.call(number, v)
+					}
+				}
+				b.WriteString(e.show(v))
 			case 'j':
-				b.WriteString(e.json(args[0], 0))
-				args = args[1:]
+				b.WriteString(e.json(v, 0))
 			case 'c':
-				args = args[1:]
 			case '%':
 				b.WriteByte('%')
+				next = false
 			default:
 				b.WriteString(f[i : i+2])
+				next = false
 			}
-			f = f[i+2:]
+			if f = f[i+2:]; next {
+				args = args[1:]
+			}
 		}
 		b.WriteString(f)
 		if len(args) > 0 {
@@ -805,10 +954,22 @@ func (e *engine) format(args []goja.Value) string {
 // show is a value for a person to read.
 func (e *engine) show(v goja.Value) string {
 	o, ok := v.(*goja.Object)
-	if !ok || isFunction(o) || o.ClassName() == "Error" {
-		return v.String()
+	switch {
+	case ok && o.ClassName() == "Date":
+		return strings.Trim(e.json(o, 0), `"`)
+	case ok && !isFunction(o) && o.ClassName() != "Error" && o.ClassName() != "RegExp":
+		return e.json(o, 2)
+	case ok:
+	case v.ExportType() == reflect.TypeFor[*big.Int]():
+		return v.String() + "n"
+	case goja.IsNumber(v) && v.ToFloat() == 0 && math.Signbit(v.ToFloat()):
+		return "-0"
+	default:
+		if s, isSymbol := v.(*goja.Symbol); isSymbol {
+			return "Symbol(" + s.String() + ")"
+		}
 	}
-	return e.json(o, 2)
+	return v.String()
 }
 
 func (e *engine) json(v goja.Value, indent int) string {
@@ -820,102 +981,98 @@ func (e *engine) json(v goja.Value, indent int) string {
 	return s.String()
 }
 
-// clone is structuredClone for data.
+// clone is structuredClone().
 func (e *engine) clone(v goja.Value) goja.Value {
 	seen := map[*goja.Object]*goja.Object{}
+	made := func(class string, args ...goja.Value) *goja.Object {
+		o, err := e.vm.New(e.vm.Get(class), args...)
+		if err != nil {
+			panic(err)
+		}
+		return o
+	}
+	wrong := func(v goja.Value) {
+		err := e.newError(v.String() + " could not be cloned.")
+		set(err, "name", "DataCloneError")
+		panic(err)
+	}
 	var clone func(v goja.Value) goja.Value
 	clone = func(v goja.Value) goja.Value {
 		o, ok := v.(*goja.Object)
+		if _, isSymbol := v.(*goja.Symbol); isSymbol || isFunction(v) {
+			wrong(v)
+		}
 		if !ok {
 			return v
 		}
 		if c, ok := seen[o]; ok {
 			return c
 		}
-		if isFunction(o) {
-			e.throw("%s could not be cloned.", o)
-		}
 		var c *goja.Object
-		switch class := o.ClassName(); class {
-		case "Array":
-			c = e.vm.NewArray()
-		case "Object":
-			c = e.vm.NewObject()
-		case "Date", "RegExp":
-			c, err := e.vm.New(e.vm.Get(class), o)
-			if err != nil {
-				panic(err)
+		switch class := e.classOf(o); class {
+		case "Array", "Object":
+			if c = e.vm.NewObject(); class == "Array" {
+				c = made(class, o.Get("length"))
+			}
+			seen[o] = c
+			for _, k := range o.Keys() {
+				set(c, k, clone(o.Get(k)))
 			}
 			return c
+		case "Map", "Set":
+			c = made(class)
+			seen[o] = c
+			add, _ := goja.AssertFunction(c.Get(map[string]string{"Map": "set", "Set": "add"}[class]))
+			e.vm.ForOf(o, func(item goja.Value) bool {
+				if class == "Set" {
+					e.callAs(c, add, []goja.Value{clone(item)})
+				} else {
+					e.callAs(c, add, []goja.Value{clone(item.(*goja.Object).Get("0")), clone(item.(*goja.Object).Get("1"))})
+				}
+				return true
+			})
+			return c
+		case "Date", "RegExp":
+			c = made(class, o)
+		case "Number", "String", "Boolean":
+			valueOf, _ := goja.AssertFunction(o.Get("valueOf"))
+			c = made(class, e.callAs(o, valueOf, nil))
+		case "Error":
+			name := o.Get("name").String()
+			if !slices.Contains([]string{"EvalError", "RangeError", "ReferenceError", "SyntaxError", "TypeError", "URIError"}, name) {
+				name = "Error"
+			}
+			c = e.newErrorOf(name, o.Get("message").String())
+			e.hide(c, "stack", o.Get("stack"))
+		case "ArrayBuffer":
+			c = e.vm.ToValue(e.vm.NewArrayBuffer(slices.Clone(e.bytes(o)))).(*goja.Object)
+		case "DataView":
+			c = made(class, clone(o.Get("buffer")), o.Get("byteOffset"), o.Get("byteLength"))
 		default:
-			e.throw("go4wind's JavaScript engine can't clone a %s", class)
+			if !strings.HasSuffix(class, "Array") {
+				wrong(v)
+			}
+			c = made(class, o)
 		}
 		seen[o] = c
-		for _, k := range o.Keys() {
-			set(c, k, clone(o.Get(k)))
-		}
 		return c
 	}
 	return clone(v)
 }
 
-// ---- Buffer ----
-
-// bufferClass is the part of Buffer that reads files and makes base64 of
-// images: Buffer.from() and toString().
-func (e *engine) bufferClass() goja.Value {
-	bytes := e.vm.Get("Uint8Array").(*goja.Object)
-	class := e.function("Buffer", func(goja.FunctionCall) goja.Value {
-		e.throw("Node's Buffer() is not available in go4wind's JavaScript engine: use Buffer.from()")
-		return nil
-	})
-	proto := e.vm.CreateObject(bytes.Get("prototype").(*goja.Object))
-	e.hide(proto, "constructor", class)
-	e.hide(proto, "toString", e.function("toString", func(c goja.FunctionCall) goja.Value {
-		enc := "utf8"
-		if v := c.Argument(0); !isNullish(v) {
-			enc = v.String()
+// classOf is ClassName, but it also knows the classes of JavaScript that goja calls "Object",
+// such as Map and Uint8Array.
+func (e *engine) classOf(o *goja.Object) string {
+	name := o.ClassName()
+	if tag := o.GetSymbol(goja.SymToStringTag); name == "Object" && goja.IsString(tag) {
+		if class := e.vm.Get(tag.String()); class != nil && isFunction(class) && e.vm.InstanceOf(o, class.(*goja.Object)) {
+			return tag.String()
 		}
-		return e.vm.ToValue(e.decode(e.bytes(c.This), enc))
-	}))
-	set(class, "prototype", proto)
-	e.functions(class, map[string]func(c goja.FunctionCall) goja.Value{
-		"from": func(c goja.FunctionCall) goja.Value {
-			v := c.Argument(0)
-			if !goja.IsString(v) {
-				return e.buffer(e.bytes(v))
-			}
-			enc := "utf8"
-			if x := c.Argument(1); !isNullish(x) {
-				enc = x.String()
-			}
-			return e.buffer(e.encode(v.String(), enc))
-		},
-		"isBuffer": func(c goja.FunctionCall) goja.Value {
-			o, ok := c.Argument(0).(*goja.Object)
-			return e.vm.ToValue(ok && o.Prototype() == proto)
-		},
-		"byteLength": func(c goja.FunctionCall) goja.Value { return e.vm.ToValue(len(c.Argument(0).String())) },
-	})
-	e.lacks(class, "Buffer", "alloc allocUnsafe concat compare")
-	return class
+	}
+	return name
 }
 
-func (e *engine) uint8Array(b []byte) *goja.Object {
-	o, err := e.vm.New(e.vm.Get("Uint8Array"), e.vm.ToValue(e.vm.NewArrayBuffer(b)))
-	if err != nil {
-		panic(err)
-	}
-	return o
-}
-
-func (e *engine) buffer(b []byte) goja.Value {
-	o := e.uint8Array(b)
-	if err := o.SetPrototype(e.vm.Get("Buffer").(*goja.Object).Get("prototype").(*goja.Object)); err != nil {
-		panic(err)
-	}
-	return o
-}
+// ---- texts and bytes ----
 
 func (e *engine) textEncoder() goja.Value {
 	class := e.vm.ToValue(func(goja.ConstructorCall) *goja.Object { return nil }).(*goja.Object)
@@ -933,75 +1090,81 @@ func (e *engine) textEncoder() goja.Value {
 
 func (e *engine) textDecoder() goja.Value {
 	class := e.vm.ToValue(func(c goja.ConstructorCall) *goja.Object {
-		encoding := "utf-8"
+		name := "utf-8"
 		if v := c.Argument(0); !goja.IsUndefined(v) {
-			encoding = strings.ToLower(v.String())
+			name = strings.ToLower(strings.TrimSpace(v.String()))
 		}
-		e.hide(c.This, "encoding", encoding)
+		switch name {
+		case "utf-8", "utf8":
+			name = "utf-8"
+		case "utf-16le", "utf-16", "ucs-2", "unicode":
+			name = "utf-16le"
+		case "windows-1252", "latin1", "iso-8859-1", "ascii", "us-ascii":
+			name = "windows-1252"
+		default:
+			e.throw("go4wind's JavaScript engine does not have the encoding %q", name)
+		}
+		e.hide(c.This, "encoding", name)
+		for _, name := range []string{"fatal", "ignoreBOM"} {
+			o, ok := c.Argument(1).(*goja.Object)
+			e.hide(c.This, name, ok && isTrue(o.Get(name)))
+		}
 		return nil
 	}).(*goja.Object)
 	e.hide(class.Get("prototype").(*goja.Object), "decode", e.function("decode", func(c goja.FunctionCall) goja.Value {
-		var text string
-		if v := c.Argument(0); !goja.IsUndefined(v) {
-			text = e.decode(e.bytes(v), c.This.ToObject(e.vm).Get("encoding").String())
+		this := c.This.ToObject(e.vm)
+		if o, ok := c.Argument(1).(*goja.Object); ok && isTrue(o.Get("stream")) {
+			e.throw("go4wind's JavaScript engine can't decode a text in parts")
 		}
-		return e.vm.ToValue(strings.TrimPrefix(text, "\ufeff"))
+		var b []byte
+		if v := c.Argument(0); !goja.IsUndefined(v) {
+			b = e.bytes(v)
+		}
+		text, wrong := "", false
+		switch this.Get("encoding").String() {
+		case "utf-8":
+			text, wrong = e.decode(b, "utf8").String(), !utf8.Valid(b)
+		case "utf-16le":
+			text, wrong = fromUTF16(b)
+		default:
+			text = fromWindows1252(b)
+		}
+		if wrong && isTrue(this.Get("fatal")) {
+			e.throwCode("TypeError", "ERR_ENCODING_INVALID_ENCODED_DATA", "The encoded data was not valid for encoding "+this.Get("encoding").String())
+		}
+		if !isTrue(this.Get("ignoreBOM")) {
+			text = strings.TrimPrefix(text, "\ufeff")
+		}
+		return e.vm.ToValue(text)
 	}))
 	return class
 }
 
-func (e *engine) bytes(v goja.Value) []byte {
-	switch b := v.Export().(type) {
-	case []byte:
-		return b
-	case goja.ArrayBuffer:
-		return b.Bytes()
-	case []any:
-		out := make([]byte, len(b))
-		for i, x := range b {
-			n, _ := x.(int64)
-			out[i] = byte(n)
+// fromUTF16 also says if b has a half of a character.
+func fromUTF16(b []byte) (text string, wrong bool) {
+	units := make([]uint16, len(b)/2, len(b)/2+1)
+	for i := range units {
+		units[i] = binary.LittleEndian.Uint16(b[2*i:])
+	}
+	if n := len(units); len(b)%2 != 0 {
+		wrong = true
+		if n == 0 || units[n-1]&^0x3ff != 0xd800 { // else the end is one mistake with that half
+			units = append(units, utf8.RuneError)
 		}
-		return out
 	}
-	e.throw("The first argument of Buffer.from() must be text, a list or a buffer")
-	return nil
+	runes := utf16.Decode(units)
+	return string(runes), wrong || !slices.Equal(utf16.Encode(runes), units)
 }
 
-func (e *engine) decode(b []byte, encoding string) string {
-	switch strings.ToLower(encoding) {
-	case "utf8", "utf-8":
-		return jsmodule.Decode(string(b))
-	case "base64":
-		return base64.StdEncoding.EncodeToString(b)
-	case "base64url":
-		return base64.RawURLEncoding.EncodeToString(b)
-	case "hex":
-		return hex.EncodeToString(b)
-	case "latin1", "binary", "ascii":
-		return latin1(b)
+// fromWindows1252 decodes what the web calls latin1 too.
+func fromWindows1252(b []byte) string {
+	const from0x80 = "€\u0081‚ƒ„…†‡ˆ‰Š‹Œ\u008dŽ\u008f\u0090‘’“”•–—˜™š›œ\u009džŸ"
+	own := []rune(from0x80)
+	runes := make([]rune, len(b))
+	for i, c := range b {
+		if runes[i] = rune(c); c >= 0x80 && c < 0xa0 {
+			runes[i] = own[c-0x80]
+		}
 	}
-	e.throw("go4wind's JavaScript engine does not have the encoding %q", encoding)
-	return ""
-}
-
-func (e *engine) encode(s, encoding string) (b []byte) {
-	var err error
-	switch strings.ToLower(encoding) {
-	case "utf8", "utf-8":
-		return []byte(s)
-	case "base64", "base64url":
-		s = strings.NewReplacer("-", "+", "_", "/", "=", "", "\n", "", "\r", "", " ", "").Replace(s)
-		b, err = base64.RawStdEncoding.DecodeString(s)
-	case "hex":
-		b, err = hex.DecodeString(s)
-	case "latin1", "binary", "ascii":
-		b, _ = fromLatin1(s)
-	default:
-		e.throw("go4wind's JavaScript engine does not have the encoding %q", encoding)
-	}
-	if err != nil {
-		e.throw("%v", err)
-	}
-	return b
+	return string(runes)
 }
