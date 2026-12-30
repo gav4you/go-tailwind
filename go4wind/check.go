@@ -963,7 +963,7 @@ func (c *checker) spaced(src string, words []classfind.Word) (class string, f cl
 	}
 	joined, end := first, words[0].Pos+len(first)
 	for _, w := range words[1:] {
-		if strings.TrimSpace(src[end:w.Pos]) != "" {
+		if w.Pos < end || strings.TrimSpace(src[end:w.Pos]) != "" { // one can be a string in the other
 			break
 		}
 		class += " " + w.Text

@@ -578,6 +578,23 @@ bg-card { background-color: hsl(var(--card)) /* #ffffff, #030c21 in .dark */; }
 text-card-foreground { color: hsl(var(--card-foreground)) /* #020817, #f8fafc in .dark */; }
   the same: text-foreground
 
+== A variant with a name of its own ==
+-- app.css --
+@import "tailwindcss";
+@custom-variant paper (@media print);
+-- index.html --
+<p class="paper:hidden">Text</p>
+>> find_classes {"query": "print"}
+print: @media print
+not-print: @media not print
+not-paper: @media not print
+paper: @media print
+
+>> find_classes {"query": "@media print { display: none }"}
+print:hidden
+
+print:hidden { @media print { display: none; } }
+
 == A color with two names ==
 -- app.css --
 @import "tailwindcss";

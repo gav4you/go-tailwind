@@ -73,21 +73,23 @@ func TestSearches(t *testing.T) {
 			start = "func Fuzz"
 			fuzzTests = append(fuzzTests, fields["test"]...)
 		}
-		tests := strings.Split(strings.Trim(strings.Join(fields["test"], ""), "()"), "|")
-		if len(fields["pkg"]) == 0 {
-			t.Errorf("%s: no package", name)
+		if len(fields["pkg"]) == 0 || len(fields["test"]) == 0 {
+			t.Errorf("%s: no package or no test", name)
+			continue
 		}
 		for i, pkg := range fields["pkg"] {
 			code := text(path.Join(pkg, "*_test.go"))
 			if strings.Contains(code, `"`+"github.com/gav4you/go4wind/internal/recorded"+`"`) {
 				code += text("internal/recorded/*.go")
 			}
-			found := slices.DeleteFunc(slices.Clone(tests), func(test string) bool {
-				return !strings.HasPrefix("func "+test, start) || !strings.Contains(code, "\nfunc "+test+"(")
-			})
-			// With two tests, only the last package has the second
-			if len(found) < 1 || i == len(fields["pkg"])-1 && len(found) < len(tests) {
-				t.Errorf("%s: %s has only %q of the tests %q", name, pkg, found, tests)
+			own := fields["test"][0] // of both packages
+			if len(fields["test"]) > 1 {
+				own = fields["test"][i]
+			}
+			for _, test := range strings.Split(strings.Trim(own, "()"), "|") {
+				if !strings.HasPrefix("func "+test, start) || !strings.Contains(code, "\nfunc "+test+"(") {
+					t.Errorf("%s: %s has no test %s", name, pkg, test)
+				}
 			}
 			if variable != "" && !strings.Contains(code, `"`+variable+`"`) {
 				t.Errorf("%s: no test in %s knows the variable %s", name, pkg, variable)
