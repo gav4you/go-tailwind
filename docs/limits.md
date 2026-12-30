@@ -25,7 +25,7 @@ It can't protect you from everything:
 These stop with an error:
 
 - More than 1,000 levels of brackets inside each other, with Tailwind 4 more than 100 MB of CSS, and nested rules that get far too long with `-minify` or `-optimize`, such as more than 3 MB out of a few lines.
-- A range such as `{1..3}` in a content glob. Write `{1,2,3}`.
+- A range in a content glob for Tailwind 3 that has more than 1,000 parts, or something else than whole numbers or letters at its ends, such as `{A..z}`. `{1..3}` and `{a..e}` work from version 1.2 on.
 - Configs that run code, and JavaScript plugins that do, other than those [that are part of go4wind](config.md#plugins). The add-on [`go4windjs`](config.md#configs-that-run-code) builds with them, or [rewrites them](moving.md#rewrite-a-config-that-runs-code) for `go4wind`.
 - `safelist` patterns with `\p{...}`, `\u{...}`, the `v` flag, modifiers such as `(?i:...)` or something rarer that [the notes](../NOTES.md#config-settings) list.
 - In a browserslist config: shares of use in one country (`> 1% in US`) or in your own statistics, `supports …`, `extends …` and versions of Electron.

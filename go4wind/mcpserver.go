@@ -39,28 +39,26 @@ func MCPServer(o Options, co CheckOptions, in io.Reader, out io.Writer) error {
 type mcpServer struct {
 	projectSearch
 	co      CheckOptions
-	checked map[*editorProject]*checkedProject
-	used    map[*editorProject]*usage
+	checked map[*editorProject]*askedProject
 	isFixed bool     // nothing but the options says which folder there is
 	refused []string // folders that are too large to look for projects in
 	notes   []string // that the next answer has
 }
 
 func newMCPServer(o Options, co CheckOptions) *mcpServer {
-	s := &mcpServer{projectSearch: newProjectSearch(o), co: co, checked: map[*editorProject]*checkedProject{}, used: map[*editorProject]*usage{}}
+	s := &mcpServer{projectSearch: newProjectSearch(o), co: co, checked: map[*editorProject]*askedProject{}}
 	s.isFixed = o.Dir != "" || o.isPinned()
 	s.report = func(what any) { s.notes = append(s.notes, s.said(what)) }
 	s.onSearch = func() {
 		all := s.allProjects()
-		maps.DeleteFunc(s.checked, func(p *editorProject, _ *checkedProject) bool { return !slices.Contains(all, p) })
-		maps.DeleteFunc(s.used, func(p *editorProject, _ *usage) bool { return !slices.Contains(all, p) })
+		maps.DeleteFunc(s.checked, func(p *editorProject, _ *askedProject) bool { return !slices.Contains(all, p) })
 	}
 	s.onLoad = func(p *editorProject) {
 		if p.err == nil {
 			p.system.Sheet = p.b.withoutPages
 			p.system.Used = func(name string) int {
-				if u := s.used[p]; u != nil {
-					return u.counts[name]
+				if c := s.checked[p]; c != nil {
+					return c.used.counts[name]
 				}
 				return 0
 			}
@@ -185,11 +183,9 @@ func (s *mcpServer) use(folders ...string) {
 	}
 }
 
-// find looks for the projects, unless that was done a short while ago.
+// find looks for the projects for a new question.
 func (s *mcpServer) find() error {
-	if s.searched.IsZero() || time.Since(s.searched) > s.searchPause {
-		s.findProjects()
-	}
+	s.begin()
 	for _, names := range [][]string{rootNames, rootNames[:1]} { // the assistant can work in a part of the project
 		if len(s.projects) == 0 && !s.isFixed && len(s.folders) == 1 {
 			above := folderAbove(s.folders[0], "", names)
@@ -256,6 +252,7 @@ func (s *mcpServer) project(file string) (p *editorProject, about string, err er
 		if err != nil {
 			return nil, "", err
 		}
+		s.named(path)
 		if p, err = s.projectAt(path); err != nil {
 			return nil, "", err
 		}
@@ -272,7 +269,7 @@ func (s *mcpServer) project(file string) (p *editorProject, about string, err er
 			for _, other := range s.projects {
 				if other != p && len(others) < 10 {
 					name := s.nameOf(other.main())
-					if other.err != nil {
+					if other.err != nil && !other.looked.IsZero() { // seen for this question, not an earlier one
 						name += " (which go4wind can't load)"
 					}
 					others = append(others, name)
@@ -318,36 +315,6 @@ func (s *mcpServer) main() *editorProject {
 		}
 	}
 	return nearest[0]
-}
-
-// checkedOf returns what it takes to check the files of a project. The files are read again if that
-// was longer ago, because the assistant and others change them meanwhile.
-func (s *mcpServer) checkedOf(p *editorProject, longest time.Duration) *checkedProject {
-	c := s.checked[p]
-	if c == nil {
-		c = &checkedProject{o: p.o, isOwn: p.isOwn}
-		s.checked[p] = c
-	}
-	if c.b == nil || time.Since(c.loaded) > longest {
-		c.load(s.co)
-		if c.c != nil && p.system != nil {
-			p.own = c.c.missing.own.ruled
-			p.system.SetOwn(p.own)
-		}
-	}
-	return c
-}
-
-// countUsed finds out which classes the pages of a project have.
-func (s *mcpServer) countUsed(p *editorProject) {
-	u := s.used[p]
-	if u == nil {
-		u = &usage{}
-		s.used[p] = u
-	}
-	if u.system != p.system || time.Since(u.read) > 30*time.Second {
-		u.update(p.system, s.checkedOf(p, 30*time.Second).files)
-	}
 }
 
 // ---- what an assistant knows from the start ----

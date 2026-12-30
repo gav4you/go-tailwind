@@ -191,6 +191,7 @@ type engine struct {
 	v4         bool
 	proxied    map[*goja.Object]*goja.Object // what interop4 gave, and of which exports
 	namespaces map[*goja.Object]bool         // what namespace made
+	unlinked   bool                          // Node stops at an import statement, see linked
 
 	// For projects with the package postcss (installed.go):
 	postcss      *goja.Object

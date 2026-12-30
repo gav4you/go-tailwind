@@ -63,6 +63,8 @@ In `web/vite.config.js`, or where else your framework has the plugins for Vite, 
  }
 ```
 
+If the config for PostCSS names `@tailwindcss/postcss` too, take it out there. Vite gives that the finished stylesheet, so it has nothing to do.
+
 **With all other tools, and with Tailwind 3,** it is a plugin for PostCSS:
 
     go4wind -postcss-plugin -o web/go4wind.cjs

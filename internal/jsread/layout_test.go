@@ -14,6 +14,7 @@ type T = typeof a
 const { d, e: f = 1 } = a, g = [...f, (2)];
 f(g, {}).a = d ? 'x' : g.d
 export default { a, h() {}, 'i': g[0].d ?? { ...c, }, [a]: (x: T) => x }
+let k: ({ [n: string]: 5 }[]) = (d = 3, 4) // read as parameters first
 `
 	_, layout, err := ParseLayout("a.ts", src)
 	if err != nil {
@@ -49,12 +50,14 @@ export default { a, h() {}, 'i': g[0].d ?? { ...c, }, [a]: (x: T) => x }
 			"2: const { d, e: f = 1 } = a, g = [...f, (2)];",
 			"1: f(g, {}).a = d ? 'x' : g.d",
 			"1: export default { a, h() {}, 'i': g[0].d ?? { ...c, }, [a]: (x: T) => x }",
+			"1: let k: ({ [n: string]: 5 }[]) = (d = 3, 4)",
 		}},
 		{"expressions", exprs, []string{
 			"1", "a", "[...f, (2)]", "f", "(2)",
 			"f(g, {}).a = d ? 'x' : g.d", "g", "{}", "d ? 'x' : g.d", "'x'", "g.d",
 			"{ a, h() {}, 'i': g[0].d ?? { ...c, }, [a]: (x: T) => x }",
 			"=> a (a)", "=> h() {} (h)", "'i': => g[0].d ?? { ...c, }", "0", "...=> c", "a", "[a]: => (x: T) => x", "x",
+			"(d = 3, 4)", "d = 3", "3", "4",
 		}},
 		{"names", names, []string{
 			"import", "a", "b", "as", "c", "from",
@@ -62,6 +65,7 @@ export default { a, h() {}, 'i': g[0].d ?? { ...c, }, [a]: (x: T) => x }
 			"const", "d", "f", "a", "g", "f",
 			"f", "g", "d", "g",
 			"export", "default", "a", "h", "g", "c", "a", "x", "T", "x",
+			"let", "k", "n", "string", "d",
 		}},
 	} {
 		if !slices.Equal(c.got, c.want) {

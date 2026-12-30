@@ -137,7 +137,7 @@ func (p *Project) inGo() []*call {
 	}
 	for _, f := range p.folders {
 		for name, one := range f.values {
-			if x := one.Expr; !f.fixed[name] && calls(one.file.src[x.Pos()-1:x.End()-1], m.views) {
+			if x := one.Expr; !f.fixed[name] && calls(one.file.textOf(x), m.views) {
 				m.vars[name] = true
 			}
 		}
@@ -151,7 +151,7 @@ func (p *Project) inGo() []*call {
 			}
 		}
 		for _, x := range f.vars {
-			if m.canMake(f.src[x.Pos()-1 : x.End()-1]) {
+			if m.canMake(f.textOf(x)) {
 				e := &evaluator{Project: p, left: maxSteps, made: made, before: len(made.all)}
 				e.eval(x, &scope{file: f})
 			}
@@ -161,7 +161,15 @@ func (p *Project) inGo() []*call {
 }
 
 // text returns the code of a function.
-func (fn *function) text() string { return fn.file.src[fn.start:fn.end] }
+func (fn *function) text() string { return fn.file.between(fn.start, fn.end) }
+
+func (f *file) textOf(x ast.Expr) string { return f.between(int(x.Pos())-1, int(x.End())-1) }
+
+// between returns the code between two places. In a file that isn't finished, as in "var x = (1",
+// Go's parser says that something ends behind the end of the file.
+func (f *file) between(start, end int) string {
+	return f.src[min(start, len(f.src)):min(end, len(f.src))]
+}
 
 // canHold reports whether there can be a component in what has a type. seen has the types
 // with a name that it has looked at.

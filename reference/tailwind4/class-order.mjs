@@ -1,8 +1,13 @@
 // The order that Tailwind has for class names, which Prettier's plugin and editors sort by, for
 // stylesheets that change it. Each list has the names, and the place of each among the others
-// in it, or -1 for a name that Tailwind doesn't know.
+// in it, or -1 for a name that Tailwind doesn't know. make-fixtures.mjs records some. For others,
+// as many for each stylesheet as the first number says:
+//   node class-order.mjs 1000 7 /tmp/lists.json.gz
+//   GO4WIND_CLASS_ORDER=/tmp/lists.json.gz go test ./tailwind4 -run TestClassOrder
+import fs from 'node:fs'
+import { gzipSync } from 'node:zlib'
 import { suggestedVariants, suggestions, utilities, variants } from './classes.mjs'
-import { loadDesignSystem, random } from './lib.mjs'
+import { loadDesignSystem, random, VERSION } from './lib.mjs'
 
 const STYLESHEETS = [
   '@import "tailwindcss";',
@@ -64,4 +69,9 @@ export async function classOrder(seed = 1, count = 60) {
     })
   }
   return cases
+}
+
+if (process.argv[1]?.endsWith('class-order.mjs')) {
+  const [, , count, seed, out] = process.argv
+  fs.writeFileSync(out, gzipSync(JSON.stringify({ version: VERSION, cases: await classOrder(+seed, +count) })))
 }

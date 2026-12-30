@@ -63,6 +63,27 @@ func TestFind(t *testing.T) {
 	}
 }
 
+// TestDependsOnNode: Node takes a file for the condition "module-sync" since 22.10.
+func TestDependsOnNode(t *testing.T) {
+	dir := t.TempDir()
+	for name, exports := range map[string]string{
+		"new":  `{"module-sync": "./a.mjs", "default": "./a.cjs"}`,
+		"last": `{"require": "./a.cjs", "import": "./a.mjs", "module-sync": "./b.mjs"}`,
+		"old":  `{"node": "./a.cjs", "module-sync": "./a.mjs"}`,
+		"none": `"./a.cjs"`,
+	} {
+		put(t, filepath.Join(dir, "node_modules", name, "package.json"), `{"exports": `+exports+`}`)
+		for _, file := range []string{"a.cjs", "a.mjs", "b.mjs"} {
+			put(t, filepath.Join(dir, "node_modules", name, file), "")
+		}
+		for _, isRequire := range []bool{true, false} {
+			if got := ReadFile(os.ReadFile).DependsOnNode(dir, name, isRequire); got != (name == "new") {
+				t.Errorf("DependsOnNode(%s, require: %v) = %v", name, isRequire, got)
+			}
+		}
+	}
+}
+
 func TestVersion(t *testing.T) {
 	files := map[string]string{
 		"/p/package.json":                       `{ "dependencies": { "a": "^1.2.0", "b": "~2" }, "devDependencies": { "c": "latest", "@d/e": "file:../e" } }`,

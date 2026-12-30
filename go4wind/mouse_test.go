@@ -110,7 +110,8 @@ list.templ:23:69: "group-hover:visible" needs a mouse, so nobody sees this <a> o
 // its config asks for the same as in version 4. There that can be turned off as well.
 func TestCheckMouseVersions(t *testing.T) {
 	const (
-		three = `
+		supported = `, future: { hoverOnlyWhenSupported: true } }`
+		three     = `
 -- a.html --
 <p class="group"><button class="tw-opacity-0 group-hover:tw-opacity-100">Delete</button></p>
 -- in.css --
@@ -126,11 +127,17 @@ module.exports = { content: ["./*.html"], prefix: "tw-"`
 		in3 = `a.html:1:46: "group-hover:tw-opacity-100" needs a mouse, so nobody sees this <button> on a phone or with the keyboard; add "[@media(pointer:coarse)]:tw-opacity-100 focus-visible:tw-opacity-100"`
 		in4 = `a.html:1:49: "tw:group-hover:opacity-100" needs a mouse, so nobody sees this <button> on a phone or with the keyboard; add "tw:pointer-coarse:opacity-100 tw:focus-visible:opacity-100"`
 	)
+	threeWith := func(css string) string {
+		return strings.Replace(three, "utilities;\n", "utilities;\n"+css+"\n", 1) + supported
+	}
 	for project, want := range map[string]string{
-		three + ` }`: "",
-		three + `, future: { hoverOnlyWhenSupported: true } }`: in3,
-		four: in4,
-		four + "@custom-variant hover (&:hover);":                                                           "",
+		threeWith(".group button { opacity: 1 }"): "",
+		threeWith(".group { color: red }"):        in3,
+		threeWith("button { opacity: 1 }"):        in3,
+		three + ` }`:                              "",
+		three + supported:                         in3,
+		four:                                      in4,
+		four + "@custom-variant hover (&:hover);": "",
 		four + "@custom-variant hover { @media (hover: hover) and (pointer: fine) { &:hover { @slot; } } }": in4,
 	} {
 		o := writeProject(t, project+"\n")
