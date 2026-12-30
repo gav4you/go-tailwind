@@ -250,6 +250,22 @@ A project is set up and built with Go alone: `go4wind` reads `tailwind.config.js
 | the 14,001 Material Design Icons as selectors | 1.33 s | 0.79 s | 0.74 s |
 | all of them as classes, and used | 3.22 s | 2.15 s | 2.09 s |
 
+Plugins with whole sets of icons do the same for each icon: they look for 19 things in its drawing, most of which aren't there, put a text together from pieces, and copy small objects. So these came later:
+- A text is replaced, and so is what a simple expression finds, such as `/</g` or `/\s+/g`, without a list of units and without the machine for all expressions (`jsquick.go`). For an expression that isn't simple, the reader looks first whether the text has the letters that each match needs, such as the `url(` of `/url\((.*?)\)/`.
+- A text that gets longer piece by piece has room for more after the second one, so it isn't copied each time (`jsSum`).
+- A small object is one piece of memory with its lists. `{ ...a, b: 1 }` gets as many places as it needs at once.
+- What an object doesn't have is known at once if it inherits only what all objects have (`isBare`).
+
+| Build with (30 December 2026, 4 shared cores) | Version 1.1 | Before | Now | Tailwind in Node |
+|---|---|---|---|---|
+| the 14,001 icons as selectors | 2.29 s | 1.34 s | 0.86 s | 1.12 s |
+| all of them as classes, and used | 5.67 s | 3.41 s | 2.79 s | 3.21 s |
+| all of them as classes, and one used | 3.64 s | 2.46 s | 1.79 s | 0.96 s |
+| a public project with two sets as classes, `ppp3ppj/wywy` | 4.13 s | 2.66 s | 1.90 s | 1.44 s |
+| one with two larger ones, `grindlemire/gothem-stack` | 6.59 s | 4.12 s | 3.00 s | 1.44 s |
+
+What is left has no place that stands out. Node makes machine code of what runs often, and the reader goes through the syntax tree. With the other function of the same plugins, which draws only the icons in use, such a build takes 0.07 s (`dynamicIconsPlugin()`, `addDynamicIconSelectors()`).
+
 **Compiled plugins.** Most plugins on npm were written as ES modules or in TypeScript, and a compiler made CommonJS of them, often for old browsers. The compilers do that in many ways, and the reader knows what they need for it:
 - Exports are getters, or properties that the compiler defines with `Object.defineProperty`. Helpers copy them from one object to another by their own names. So an object has the flags of its properties, the names that are not listed, a tag and a prototype, in the order in which V8 lists them (`jsobject.go`). `{ ...a, get x() {}, y: 1 }` has `x` last.
 - A bundle for browsers asks what there is around it: `typeof globalThis`, `this`, `typeof define`, or a `Symbol`. A helper looks if a function exists, and brings its own when not. So the reader knows the names of all functions that JavaScript has, also of those that it can't call. Where Node's versions differ, it is an error to ask.
@@ -375,7 +391,7 @@ A project is set up and built with Go alone: `go4wind` reads `tailwind.config.js
 - `testdata/config-values/`: some 3,400 values of expressions, statements, classes, imports and exports, of `JSON`, of Node's functions for files and paths, and of the nodes and plugins of PostCSS, as Tailwind's loader gives them (`TestConfigValues`).
 - `internal/jslang/testdata/numbers.jsonl`: random numbers with random options, as `Intl.NumberFormat` writes them (`node reference/make-language-cases.cjs`).
 - `TestWatchIcons`: in watch mode, an icon that is new, changed or gone, for both versions of Tailwind.
-- `testdata/random/programs.json.gz`: 3,000 random programs, among them 166 with generators, 292 others with classes, 547 with JavaScript's own functions, `Proxy` and `JSON`, 271 with lodash, 17 of them with its own code in place of the port, 411 that change a stylesheet or have plugins for PostCSS and 211 that change selectors, and what Node makes of them (`TestConfigPrograms`, and new ones [every night](#random-input-every-night)). In front of them are 700 programs written by hand, for each rule about classes, names, generators and the order of steps that is easy to get wrong (`reference/fuzz/programs.txt`). None of these may be refused.
+- `testdata/random/programs.json.gz`: 3,000 random programs, among them 166 with generators, 292 others with classes, 547 with JavaScript's own functions, `Proxy` and `JSON`, 271 with lodash, 17 of them with its own code in place of the port, 411 that change a stylesheet or have plugins for PostCSS and 211 that change selectors, and what Node makes of them (`TestConfigPrograms`, and new ones [every night](#random-input-every-night)). In front of them are 733 programs written by hand, for each rule about classes, names, generators and the order of steps that is easy to get wrong (`reference/fuzz/programs.txt`). None of these may be refused.
 - **What is refused is counted.** Where this reader can't read a config, there is nothing to compare. So a test fails when it refuses more of its recording than today: 18 of the 1,303 random projects with imports (`TestLoadingRandom`), one of the 392 other random projects (`TestRandomProjects`), and none of the configs and plugins for Tailwind 4 and in Tailwind's own tests. Until 30 December 2026 these tests passed over it without a word. New random ones may have more of it.
 - `TestConfigErrors` and `TestNodeErrors`: the message and the place for some 200 mistakes and unsupported things.
 - `TestPostCSSChanges`: what 13 versions of PostCSS do in different ways.

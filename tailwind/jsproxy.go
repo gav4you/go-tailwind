@@ -149,6 +149,10 @@ func (m *jsModule) setFor(at jsread.Node, v any, name string, value, receiver an
 
 // isIn is name in v.
 func (m *jsModule) isIn(at jsread.Stmt, v any, name string) bool {
+	if o, ok := isBare(v); ok && !inAll(name) {
+		_, ok = o.prop(name)
+		return ok
+	}
 	if p, ok := v.(*jsProxy); ok {
 		f := p.trap(m, at, "has")
 		if f == nil {
