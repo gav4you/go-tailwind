@@ -94,6 +94,9 @@ func (m *maker) standIns() ([]*pack, error) {
 		if s.name == "node" {
 			needs = append(needs, field{"tailwindcss", "npm:@go4wind/tailwindcss@" + tailwind4.Version}) // for its types
 		}
+		if tag == "v3" {
+			needs = append(needs, field{"postcss", "^8.4.47"}) // plugins use it without a word, as Tailwind's package has it
+		}
 		p.about = append(p.about, field{"dependencies", needs})
 		for name, from := range s.files {
 			text, isText := strings.CutPrefix(from, "=")

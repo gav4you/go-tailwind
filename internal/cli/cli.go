@@ -35,6 +35,7 @@ func Main(name string, o go4wind.Options, more ...Command) {
 	command, others = name, more
 	if node := nodejs.FromEnvironment(); node != nil && o.ReadConfig == nil && o.LoadModule == nil {
 		o.ReadConfig, o.LoadModule = node.ReadConfig, node.LoadModule
+		jsmodule.HasNode.Store(true)
 	}
 	run, args := runBuild, os.Args[1:]
 	if len(args) > 0 {

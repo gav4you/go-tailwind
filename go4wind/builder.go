@@ -16,6 +16,7 @@ import (
 	"github.com/gav4you/go4wind/internal/filekind"
 	"github.com/gav4you/go4wind/internal/jsmodule"
 	"github.com/gav4you/go4wind/internal/lightningcss"
+	"github.com/gav4you/go4wind/internal/nodejs"
 	"github.com/gav4you/go4wind/tailwind"
 	"github.com/gav4you/go4wind/tailwind4/scanner"
 )
@@ -220,6 +221,14 @@ func (b *Builder) look(everywhere bool) listing {
 
 // update reads the files that changed and, if any did, builds again.
 func (b *Builder) update(l listing) {
+	b.updateOnce(l)
+	if b.sheet == nil && nodejs.Again(b.err()) {
+		b.names, b.versionOf, b.input, b.config = nil, nil, nil, nil // to load all again
+		b.updateOnce(b.look(true))
+	}
+}
+
+func (b *Builder) updateOnce(l listing) {
 	b.rev++
 	b.unread = 0
 	b.loadErr = b.load(&l)

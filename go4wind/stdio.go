@@ -443,8 +443,16 @@ type stdioSheet struct {
 }
 
 func (s *stdio) answer(req stdioRequest) stdioAnswer {
-	a := stdioAnswer{ID: req.ID, Sources: []int{}, Warnings: []string{}, Files: []string{}, Globs: []stdioGlob{}}
-	err := guard(func() error { return s.fill(req, &a) })
+	var a stdioAnswer
+	try := func() error {
+		a = stdioAnswer{ID: req.ID, Sources: []int{}, Warnings: []string{}, Files: []string{}, Globs: []stdioGlob{}}
+		return guard(func() error { return s.fill(req, &a) })
+	}
+	err := try()
+	if nodejs.Again(err) {
+		s.forget(req)
+		err = try()
+	}
 	if req.Call == "" {
 		a.Variables = jsmodule.Variables()
 	}
@@ -462,6 +470,21 @@ func (s *stdio) answer(req stdioRequest) stdioAnswer {
 		}
 	}
 	return a
+}
+
+// forget makes the next request load configs and plugins again. Only those for Tailwind 3 may
+// touch its projects, one after the other.
+func (s *stdio) forget(req stdioRequest) {
+	if req.canBeForTailwind3() {
+		clear(s.projects)
+		return
+	}
+	s.modules.Lock()
+	clear(s.modules.loaded)
+	s.modules.Unlock()
+	s.mu.Lock()
+	s.sheets = nil
+	s.mu.Unlock()
 }
 
 func (s *stdio) fill(req stdioRequest, a *stdioAnswer) error {

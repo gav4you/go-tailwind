@@ -1,8 +1,12 @@
 // What programs use of Tailwind 3 besides the plugin for PostCSS. go4wind works it out, in Go.
 'use strict'
 
+const { spawn } = require('child_process')
+const fs = require('fs')
+const os = require('os')
 const path = require('path')
 const { Loader } = require('./loader.cjs')
+const { go4wind, notFound } = require('./program.cjs')
 const { GivenLink, callSync, loaderAsk, release } = require('./sync.cjs')
 
 // Which config each one was made of that resolveConfig has returned
@@ -68,4 +72,53 @@ exports.helper = (module, name) => (...args) => {
     given.go = callSync('helpers', { link: given.number })
   }
   return given.decode(callSync('helper', { id: given.go, module, name, args: given.encode(args) }))
+}
+
+/**
+ * Builds like the command, with its options as in `{ '--input': 'app.css', '--watch': true }`.
+ * The CSS goes through fs.promises.writeFile of this program, because NativeWind has a function
+ * of its own there.
+ */
+exports.buildAsCommand = async ({ _: names = [], '--output': output, '--watch': watch, ...options }) => {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'go4wind-'))
+  const file = path.join(folder, 'out.css')
+  const args = ['-o', file]
+  if (watch) args.push('--watch') // until the end of its input, which is that of this program
+  if (!options['--input'] && names[1]) options['--input'] = names[1]
+  for (const [name, value] of Object.entries(options)) {
+    if (value === true) args.push(name)
+    else if (value !== undefined && value !== false) args.push(`${name}=${value}`)
+  }
+  const child = spawn(go4wind, args, { stdio: [watch ? 'pipe' : 'ignore', 'inherit', 'pipe'], env: { GO4WIND_NODE: process.execPath, ...process.env } })
+  const end = () => {
+    child.kill()
+    fs.rmSync(folder, { recursive: true, force: true })
+  }
+  process.once('exit', end)
+  if (watch && watch !== 'always') process.stdin.on('end', () => process.exit(0)).resume()
+
+  const save = async () => {
+    const css = fs.readFileSync(file, 'utf8')
+    if (!output || output === '-') return process.stdout.write(css)
+    await fs.promises.mkdir(path.dirname(output), { recursive: true })
+    await fs.promises.writeFile(output, css)
+  }
+  let saved = Promise.resolve()
+  return new Promise((resolve, reject) => {
+    let line = ''
+    child.stderr.setEncoding('utf8').on('data', (text) => {
+      process.stderr.write(text)
+      const lines = (line + text).split('\n')
+      line = lines.pop()
+      if (!lines.some((line) => line.includes(file))) return // it says so when it has built again
+      saved = saved.then(save)
+      saved.then(resolve, reject)
+    })
+    child.on('error', (error) => reject(error.code === 'ENOENT' ? new Error(notFound(go4wind)) : error))
+    child.on('close', (code) => {
+      if (code) process.exit(code)
+      if (!watch) saved = save()
+      saved.finally(() => process.off('exit', end) && end()).then(resolve, reject)
+    })
+  })
 }

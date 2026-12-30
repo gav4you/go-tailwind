@@ -3,7 +3,11 @@ package jsmodule
 import (
 	"slices"
 	"sync"
+	"sync/atomic"
 )
+
+// HasNode says that configs and plugins which Go can't run will run in Node.
+var HasNode atomic.Bool
 
 var asked struct {
 	mu    sync.Mutex

@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 
@@ -48,16 +49,22 @@ func FromEnvironment() Node {
 // for go4wind.Options.ReadConfig. What needs no JavaScript is read without Node, as
 // [tailwind.ReadConfigFile] does.
 func (n Node) ReadConfig(name string, readFile func(string) ([]byte, error)) (config *tailwind.Obj, err error) {
-	config, readErr := tailwind.ReadConfigFile(name, readFile)
-	if readErr == nil || !isScript(name) {
-		return config, readErr
+	if !isScript(name) {
+		return tailwind.ReadConfigFile(name, readFile)
 	}
 	abs, err := filepath.Abs(name)
 	if err != nil {
 		return nil, err
 	}
-	if _, err := os.Stat(abs); err != nil {
-		return nil, readErr
+	if !NeedsNode(abs) {
+		config, readErr := tailwind.ReadConfigFile(name, readFile)
+		if readErr == nil {
+			ReadInGo(abs)
+			return config, nil
+		}
+		if _, err := os.Stat(abs); err != nil {
+			return nil, readErr
+		}
 	}
 	return n.runConfig(abs, readFile)
 }
@@ -79,15 +86,24 @@ func (n Node) runConfig(abs string, readFile func(string) ([]byte, error)) (conf
 // [tailwind4.Options.LoadModule]. What needs no JavaScript is read without Node, as
 // [tailwind4.LoadModule] does.
 func (n Node) LoadModule(r tailwind4.ModuleRequest) (module tailwind4.Module, err error) {
-	module, readErr := tailwind4.LoadModule(r)
-	if readErr == nil {
-		return module, nil
+	path, findErr := tailwind4.FindModule(r.ID, r.Base)
+	canRun := findErr == nil && isScript(path)
+	if canRun && NeedsNode(path) {
+		return n.runModule(path, r)
 	}
-	path, err := tailwind4.FindModule(r.ID, r.Base)
-	if err != nil || !isScript(path) {
+	module, readErr := tailwind4.LoadModule(r)
+	if !canRun || readErr == nil {
+		if canRun && !isInGo(r) {
+			ReadInGo(path)
+		}
 		return module, readErr
 	}
 	return n.runModule(path, r)
+}
+
+// isInGo reports whether it is a plugin that go4wind has itself, in the project's version.
+func isInGo(r tailwind4.ModuleRequest) bool {
+	return r.Kind == tailwind4.PluginModule && slices.Contains(tailwind4.PluginNames(), r.ID) && !tailwind4.HasOtherVersion(r)
 }
 
 func (n Node) runModule(path string, r tailwind4.ModuleRequest) (module tailwind4.Module, err error) {

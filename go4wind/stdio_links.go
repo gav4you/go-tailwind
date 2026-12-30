@@ -56,23 +56,29 @@ func (s *stdio) callLink(req stdioRequest) (any, error) {
 
 // loadGiven loads a plugin or a config with the function of a program for that. The file is
 // read in Go if it can be. Otherwise the program says what it exports.
-func (s *stdio) loadGiven(r tailwind4.ModuleRequest, request int, link func() *nodeLink) (module tailwind4.Module, err error) {
+func (s *stdio) loadGiven(r tailwind4.ModuleRequest, ask func(fileQuestion) (stdioRequest, error), link func() *nodeLink) (module tailwind4.Module, err error) {
 	kind := "plugin"
 	if r.Kind == tailwind4.ConfigModule {
 		kind = "config"
 	}
-	found, err := s.askFor(stdioQuestion{request, fileQuestion{Kind: kind, Name: r.ID, Base: r.Base}})
+	found, err := ask(fileQuestion{Kind: kind, Name: r.ID, Base: r.Base})
 	if err != nil {
 		return module, err
 	}
 	if path := filepath.FromSlash(found.Found); filepath.IsAbs(path) && isFile(path) {
 		file := r
 		file.ID, file.Base = path, filepath.Dir(path)
+		if s.o.LoadModule != nil && nodejs.NeedsNode(path) {
+			return s.o.LoadModule(file)
+		}
 		if module, err := tailwind4.LoadModule(file); err == nil {
+			if s.o.LoadModule != nil {
+				nodejs.ReadInGo(path)
+			}
 			return module, nil
 		}
 	}
-	given, err := s.askFor(stdioQuestion{request, fileQuestion{Kind: "module", Name: r.ID, Base: r.Base}})
+	given, err := ask(fileQuestion{Kind: "module", Name: r.ID, Base: r.Base})
 	if err != nil {
 		return module, err
 	}

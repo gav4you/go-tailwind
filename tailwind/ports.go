@@ -73,15 +73,20 @@ func (p *Port) InProject(version string) string {
 
 // InsteadOf makes the port for a project that has another version of the plugin, which can't
 // be used because of err. That is the error if the port can't be made either. other says
-// what the project has, for the warning.
+// what the project has, for the warning. Where Node can run the plugin, it is an
+// UnsupportedError in place of a warning.
 func (p *Port) InsteadOf(other string, options *Obj, err error) (*PluginDef, error) {
+	u := (*UnsupportedError)(nil)
+	if errors.As(err, &u) && jsmodule.HasNode.Load() {
+		return nil, err
+	}
 	d, portErr := p.Plugin(options)
 	if portErr != nil {
 		return nil, err
 	}
 	own := *d
 	own.Warning = fmt.Sprintf("go4wind can't use %s: %v. So it uses its own port of %s, and some styles can differ.", other, err, p.Version)
-	if u := (*UnsupportedError)(nil); errors.As(err, &u) {
+	if u != nil {
 		own.Warning += " The add-on go4windjs runs the plugin itself."
 	}
 	return &own, nil

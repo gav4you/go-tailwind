@@ -5,12 +5,15 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
 
 	"github.com/gav4you/go4wind/internal/jsmodule"
 	"github.com/gav4you/go4wind/internal/lightningcss"
+	"github.com/gav4you/go4wind/internal/nodejs"
 	"github.com/gav4you/go4wind/tailwind4"
 	"github.com/gav4you/go4wind/tailwind4/scanner"
 )
@@ -25,6 +28,49 @@ type nodeCompiler struct {
 	// canonicalizers have found out much with the first class name, which they keep.
 	canonicalizers map[tailwind4.CanonicalizeOptions]*tailwind4.Canonicalizer
 	link           *nodeLink // to the plugins that the program has, or nil
+
+	// To make it again when a plugin turns out to need Node
+	request stdioRequest
+	answers map[fileQuestion]stdioRequest // the program has said this then
+	classes map[string]bool               // that it was given
+}
+
+// build adds class names and returns the CSS of all of them.
+func (c *nodeCompiler) build(classes []string) (string, error) {
+	css, err := c.Build(classes)
+	if err == nil && nodejs.MayMove() {
+		if c.classes == nil {
+			c.classes = map[string]bool{}
+		}
+		for _, class := range classes {
+			c.classes[class] = true
+		}
+	}
+	return css, err
+}
+
+// again makes the compiler once more, with what loads in Node now.
+func (c *nodeCompiler) again(s *stdio) error {
+	made, err := s.compile(c.request, func(q fileQuestion) (stdioRequest, error) {
+		answer, ok := c.answers[q]
+		if !ok {
+			return answer, fmt.Errorf("go4wind: the program can't be asked for %s any more", q.Name)
+		}
+		return answer, nil
+	})
+	if err != nil {
+		return err
+	}
+	next, err := madeBefore[*nodeCompiler](s, made.ID)
+	if err != nil {
+		return err
+	}
+	s.objects.mu.Lock()
+	delete(s.objects.made, made.ID)
+	s.objects.mu.Unlock()
+	c.Compiler, c.link, c.canonicalizers = next.Compiler, next.link, nil
+	_, err = c.Build(slices.Sorted(maps.Keys(c.classes)))
+	return err
 }
 
 // nodeScanner finds class names for a program.
@@ -84,7 +130,17 @@ func compilerCall[T any](f func(c *nodeCompiler, args T) (any, error)) func(*std
 			defer c.link.Unlock()
 			c.link.request = req.ID
 		}
-		return f(c, args)
+		var result any
+		try := func() (err error) {
+			result, err = f(c, args)
+			return err
+		}
+		if err = guard(try); nodejs.Again(err) {
+			if err = c.again(s); err == nil {
+				err = guard(try)
+			}
+		}
+		return result, err
 	}
 }
 
@@ -152,9 +208,30 @@ type loadedSheet struct {
 }
 
 func (s *stdio) callCompile(req stdioRequest) (any, error) {
+	answers := map[fileQuestion]stdioRequest{}
+	made, err := s.compile(req, func(q fileQuestion) (stdioRequest, error) {
+		answer, err := s.askFor(stdioQuestion{req.ID, q})
+		if err == nil {
+			answers[q] = answer
+		}
+		return answer, err
+	})
+	if err != nil {
+		return nil, err
+	}
+	c, err := madeBefore[*nodeCompiler](s, made.ID)
+	if err != nil {
+		return nil, err
+	}
+	c.answers = answers
+	return made, nil
+}
+
+// compile asks the program with ask for what it has to load.
+func (s *stdio) compile(req stdioRequest, ask func(fileQuestion) (stdioRequest, error)) (answer nodeCompiled, err error) {
 	var args nodeCompile
 	if err := req.arguments(&args); err != nil {
-		return nil, err
+		return answer, err
 	}
 	files := []string{}
 	var link *nodeLink
@@ -162,8 +239,8 @@ func (s *stdio) callCompile(req stdioRequest) (any, error) {
 		if !args.FindsFiles {
 			return id, nil
 		}
-		path, err := s.ask(stdioQuestion{req.ID, fileQuestion{Kind: kind, Name: id, Base: base}})
-		return cmp.Or(path, id), err
+		found, err := ask(fileQuestion{Kind: kind, Name: id, Base: base})
+		return cmp.Or(filepath.FromSlash(found.Found), id), err
 	}
 	o := tailwind4.Options{Base: args.Base, From: args.From, RebaseURLs: args.RebaseURLs, LoadsBuiltIn: args.LoadsStylesheets}
 	if args.Polyfills != nil {
@@ -182,7 +259,7 @@ func (s *stdio) callCompile(req stdioRequest) (any, error) {
 			}
 			return sheet, err
 		}
-		found, err := s.askFor(stdioQuestion{req.ID, fileQuestion{Kind: "stylesheet", Name: id, Base: base}})
+		found, err := ask(fileQuestion{Kind: "stylesheet", Name: id, Base: base})
 		if err != nil || found.Sheet == nil {
 			return tailwind4.Stylesheet{}, errOr(err, "The program returned no stylesheet for `%s`", id)
 		}
@@ -205,7 +282,7 @@ func (s *stdio) callCompile(req stdioRequest) (any, error) {
 			return text, err
 		}
 		if !isOurs && args.LoadsModules {
-			return s.loadGiven(r, req.ID, func() *nodeLink {
+			return s.loadGiven(r, ask, func() *nodeLink {
 				if link == nil {
 					link = s.newLink(args.Link, req.ID, true)
 				}
@@ -218,16 +295,15 @@ func (s *stdio) callCompile(req stdioRequest) (any, error) {
 		return tailwind4.LoadModule(r)
 	}
 	var c *tailwind4.Compiler
-	var err error
 	if args.Nodes != nil {
 		c, err = tailwind4.CompileNodes(args.Nodes, o)
 	} else {
 		c, err = tailwind4.Compile(args.CSS, o)
 	}
 	if err != nil {
-		return nil, err
+		return answer, err
 	}
-	answer := nodeCompiled{Features: c.Features(), Sources: []nodeSource{}, Files: sorted(files), Warnings: append([]string{}, c.Warnings()...)}
+	answer = nodeCompiled{Features: c.Features(), Sources: []nodeSource{}, Files: sorted(files), Warnings: append([]string{}, c.Warnings()...)}
 	for _, source := range c.Sources() {
 		answer.Sources = append(answer.Sources, nodeSource(source))
 	}
@@ -237,7 +313,7 @@ func (s *stdio) callCompile(req stdioRequest) (any, error) {
 			answer.Root = map[string]string{"base": root.Base, "pattern": root.Pattern}
 		}
 	}
-	answer.ID = s.keep(&nodeCompiler{Compiler: c, link: link})
+	answer.ID = s.keep(&nodeCompiler{Compiler: c, link: link, request: req})
 	if link != nil {
 		answer.Link = s.keep(link)
 	}
@@ -258,10 +334,10 @@ type classesArgument struct {
 
 type noArguments struct{}
 
-func callCSS(c *nodeCompiler, args classesArgument) (any, error) { return c.Build(args.Classes) }
+func callCSS(c *nodeCompiler, args classesArgument) (any, error) { return c.build(args.Classes) }
 
 func callNodes(c *nodeCompiler, args classesArgument) (any, error) {
-	if _, err := c.Build(args.Classes); err != nil {
+	if _, err := c.build(args.Classes); err != nil {
 		return nil, err
 	}
 	return c.Nodes(), nil

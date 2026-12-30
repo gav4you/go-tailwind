@@ -77,6 +77,31 @@ import { Body, Button, Head, Html, render, Tailwind, Text } from 'react-email'
 const mail = h(Tailwind, { config: { theme: { extend: { colors: { brand: '#0ea5e9' } } } } }, h(Html, null, h(Head), h(Body, { className: 'bg-white p-4 sm:p-2 font-sans' }, h(Text, { className: 'text-brand mt-[4px] hover:underline md:flex text-lg/7 border border-gray-200' }, 'Hi'), h(Button, { className: 'bg-red-500/50 rounded-lg px-4 py-2 shadow-md', href: 'https://example.com' }, 'Go'))))
 console.log(await render(mail, { pretty: true }))
 `
+// What Metro asks NativeWind for, on each system, also after a change
+const native = `const fs = require('fs')
+const { tailwindCli, tailwindConfig } = require('nativewind/dist/metro/tailwind')
+const { cssToReactNativeRuntime } = require('react-native-css-interop/css-to-rn')
+
+const cli = tailwindCli(() => {})
+const get = (platform, onChange) => cli.getCSSForPlatform({ platform, input: './global.css', onChange })
+async function main() {
+  console.log(tailwindConfig(process.cwd() + '/tailwind.config.js').presets.map((preset) => Object.keys(preset)))
+  for (const platform of ['ios', 'android', 'native', 'web']) {
+    const css = await get(platform)
+    console.log(platform, css)
+    if (platform !== 'web') console.log(JSON.stringify(cssToReactNativeRuntime(css, { inlineRem: 14 }), null, 1))
+  }
+  await new Promise(async (resolve) => {
+    await get('ios', (css) => {
+      if (css.includes('.pt-7')) resolve(console.log('changed', css))
+    })
+    setTimeout(() => fs.writeFileSync('more.jsx', '<View className="pt-7" />'), 500)
+  })
+  process.exit()
+}
+fs.rmSync('more.jsx', { force: true })
+main()
+`
 const programs = {
   'prettier, version 4': { needs: { ...TW4, prettier: '^3.0.0', 'prettier-plugin-tailwindcss': '*' }, files: { '.prettierrc': '{ "plugins": ["prettier-plugin-tailwindcss"], "tailwindStylesheet": "./app.css" }' }, run: ['prettier', 'app.jsx'] },
   'prettier, version 3': { needs: { ...TW3, prettier: '^3.0.0', 'prettier-plugin-tailwindcss': '*' }, files: { '.prettierrc': '{ "plugins": ["prettier-plugin-tailwindcss"] }', 'tailwind.config.js': config3 }, run: ['prettier', 'app.jsx'] },
@@ -99,6 +124,14 @@ const programs = {
   },
   'language server, version 4': { needs: { ...TW4, '@tailwindcss/language-server': '*' }, files: { 'editor.mjs': editor }, run: ['node', 'editor.mjs'] },
   'language server, version 3': { needs: { ...TW3, '@tailwindcss/language-server': '*' }, files: { 'editor.mjs': editor, 'tailwind.config.js': config3, 'app.css': '@tailwind base;\n@tailwind components;\n@tailwind utilities;\n' }, run: ['node', 'editor.mjs'] },
+  nativewind: {
+    needs: { ...TW3, nativewind: '^4.2.7', react: '^19.0.0', 'react-native-css-interop': '*' }, run: ['node', 'metro.js'],
+    files: {
+      'metro.js': native, 'global.css': '@tailwind base;\n@tailwind components;\n@tailwind utilities;\n',
+      'tailwind.config.js': `module.exports = { content: ['./*.jsx'], presets: [require('nativewind/preset')], theme: { extend: { colors: { brand: '#0ea5e9' } } } }\n`,
+      'screen.jsx': `<View className="flex-1 bg-brand/50 p-4 pt-safe ios:mt-2 native:mb-2 web:hover:underline dark:bg-black shadow-lg elevation-4 translate-x-2 rounded-full border-hairline divide-y divide-gray-200 text-lg active:opacity-50 md:w-1/2 gap-x-3 placeholder:text-red-500 fill-red-500 rotate-45 transition-colors animate-spin color-red-500 ripple-red-500/20" />\n`,
+    },
+  },
   'react-email': { needs: { react: '^19.0.0', 'react-dom': '^19.0.0', 'react-email': '*' }, files: { 'mail.mjs': email }, run: ['node', 'mail.mjs'] },
 }
 
