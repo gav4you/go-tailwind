@@ -987,19 +987,20 @@ func (p *parser) name() string {
 	return n
 }
 
-// moduleName reads the string after `from`, and tells whether it has attributes.
-func (p *parser) moduleName() (name string, with bool) {
+// moduleName reads the string after `from`, and its attributes.
+func (p *parser) moduleName() Source {
 	if p.tok.kind != tokString {
 		p.fail(p.tok.start, "expected a module name in quotes, found "+describe(p.tok))
 	}
-	name = p.tok.text
+	s := Source{From: p.tok.text, Place: Range{Start: p.tok.start}}
 	p.next()
 	if (p.tok.is("with") || p.tok.is("assert")) && !p.tok.newline {
 		p.next()
 		p.skipBalancedAt("{")
-		with = true
+		s.With = true
 	}
-	return name, with
+	s.Place.End = p.last
+	return s
 }
 
 func (p *parser) importDeclaration() []Stmt {
@@ -1007,7 +1008,7 @@ func (p *parser) importDeclaration() []Stmt {
 	d := &Import{At: p.at()}
 	p.next()
 	if p.tok.kind == tokString {
-		d.From, d.With = p.moduleName()
+		d.Source = p.moduleName()
 		p.semicolon()
 		return one(d)
 	}
@@ -1024,10 +1025,11 @@ func (p *parser) importDeclaration() []Stmt {
 			p.types = true
 			p.expect("require")
 			p.expect("(")
-			d.From, _ = p.moduleName()
+			d.Source = p.moduleName()
 			p.expect(")")
+			d.Place.End = p.last
 			p.semicolon()
-			d.Names = []ImportName{{"module.exports", d.Default}}
+			d.Names, d.Requires = []ImportName{{"module.exports", d.Default}}, true
 			d.Default = ""
 			if typeOnly {
 				return nil
@@ -1042,10 +1044,10 @@ func (p *parser) importDeclaration() []Stmt {
 		p.expect("as")
 		d.Namespace = p.name()
 	} else if p.tok.is("{") {
-		d.Names = p.importNames()
+		d.Names, d.Types = p.importNames()
 	}
 	p.expect("from")
-	d.From, d.With = p.moduleName()
+	d.Source = p.moduleName()
 	p.semicolon()
 	if typeOnly {
 		return nil
@@ -1053,10 +1055,10 @@ func (p *parser) importDeclaration() []Stmt {
 	return one(d)
 }
 
-// importNames parses { a, b as c, type D }.
-func (p *parser) importNames() []ImportName {
+// importNames parses { a, b as c, type D }. The types are not among the names.
+func (p *parser) importNames() (names []ImportName, types bool) {
 	p.expect("{")
-	names := []ImportName{}
+	names = []ImportName{}
 	for !p.eat("}") {
 		typeOnly := false
 		if p.tok.is("type") {
@@ -1082,11 +1084,12 @@ func (p *parser) importNames() []ImportName {
 		if !typeOnly {
 			names = append(names, n)
 		}
+		types = types || typeOnly
 		if !p.tok.is("}") {
 			p.expect(",")
 		}
 	}
-	return names
+	return names, types
 }
 
 func (p *parser) exportDeclaration() []Stmt {
@@ -1133,7 +1136,7 @@ func (p *parser) exportDeclaration() []Stmt {
 			d.Names[0].Local = p.name()
 		}
 		p.expect("from")
-		d.From, d.With = p.moduleName()
+		d.Source = p.moduleName()
 		p.semicolon()
 		return one(d)
 	case p.tok.is("{"), p.tok.is("type") && (p.peek().is("{") || p.peek().is("*")):
@@ -1145,10 +1148,10 @@ func (p *parser) exportDeclaration() []Stmt {
 				p.name()
 			}
 		} else {
-			d.Names = p.importNames()
+			d.Names, d.Types = p.importNames()
 		}
 		if p.eat("from") {
-			d.From, d.With = p.moduleName()
+			d.Source = p.moduleName()
 		}
 		p.semicolon()
 		if typeOnly {

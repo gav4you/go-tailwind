@@ -96,12 +96,18 @@ func TestInstalled(t *testing.T) {
 }
 
 // TestPackageOfGo4wind: go4wind has lodash itself, but not as something that this engine
-// can run. A config that needs no engine is read by go4wind when it is not installed.
+// can run. A config that needs no engine is read by go4wind when it is not installed, and one
+// that imports a package which nothing uses.
 func TestPackageOfGo4wind(t *testing.T) {
-	const missing = "config.js:1:18: Cannot find module 'lodash': it is not installed, and not one that go4windjs has itself"
+	const (
+		missing = "config.js:1:18: Cannot find module 'lodash': it is not installed, and not one that go4windjs has itself"
+		runs    = "config.js:1:8: Cannot find module 'left-pad': it is not installed, and not one that go4windjs has itself"
+	)
 	for _, c := range []struct{ config, want, err string }{
 		{"const _ = require('lodash')\nmodule.exports = { theme: { spacing: _.mapKeys({ a: '1px' }, (v, k) => k + 'b') } }", "padding: 1px", ""},
 		{"const _ = require('lodash')\nmodule.exports = { theme: { spacing: new Function('v', 'return v')(_.pick({ ab: '1px' }, 'ab')) } }", "", missing},
+		{"import pad from 'left-pad'\nexport default { theme: { spacing: { ab: '1px' } } }", "padding: 1px", ""},
+		{"import 'left-pad'\nexport default { theme: { spacing: { ab: '1px' } } }", "", runs},
 	} {
 		folder := write(t, map[string]string{"app.css": "@config './config.js'; @tailwind utilities;", "index.html": "p-ab", "config.js": c.config})
 		for _, o := range []go4wind.Options{

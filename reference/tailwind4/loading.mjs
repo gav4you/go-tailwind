@@ -8,14 +8,17 @@
 //
 // A project is { css, files }. It is recorded with the CSS for CANDIDATES, or
 // with the error. make-cli-fixtures.mjs records loading.json.gz. Run by itself,
-// this script makes random projects:
+// this script makes random projects, and half as many from ../fuzz/ordered.mjs:
 //   node loading.mjs <count> <seed> /tmp/loading.json.gz
 //   TAILWIND4_LOADING=/tmp/loading.json.gz go test -run TestLoading ./go4windjs ./tailwind4
+import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import { createRequire } from 'node:module'
 import os from 'node:os'
 import path from 'node:path'
-import { gzipSync } from 'node:zlib'
+import { fileURLToPath } from 'node:url'
+import { gunzipSync, gzipSync } from 'node:zlib'
+import { orderedProjects } from '../fuzz/ordered.mjs'
 import { numbers, random } from '../fuzz/random.mjs'
 import { typescript } from '../fuzz/typescript.mjs'
 
@@ -711,6 +714,132 @@ EXAMPLES.push(config('main.cjs', {
   'needs.cjs': `const x = require('./stops.cjs')\nmodule.exports = { a: typeof x.default, b: String(x.__esModule), c: x.alpha }\n`,
   'empty.mjs': '',
 }))
+// How often files run: each writes its name into a list. Node stops at ./empty, which only jiti
+// finds. Then some of what Node has run already runs once more
+const LIST = `const list = require('./list.cjs')\n`
+const LISTED = `{ theme: { spacing: { a: 'x' + list.join('') + 'px' } } }\n`
+for (const files of [
+  { 'main.cjs': `${LIST}list.push('m')\nrequire('./c.cjs')\nrequire('./empty')\nmodule.exports = ${LISTED}`, 'c.cjs': `${LIST}list.push('c')\n` },
+  {
+    'main.mjs': `import list from './list.cjs'\nimport './d.cjs'\nimport './c.cjs'\nexport default ${LISTED}`,
+    'c.cjs': `${LIST}list.push('c')\nrequire('./empty')\n`,
+    'd.cjs': `${LIST}list.push('d')\n`,
+  },
+  {
+    'main.ts': `import list from './list.cjs'\nimport './d.cjs'\nimport './e'\nexport default ${LISTED}`,
+    'c.cjs': `${LIST}list.push('c')\nrequire('./empty')\n`,
+    'd.cjs': `${LIST}list.push('d')\nrequire('./c.cjs')\n`,
+    'e.cjs': `${LIST}require('./c.cjs')\nlist.push('e')\n`,
+  },
+  // Node sees that it can't run e.mjs because of ./empty before it runs any of what it imports
+  {
+    'main.ts': `import list from './list.cjs'\nimport './d.mjs'\nexport default ${LISTED}`,
+    'd.mjs': `import './c.cjs'\nimport './e.mjs'\n`,
+    'e.mjs': `import './c.cjs'\nimport './empty'\n`,
+    'c.cjs': `${LIST}list.push('c')\n`,
+  },
+  {
+    'main.ts': `import list from './list.cjs'\nimport './d.cjs'\nimport './c'\nexport default ${LISTED}`,
+    'c.cjs': `${LIST}list.push('c')\nrequire('./empty')\n`,
+    'd.cjs': `${LIST}try { require('./c.cjs') } catch { list.push('d') }\n`,
+  },
+]) EXAMPLES.push(config(Object.keys(files)[0], { ...files, 'list.cjs': 'module.exports = []\n', 'empty.mjs': '' }))
+
+// Which import statements let a file run, and in which place. The compilers have a rule for each
+const lists = (name, imports = '') => `${imports}import list from './list.cjs'\nlist.push('${name}')\nexport const v = 1\nexport default 2\n`
+const [USED, UNUSED] = [`import v from './a.mjs'\nif (v === 5) throw 1`, `import v from './a.mjs'`]
+const STOPS = `import list from './list.cjs'\nlist.push('s')\nrequire('./list.cjs')\nexport default 2\n`
+const REFUSED = `new Function('return 1')()\n` // by the reader without an engine
+const CHANGES = {
+  'd.cjs': `exports.n = 1\nexports.more = () => { exports.n = 2 }\n`,
+  'e.mjs': `export { n, more } from './d.cjs'\n`,
+  'f.mjs': `import { n, more } from './d.cjs'\nmore()\nexport { n }\n`,
+  'g.mjs': `import { more } from './d.cjs'\nmore()\n`,
+  'h.mjs': `import d from './d.cjs'\nd.more()\n`,
+}
+for (const [main, body, files] of [
+  // Two statements for the same file
+  ...[[UNUSED, `import './a.mjs'`], [UNUSED, `import {} from './a.mjs'`], [`export {} from './a.mjs'`, USED], [`import {} from './a.mjs'`, USED], [`import w from './a.mjs'`, USED]]
+    .map(([first, second]) => ['main.mjs', `${first}\nimport './b.mjs'\n${second}`]),
+  ...[USED, UNUSED].map((second) => ['main.ts', `import { type T } from './a'\nimport './b'\n${second.replace('.mjs', '')}`]),
+  ['main.ts', `import {} from './a'\nimport './b'\nexport { type T } from './c.cjs'`],
+  // import x = require('y')
+  ['main.ts', `import r = require('./a')\nimport './b'\nif (r === 5) throw 1`],
+  ['main.ts', `import r = require('./a')\nimport './b'`],
+  ['main.ts', `import './b.mjs'\nimport r = require('./c.cjs')\nif (r === 5) throw 1`],
+  // Statements after code, also in a file with a word that go4windjs would take for its own
+  ['main.mjs', `list.push('m')\nimport './b.mjs'\nimport v from './a.mjs'\nif (!import.meta.url) throw 1`],
+  ['main.ts', `list.push('m')\nimport './b'\nimport v from './a'\nimport r = require('./c.cjs')\nif (!import.meta.url) throw 1`],
+  ['main.mjs', `let _at0\n_at0 = 'm'\nlist.push(_at0)\nimport './b.mjs'\n_at0 = 'n'\nlist.push(_at0)\n${USED}`],
+  // The names that a file passes on
+  ...[
+    `import list from './list.cjs'\nlist.push('d')\nexport * from './a.mjs'\nexport * as n from './a.mjs'\nexport { v as y } from './a.mjs'\nexport const own = 1\nexport * from './a.mjs'\n`,
+    `export * from './a.mjs'\nexport const own = 1\nimport './a.mjs'\n`,
+  ].map((text) => ['main.mjs', `import * as all from './d.mjs'\nlist.push('-', ...Object.keys(all))`, { 'd.mjs': text }]),
+  // An ES module that stops in Node, where it has no require()
+  ['main.mjs', `import './s.mjs'`, { 's.mjs': STOPS }],
+  ['main.ts', `import './d'\nimport './s'`, { 'd.mjs': lists('d', `import './s.mjs'\n`), 's.mjs': STOPS }],
+  // A name that a CommonJS file doesn't have, or that isn't in its text
+  ...[`exports.v = 1`, `const make = () => ({ v: 1 })\nmodule.exports = make()`].map((text) => [
+    'main.ts', `import './a'\nimport './d.mjs'`, { 'd.mjs': lists('d', `import './b.mjs'\nimport { missing } from './e.cjs'\n`), 'e.cjs': `${LIST}list.push('e')\n${text}\n` },
+  ]),
+  // Names that a file doesn't have, or has not yet
+  ['main.mjs', `import './d.mjs'`, { 'd.mjs': `export { nothing }\n` }],
+  ['main.ts', `import { w } from './d'\nlist.push(w)`, { 'd.ts': `export { v as w } from './e'\n${lists('d')}`, 'e.ts': `import { v } from './d'\nexport { v }\n` }],
+  // Files that need an engine
+  ['main.ts', `import {} from './d'\nimport './a'`, { 'd.mjs': REFUSED + lists('d') }],
+  ['main.ts', `import v, * as all from './d'\nimport './a'\nexport const f = () => [v, all]`, { 'd.mjs': lists('d') + REFUSED }],
+  // Files that import each other
+  ['main.ts', `import './d.mjs'\nimport r = require('./e.mjs')\nif (r === 5) throw 1`, { 'd.mjs': lists('d', `import { v as w } from './e.mjs'\n`), 'e.mjs': lists('e', `import { v as w } from './d.mjs'\n`) }],
+  ['main.ts', `import './d'`, { 'd.mjs': lists('d', `import './e.mjs'\n`), 'e.mjs': lists('e', `import { v as w } from './d.mjs'\n`).replace(`list.push('e')`, `list.push('e' + w)`) }],
+  ['main.ts', `import './d'`, { 'd.mjs': `${lists('d', `import './e.mjs'\n`)}export function f() { return 'f' }\nexport var x = 1\n`, 'e.mjs': lists('e', `import { f, x } from './d.mjs'\n`).replace(`'e'`, `'e' + f() + x`) }],
+  ['main.ts', `import './d'`, { 'd.mjs': lists('d', `import * as e from './e.mjs'\nexport * from './a.mjs'\n`), 'e.mjs': lists('e', `export * from './d.mjs'\nimport './b.mjs'\n`) }],
+  // One of them asks for something that the other does not have yet. Node stops there, and what ran before runs again
+  ...['main.ts', 'main.mjs'].flatMap((main) => [['{ v as w }', 'w'], ['w', 'w'], ['* as w', 'w.v'], ['* as w', 'w.default']].map(([names, value]) => [
+    main, `import './d${main === 'main.ts' ? '' : '.mjs'}'`,
+    { 'd.mjs': lists('d', `import './e.mjs'\n`), 'e.mjs': `${lists('e', `import ${names} from './d.mjs'\n`)}list.push('f' + ${value})\n` },
+  ])),
+  ['main.mjs', `import './d.mjs'`, { 'd.mjs': `import './e.mjs'\nimport list from './list.cjs'\nlist.push('d')\nvar d_default = 1\nexport { d_default as default }\n`, 'e.mjs': `${lists('e', `import w from './d.mjs'\n`)}list.push('f' + w)\n` }],
+  // Or it uses that later
+  ...['mjs', 'ts'].flatMap((ext) => [['w', 'w'], ['* as w', 'w.default'], ['{ v as w }', 'w']].map(([names, value]) => [
+    'main.ts', `import { f } from './d'\nlist.push(f())`,
+    { [`d.${ext}`]: `import { f } from './e'\nexport const v = 1\nexport default 2\nexport { f }\n`, 'e.ts': `import ${names} from './d'\nexport const f = () => String(${value})\n` },
+  ])),
+  // Values that change after the import
+  ...[['main.mjs', './d.mjs'], ['main.ts', './d']].flatMap(([main, name]) => [`import w, { n, more } from '${name}'\n`, `import w, { n, more } from '${name}'\nlist.push(n.v, w.v)\n`, `import * as d from '${name}'\nconst more = d.more\n`, `import * as d from '${name}'\nconst more = d.more\nif (!import.meta.url) throw 1\n`].map((first) => [
+    main, `${first}more()\nlist.push(${first.includes('* as') ? 'd.n.v, d.default.v' : 'n.v, w.v'})`,
+    { [main === 'main.ts' ? 'd.ts' : 'd.mjs']: `let n = { v: 1 }, w = { v: 1 }\nexport const more = () => { n = w = { v: 2 } }\nexport { n, w as default }\n` },
+  ])),
+  // Those of a CommonJS file, which Node keeps. Without an engine only the last four can be read
+  ...[['main.mjs', './d.cjs'], ['main.ts', './d.cjs'], ['main.ts', './e']].flatMap(([main, name]) => [
+    [main, `import { n, more } from '${name}'\nmore()\nlist.push(n)`, CHANGES],
+    [main, `import * as d from '${name}'\nd.more()\nlist.push(d.n)`, CHANGES],
+  ]),
+  ...['main.mjs', 'main.ts'].flatMap((main) => ['./g.mjs', './h.mjs'].map((name) => [main, `import '${name}'\nimport { n } from './d.cjs'\nlist.push(n)`, CHANGES])),
+  ...['main.mjs', 'main.ts'].map((main) => [main, `import { n, more } from './d.cjs'\nlist.push(n)\nmore()\nlist.push(n)`, CHANGES]),
+  ['main.ts', `import d from './d.cjs'\nd.more()\nlist.push(d.n)`, CHANGES],
+  ['main.ts', `const { n } = require('./f')\nlist.push(n)`, CHANGES],
+]) {
+  EXAMPLES.push(config(main, {
+    [main]: `import list from './list.cjs'\n${body}\nexport default ${LISTED}`,
+    'a.mjs': lists('a'),
+    'b.mjs': lists('b'),
+    'c.cjs': `${LIST}list.push('c')\nexports.v = 1\n`,
+    ...files,
+    'list.cjs': 'module.exports = []\n',
+  }))
+}
+// Newer versions of Node can require() a file in TypeScript. There an import that nothing uses counts too
+for (const [name, text] of [
+  ['c.cjs', `exports.v = 1\n`], ['c.cjs', `exports.other = 1\n`], ['c.cjs', `exports.other = 1 // and no v\n`],
+  ['stops.cjs', `exports.v = 1\nthrow 1\n`], ['stops.mjs', `throw 1\n`],
+]) {
+  EXAMPLES.push(config('main.cjs', {
+    'main.cjs': `let x = {}\ntry { x = require('./types.mts') } catch {}\nmodule.exports = { theme: { spacing: { a: 'x' + Object.keys(x).join('-') + 'px' } } }\n`,
+    'types.mts': `import ${name === 'c.cjs' ? '{ v }' : 'v'} from './${name}'\nexport const alpha = '1px'\n`,
+    [name]: text,
+  }))
+}
 
 // Everything that code does with the result of a require(), x, for every kind of file,
 // in Node and in jiti. They differ in much of this.
@@ -763,6 +892,16 @@ const REQUIRED = FILES.flatMap(([name, body]) => {
     ),
   ])
 })
+
+// The same with a statement that only TypeScript has
+const REQUIRED_IN_TYPES = FILES.flatMap(([name, body]) =>
+  [['x.alpha', 'x.default', 'x.__esModule'], [`Object.keys(x).join('-')`, '(x.default ?? x).alpha', 'x === x.default']].map((uses) =>
+    config('main.ts', {
+      'main.ts': `import x = require('./${name}')\nexport default { theme: { spacing: { a: '3px', ${uses.map((use, i) => `m${i}: ${text(use)}`).join(', ')} } } }\n`,
+      [name]: body,
+    }),
+  ),
+)
 
 // The same with import x, and some more files, most of them with a function as the default.
 // Node runs the first of these configs and jiti the last two, one of them for a require().
@@ -831,7 +970,7 @@ const INSIDE = [
   ]
 })
 
-export const TABLE = [...REQUIRED, ...IMPORTED, ...INSIDE]
+export const TABLE = [...REQUIRED, ...REQUIRED_IN_TYPES, ...IMPORTED, ...INSIDE]
 
 /** Returns count random projects, the same ones each time. */
 export function randomProjects(count, seed, { tries = false } = {}) {
@@ -1034,9 +1173,28 @@ export async function record(projects) {
   return { candidates: CANDIDATES, projects: recorded }
 }
 
+/**
+ * Returns random projects of ../fuzz/ordered.mjs with the CSS. Versions of Node before 22.18 leave
+ * a file in TypeScript to Tailwind's loader, and that can change the order in which files run. So
+ * these are only projects that give the same in both.
+ */
+export async function recordOrdered(count, seed) {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'tw4-ordered-'))
+  const out = path.join(folder, 'older.json.gz')
+  const flags = ['strip-types'].filter((name) => process.allowedNodeEnvironmentFlags.has(`--experimental-${name}`)).map((name) => `--no-experimental-${name}`)
+  const args = [...process.execArgv, ...flags, fileURLToPath(import.meta.url), String(count), String(seed), out]
+  const { status } = spawnSync(process.execPath, args, { stdio: 'inherit', env: { ...process.env, OLDER_NODE: '1' } })
+  if (status !== 0) throw new Error('the version of Node without types stops')
+  const texts = ({ projects }) => new Set(projects.filter(({ want }) => want).map((project) => JSON.stringify(project)))
+  const older = texts(JSON.parse(gunzipSync(fs.readFileSync(out))))
+  fs.rmSync(folder, { recursive: true })
+  return [...texts(await record(orderedProjects(count, seed)))].filter((project) => older.has(project)).map((project) => JSON.parse(project))
+}
+
 if (process.argv[1]?.endsWith('loading.mjs')) {
   const [, , count, seed, out] = process.argv
-  const recorded = await record(randomProjects(+count, +seed, { tries: true }))
+  const recorded = await record(process.env.OLDER_NODE ? orderedProjects(+count, +seed) : randomProjects(+count, +seed, { tries: true }))
+  if (!process.env.OLDER_NODE) recorded.projects.push(...(await recordOrdered(Math.ceil(count / 2), +seed)))
   const { VERSION } = await import('./lib.mjs')
   fs.writeFileSync(out, gzipSync(JSON.stringify({ version: VERSION, ...recorded })))
 }
