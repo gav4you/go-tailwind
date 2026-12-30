@@ -76,7 +76,19 @@ func (l List) pos() int {
 
 // Find returns the lists of classes in src, in order. name is the file's
 // name; its extension says how backquotes and Svelte's directives are read.
-func Find(name, src string) []List {
+func Find(name, src string) []List { return FindAlso(name, src, Also{}) }
+
+// Also has names that stand for classes in a project, besides those that Find knows.
+type Also struct {
+	// Functions reports whether a function takes classes, by its name as it is written:
+	// styles or ui.styles.
+	Functions func(name string) bool
+	// Attributes reports whether an attribute does, such as enter-from.
+	Attributes func(name string) bool
+}
+
+// FindAlso is [Find] for a project with names of its own.
+func FindAlso(name, src string, also Also) []List {
 	ext := path.Ext(name)
 	src = WithoutComments(src)
 	left := 1<<20 + 8*len(src)
@@ -89,7 +101,9 @@ func Find(name, src string) []List {
 		joined: map[int]bool{},
 		lists:  &[]List{},
 		left:   &left,
+		also:   also,
 	}
+	f.attributes()
 	f.named()
 	f.calls()
 	f.pairs()
@@ -112,6 +126,7 @@ type finder struct {
 	joined map[int]bool // strings that are joined to one before them, by their offsets
 	lists  *[]List
 	left   *int // steps left, far more than any real file takes
+	also   Also
 }
 
 const (
@@ -293,6 +308,63 @@ func (f *finder) named() {
 	}
 }
 
+// attributes reads the ones that only this project has classes in.
+func (f *finder) attributes() {
+	if f.also.Attributes == nil {
+		return
+	}
+	for at := range len(f.src) {
+		if f.src[at] != '=' {
+			continue
+		}
+		p := f.skipSpace(at + 1)
+		if p >= len(f.src) || f.done[p] {
+			continue
+		}
+		quote, start := f.openQuote(p)
+		if start == 0 && f.src[p] != '{' {
+			continue
+		}
+		const longest = 100
+		name := strings.TrimRight(f.src[max(0, at-longest):at], " \t\r\n")
+		i := strings.LastIndexAny(name, " \t\r\n<>\"'`=;,{}")
+		if i < 0 || !isSpace(name[i]) {
+			continue
+		}
+		isBound, ok := f.isAlsoAttribute(name[i+1:])
+		if !ok {
+			continue
+		}
+		f.value = p
+		if start > 0 && quote != "`" {
+			f.attribute(isBound, p, quote, start)
+		} else {
+			f.expression(p, Attr, nil)
+		}
+		f.value = 0
+	}
+}
+
+// isAlsoAttribute reports whether an attribute is one of those. isBound says that its value is
+// an expression, as with :enter-from and [ngLook].
+func (f *finder) isAlsoAttribute(name string) (isBound, ok bool) {
+	if name != "" && f.also.Attributes(name) {
+		return false, true
+	}
+	if strings.HasPrefix(name, "[") {
+		return true, len(name) > 2 && f.also.Attributes(strings.TrimSuffix(name[1:], "]"))
+	}
+	for {
+		var found bool
+		if _, name, found = strings.Cut(name, ":"); !found || name == "" {
+			return false, false
+		}
+		if f.also.Attributes(name) {
+			return true, true
+		}
+	}
+}
+
 // afterType returns where the value starts of a name that has a type, as in
 // TypeScript: the {...} of "sizeClasses: Record<Size, string> = {...}". The
 // type starts at p. The result is 0 when no value follows.
@@ -395,14 +467,19 @@ func (f *finder) calls() {
 			start--
 		}
 		switch name := f.src[start:open]; {
-		case c == '`' && name == "tw": // tw`flex gap-2`
+		case c == '`' && (name == "tw" || f.isAlso(name)): // tw`flex gap-2`
 			f.expression(open, Code, nil)
-		case c == '(' && isClassFunc(name):
+		case c == '(' && (isClassFunc(name) || f.isAlso(name)):
 			f.value = open + 1
-			f.expression(open+1, Code, []frame{callFrame(name)})
+			f.expression(open+1, Code, []frame{f.callFrame(name)})
 			f.value = 0
 		}
 	}
+}
+
+// isAlso reports whether a function is one of those that only this project has.
+func (f *finder) isAlso(name string) bool {
+	return name != "" && f.also.Functions != nil && f.also.Functions(name)
 }
 
 // pairRe matches the rest of an attribute's name that is a string, up to the
@@ -503,7 +580,10 @@ func (a argument) when() When {
 	return Always
 }
 
-func callFrame(name string) frame {
+func (f *finder) callFrame(name string) frame {
+	if f.isAlso(name) && !isClassFunc(name) {
+		return frame{classes: true, when: Unsure} // it can merge them
+	}
 	last := name[strings.LastIndexByte(name, '.')+1:]
 	if isClassFunc(name) {
 		fr := frame{classes: true, first: last == "KV"}
@@ -614,7 +694,7 @@ func (f *finder) expression(p int, kind Kind, frames []frame) {
 		case "(":
 			fr := frame{inherit: true}
 			if operand {
-				fr = callFrame(last)
+				fr = f.callFrame(last)
 			}
 			frames, operand = append(frames, fr), false
 		case "[":
