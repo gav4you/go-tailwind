@@ -9,10 +9,14 @@ package recorded
 
 import (
 	"compress/gzip"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 
@@ -28,13 +32,24 @@ type Suite struct {
 // A Case is one build: a stylesheet, or a list of class names.
 type Case struct {
 	Name    string
-	Classes []string // when it is a list of class names
-	Want    string   // the CSS that Tailwind makes
-	Error   string   // or the message that it stops with
+	Classes []string          // when it is a list of class names
+	Files   map[string]string // when it is a project
+	Want    string            // the CSS that Tailwind makes
+	Error   string            // or the message that it stops with
 	// Gap is set for a build that the engine is known to get wrong, and says why.
 	Gap string
 	// Build makes the same with the Go engine.
 	Build func() (string, error)
+}
+
+// Key is short for the files of a project. It stays when others are recorded before it, which
+// changes its name.
+func (c Case) Key() string {
+	h := sha256.New()
+	for _, name := range slices.Sorted(maps.Keys(c.Files)) {
+		fmt.Fprint(h, name, "\x00", c.Files[name], "\x00")
+	}
+	return hex.EncodeToString(h.Sum(nil)[:4])
 }
 
 // Size is how many stylesheets or class names the suite has.
