@@ -1,6 +1,7 @@
 package go4wind
 
 import (
+	"fmt"
 	"maps"
 	"math/rand/v2"
 	"regexp"
@@ -20,6 +21,7 @@ type randomPages struct {
 	*rand.Rand
 	version int
 	css     string // what the stylesheet has behind Tailwind
+	config  string // of Tailwind 3, in place of the usual one
 }
 
 // markup is a piece of HTML in which each start tag has a line of its own, so that the line of
@@ -455,4 +457,145 @@ func (r randomPages) allClasses(t *testing.T) []string {
 		t.Fatal(err)
 	}
 	return compiled.ClassList()
+}
+
+// themed returns the stylesheet and the config of a project with a dark theme, or with one that
+// is always dark. isOnPage says that a page chooses it, and not the system.
+func (r randomPages) themed() (out randomPages, isOnPage bool) {
+	mark := oneOf(r, []string{"", "", ".dark", ".dark", ".dark", `[data-theme="dark"]`})
+	out, isOnPage = r, mark != ""
+	inDark := func(selector, sets string) string {
+		if mark == "" {
+			return "@media (prefers-color-scheme: dark) { " + selector + " { " + sets + " } }\n"
+		}
+		if selector == ":root" {
+			return mark + " { " + sets + " }\n"
+		}
+		return mark + " " + selector + " { " + sets + " }\n"
+	}
+	var css strings.Builder
+	light, dark := "--paper: #fff; --ink: #18181b; --panel: #f4f4f5;", "--paper: #09090b; --ink: #fafafa; --panel: rgb(39 39 42 / 0.6);"
+	if r.IntN(3) == 0 { // always dark
+		light = dark
+		dark = ""
+	}
+	css.WriteString(":root { " + light + " }\n")
+	if dark != "" {
+		css.WriteString(inDark(":root", dark))
+	}
+	if r.version == 4 {
+		inline := r.pick("inline inline static")
+		css.WriteString("@theme " + inline + " { --color-paper: var(--paper); --color-ink: var(--ink); --color-panel: var(--panel); --color-night: #101018; --color-snow: oklch(98% 0.01 280); }\n")
+		switch {
+		case mark == ".dark" && r.IntN(2) == 0:
+			css.WriteString("@custom-variant dark (&:is(.dark *));\n")
+		case mark != "":
+			css.WriteString("@custom-variant dark (&:where(" + mark + ", " + mark + " *));\n")
+		}
+	} else {
+		how := "'media'"
+		switch {
+		case mark == ".dark":
+			how = oneOf(r, []string{"'class'", "'selector'"})
+		case mark != "":
+			how = oneOf(r, []string{"['class', '" + mark + "']", "['selector', '" + mark + "']"})
+		}
+		out.config = "module.exports = { content: ['./pages/*.html'], darkMode: " + how + `, theme: { extend: { colors: {
+			paper: 'var(--paper)', ink: 'var(--ink)', panel: 'var(--panel)', night: '#101018', snow: 'hsl(240 60% 98%)' } } } }`
+	}
+	rules := []string{
+		"body { @apply bg-paper text-ink; }\n", "body { @apply bg-paper text-ink; }\n", "body { color: var(--ink); background: var(--paper); }\n",
+		"html { color: var(--ink); background-color: var(--paper); }\n", "body { @apply bg-white text-gray-900 dark:bg-gray-950 dark:text-white; }\n",
+		"body { color: #e5e7eb; background-color: #030712; }\n", "html, body { background: #0a0a0a; color: rgb(237 237 237); }\n",
+		":root { color: rgba(255, 255, 255, 0.87); background-color: #242424; }\n", "body { color: #111827; }\n" + inDark("body", "color: #f9fafb; background: #111827;"), "", "",
+	}
+	base := oneOf(r, rules)
+	if r.IntN(3) > 0 {
+		base = "@layer base {\n" + base + "}\n"
+	}
+	css.WriteString(base)
+	field := oneOf(r, []string{
+		".field { @apply border bg-transparent text-white; }\n", ".field { @apply border bg-panel text-ink; }\n", ".field { background: #1f2937; color: #fff; }\n",
+		".field { @apply bg-white text-gray-900 dark:bg-gray-800 dark:text-gray-100; }\n", ".field { background: transparent; }\n" + inDark(".field", "background: rgb(255 255 255 / 0.05);"),
+		".field { color: inherit; }\n.field:hover { color: white; }\n",
+	})
+	if r.IntN(3) > 0 {
+		field = "@layer components {\n" + field + "}\n"
+	}
+	css.WriteString(field)
+	if r.IntN(6) == 0 {
+		css.WriteString(oneOf(r, []string{
+			"select { background-color: #111827; }\n", "option { color: black; }\n", "select option { background: #1f2937; color: white; }\n", "option { background-color: var(--paper); }\n",
+			"input, select { @apply text-ink; }\n", inDark("select", "background-color: #1f2937;"), inDark("option", "background-color: #1f2937;"), inDark(".field option", "color: #000;"),
+		}))
+	}
+	out.css = css.String()
+	return out, isOnPage
+}
+
+var someTagRe = regexp.MustCompile(`^<\w+`)
+
+// dark returns a page with lists and date fields.
+func (r randomPages) dark() markup {
+	texts := `text-white text-white text-white text-gray-100 text-gray-200 text-gray-300 text-gray-400 text-gray-500 text-gray-900 text-black text-white/80 text-white/50
+		text-inherit text-current text-ink text-ink text-snow text-night text-amber-200 text-sky-100 text-red-500 text-[#eee] text-[color:var(--ink)]
+		dark:text-white dark:text-white dark:text-gray-200 dark:text-gray-500 dark:text-black dark:text-snow dark:text-[#ddd] hover:text-white md:text-white focus:text-black`
+	backs := `bg-transparent bg-transparent bg-transparent bg-white bg-black bg-gray-950 bg-gray-900 bg-gray-800/50 bg-white/5 bg-white/5 bg-white/10 bg-white/20 bg-black/20
+		bg-black/60 bg-paper bg-panel bg-night bg-night/60 bg-snow bg-gray-50 bg-blue-600 bg-indigo-500/15 bg-inherit bg-none bg-[#111827]
+		dark:bg-gray-800 dark:bg-gray-900 dark:bg-white/10 dark:bg-white/5 dark:bg-transparent dark:bg-white dark:bg-night dark:bg-[#1a1a1a] hover:bg-gray-700 md:bg-gray-900`
+	others := "p-2 rounded border border-gray-300 dark:border-gray-700 w-full text-sm shadow-sm focus:ring-2 appearance-none focus:outline-none field field"
+	if r.version == 3 {
+		texts += " text-opacity-50 text-opacity-10"
+		backs += " bg-opacity-10 bg-opacity-10 bg-opacity-50 dark:bg-opacity-20"
+	}
+	look := func(percent int) []string {
+		return r.mixed(r.some(percent, texts), r.some(percent/3, texts), r.some(percent, backs), r.some(percent/3, backs))
+	}
+	field := func() markup {
+		classes := r.mixed(look(70), r.some(60, others), r.some(30, others))
+		fixed := oneOf(r, []string{"", "", "", "", "", "", "", " disabled", " readonly", ` disabled=""`, ` readonly="readonly"`})
+		switch r.IntN(6) {
+		case 0:
+			return elem(`input type="`+r.pick("date date datetime-local time month week")+`"`+fixed, classes)
+		case 1:
+			return elem(r.pick("input textarea")+fixed, classes)
+		}
+		var options []markup
+		for i := range 1 + r.IntN(3) {
+			var own []string
+			if r.IntN(6) == 0 {
+				own = look(60)
+			}
+			options = append(options, elem("option", own, markup{strconv.Itoa(i)}))
+		}
+		if r.IntN(12) == 0 {
+			options = []markup{elem(`optgroup label="A"`, look(20), options...)}
+		}
+		return elem("select"+fixed, classes, options...)
+	}
+	var in []markup
+	for range 1 + r.IntN(3) {
+		some := []markup{field()}
+		for range r.IntN(3) {
+			around := oneOf(r, []string{"div", "div", "div", "section", "main", "fieldset", "dialog open", "div popover"})
+			some = []markup{elem(around, r.mixed(look(20), r.some(50, others)), some...)}
+		}
+		in = append(in, some...)
+	}
+	page := elem("html", look(15), elem("body", look(35), in...))
+	inDialog := "" // how the line starts that ends it
+	for i, line := range page {
+		start := line[:len(line)-len(strings.TrimLeft(line, "\t"))]
+		tag := someTagRe.FindString(line[len(start):])
+		if inDialog == "" && (strings.Contains(line, "<dialog") || strings.Contains(line, " popover")) {
+			inDialog = start + "</"
+		}
+		if inDialog != "" && strings.HasPrefix(line, inDialog) {
+			inDialog = ""
+		}
+		if tag != "" && tag != "<option" && tag != "<optgroup" && (inDialog != "" || slices.Contains([]string{"<select", "<input", "<textarea", "<body"}, tag)) {
+			page[i] = fmt.Sprintf(`%s%s data-n="%d"%s`, start, tag, i+1, line[len(start)+len(tag):])
+		}
+	}
+	return page
 }

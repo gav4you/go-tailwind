@@ -1059,6 +1059,7 @@ func TestCheckEveryClass(t *testing.T) {
 			for _, one := range []string{"truncate", "hidden hover:block", "group-hover:opacity-100 opacity-0", "outline-none", "sticky top-0"} {
 				page = append(page, fmt.Sprintf(`<button class="%s %s">{{.Name}}</button><div class="%[2]s"><p class="%[1]s">{{.Name}}</p></div>`, one, class))
 			}
+			page = append(page, fmt.Sprintf(`<div class="%[1]s"><select class="border %[1]s"><option class="%[1]s">1</option></select><input type="date" class="border %[1]s"></div>`, class))
 		}
 		res, err := Check(r.project(t, []markup{page}), CheckOptions{})
 		if err != nil {
