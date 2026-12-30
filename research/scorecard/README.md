@@ -30,16 +30,16 @@ An area is something to work on for a while and then leave behind at 100%, or as
 | [Getting and using it](matching.md#getting-and-using-it) | 32.6% | 32.6% |  | Installing, 0% |
 | [Speed and memory](matching.md#speed-and-memory) | 75% | 75% |  | In Node builds and with icon sets, 62.5% |
 
-### Beating Tailwind: 30.5%
+### Beating Tailwind: 30.6%
 
-222 gaps are on the list, made on 2026-12-28. go4wind fills 64 of them. The list can never be complete.
+222 gaps are on the list, made on 2026-12-28. go4wind fills 65 of them. The list can never be complete.
 
 | Area | Score | Before | With what waits | Weakest section |
 |---|---:|---:|---:|---|
 | [New CSS without classes](gaps.md#new-css-without-classes) | 0.8% | 0.8% |  | Layout and position, 0% |
 | [Tailwind's known mistakes](gaps.md#tailwinds-known-mistakes) | 5% | 5% |  | Colors, shadows and gradients, 0% |
 | [Finding class names](gaps.md#finding-class-names) | 62.5% | 62.5% | 73.6% | Files that should not be read, 50% |
-| [Telling you what is wrong](gaps.md#telling-you-what-is-wrong) | 52% | 52% |  | Pages that some people cannot use, 34.6% |
+| [Telling you what is wrong](gaps.md#telling-you-what-is-wrong) | 53.4% | 52% |  | Pages that some people cannot use, 34.6% |
 | [Building and watching](gaps.md#building-and-watching) | 43.6% | 36.1% | 45.4% | What a build can write, 16.6% |
 | [Writing and sharing classes](gaps.md#writing-and-sharing-classes) | 12.5% | 12.5% |  | Shorter to write, 0% |
 | [Themes and design](gaps.md#themes-and-design) | 2.7% | 2.7% |  | Colors and tokens, 0% |

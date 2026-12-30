@@ -208,7 +208,7 @@ What people need and Tailwind doesn't give them, and whether go4wind does. Made 
 
 ## Telling you what is wrong
 
-**52%.** What somebody finds out about mistakes in the pages without looking at each one. Tailwind has a part of this in its extension for editors and nothing on the command line.
+**53.4%.** What somebody finds out about mistakes in the pages without looking at each one. Tailwind has a part of this in its extension for editors and nothing on the command line.
 
 ### Classes that do not exist: 100%
 
@@ -220,11 +220,10 @@ What people need and Tailwind doesn't give them, and whether go4wind does. Made 
 | Name the classes that version 4 has dropped | No | yes | With the new name | 1 |  | [Q9](../questions/009-which-changes-from-version-3-to-4-can-be.md), [Q32](../questions/032-how-many-of-the-problems-that-go4wind-check-reports.md) |
 | Say that a config from version 3 is not read any more | No | yes | With the line that loads it | 1 |  | [Q121](../questions/121-how-many-projects-with-tailwind-4-still-have-a.md), 7 of 407 projects |
 
-### Classes that have no effect: 76.4%
+### Classes that have no effect: 88.2%
 
 | What people need | Tailwind | go4wind | How | Counts | Work | Source |
 |---|---|---|---|---:|---|---|
-| Something with sticky that never sticks | No | no | Mostly a box around it with overflow-hidden. A rule can say so when it knows the whole page | 2 | medium | [Q125](../questions/125-which-elements-with-sticky-never-stick-and-can.md), 18 of 183 projects |
 | A class that a script adds and that loses | No | no | Open question, needs a look into scripts | 1 | large | [Q120](../questions/120-does-a-class-that-a-script-adds-such-as-hidden.md) |
 | Classes that do nothing and do no harm, such as w-4 on a text | No | no | Left out so far, because most do no harm. Could be asked for | 1 | small | [Q112](../questions/112-which-classes-do-nothing-because-the-one-that.md), [Q113](../questions/113-which-sizes-do-nothing-because-the-element-is-a.md), 22 of 949 projects |
 | Two classes for the same thing | In an editor, for one list | yes | When the one that was written last loses | 2 |  | [Q13](../questions/013-should-go4wind-check-also-find-classes-that.md), 44 of 949 projects |
@@ -233,6 +232,7 @@ What people need and Tailwind doesn't give them, and whether go4wind does. Made 
 | Classes for fields that need the forms plugin | No | yes | With the classes that work without it | 2 |  | [Q112](../questions/112-which-classes-do-nothing-because-the-one-that.md), 75 of 949 projects |
 | A long text that truncate does not cut | No | yes | With the element to change | 2 |  | [Q114](../questions/114-which-texts-with-truncate-are-not-cut-when-they.md), 47 of 949 projects |
 | A switch for the dark theme that does nothing | No | yes | With the line for the stylesheet | 2 |  | [Q124](../questions/124-in-how-many-projects-does-the-switch-for-the-dark.md), 30 of 949 projects |
+| Something with sticky that never sticks | No | yes | With the element around it to change | 2 |  | [Q125](../questions/125-which-elements-with-sticky-never-stick-and-can.md), 18 of 183 projects |
 | hidden that does not hide next to inline-flex | No | yes | With what to write | 1 |  | [Q110](../questions/110-which-elements-does-hidden-no-longer-hide-with.md), 2 of 422 projects |
 
 ### Pages that some people cannot use: 34.6%

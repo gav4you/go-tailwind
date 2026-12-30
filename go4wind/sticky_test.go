@@ -110,6 +110,7 @@ templ Page(names []string) {
 <div><table class="overflow-hidden"><tr><th class="sticky" style="left: 0">Name</th><th class="sticky top-0" :style="{ 'left': x }">Name</th></tr></table></div>
 <div><div class="flex"><main class="flex flex-col"><div class="h-full overflow-auto"><p class="sticky top-0">Name</p></div><p class="h-full">Text</p></main></div></div>
 <div><div class="flex"><main class="flex flex-col"><div class="flex h-full min-h-0 flex-col"><div class="overflow-auto"><p class="sticky top-0">Name</p></div></div><p class="h-full">Text</p></main></div></div>
+<div><div class="flex"><main class="overflow-auto"><p>Text</p><div class="min-h-full"><p class="sticky top-0">Name</p></div></main></div></div>
 -- shell.templ --
 package main
 

@@ -205,7 +205,7 @@ func (l *layout) holds(b *box, width float64) (all []hold, isNone bool) {
 		if e.is("position", "absolute", "fixed") || e.is("position", "relative") && !(e.isAtZero("top") && e.isAtZero("bottom")) {
 			break // it need not move with what is around it, or it isn't where that has its place for it
 		}
-		if e.is("height", "100%") && isItem(heightOf(chain[i:])) {
+		if (e.is("height", "100%") || e.width("min-height") == widthPart) && isItem(heightOf(chain[i:])) {
 			break // it is as high as an item, and what is next to it sticks out of that
 		}
 	}
@@ -283,7 +283,7 @@ func isOpen(chain []laid) bool {
 	case e.tag == "html":
 		return true
 	case len(chain) == 1 || chain[1].shape == nil:
-		return e.tag == "body" // in <html class={ theme } nothing else is likely
+		return e.tag == "body" // in <html class={ theme }> nothing else is likely
 	}
 	up := chain[1]
 	isStretched := slices.Contains([]string{"", "auto", "normal", "stretch"}, cmp.Or(e.shape["align-self"], up.shape["align-items"]))
