@@ -82,7 +82,7 @@ func (s *mcpServer) filesOf(name string) ([]askedFile, error) {
 // saidByCheck are the rules of an editor that go4wind check has too, which knows the whole pages that
 // a component is in.
 var saidByCheck = map[string]string{
-	unknownClass: "ignore", forbiddenClass: "ignore", hiddenClass: "ignore", classNameRule: "ignore", needsPlugin: "ignore",
+	unknownClass: "ignore", invalidValue: "ignore", forbiddenClass: "ignore", hiddenClass: "ignore", classNameRule: "ignore", needsPlugin: "ignore",
 	textNotCut: "ignore", needsMouse: "ignore", noFocus: "ignore", neverSticks: "ignore", smallOnPhones: "ignore", darkBySystem: "ignore", unseenPage: "ignore",
 }
 

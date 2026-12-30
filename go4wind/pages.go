@@ -15,6 +15,7 @@ import (
 	"github.com/gav4you/go4wind/internal/classfind"
 	"github.com/gav4you/go4wind/internal/jsmodule"
 	"github.com/gav4you/go4wind/internal/templpages"
+	"github.com/gav4you/go4wind/internal/workers"
 )
 
 // This file lets the rules see whole pages. A component alone doesn't say what is around
@@ -486,7 +487,7 @@ func (c *checker) lookAtPages(all []*doc) error {
 	for start := 0; start < len(all); start += some {
 		pages := all[start:min(start+some, len(all))]
 		elements, errs := make([][]*box, len(pages)), make([]error, len(pages))
-		parallel(len(pages), func(i int) {
+		workers.Each(len(pages), func(i int) {
 			errs[i] = guard(func() error { elements[i] = c.elements(pages[i]); return nil })
 		})
 		if err := errors.Join(errs...); err != nil {

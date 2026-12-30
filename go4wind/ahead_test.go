@@ -58,7 +58,7 @@ func TestReadAhead(t *testing.T) {
 			}
 			ahead = b.ahead
 			<-ahead.hasFound
-			ahead.reading.busy.Wait()
+			ahead.reading.Join()
 			if got := slices.Sorted(slices.Values(ahead.content.Candidates())); !slices.Equal(got, []string{"p-1", "p-2"}) {
 				t.Errorf("%s: it has read %q", name, got)
 			}

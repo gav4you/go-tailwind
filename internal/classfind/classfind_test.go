@@ -63,6 +63,8 @@ func TestFind(t *testing.T) {
 		{"markup in strings", "a.go", `w.WriteString("<p class=\"flex gap-2\">" + "<b class=\"" + cls + " p-2\">")`, "attr: flex gap-2 | attr: p-2"},
 		{"markup in parts", "a.go", "w.WriteString(\"<p class=\\\"flex p-2 btn-\")\nif err != nil {\n}\nw.WriteString(\"<p class=\\\"\")\nw.WriteString(\"\\\">\")", "attr: flex p-2"},
 		{"markup looked for", "a.go", "for _, want := range []string{`class=\"`, `fixed top-0`, `<p class=\"flex p-2`}", "text: fixed top-0 | attr: flex"},
+		{"strings that end in class=", "a.go", "q := \"?class=\" + kind + \"&by=a-b c-d\"\nif strings.Contains(s, \"class=\") || strings.Count(s, `<p class=`) == 1 {\n\tClass(\"flex\")\n}\nfor _, s := range []string{\"class=\", \"p-2 m-2\"} {}", "text: c-d | code: flex | text: p-2 m-2"},
+		{"markup in single quotes", "a.go", `w("<p class='flex p-2 w-"+n+" h-2'>"); w("<p class='m-2 "); if a-b { w("gap-2 c") }`, "attr: flex p-2 h-2 | attr: m-2 | text: gap-2 c"},
 		{"comments", "a.go", "// class=\"flex\"\nx := 1 // Class: \"grid\"\n/* class=\"block\" */ // https://a.b/c", ""},
 		{"globs and addresses", "a.go", `f("./**/*.templ", "https://a.b/c", Class("p-2"))`, "code: p-2"},
 
@@ -92,16 +94,37 @@ func TestFind(t *testing.T) {
 		{"renamed with a default", "a.jsx", `function Card({ className: extra = "p-2", ...props }) {}`, "code: p-2"},
 		{"no typed values", "a.js", "x = {aClass: b == \"p-1\" ? \"p-2\" : \"p-3\"}\nswitch (y) {\ncase aClass:\n\tz = \"p-4\"\n}", "code: p-2 | code: p-3"},
 		{"string over lines", "a.js", "x.innerHTML = '<p class=\"flex ' +\n\t'p-2 m-' + '2 ' + \"w-[\" + n + ']\">'", "attr: flex p-2"},
+		{"strings that end in class=", "a.js", "q = 'class=' ; r = s == 'class=' ? 'p-2 m-2' : ' class=';", "text: p-2 m-2"},
+		{"strings that end in an attribute", "a.js", "a = s.startsWith('className=\"') ? f(b-c, 1) : g(\"x\"); h = `<p class=\"flex p-2 `; i = \"m-2 w-2\"", "attr: flex p-2 | text: m-2 w-2"},
+		{"a quote in a string", "a.js", `a = '<p class="flex before:content-[\'x\'] p-2">'; b = 'c d'`, `attr: flex before:content-[\'x\'] p-2`},
+		{"strings in a string", "a.js", "a = `p-2 flex ${b.map(c => `m-2 ${d ? `w-2` : 'e'} gap-2`)} h-2`; f = `k-${l} grid`", "text: p-2 flex h-2 | text: m-2 gap-2 | text: w-2 | text: e | text: grid"},
 		{"tagged", "a.jsx", "const A = tw`flex p-2`", "code: flex p-2"},
 
 		// Vue, Alpine, Angular, Svelte, Astro
 		{"bound attribute", "a.vue", `<p :class="{ 'flex p-2': on, 'm-2': !on }" x-bind:class="on ? 'a' : 'b'" v-bind:class="cls">`, "attr: flex p-2 | attr: m-2 | attr: a | attr: b"},
 		{"bound list", "a.vue", `<p :class="['flex', on ? 'p-2' : '', other]">`, "attr: flex | attr: p-2"},
+		{"other bound attributes", "a.vue", "<a :popper-class=\"`p-2 ${b}`\" v-bind:list-class=\"on ? `flex` : c\" data-class=\"m-2 w-2\" :itemClass=\"cls\">", "attr: p-2 | attr: flex | attr: m-2 w-2"},
+		{"other bound attributes in angular", "a.html", "<a [panelClass]=\"on ? `p-2` : b\" x=\"[data-class='flex m-2']\">", "attr: p-2 | attr: flex m-2"},
+		{"code in a string", "a.js", `a = '<p class="flex ' + (b === 'c-d e' ? 'p-2 m-2' : "p-3") + ' w-2 h-' + (big ? '2' : '1') + '">'`, "attr: flex w-2 | attr: p-2 m-2 | attr: p-3"},
+		{"unocss", "a.vue", `<p class=":uno: flex p-2">`, "attr: :uno: flex p-2"},
 		{"bound comparison", "a.html", `<p :class="n > 0 && n < 9 ? 'flex p-2' : 'grid'">`, "attr: flex p-2 | attr: grid"},
 		{"alpine in templ", "a.templ", `<p x-bind:class="{'flex': on}" x-transition:enter="transition ease-out duration-200">`, "attr: flex | text: transition ease-out duration-200"},
 		{"angular", "a.html", `<p [ngClass]="{'flex': on}" ng-class="{'p-2': on}">`, "attr: flex | attr: p-2"},
 		{"svelte", "a.svelte", `<p class="flex {on ? 'p-2' : 'p-4'} m-{n}" class:hidden={!on} class:block>`, "attr: flex | attr: p-2 | attr: p-4 | attr: hidden | attr: block"},
 		{"astro", "a.astro", `<p class:list={["flex", { "p-2": on }]}>`, "attr: flex | attr: p-2"},
+
+		// other languages
+		{"python", "a.py", `cards = [c for c in html.split('<p class="flex p-2')[1:] if a-b in c]; assert f'<p class="m-2 ' in x-y(z), "it's a-b c"`, "attr: flex | attr: m-2 | text: it's a-b c"},
+		{"apostrophes", "a.html", `<p>{{ .Name }}'s 5" <b class="before:content-['x'] flex">don't</b></p>`, "attr: before:content-['x'] flex"},
+		{"elixir", "a.ex", `<p class={"flex #{if(@on, do: "p-2", else: "p-3")} m-2"} id="a">#{"b-c d #{e("f-g")} h"}`, "attr: flex m-2 | attr: p-2 | attr: p-3 | text: b-c d h"},
+		{"elixir without brackets", "a.heex", `<p class={["flex #{if @kind == "info", do: "p-2 m-2"}", @on && "w-2"]}>`, "attr: flex | attr: p-2 m-2 | attr: w-2"},
+		{"ruby", "a.rb", `f(class: "flex #{on ? "p-2" : "a"} m-2", b: f('c-d #{e', 'g }'))`, "code: flex m-2 | code: p-2 | code: a | text: c-d #{e"},
+		{"a condition after a list", "a.js", `f({class: "flex p-2" + (a ? " m-2" : ""), itemClass: "flex p-" + (a ? "2" : "4"), rowClass: "w-2 h-2" + (a == "b" ? " m-2" : "")})`, "code: flex p-2 | code: m-2 | code: flex | code: w-2"},
+		{"strings joined in elixir", "a.ex", `class = "flex p-" <> size <> " m-2 w-" <> "2"; a <> "b-c d"`, "code: flex | code: m-2 | text: d"},
+		{"strings joined in twig", "a.twig", `{% set class = 'flex p-' ~ size ~ ' m-2' %}<p class="~p-2/4 w-2">`, "code: flex | code: m-2 | attr: ~p-2/4 w-2"},
+		{"strings joined in php", "a.php", `$class = 'flex p-' . $size . ' m-2'; echo '<p class="flex ' . $a . ' p-2 w-' . $b . '">' . f("?class=" . $c, 'd-e f-' . $g);`, "code: flex | code: m-2 | attr: flex p-2 | text: d-e"},
+		{"markup in php", "a.php", "$a = '<p class=\"flex '.\n  'p-2 ' . ($on ? 'm-2 b' : 'c') . ' w-2\">'; $b = \"<p class='flex '\" + '<p class=\"h-2 ' + b + '\">';", "attr: flex p-2 w-2 | attr: m-2 b | attr: c | attr: flex | attr: h-2"},
+		{"comparison in ruby", "a.rb", `if a =~ "b-c d" || class =~ "e-f g"`, "text: b-c d | text: e-f g"},
 
 		// arbitrary values
 		{"arbitrary", "a.templ", `<p class="w-[calc(100%-2rem)] bg-[url('/a.png')] [&>a]:p-2 [@media(any-hover:hover){&:hover}]:m-2 from-[50%]">`,
@@ -216,6 +239,7 @@ func TestBuilt(t *testing.T) {
 		// JavaScript
 		{"a.tsx", "<p className={`p-2 bg-${on ? \"red\" : 'green'}-500 w-${n} ${on ? \"m-1\" : 'm-2'}`}/>", `bg-<on ? "red" : 'green'>-500 | w-<n>`},
 		{"a.tsx", `<p className={"text-" + (on ? "red-500" : "lg") + " p-2"}/>`, `text-<(on ? "red-500" : "lg")>`},
+		{"a.tsx", `<p className={"flex p-2" + (on ? " m-2" : "") + " w-" + n}/>`, "w-<n>"},
 		{"a.vue", `<p :class="{ ['bg-' + color]: on, ['flex']: x }">`, "bg-<color>"},
 		{"a.svelte", `<p class="flex bg-{color}-500 w-{on ? 'full' : 'auto'}">`, "bg-<color>-500 | w-<on ? 'full' : 'auto'>"},
 		{"a.js", `el.classList.add("grid-cols-" + n, 'flex')`, "grid-cols-<n>"},
@@ -248,6 +272,7 @@ func TestFindAlso(t *testing.T) {
 		{"a.html", `<p x-t:enter-from="'flex'" x-t:enter-from-x="a b-c">`, "attr: flex | text: a b-c"},
 		{"a.tsx", `<T a="b c-d" titleLook="flex" e={titleLook == "g h-i"} />`, "text: b c-d | attr: flex | text: g h-i"},
 		{"a.go", `w("<p enter-from=\"flex\">")`, "attr: flex"},
+		{"a.go", `w("<p enter-from=" + a + " leave=a b-c")`, "text: <p | text: leave=a b-c"},
 		{"a.tsx", "<T enter-from={on ? 'flex' : `p-2 ${x}`} />", "attr: flex | attr: p-2"},
 		{"a.tsx", `<T enter-from-x="a-b" xenter-from="a-b" enter-from>`, ""},
 		{"a.vue", `enter-from="flex"`, ""}, // no element has it
@@ -297,6 +322,22 @@ func TestFindBroken(t *testing.T) {
 	}
 }
 
+// TestFindNested has 40,000 strings side by side, and in each other. That takes some 10 times
+// as long, on any machine. Without a limit on how deep the finder looks it takes 20 seconds,
+// 1,700 times as long.
+func TestFindNested(t *testing.T) {
+	took := func(src string) time.Duration {
+		start := time.Now()
+		Find("a.js", src)
+		return time.Since(start)
+	}
+	const n = 40_000
+	flat := took(strings.Repeat("`flex ${on ? 'a' : 'b'}`, ", n))
+	if nested := took(strings.Repeat("`flex ${on ? ", n) + "'a'" + strings.Repeat("}`", n)); nested > 200*flat {
+		t.Errorf("took %v, and only %v side by side", nested, flat)
+	}
+}
+
 // TestFindLong has expressions that are cut off, at 64 KB, inside a string and
 // inside brackets.
 func TestFindLong(t *testing.T) {
@@ -331,9 +372,8 @@ func TestLikeExpressions(t *testing.T) {
 		}
 		for quote, re := range quotedRe {
 			var got [][]int
-			for start, end := stringFrom(src, 0, quote); start >= 0; start, end = stringFrom(src, end+1, quote) {
-				got = append(got, []int{start - 1, end + 1})
-			}
+			f := &finder{src: src, goLike: true}
+			f.eachString(0, len(src), quote, 0, func(start, end int) { got = append(got, []int{start - 1, end + 1}) })
 			if want := re.FindAllStringIndex(src, -1); !slices.EqualFunc(got, want, slices.Equal) {
 				t.Fatalf("strings in %q: got %v, want %v", src, got, want)
 			}
@@ -363,6 +403,9 @@ func FuzzFind(f *testing.F) {
 	f.Add("b.templ", "templ A(\n\tcolor string,\n\tps ...B,\n) {\n\t{{ c := B{Color: \"red\"} }}\n\t<p class={ \"bg-\" + color + \"-500\", `text-` + c.Color }>\n}\ntempl C() {\n\t@A(\"red\", B{}...)\n}")
 	f.Add("b.go", "var m = map[string]string{\"a\": \"red\"}\nfunc f(k string) string { return fmt.Sprintf(\"%[2]s bg-%s-%d\", m[k], 5) }")
 	f.Add("b.js", "const c = on ? 'red' : \"blue\"\nel.className = `bg-${c} ` + 'p-' + n")
+	f.Add("a.ex", `<p class={if(@on, do: "a b", else: "c")}><b class={"d-#{@e} #{if @f, do: "g", else: "h"}"}>`+"\nclass: \"i \" <> j")
+	f.Add("a.php", `<p class="<?= 'a ' . $b ?>"><?php echo '<p class="c ' . ($d ? 'e' : 'f') . ' g-' . $h . '">';`)
+	f.Add("a.twig", `{% set class = 'a b-' ~ c ~ ' d' %}<p class="{{ class }}">`)
 	f.Fuzz(func(t *testing.T, name, src string) {
 		var project Project
 		project.Add(name, src)

@@ -8,6 +8,7 @@ import (
 	"github.com/gav4you/go4wind/internal/filekind"
 	"github.com/gav4you/go4wind/internal/intellisense"
 	"github.com/gav4you/go4wind/internal/jsmodule"
+	"github.com/gav4you/go4wind/internal/workers"
 )
 
 // usage knows in how many files of a project each class is. A color can have several names, and the
@@ -34,7 +35,7 @@ func (u *usage) update(system *intellisense.System, files []string) {
 	}
 	found := make([]usedNames, len(files))
 	system.HasName("") // which gets the names ready for several goroutines
-	parallel(len(files), func(i int) {
+	workers.Each(len(files), func(i int) {
 		of := stat(files[i])
 		if old, ok := known[files[i]]; ok && old.of == of {
 			found[i] = old

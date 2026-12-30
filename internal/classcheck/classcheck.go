@@ -339,6 +339,12 @@ func (c *Checker) judge(class string) Finding {
 		return f
 	}
 	variants, name := c.cut(class)
+	if kept := slices.DeleteFunc(slices.Clone(variants), func(v string) bool { return v == "" }); len(kept) < len(variants) {
+		if s := c.join(kept, name); c.has(s) || len(kept) > 0 && c.exists(s) {
+			return Finding{Likely: true, Suggestions: []string{s}} // hover::flex
+		}
+		return Finding{} // :host, std::vector
+	}
 	before, name, after := c.cutImportant(name)
 
 	// Only Tailwind reads its prefix, variants and !, so a class that has them is
@@ -349,6 +355,8 @@ func (c *Checker) judge(class string) Finding {
 		f.Suggestions = []string{name}
 	} else if instead, ok := c.ambiguous(name); ok {
 		f = Finding{Likely: true, Reason: "has no CSS, because several utilities have this name", Suggestions: instead}
+	} else if property, _ := cutModifier(name); c.version == 3 && property != name && property[0] == '[' && c.has(property) {
+		f = Finding{Likely: true, Reason: "has no CSS, because Tailwind 3 takes no / after a property in brackets", Suggestions: []string{property}}
 	} else {
 		f = c.judgeName(name, f.Likely)
 	}

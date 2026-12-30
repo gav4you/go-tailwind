@@ -365,7 +365,7 @@ func (p *checkedProject) look(j *toLook, tell func([]intellisense.Problem)) (all
 	try(func() ([]intellisense.Problem, error) { return j.missingInGo(), nil })
 	if p.c != nil {
 		if p.b.version == 4 {
-			p.b.compiled().Forget()
+			p.b.compiled().BuildOnly(nil) // it forgets the classes of the last document
 		}
 		d := &doc{file: j.name, src: j.text}
 		if j.file != "" {
@@ -435,6 +435,7 @@ func (j *toLook) isChecked(p *checkedProject, d *doc) bool {
 // The names of go4wind's own rules, by which settings can turn them off.
 const (
 	unknownClass   = "unknownClass"
+	invalidValue   = "invalidValue" // no browser can read it
 	forbiddenClass = "forbiddenClass"
 	hiddenClass    = "classNotInCSS" // Tailwind doesn't see it
 	classNameRule  = "classNameAttribute"
@@ -459,7 +460,7 @@ func (p *checkedProject) problems(j *toLook, d *doc) (all []intellisense.Problem
 	c := p.c
 	found, _ := c.look(d)
 	for _, f := range found {
-		code := map[problemKind]string{isUnknown: unknownClass, isForbidden: forbiddenClass, isMissing: hiddenClass, isForReact: classNameRule}[f.kind]
+		code := map[problemKind]string{isUnknown: unknownClass, isIgnoredByBrowsers: invalidValue, isForbidden: forbiddenClass, isMissing: hiddenClass, isForReact: classNameRule}[f.kind]
 		if j.isOff(code) {
 			continue
 		}

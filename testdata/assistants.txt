@@ -63,6 +63,12 @@ px-4 { padding-inline: 1rem /* 16px */; }
 text-sm { font-size: 0.875rem /* 14px */; line-height: 1.428571; }
 font-bold { font-weight: 700; }
 
+>> explain_classes {"classes": ["w-[500]", "h-[100vh-4rem]"]}
+w-[500] { width: 500; }
+  "w-[500]" has a value that browsers ignore, because 500 has no unit; did you mean "w-[500px]"?
+h-[100vh-4rem] { height: 100vh-4rem; }
+  "h-[100vh-4rem]" has a value that browsers ignore, because they only calculate in calc(); did you mean "h-[calc(100vh-4rem)]"?
+
 >> explain_classes {"classes": ["mt-[1rem]", "w-4", "h-4"]}
 mt-[1rem] { margin-top: 1rem /* 16px */; }
 w-4 { width: 1rem /* 16px */; }

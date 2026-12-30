@@ -2642,7 +2642,7 @@ func textOfFunction(v any) (text string, ok bool) {
 		return f.m.file.Text(f.fn), true
 	case *jsNative:
 		if f.name == bareValue && f.f != nil {
-			text = f.f.BareValueText()
+			text = BareValueText(f.f)
 			return text, text != ""
 		} else if !f.v8 {
 			return "", false

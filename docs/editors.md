@@ -197,7 +197,7 @@ If a config needs [`go4windjs`](config.md#configs-that-run-code), start `go4wind
 
 The options `-ignore`, `-forbid`, `-strict`, `-css` and `-plugins` are the same as [for `go4wind check`](check.md): `go4wind lsp -ignore "js-*"`.
 
-The actions `source.sortClasses.go4wind`, which sorts all lists of a file, and `source.fixAll.go4wind`, which makes the repairs that are safe, are for an editor that can run one at each save.
+The actions `source.sortClasses.go4wind`, which sorts all lists of a file, and `source.fixAll.go4wind`, which makes the repairs that are safe, are for an editor that can run one at each save. With `go4wind lsp -wrap 100`, sorting also breaks [long lists into lines](sort.md#long-lists-on-several-lines).
 
 ## Tailwind's own language server
 

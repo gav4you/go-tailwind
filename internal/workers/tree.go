@@ -16,6 +16,7 @@ func Tree[T any](first T, visit func(item T) []T) {
 	t := &tree[T]{visit: visit, items: []T{first}}
 	t.change.L = &t.mu
 	t.work()
+	t.crash.goOn()
 }
 
 type tree[T any] struct {
@@ -26,6 +27,8 @@ type tree[T any] struct {
 	items   []T
 	busy    int // how many goroutines have an item, and may find others
 	helpers int // how many there are besides the first
+
+	crash crash
 }
 
 func (t *tree[T]) work() {
@@ -44,7 +47,7 @@ func (t *tree[T]) work() {
 		t.items = t.items[:last]
 		t.busy++
 		t.mu.Unlock()
-		more := t.visit(item)
+		more := t.look(item)
 		t.mu.Lock()
 		t.busy--
 		t.items = append(t.items, more...)
@@ -56,4 +59,9 @@ func (t *tree[T]) work() {
 			go t.work()
 		}
 	}
+}
+
+func (t *tree[T]) look(item T) []T {
+	defer t.crash.catch()
+	return t.visit(item)
 }

@@ -34,7 +34,11 @@ func (s *shortener) shorterNames(src string, lists []classfind.List, isApplied b
 		if l.Kind == classfind.Loose || l.Kind == classfind.Text && !s.isList(l.Words) {
 			continue
 		}
-		for _, words := range sameRuns(src, l.Words) {
+		runs, piece := sameRuns(src, l.Words)
+		if piece != "" {
+			continue
+		}
+		for _, words := range runs {
 			if seen[words[0].Pos] {
 				continue
 			}

@@ -76,7 +76,7 @@ func (d *doc) kindOf() string {
 
 // look notes the pages in a file, or the page, that lack the line.
 func (t *smallPages) look(c *checker, d *doc) {
-	if d.isApart || !hasTags(d) {
+	if d.isApart || !isMarkup(d) {
 		return
 	}
 	plain, all := c.boxes(d)
@@ -117,9 +117,9 @@ func (t *smallPages) look(c *checker, d *doc) {
 	}
 }
 
-// hasTags reports whether a text has HTML as a browser gets it, except for what a template
+// isMarkup reports whether a text has HTML as a browser gets it, except for what a template
 // writes there.
-func hasTags(d *doc) bool {
+func isMarkup(d *doc) bool {
 	switch ext := d.kindOf(); ext {
 	case ".go", ".jsx", ".ts", ".mts", ".cts", ".tsx", ".mdx", ".vue", ".svelte", ".astro", ".gsx", ".vugu":
 		return false
