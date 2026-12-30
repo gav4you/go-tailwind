@@ -110,29 +110,29 @@ How much of what Tailwind has go4wind has too. [How the scores are made](README.
 
 ## Tailwind's other tools
 
-**19.5%.** What Tailwind has beside the compiler.
+**27.5%.** What Tailwind has beside the compiler.
 
 | Section | Score | Counted | What is missing | Work |
 |---|---:|---|---|---|
 | Shorten class names | 100% | 1,909 of 1,909 Tailwind's tests for it |  |  |
 | Upgrade from version 3 to 4 | 0% | 0 of 347 Tailwind's tests for it | The whole tool. In work, on top of the one that shortens | large |
 | Sort class names | 100% | 6 of 6 abilities |  |  |
-| Editors | 6.2% | 0.5 of 8 abilities of its language server | `go4wind check` finds problems, but not while somebody types. `go4wind lsp` has the rest, but for the highlighting, which is a part of Tailwind's extension for Visual Studio Code and not of its server. 87.5% with [#273](https://github.com/gav4you/go-tailwind/pull/273), not merged yet | medium |
+| Editors | 87.5% | 7 of 8 abilities of its language server | The highlighting, which is a part of Tailwind's extension for Visual Studio Code and not of its server | medium |
 | In the browser | 0% | 0 of 2 scripts that build in the page | It runs in a browser already, with 3 MB to load. Tailwind has 270 KB for version 4 | medium |
-| For other programs | 28.5% | 4 of 14 functions of the design system | CSS of one class, its parts, and values of the theme. `tailwind4.Editor` has the CSS and the values. 42.8% with [#273](https://github.com/gav4you/go-tailwind/pull/273), not merged yet | small |
+| For other programs | 42.8% | 6 of 14 functions of the design system | The parts of a class, and the CSS as a tree. `tailwind4.Editor` has the CSS of one class and the values of the theme | small |
 
 - **Shorten class names** is at 100% when: all of its tests pass. Measured on 2026-12-29. How: Count of `canonicalize-candidates.test.ts` and `canonicalize.test.ts`.
 - **Upgrade from version 3 to 4** is at 100% when: all of its tests pass, and every project that its tool can move moves here too. Measured on 2026-12-28. How: Count of the tests in `@tailwindcss-upgrade`.
 - **Sort class names** is at 100% when: order of the class names; in HTML and templ; in Go and JavaScript; in functions; in `@apply`; spaces and duplicates removed. Measured on 2026-12-29. How: The list below, against its code.
   - There: the order of the class names, in HTML and templ, in Go and JavaScript, in functions such as `cn()`, in `@apply`, without spaces and duplicates
 - **Editors** is at 100% when: suggestions; the CSS of a class; colors; problems; repairs; links to files; sorting; the CSS above a list. Measured on 2026-12-30. How: The list below, against its code.
-  - In part: problems while typing
-  - Missing: suggestions, the CSS of a class under the mouse, colors next to class names, repairs for problems, links to files, sorting, highlighting of `@theme` and the like
+  - There: problems while typing, suggestions, the CSS of a class under the mouse, colors next to class names, repairs for problems, links to files, sorting
+  - Missing: highlighting of `@theme` and the like
 - **In the browser** is at 100% when: a page can load go4wind in place of either script. Measured on 2026-12-28. How: The list below, against its code.
   - Missing: the script for version 4, the script for version 3
 - **For other programs** is at 100% when: each has its counterpart in Go. Measured on 2026-12-30. How: Count of the functions in `design-system.ts`.
-  - There: `getClassList`, `getVariants`, `getClassOrder`, `canonicalizeCandidates`
-  - Missing: `parseCandidate`, `parseVariant`, `compileAstNodes`, `printCandidate`, `printVariant`, `getVariantOrder`, `resolveThemeValue`, `trackUsedVariables`, `candidatesToCss`, `candidatesToAst`
+  - There: `getClassList`, `getVariants`, `getClassOrder`, `resolveThemeValue`, `canonicalizeCandidates`, `candidatesToCss`
+  - Missing: `parseCandidate`, `parseVariant`, `compileAstNodes`, `printCandidate`, `printVariant`, `getVariantOrder`, `trackUsedVariables`, `candidatesToAst`
 
 ## Keeping up
 
@@ -187,16 +187,16 @@ How much of what Tailwind has go4wind has too. [How the scores are made](README.
 
 ## Speed and memory
 
-**75%.** At least as fast as Tailwind, with no more memory.
+**92.1%.** At least as fast as Tailwind, with no more memory.
 
 | Section | Score | Counted | What is missing | Work |
 |---|---:|---|---|---|
 | Whole builds | 100% | 8 of 8 cases where go4wind is as fast or faster |  |  |
-| In Node builds and with icon sets | 62.5% | 10 of 16 cases where go4wind is as fast or faster | Plugins that run in the add-on, whole icon sets, and edits with version 3, by hundredths of a second | large |
+| In Node builds and with icon sets | 88.2% | 15 of 17 cases where go4wind is as fast or faster | The first build with a plugin that draws two whole icon sets, 1.8 s against 1.7 in the add-on, and all icons of a set in go4wind itself | large |
 | Memory | 100% | 8 of 8 cases where go4wind takes as much or less |  |  |
 
 - **Whole builds** is at 100% when: in every case. Measured on 2026-12-28. How: Both commands, small and large projects, versions 3 and 4, with and without minify.
-- **In Node builds and with icon sets** is at 100% when: in every case. Measured on 2026-12-26. How: Tables in [NOTES.md](../../NOTES.md), and [question 83](../questions/083-can-a-first-build-with-icon-sets-be-as-fast-as.md).
+- **In Node builds and with icon sets** is at 100% when: in every case. Measured on 2026-12-30. How: Two tables in [NOTES.md](../../NOTES.md) with 15 cases, and two in [question 83](../questions/083-can-a-first-build-with-icon-sets-be-as-fast-as.md).
 - **Memory** is at 100% when: in every case. Measured on 2026-12-28. How: Both commands, as above.
 
 ## Left out

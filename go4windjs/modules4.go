@@ -74,7 +74,7 @@ func (e *engine) require4(from *module, name string, statement bool) goja.Value 
 	if m := e.modules[file]; m != nil {
 		return e.interop4(m.exports())
 	}
-	forNode := ext == ".cjs" || ext == ".js" && !esModule.Match(src)
+	forNode := ext == ".cjs" || ext == ".js" && !jsmodule.HasModuleSyntax(src)
 	if ext == ".mjs" || ext == ".js" && e.packageType(file) == "module" {
 		forNode = statement // because require() can't wait for an ES module
 	}
@@ -183,8 +183,8 @@ func (e *engine) isNodeES(m *module, src string) bool {
 	case ".cjs", ".cts":
 		t = "commonjs"
 	}
-	if t != "" || !esModule.MatchString(src) {
-		if t == "commonjs" && isTypeScript(m.file) && esModule.MatchString(withoutTypes(src)) {
+	if t != "" || !looksES(src) {
+		if t == "commonjs" && isTypeScript(m.file) && looksES(withoutTypes(src)) {
 			e.throw("Cannot use import statement outside a module")
 		}
 		return t == "module"

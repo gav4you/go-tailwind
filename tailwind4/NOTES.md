@@ -8,6 +8,8 @@ The command `go4wind` and the package `go4wind` build with them, the way Tailwin
     s, err := scanner.New(scanner.Sources(c, folder))
     css, err = c.Build(s.Scan())
 
+In a program that goes on after the first build, `Build` adds to the names of the builds before, as Tailwind's does. `BuildOnly` takes only the names that it gets, and makes of them what a new `Compiler` makes. [Watch mode](../NOTES.md#watch-mode) in the main notes says how, and what stays loaded.
+
 ## State
 
 Works:
@@ -72,6 +74,7 @@ The Go tests compare the output with recorded output of the npm packages, byte f
 | `TestLoading`, here and in `go4windjs` | the CSS for 2,648 projects whose plugin or config imports other files: it shows what each import gives. 200 of them are random, and most of the others are a table of what a file can export and what is done with it. In 110 the presets, the plugins or the content are of a wrong kind. Without an engine 2,077 of them are read, and the others are an `UnsupportedError`. |
 | `TestConfigs`, here and in `go4windjs` | the CSS for 1,401 projects, each with one of 22 values, such as `null`, a list or a number, in one of 88 places of a config for Tailwind 3 or of a plugin; and for 273 random ones with configs and plugins of their own, 28 of which change the theme, their values or the settings |
 | `TestDaisyUI` | every class of daisyUI 5, with and without a prefix, and 70 stylesheets with its options, themes and variants |
+| `TestShadowRoot` | all recorded stylesheets once more with [the import for a shadow root](#in-a-shadow-root): npm's CSS but for one block. `TestShadowRootInBrowser` in `go4wind` has Chrome compare the classes there with those on a page, if `CHROME` names it |
 | `TestPackageStylesheets` | every class of `tw-animate-css` and of shadcn's stylesheet, and 22 more stylesheets that import them: with a prefix, variants, other values, a theme of shadcn/ui or in another order |
 | `TestExtra` | every class of `go4wind/extra.css`, and 18 more stylesheets that import it: with other values, variants, a prefix, other themes, next to Tailwind's own classes or in the wrong place |
 | `TestClasses` | the 23,286 utilities that Tailwind suggests in editors, alone and with every modifier (336,085 class names); the 398 suggested variants with 12 utilities each; 52,000 unusual class names, most of them not valid |
@@ -159,6 +162,50 @@ The goal is the same CSS, so these are the same as in 4.3.5. Each but the last h
 - In a source map, a rule has only the last of its places in the CSS. A variant such as `not-hover` can write one twice.
 - The scanner takes a file in a pattern for a folder when the root of the file system has a folder of that name. If `src/etc` is a file, `@source "./src/etc"` searches all of `src`.
 - The command also scans the file that it wrote before, unless git ignores it or the stylesheet has `@source not` for it. A variable of the theme that is in that file stays in it, also when nothing else uses it any more.
+
+**Mistakes that people have reported to Tailwind,** 45 of them, are [on the scorecard](../research/scorecard/gaps.md#tailwinds-known-mistakes). To see who meets one, 819 stylesheets for Tailwind 4 of 553 public projects were built, and each mistake was looked for in the stylesheets, the configs, the class names and the CSS. What a search found was then looked at by hand, since most of it was something else.
+
+- **In 6 projects a page looks different** because of one. In two, a `--spacing-md` of 16 pixels takes the place of the width behind `max-w-md`. In two, a utility of their own with `background` or `border` wins against `bg-background` or `border-border` on the same element. In one, a shadow that starts with its color is taken for a color. And in one, keyframes of its own named `pulse` lose against those of the theme.
+- **In 3 more** only browsers without `color-mix()` show something else, and Tailwind 4 isn't made for these.
+- **Not counted** are five that depend on the browser or the page. Four of them take [a line in the stylesheet](../docs/config.md#common-surprises-with-tailwind-4). These lines were tried in Chrome 159, on a computer and on a device that says it has no mouse. Of 349 dialogs in 78 projects at most 3 open in the corner, because everybody sees that at once. The fifth is a hidden caption of a table that shows in Firefox, which 40 projects could have.
+- **So they stay,** also behind a switch: that would be about 40 places where the port differs from Tailwind, each until Tailwind corrects it, for one project in a hundred.
+
+Tailwind has corrected one of the reported ones already: until 4.3.3, [`group-has-*`](https://github.com/tailwindlabs/tailwindcss/issues/20741) had a `*` as the last part of its selector. When a paragraph was added to a group with 2,000 elements, Chrome worked out the styles of 2,007 again. With the selector since 4.3.4 it does so for 2.
+
+## In a shadow root
+
+Tailwind has nothing for this ([issue 15005](https://github.com/tailwindlabs/tailwindcss/issues/15005)). A class such as `ring-2` sets one variable and uses four others in its `box-shadow`. These have their values from `@property`, which does nothing in the stylesheet of a shadow root. Without them the whole declaration is not valid. The specification [has changed since](https://github.com/w3c/css-houdini-drafts/pull/1085), so that such a rule counts for the whole page, but Chrome 159 still passes over it.
+
+For browsers that don't know `@property`, Tailwind has the values a second time, in `@layer properties` behind a `@supports` that names these browsers. With `@import "go4wind/shadow-root.css"` in the stylesheet, or in one that it refers to, `addPropertyFallbacks` leaves the `@supports` out, and writes the rule for `:host` too, because `*` is not for the element that the shadow root belongs to. UnoCSS has an option for the same. All else in the CSS stays as it is, also the `@property` rules, so that the same stylesheet can be for the page as well.
+
+- **Why an import.** Whether a stylesheet is for a shadow root is a thing of the stylesheet, not of the command that builds it. So the command, the Go package and the plugins for Node builds need no option for it. npm's Tailwind stops at the line, which is better than CSS without borders and shadows. By its source, the extension for editors goes on without a stylesheet that it doesn't find.
+- **`@reference` does the same.** In Vite, the plugin for PostCSS gets a stylesheet after Vite has put the imported files into it, and Vite stops at one that it can't find. It leaves `@reference` alone.
+- **Why not a file with all these values.** There are 126, and every element would get all of them, not only those that the project uses. It would have only Tailwind's own, not those of the project or of `tw-animate-css`.
+- **How it was compared.** On a page and in a shadow root, Chrome 159 gives the same computed styles for all 23,286 classes that Tailwind suggests in editors, and for 5,000 random pieces of HTML with nine classes in three elements. Without the import, 7,286 of the classes look different, and 4,816 of the pieces. With Tailwind 3.4.19 none of 11,344 classes does, because its base styles have such values for `*`.
+
+This is left:
+
+- `::first-letter`, `::first-line`, `::marker`, `::file-selector-button` and `::details-content` get the values of their element and not the first ones. In `leading-5 marker:text-xs`, the marker has the line height of the element. Of the 827 class lists with a variant for one of these in the sources of 931 public projects, that changes 4. A rule for `::file-selector-button` would be there twice after `-minify`, because Lightning CSS doesn't leave it in a list with others, and one for `::first-letter` would give every paragraph such a part.
+- When one component is in another, the outer stylesheet has a rule for `*` that wins against `:host` in the inner one, in any layer. So `:host { @apply shadow-lg; }` has no shadow there. The base styles of a page with Tailwind take the border away in the same way.
+- A gradient doesn't fade, because the browser doesn't know that its variables are colors.
+
+## Next to another stylesheet
+
+People ask Tailwind for CSS without layers, because an older stylesheet in no layer wins against all classes ([discussion 13188](https://github.com/tailwindlabs/tailwindcss/discussions/13188)). Its own options are enough, so go4wind has none for it, and [the documentation](../docs/config.md#next-to-another-stylesheet) says which to take.
+
+Compared in Chrome 159: two classes of each kind, 762 in all, on a paragraph, a heading, a link, a button, a field, a list, a table and a `div` with paragraphs. This is how many of the 4,797 pairs of a class and an element have the effect that they have without the other stylesheet:
+
+| | Bootstrap 5.3.9 | Pico 2.1.1 | Bulma 1.0.4 | Water 2.1.1 |
+| --- | ---: | ---: | ---: | ---: |
+| Both linked | 96.8% | 91% | 93.7% | 94.6% |
+| The other one in a layer | 99.8% | 99.8% | 100% | 100% |
+| `@import "tailwindcss" important` | 100% | 99.8% | 100% | 100% |
+| Tailwind's classes in no layer | 99.7% | 98.9% | 99.8% | 100% |
+
+- **What is left.** Bootstrap has a class `shadow-none` too, with `!important`. And Pico has rules for each `li`, so a `list-disc` on the list doesn't reach them.
+- **Tailwind's classes in no layer** are what most people in that discussion do, with the three files of `tailwindcss` imported without `layer()`. The base styles then win against your own rules in `@layer base` and `@layer components`, and `space-y-4` and `divide-y` still lose against a rule such as `p { … }`, because their selectors count nothing.
+- **The layer `properties`** is where Tailwind has the values for browsers without `@property`, first in its stylesheet and so the weakest. If the page names the other layers before that, `properties` is the last and wins against `shadow-lg`. That goes for Safari before 16.4 and Firefox before 128, and with [the import for a shadow root](#in-a-shadow-root) for all browsers.
+- **The base styles:** with them, a list next to Bootstrap, Pico or Water has no points any more. Without them, none of 62 plain elements next to any of the four looks different than before.
 
 ## Where it is not the same
 

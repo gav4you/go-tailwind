@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/dop251/goja"
 	"golang.org/x/text/collate"
@@ -107,6 +108,8 @@ func (e *engine) setLanguage() {
 		o := c.This.ToObject(e.vm)
 		return e.vm.ToValue(fmt.Sprintf("/%s/%s", o.Get("source"), o.Get("flags")))
 	}))
+
+	e.setReplace(prototype("String"), regexpClass)
 
 	e.hide(class("Error"), "stackTraceLimit", 10)
 	e.hide(class("Error"), "captureStackTrace", e.function("captureStackTrace", func(c goja.FunctionCall) goja.Value {
@@ -245,6 +248,9 @@ func (e *engine) later(f goja.Value, args ...goja.Value) {
 // regexpSource is the source of a regular expression as Node shows it: a slash
 // is \/ or, between brackets, just /. goja has \u002f for both.
 func regexpSource(s string) string {
+	if !strings.Contains(s, `\u002f`) {
+		return s
+	}
 	inClass := false
 	return regexpToken.ReplaceAllStringFunc(s, func(token string) string {
 		switch token {
@@ -262,7 +268,7 @@ func regexpSource(s string) string {
 
 var regexpToken = regexp.MustCompile(`(?s)\\u002f|\\.|[\[\]]`)
 
-// pow is Math.pow, and the operator ** (see power).
+// pow is Math.pow, and the operator ** (see hasPower).
 func (e *engine) pow(c goja.FunctionCall) goja.Value {
 	x, bigX := c.Argument(0).Export().(*big.Int)
 	y, bigY := c.Argument(1).Export().(*big.Int)

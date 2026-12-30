@@ -443,6 +443,7 @@ const (
 	textNotCut     = "textNotCut"
 	needsMouse     = "needsMouse"
 	noFocus        = "noFocusOutline"
+	neverSticks    = "neverSticks"
 	darkBySystem   = "darkMode"
 	unseenPage     = "pageNotScanned"
 	unknownApplied = "invalidApply"
@@ -483,7 +484,7 @@ func (p *checkedProject) problems(j *toLook, d *doc) (all []intellisense.Problem
 		code string
 		find func(*checker) (findings, error)
 	}{
-		{needsPlugin, c.fields.problems}, {textNotCut, c.cuts.problems}, {needsMouse, c.hovers.problems}, {noFocus, c.tabs.problems},
+		{needsPlugin, c.fields.problems}, {textNotCut, c.cuts.problems}, {needsMouse, c.hovers.problems}, {noFocus, c.tabs.problems}, {neverSticks, c.sticks.problems},
 		{darkBySystem, func(c *checker) (findings, error) { f, err := c.themes.problems(c); return f, err }},
 	} {
 		if j.isOff(rule.code) {

@@ -29,6 +29,7 @@ package go4windjs
 import (
 	"errors"
 	"fmt"
+	"math/rand/v2"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -160,6 +161,10 @@ type engine struct {
 	// missing is set when a package is not installed. go4wind has some itself that
 	// this engine does not have, such as lodash, and may be able to read the file.
 	missing bool
+	// isUnsteady is set when JavaScript asks for something that can be different the next
+	// time although no file has changed, such as the time.
+	isUnsteady bool
+	looked     lookedAt
 
 	// For Migrate (migrate.go):
 	ownPlugins bool                          // Tailwind's official ones and daisyUI in Go, also when that version of them is installed
@@ -213,10 +218,20 @@ func newEngine(readFile func(string) ([]byte, error)) *engine {
 	e.twins = tailwind.NewTwins(twinValues{e}, false)
 	e.natives = e.modules
 	e.vm.SetMaxCallStackSize(10_000)
+	e.vm.SetTimeSource(e.now)
+	e.vm.SetRandSource(func() float64 {
+		e.isUnsteady = true
+		return rand.Float64()
+	})
 	e.setLanguage()
 	e.setIntl()
 	e.setGlobals()
 	return e
+}
+
+func (e *engine) now() time.Time {
+	e.isUnsteady = true
+	return time.Now()
 }
 
 // ---- errors ----

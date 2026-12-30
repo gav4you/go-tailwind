@@ -16,6 +16,7 @@ type polyfills uint8
 const (
 	atPropertyPolyfill polyfills = 1 << iota
 	colorMixPolyfill
+	forShadowRoot // the first one is for all browsers
 
 	// withoutTracking is for CSS that is only shown: the variables of the theme in it do
 	// not count as used.
@@ -328,10 +329,20 @@ func (o *optimizer) addPropertyFallbacks(root *node) {
 			fallbacks = append(fallbacks, n)
 		}
 	}
+	elements := "*, ::before, ::after, ::backdrop"
+	isForShadowRoot := o.polyfills&forShadowRoot != 0
+	if isForShadowRoot {
+		elements = ":host, " + elements // `*` is not for the element that has the shadow root
+	}
 	add(":root, :host", o.inherited)
-	add("*, ::before, ::after, ::backdrop", o.notInherited)
+	add(elements, o.notInherited)
 	if len(fallbacks) == 0 {
 		return
+	}
+	if !isForShadowRoot {
+		supports := atRule("@supports", noPropertySupport, fallbacks...)
+		supports.src = fallbacks[0].src
+		fallbacks = []*node{supports}
 	}
 
 	// The layer comes first, but after the imports: Lightning CSS moves those
@@ -342,12 +353,8 @@ func (o *optimizer) addPropertyFallbacks(root *node) {
 	if first < 0 {
 		first = len(root.nodes)
 	}
-	order := atRule("@layer", "properties")
-	supports := atRule("@supports", noPropertySupport, fallbacks...)
-	layer := atRule("@layer", "properties", supports)
-	for _, n := range []*node{order, supports, layer} {
-		n.src = fallbacks[0].src
-	}
+	order, layer := atRule("@layer", "properties"), atRule("@layer", "properties", fallbacks...)
+	order.src, layer.src = fallbacks[0].src, fallbacks[0].src
 	splice(&root.nodes, first, 0, order)
 	root.nodes = append(root.nodes, layer)
 }

@@ -122,6 +122,21 @@ A text with `truncate` ends in three dots when it is too long, but only if nothi
 
 With a short name all looks well, so this shows with the first long one. The place is that of the element to change. Items of a flex row or a grid are like that, the columns of a table, and what is laid out as a part of a line, such as a `<span>`. The check only names what it is sure of: it says nothing when a component that it can't read, a class that is put together or your own CSS has a say in how something around the text is laid out.
 
+An element with `sticky` stays on the screen while the rest of the page moves. This heading doesn't:
+
+```templ
+<section class="overflow-hidden rounded-lg border">
+	<h2 class="sticky top-0">{ group.Name }</h2>
+	@users(group)
+</section>
+```
+
+    views/group.templ:4:2: "sticky" in line 5 never sticks, because "overflow-hidden" keeps it to this <section>, which never scrolls; write "overflow-clip" in its place
+
+Things stick inside the nearest element around them that scrolls. For a browser one with `overflow-hidden` counts as that, although nobody can scroll in it. One with `overflow-clip` doesn't, and it cuts off round corners as well. All browsers know it, Safari since version 16. A wide table often has `overflow-x-auto` around it, which keeps the head of the table from sticking too. With a height, such as `max-h-screen`, the table scrolls in there and its head stays.
+
+None of this shows until a page is longer than the screen. The check also finds `sticky` without a side such as `top-0`. It says nothing when it can't tell whether something around the element has a height.
+
 With Tailwind 4 this button never shows on a phone:
 
 ```templ
