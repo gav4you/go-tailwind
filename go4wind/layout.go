@@ -139,9 +139,7 @@ func (c *checker) tree(css string) (nodes []*tailwind4.TreeNode, err error) {
 // loads.
 func (l *layout) addAll(c *checker) error {
 	if c.missing.build() {
-		if err := l.readWhole(c, c.missing.sheet); err != nil {
-			return err
-		}
+		_ = l.readWhole(c, c.missing.sheet) // when it can't be read, it is as if there was none
 	}
 	if c.styles == nil {
 		if err := c.readStyles(); err != nil {
@@ -211,16 +209,7 @@ func (in at) with(s setting) setting {
 }
 
 // nodesOf returns the rules of a finished stylesheet.
-func nodesOf(css string) ([]*tailwind4.TreeNode, error) {
-	sheet, err := tailwind4.Compile("@theme{}"+css, tailwind4.Options{}) // without a theme it has no tree
-	if err != nil {
-		return nil, err
-	}
-	if _, err := sheet.Build(nil); err != nil {
-		return nil, err
-	}
-	return sheet.Tree().Nodes, nil
-}
+func nodesOf(css string) ([]*tailwind4.TreeNode, error) { return tailwind4.ParseNodes(css) }
 
 func (l *layout) read(css string, in at) error {
 	nodes, err := nodesOf(css)

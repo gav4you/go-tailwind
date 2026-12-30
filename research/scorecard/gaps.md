@@ -230,7 +230,7 @@ What people need and Tailwind doesn't give them, and whether go4wind does. Made 
 | A rule of your own that switches Tailwind's classes off | No | yes | With the layer it belongs in | 2 |  | [Q109](../questions/109-which-rules-in-a-project-s-own-css-switch-the.md), 38 of 432 projects |
 | Classes for fields that need the forms plugin | No | yes | With the classes that work without it | 2 |  | [Q112](../questions/112-which-classes-do-nothing-because-the-one-that.md), 75 of 949 projects |
 | A long text that truncate does not cut | No | yes | With the element to change | 2 |  | [Q114](../questions/114-which-texts-with-truncate-are-not-cut-when-they.md), 47 of 949 projects |
-| A value that no browser can read, such as w-[500] | No | yes | With the value to write | 2 |  | [discussion 8863](https://github.com/tailwindlabs/tailwindcss/discussions/8863), 1 vote, 36 of 847 projects |
+| A value that no browser can read, such as w-[500] | No | yes | With the value to write | 2 |  | [discussion 8863](https://github.com/tailwindlabs/tailwindcss/discussions/8863), 1 vote, 37 of 847 projects |
 | A switch for the dark theme that does nothing | No | yes | With the line for the stylesheet | 2 |  | [Q124](../questions/124-in-how-many-projects-does-the-switch-for-the-dark.md), 30 of 949 projects |
 | Something with sticky that never sticks | No | yes | With the element around it to change | 2 |  | [Q125](../questions/125-which-elements-with-sticky-never-stick-and-can.md), 18 of 183 projects |
 | hidden that does not hide next to inline-flex | No | yes | With what to write | 1 |  | [Q110](../questions/110-which-elements-does-hidden-no-longer-hide-with.md), 2 of 422 projects |

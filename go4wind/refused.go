@@ -24,8 +24,9 @@ import (
 
 // badValue is what is wrong with the value of a class.
 type badValue struct {
-	why   string
-	meant []string // the classes that it can stand for
+	why    string
+	meant  []string // the classes that it can stand for
+	isText bool     // it can be any text, for which Tailwind makes CSS as well: [a.(b:c]
 }
 
 func (m *badValue) finding() classcheck.Finding {
@@ -37,7 +38,7 @@ const hasNoUnit = " has no unit"
 // isRight reports whether there is no mistake in a file with this text: in React Native,
 // numbers need no unit.
 func (m *badValue) isRight(src string) bool {
-	return strings.HasSuffix(m.why, hasNoUnit) && strings.Contains(src, "react-native")
+	return m.isText || strings.HasSuffix(m.why, hasNoUnit) && strings.Contains(src, "react-native")
 }
 
 // Exists reports whether a class does something in a browser.
@@ -49,6 +50,9 @@ var (
 	// wrongNameRe matches the classes without a value in brackets that can be wrong: bg-white/150,
 	// col-span-0.
 	wrongNameRe = lazyregexp.New(`/[1-9]\d\d+!?$|^!?(?:col|row)-(?:start-|end-|span-)?0!?$`)
+	// lacksDashRe is for [webkit-mask-image:none]. Slips such as margin-botom aren't looked for:
+	// there is none in the classes of 931 public projects.
+	lacksDashRe = lazyregexp.New(`^(?:webkit|moz|ms|o)-`)
 	// valueRe takes w-[500], text-[length:14px] and [width:500] apart.
 	valueRe = lazyregexp.New(`^(?:([a-z@][a-z0-9-]*)-[\[(]([a-z-]+:)?(.*)[\])]|\[(-?[a-z][a-z-]*):(.*)\])(?:/[^\]]*)?$`)
 )
@@ -58,7 +62,7 @@ var (
 func (c *checker) badValueOf(class string) *badValue {
 	// This is asked for each class of each file
 	name := class[strings.LastIndexByte(class, ':')+1:]
-	if c.badValues == nil || !strings.ContainsAny(name, ")]") && !(strings.ContainsAny(name, "0/") && wrongNameRe.MatchString(name)) {
+	if c.badValues == nil || !strings.ContainsAny(class, ")]") && !(strings.ContainsAny(name, "0/") && wrongNameRe.MatchString(name)) {
 		return nil
 	}
 	m, isKnown := c.badValues[class]
@@ -70,23 +74,55 @@ func (c *checker) badValueOf(class string) *badValue {
 }
 
 func (c *checker) findBadValue(class string) *badValue {
+	if !c.Has(class) {
+		return nil
+	}
+	if !c.isReadable(class) {
+		return &badValue{why: "its CSS can't be read", isText: bracketRe.MatchString(class)}
+	}
+	why, meant := c.wrongIn(class)
+	if why == "" {
+		return nil
+	}
+	m := &badValue{why: why}
+	for _, s := range meant {
+		if s == class || !c.Checker.Exists(s) || !c.Has(s) || !c.isRead(s) || slices.Contains(m.meant, s) {
+			continue
+		}
+		if again, _ := c.wrongIn(s); again == "" {
+			m.meant = append(m.meant, s)
+		}
+	}
+	return m
+}
+
+// isReadable reports whether the CSS of a class can be read again. With content-[don't] or
+// [a;b:c] it can't, and the other rules have to leave these out.
+func (c *checker) isReadable(class string) bool {
+	if !strings.ContainsAny(class, `'"{};`) && !strings.Contains(class, "/*") && classcheck.Balanced(class) == class {
+		return true
+	}
+	css, err := c.buildOnly([]string{class})
+	if err == nil {
+		var nodes []*tailwind4.TreeNode
+		if nodes, err = nodesOf(css + "\n.last{}/**/"); err == nil && nodes[len(nodes)-1].Selector == ".last" {
+			return true
+		}
+	}
+	_, _ = c.buildOnly(nil) // or the next build has it as well
+	return false
+}
+
+// wrongIn says why no browser takes the value of a class, and which classes can be meant. These
+// can have a second mistake.
+func (c *checker) wrongIn(class string) (why string, meant []string) {
 	_, names := c.Parts(class)
 	v := &valued{checker: c, class: class, name: names[len(names)-1]}
 	if m := valueRe.FindStringSubmatch(v.name); m != nil {
 		v.root, v.kind, v.property, v.inBrackets = m[1], m[2], m[4], m[3]+m[5]
 		v.value = strings.ReplaceAll(v.inBrackets, "_", " ")
 	}
-	why, meant := v.look()
-	if why == "" {
-		return nil
-	}
-	m := &badValue{why: why}
-	for _, s := range meant {
-		if s != class && c.Checker.Exists(s) && c.Has(s) && c.badValueOf(s) == nil && c.isRead(s) && !slices.Contains(m.meant, s) {
-			m.meant = append(m.meant, s)
-		}
-	}
-	return m
+	return v.look()
 }
 
 // isRead reports whether a browser knows what to do with all that a class sets, as far as that
@@ -130,7 +166,7 @@ type valued struct {
 func (v *valued) is(property *lazyregexp.Regexp, value func(string) bool) bool {
 	if !v.isBuilt {
 		v.isBuilt = true
-		if v.Has(v.class) && !v.isIgnored(v.class) {
+		if !v.isIgnored(v.class) {
 			v.sets = v.setBy(v.class)
 		}
 	}
@@ -174,6 +210,9 @@ func (v *valued) look() (why string, meant []string) {
 	}
 	if strings.HasPrefix(v.property, "--") {
 		return "", nil // a script can read it
+	}
+	if lacksDashRe.MatchString(v.property) {
+		return "there is no property " + quote(v.property), []string{v.with("[-" + v.name[1:])}
 	}
 	for _, find := range []func() (string, []string){
 		v.tailwindsName, v.sumWithoutCalc, v.numberWithoutUnit, v.unknownUnit, v.wrongColor, v.wrongList, v.ofAnotherKind, v.belowZero, v.lookAtName,
@@ -491,10 +530,10 @@ func (v *valued) unknownUnit() (why string, meant []string) {
 	case v.is(lengthRe, isAny) || v.is(functionsRe, isAny):
 		units = "px rem em vh vw ch svh dvh lvh svw dvw lvw vmin vmax cqw cqi"
 	}
-	least := 1.5
+	least, typedRe := 1.5, regexp.MustCompile(`(`+amount+`)`+regexp.QuoteMeta(typed)+`\b`)
 	for _, unit := range strings.Fields(units) {
 		if n := classcheck.Distance(strings.ToLower(typed), unit, 1); n < least {
-			least, meant = n, []string{v.withValue(strings.Replace(v.value, typed, unit, 1))}
+			least, meant = n, []string{v.withValue(typedRe.ReplaceAllString(v.value, "${1}"+unit))}
 		}
 	}
 	return "there is no unit " + quote(typed), meant

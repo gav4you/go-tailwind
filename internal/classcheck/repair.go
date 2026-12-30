@@ -66,11 +66,11 @@ func (c *Checker) repair(class string) Finding {
 	// brackets
 	name = strings.ReplaceAll(name, "][", "-[")
 	if strings.Count(name, "[") > strings.Count(name, "]") {
-		try(c.join(variants, balanced(strings.Replace(name, "[[", "[", 1))))
+		try(c.join(variants, Balanced(strings.Replace(name, "[[", "[", 1))))
 	}
 	if i := strings.LastIndexByte(name, '-'); strings.Contains(name, "[") {
 		if len(f.Suggestions) == 0 {
-			try(c.join(variants, balanced(name)))
+			try(c.join(variants, Balanced(name)))
 		}
 	} else if i > 0 && strings.HasSuffix(name, "]") {
 		try(c.join(variants, name[:i+1]+"["+name[i+1:]))
@@ -95,9 +95,9 @@ func (c *Checker) repair(class string) Finding {
 	return f
 }
 
-// balanced closes the brackets in s that are open and leaves out those that
+// Balanced closes the brackets in s that are open and leaves out those that
 // close nothing: bg-[url(/a.png] is bg-[url(/a.png)].
-func balanced(s string) string {
+func Balanced(s string) string {
 	var out, open []byte // open has the brackets still to come
 	for i := range len(s) {
 		switch b := s[i]; b {

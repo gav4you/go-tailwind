@@ -47,6 +47,12 @@ h-[70xp] there is no unit "xp"; did you mean "h-[70px]"?
 pt-[2swh] there is no unit "swh"; did you mean "pt-[2svh]"?
 w-[calc(100%-8pxx)] there is no unit "pxx"; did you mean "w-[calc(100%-8px)]"?
 w-[10pixels] there is no unit "pixels"
+w-[calc(var(--p)+5p)] there is no unit "p"; did you mean "w-[calc(var(--p)+5px)]"?
+h-[calc(1rem+5e)] there is no unit "e"; did you mean "h-[calc(1rem+5em)]"?
+p-[5xp_5xp] there is no unit "xp"; did you mean "p-[5px_5px]"?
+w-[5xp_5px] there is no unit "xp"
+outline-offset-[max(0,10rem-1xp)] 0 has no unit
+hover:[webkit-mask-image:none] there is no property "webkit-mask-image"; did you mean "hover:[-webkit-mask-image:none]"?
 min-h-[100vh-84px] they only calculate in calc(); did you mean "min-h-[calc(100vh-84px)]"?
 w-[100%_-_2_*_8px] they only calculate in calc(); did you mean "w-[calc(100%_-_2_*_8px)]"?
 min-h-[calc-100vh-4rem-1px] "calc-100vh-4rem-1px" has to be a calc(); did you mean "min-h-[calc(100vh-4rem-1px)]"?
@@ -91,13 +97,14 @@ bg-[#123456]/150 an opacity can't be more than 100
 hover:text-black/[50] an opacity in brackets is a part of 1; did you mean "hover:text-black/50"?
 col-span-0 a span can't be 0
 row-start-0 the lines of a grid are counted from 1
+content-[don't] its CSS can't be read
 `
 	// Browsers take these, but for rotate-[0_0_1_45deg] with Tailwind 3.
 	taken = `w-[20px] w-[0] m-[0] w-[calc(100%-20px)] w-[calc(100vh-var(--x))] h-[calc(var(--x,0)+3.5rem)] w-[calc(100%/3-2*4px)] w-[calc((100%-(2-1)*2rem)/2)] w-[min(100%,20rem)] grid-cols-[repeat(2,minmax(0,1fr))] opacity-[calc(1-0.5)] w-[calc(100%*(1-0.25))]
 		bg-[rgb(0_0_0/calc(1-0.5))] h-[100dvh] w-[fit-content] w-[.5rem] w-[1e3px] p-[10px_20px] m-[100%-20px]
 		z-[4] leading-[1.2] scale-[1.2] flex-[2] opacity-[0.5] aspect-[16/9] font-[450] stroke-[2] line-clamp-[3] columns-[3] order-[13] col-[1/3] tracking-[0]
 		[zoom:1.5] [tab-size:4] [order:3] [flex:2] [line-height:1.2] [font-weight:450] [grid-area:1/2/3/4] [animation-iteration-count:3] [mask-image:linear-gradient(#000,transparent)]
-		bg-[url('/70xp.png')] bg-[url(/2swh.png)] content-['500'] [--x:500] [--x:70xp] grid-cols-[1fr_auto] grid-cols-[repeat(2,1fr)] grid-cols-[subgrid] text-[#abc] bg-[#abcd]
+		bg-[url('/70xp.png')] bg-[url(/2swh.png)] content-['500'] content-['('] content-['don\'t'] [&_.a\(b]:flex [-webkit-mask-image:none] [--x:500] [--x:70xp] grid-cols-[1fr_auto] grid-cols-[repeat(2,1fr)] grid-cols-[subgrid] text-[#abc] bg-[#abcd]
 		shadow-[0_0_#000] shadow-[0_2px_4px_#000] duration-[0.3s] rotate-[1turn] rotate-[0_0_1_45deg] translate-x-[50%] blur-[0] text-[14px]/[20] text-[var(--color)] font-[var(--weight)] bg-[linear-gradient(red,blue),url(/a.png)]
 		transition-[width] transition-[width,height] will-change-[transform] [transition:opacity_1s_ease,color_1s] [background-repeat:no-repeat,repeat-x] [background-repeat:repeat_no-repeat]
 		-mx-[4px] mt-[-4px] tracking-[-0.02em] bg-black/100 bg-black/50 bg-black/[0.5] bg-black/[1] bg-black/[50%] w-1/2 inset-[1px_2px] grow-0 col-start-1`
@@ -233,6 +240,30 @@ func TestCheckValuesInFiles(t *testing.T) {
 			p := newProject(t, test.files)
 			want(t, problems(t, Options{Dir: p.dir, Input: p.path("in.css")}, CheckOptions{Ignore: test.ignore}), test.want)
 		})
+	}
+}
+
+// TestCheckGoesOn: a class whose CSS can't be read again doesn't end the check.
+func TestCheckGoesOn(t *testing.T) {
+	t.Parallel()
+	for version, classes := range map[int][]string{
+		3: {"[@media_)x]:flex", "[--cell-size:--spacing(8)]", "w-[calc(1px+--spacing(2))]", "bg-[--alpha(red/50%)]", "[--x:--theme(y)]"},
+		4: {"[a(b:c]", "[a)b:c]", "[a)b(c:d]", "content-[don't]", "[a;b:c]", "p-[1px/*x*_/] [color:red/*x*/]"},
+	} {
+		for _, class := range classes {
+			files := map[string]string{"a.html": `<button class="outline-none p-4 p-2 ` + class + `">`, "in.css": `@import "tailwindcss";`}
+			if version == 3 {
+				files["in.css"], files["tailwind.config.json"] = "@tailwind utilities;", `{"content": ["*.html"]}`
+			}
+			p := newProject(t, files)
+			got := problems(t, Options{Dir: p.dir, Input: p.path("in.css")}, CheckOptions{})
+			if !strings.Contains(got, "hides the keyboard focus") || !strings.Contains(got, `"p-2" has no effect`) {
+				t.Errorf("Tailwind %d, %s: got %s", version, class, got)
+			}
+			if isText := class[0] == '['; isText && strings.Contains(got, "can't be read") {
+				t.Errorf("%s can be any text: got %s", class, got)
+			}
+		}
 	}
 }
 
