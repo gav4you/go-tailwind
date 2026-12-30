@@ -1435,6 +1435,18 @@
 		{
 			"area": "check",
 			"section": "Classes that have no effect",
+			"need": "A value that no browser can read, such as w-[500]",
+			"tailwind": "No",
+			"go4wind": "yes",
+			"how": "With the value to write",
+			"votes": 1,
+			"projects": [36, 847],
+			"sources": ["discussion 8863"],
+			"checked": "test"
+		},
+		{
+			"area": "check",
+			"section": "Classes that have no effect",
 			"need": "A switch for the dark theme that does nothing",
 			"tailwind": "No",
 			"go4wind": "yes",
