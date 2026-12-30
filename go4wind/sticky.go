@@ -125,6 +125,9 @@ var sticking = topic{
 		grid grid-template grid-template-rows grid-auto-rows
 		columns column-count container container-type contain writing-mode zoom`),
 	matters: func(s setting, _ compound) bool {
+		if strings.HasPrefix(s.value, "-moz-") {
+			return false // the same follows for the other browsers
+		}
 		switch s.prop {
 		case "position":
 			return s.value != "relative" && s.value != "static"
@@ -132,10 +135,8 @@ var sticking = topic{
 			return s.value != "none" && s.value != "list-item"
 		case "height", "max-height", "block-size", "max-block-size":
 			return widthKind(s.value) != widthAuto
-		case "min-width":
-			return false
 		}
-		return !strings.HasPrefix(s.value, "-moz-")
+		return s.prop != "min-width"
 	},
 	applied: func(text string) []setting {
 		if stickyApplyRe.MatchString(text) {
@@ -155,7 +156,7 @@ type hold struct {
 	*box
 	by        string // the class that makes it one
 	canScroll bool   // it would scroll if it had a height
-	isItem    bool   // it is an item of a flex row or of a grid that can be narrower than what is in it, because of that class
+	limit     string // the class that says that it has none, if there is one
 }
 
 // holds returns what keeps an element from sticking on a screen of this width, from the
@@ -179,25 +180,29 @@ func (l *layout) holds(b *box, width float64) (all []hold, isNone bool) {
 				break
 			}
 		}
+		if !isOpen(chain[i:]) || e.is("position", "absolute") && l.canSet(e.box, setting.isPlace) {
+			break // it can scroll, or what is in it can be too long for it, and what is around it scrolls
+		}
 		if e.isScroller() {
 			h := hold{box: e.box}
-			h.by, h.canScroll = e.scrollerBy()
-			if h.by == "" || !isOpen(chain[i:]) || e.is("position", "absolute") && l.canSet(e.box, setting.isPlace) {
+			if h.by, h.canScroll = e.scrollerBy(); h.by == "" {
 				break
 			}
-			if up := i + 1; up < len(chain) && chain[up].shape != nil && (chain[up].isRow() || chain[up].isGrid()) {
-				h.isItem = e.is("min-width", "", "auto")
+			if h.canScroll {
+				h.limit = e.shape["max-height by"]
+				return append(all, h), false // with a height it would stick in there
 			}
-			if all = append(all, h); h.canScroll {
-				break // with a height it would stick in there
-			}
+			all = append(all, h)
 		}
-		if e.is("position", "absolute", "fixed") {
-			break // it need not move with what is around it
+		if e.is("position", "absolute", "fixed") || e.is("position", "relative") && !(e.isAtZero("top") && e.isAtZero("bottom")) {
+			break // it need not move with what is around it, or it isn't where that has its place for it
 		}
 	}
 	return all, false
 }
+
+// isAtZero reports whether a side of an element is where it would be without a class for it.
+func (s shape) isAtZero(side string) bool { return s.is(side, "", "auto", "0", "0px") }
 
 // isScroller reports whether others stick inside an element, because it counts as one that
 // scrolls.
@@ -217,11 +222,13 @@ func (s shape) isScroller() bool {
 // its place would do.
 func (s shape) scrollerBy() (by string, canScroll bool) {
 	x, y := s["overflow-x by"], s["overflow-y by"]
-	switch {
+	switch canScroll = !s.is("display", "table-cell"); { // no height limits that
+	case !canScroll && x != y && x != "" && y != "":
+		return "", false
 	case s.is("overflow-y", "auto", "scroll"):
-		return y, true
+		return y, canScroll
 	case s.is("overflow-y", "", "visible") && s.is("overflow-x", "auto", "scroll"):
-		return x, true
+		return x, canScroll
 	case s.is("overflow-y", "clip") || s.is("overflow-x", "auto", "scroll"):
 		return "", false // for the newest browsers it isn't one, or it scrolls to the sides
 	case s.is("overflow-y", "hidden"):
@@ -242,12 +249,18 @@ func (s shape) scrollerBy() (by string, canScroll bool) {
 // it, so that it never scrolls. The others are around it.
 func isOpen(chain []laid) bool {
 	e := chain[0]
-	if e.shape == nil || e.tag == "dialog" || strings.Contains(e.text, " popover") || !e.is("aspect-ratio", "", "auto") || e.isSized() ||
-		!e.is("display", "block", "flow-root", "list-item", "inline-block", "flex", "inline-flex", "grid", "inline-grid", "table", "inline-table", "table-cell") {
+	switch {
+	case e.shape == nil || e.tag == "dialog" || strings.Contains(e.text, " popover") || e.isSized() || e.isGrid() && !e.hasOpenRows():
+		return false
+	case e.isTable() || e.isInTable() || e.is("display", "inline"):
+		return true // these grow with any height
+	case !e.is("aspect-ratio", "", "auto") || !e.is("display", "block", "flow-root", "list-item", "inline-block", "flex", "inline-flex", "grid", "inline-grid"):
 		return false
 	}
 	for _, prop := range []string{"height", "max-height"} {
-		if kind := e.width(prop); kind == widthPart || kind == widthFixed {
+		switch kind := e.width(prop); {
+		case kind == widthPart && e.is(prop, "100%") && !e.is("position", "absolute", "fixed") && isPartOfOpen(chain): // so it does nothing
+		case kind == widthPart || kind == widthFixed:
 			return false
 		}
 	}
@@ -256,8 +269,8 @@ func isOpen(chain []laid) bool {
 		return false
 	case e.is("position", "absolute"):
 		return e.is("top", "", "auto") || e.is("bottom", "", "auto")
-	case e.is("display", "table-cell") || e.tag == "html":
-		return true // it grows
+	case e.tag == "html":
+		return true
 	case len(chain) == 1 || chain[1].shape == nil:
 		return false
 	}
@@ -273,9 +286,21 @@ func isOpen(chain []laid) bool {
 		}
 		return !isShare && e.is("flex-shrink", "0") || isOpen(chain[1:])
 	case up.isGrid():
-		return !isStretched || up.hasOpenRows() && isOpen(chain[1:])
+		return !isStretched || isOpen(chain[1:])
 	}
-	return up.is("display", "block", "flow-root", "list-item", "inline-block", "table-cell", "inline")
+	return up.is("display", "block", "flow-root", "list-item", "inline-block", "inline") || up.isTable() || up.isInTable()
+}
+
+// isPartOfOpen reports whether percentages do nothing for the height of the first of these
+// elements, because what they are a part of is only as high as this. An item that is
+// stretched has a height for them, and then what is next to this one sticks out.
+func isPartOfOpen(chain []laid) bool {
+	up := chain[1:]
+	for len(up) > 0 && up[0].is("display", "inline") { // a line has none
+		up = up[1:]
+	}
+	isItem := len(up) > 1 && (up[1].isFlex() || up[1].isGrid())
+	return len(up) > 0 && !isItem && !up[0].isInTable() && isOpen(up)
 }
 
 // isSized reports whether the height of an element doesn't go by what is in it.
@@ -296,6 +321,17 @@ func (s shape) hasOpenRows() bool {
 			row = strings.TrimSpace(row)
 		}
 		return !openRowRe.MatchString(row)
+	})
+}
+
+// isItem reports whether an element is an item of a flex row or of a grid on one of these
+// screens, and nothing says how narrow it can get. With hidden it can be narrower than what
+// is in it, and with clip it can't.
+func (l *layout) isItem(b *box, on screenWidths) bool {
+	return slices.ContainsFunc(l.steps(b), func(width float64) bool {
+		chain, _ := l.chain(b, width)
+		return on.has(width) && len(chain) > 1 && chain[0].shape != nil && chain[1].shape != nil &&
+			(chain[1].isRow() || chain[1].isGrid()) && chain[0].is("min-width", "", "auto")
 	})
 }
 
@@ -380,20 +416,28 @@ func (t *sticks) problems(c *checker) (findings, error) {
 	for _, key := range order {
 		one := all[key]
 		h := one.what
-		problems.add(c, h.doc, h.start, h.problem(c, one.class, one.on, c.lines(h.doc, key.file, one.at)))
+		problems.add(c, h.doc, h.start, h.problem(c, l, one.class, one.on, c.lines(h.doc, key.file, one.at)))
 	}
 	return problems, nil
 }
 
 // problem says why the elements in these lines never stick.
-func (h hold) problem(c *checker, class string, on screenWidths, lines string) Problem {
+func (h hold) problem(c *checker, l *layout, class string, on screenWidths, lines string) Problem {
 	message := strconv.Quote(class) + " in " + lines + " never sticks" + on.String() + ", because " + strconv.Quote(h.by) + " keeps it to this <" + h.tag + ">"
 	if h.canScroll {
-		return Problem{Class: class, Message: message + ", which has no height and never scrolls up or down; add " + strconv.Quote(c.advised("max-h-screen")) + " or another height"}
+		advice := "add " + strconv.Quote(c.advised("max-h-screen"))
+		if h.limit != "" {
+			advice = "write " + strconv.Quote(under(c.advised("max-h-screen"), h.limit)) + " in place of " + strconv.Quote(h.limit)
+		}
+		return Problem{Class: class, Message: message + ", which has no height and never scrolls up or down; " + advice + " or another height"}
 	}
+	message += ", which never scrolls; "
 	other := strings.ReplaceAll(h.by, "hidden", "clip")
-	if h.isItem {
+	if other == h.by {
+		return Problem{Class: class, Message: message + "leave it out"}
+	}
+	if l.isItem(h.box, on) {
 		other += " " + under(c.advised("min-w-0"), h.by)
 	}
-	return Problem{Class: class, Message: message + ", which never scrolls; write " + strconv.Quote(other) + " in its place"}
+	return Problem{Class: class, Message: message + "write " + strconv.Quote(other) + " in its place"}
 }
