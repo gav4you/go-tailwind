@@ -479,6 +479,9 @@ func fromJS(v any) any {
 		}
 		return out
 	case *Obj:
+		if x.Len() == 0 { // with the package for npm it can stand for one that stays in Node
+			return x
+		}
 		out := NewObj()
 		for k, e := range x.All() {
 			out.Set(k, fromJS(e))

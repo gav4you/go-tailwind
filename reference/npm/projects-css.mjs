@@ -53,6 +53,7 @@ async function all() {
       const home = (homes[kind + major] = path.join(work, `${kind}-${major}`))
       const name = major === 4 ? '@tailwindcss/postcss' : 'tailwindcss'
       const what = kind === 'go4wind' ? `npm:@go4wind/${name.replace('@tailwindcss/', '')}@${version}` : version
+      fs.rmSync(home, { recursive: true, force: true }) // the packages can be other ones by now
       fs.mkdirSync(home, { recursive: true })
       fs.writeFileSync(path.join(home, 'package.json'), JSON.stringify({ private: true, dependencies: { [name]: what, postcss: '8.5.35' } }))
       const hosts = '127.0.0.1,localhost'

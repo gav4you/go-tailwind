@@ -117,5 +117,6 @@ export const projects = {
     },
     prepare: [['yarn workspace @calcom/prisma generate-schemas'], ['yarn workspace @calcom/app-store-cli build'], ['yarn workspace @calcom/web copy-app-store-static'], ['yarn workspace @calcom/embed-core build'], ['yarn workspace @calcom/trpc build']],
     apps: [{ name: 'web', dir: 'apps/web', build: 'npx next build', out: '.next/static', caches: ['.next'] }],
+    css: [{ name: 'web', dir: 'apps/web', file: 'styles/globals.css', edit: 'components/apps/AppPage.tsx' }],
   },
 }

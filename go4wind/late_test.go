@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -147,5 +148,54 @@ func TestMovesToNode(t *testing.T) {
 	})
 	if err := (&tailwind.UnsupportedError{}); nodejs.Again(os.ErrNotExist) || !nodejs.Again(err) {
 		t.Error("only an error about JavaScript can go away in Node")
+	}
+}
+
+// TestObjectsStay has a plugin with objects as the values of its utilities, as those for icons
+// have. They stay in Node, so the plugin gets the same ones back, also when it is built again.
+func TestObjectsStay(t *testing.T) {
+	if _, err := exec.LookPath("node"); err != nil {
+		t.Skip("needs Node: ", err)
+	}
+	jsmodule.HasNode.Store(true)
+	t.Cleanup(func() { jsmodule.HasNode.Store(false) })
+	const plugin = `
+		require('zlib') // which only Node has
+		const icons = { star: { color: 'red' }, moon: { color: 'blue', '&:hover': { color: 'gray' } }, empty: {}, sun: 'yellow', bare: Object.create(null, { width: { value: '1px', enumerable: true } }) }
+		const values = Object.values(icons)
+		module.exports = ({ matchUtilities, matchComponents }) => {
+			matchComponents({ icon: (value) => ({ '--at': String(values.indexOf(value)), ...(typeof value === 'object' ? value : { color: value }) }) }, { values: icons })
+			matchUtilities({ away: (value, { modifier }) => ({ top: String(value), left: String(modifier) }) }, { values: icons, supportsNegativeValues: true, modifiers: { a: { b: 1 } } })
+		}`
+	files := map[string]string{
+		"plugin.cjs":         plugin,
+		"tailwind.config.js": "module.exports = { content: ['./*.html'], corePlugins: { preflight: false }, plugins: [require('./plugin.cjs')] }",
+		"3.css":              "@tailwind components; @tailwind utilities;",
+		"4.css":              "@import 'tailwindcss/utilities' source('.');\n@plugin './plugin.cjs';",
+		"a.html":             `<p class="icon-star icon-empty icon-sun icon-bare">`,
+	}
+	node := nodejs.Node{"node"}
+	for _, sheet := range []string{"3.css", "4.css"} {
+		t.Run(sheet, func(t *testing.T) {
+			p := newProject(t, files)
+			b := NewBuilder(Options{Dir: p.dir, Input: filepath.Join(p.dir, sheet), ReadConfig: node.ReadConfig, LoadModule: node.LoadModule})
+			for _, step := range []struct {
+				classes string
+				want    []string
+			}{
+				{"", []string{"--at: 0", "color: red", "--at: 2", "--at: 3", "color: yellow", "--at: 4", "width: 1px"}},
+				{"icon-moon away-moon/a", []string{"--at: 0", "--at: 1", "color: gray", "top: [object Object]", "left: [object Object]"}},
+				{"icon-moon -away-sun", []string{"--at: 1", "color: blue"}},
+			} {
+				runtime.GC() // which must not drop an object that is still in use
+				p.write("b.html", `<p class="`+step.classes+`">`)
+				res, err := b.Build()
+				for _, want := range step.want {
+					if !strings.Contains(res.CSS, want) {
+						t.Errorf("no %q for %q: %v\n%s", want, step.classes, err, res.CSS)
+					}
+				}
+			}
+		})
 	}
 }

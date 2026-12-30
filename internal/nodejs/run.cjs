@@ -17,8 +17,9 @@ function dropGlobals() {
   }
 }
 
-// What a config prints is for people, and the output is for go4wind
-process.stdout.write = process.stderr.write.bind(process.stderr)
+// What a config prints is for people, and the output is for go4wind. Node must not open it
+// either, because then each 64 KB would wait for a thousandth of a second
+Object.defineProperty(process, 'stdout', { get: () => process.stderr, configurable: true, enumerable: true })
 
 const pause = new Int32Array(new SharedArrayBuffer(4))
 // again calls a function until the pipe is ready

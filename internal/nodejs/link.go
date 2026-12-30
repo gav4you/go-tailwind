@@ -10,7 +10,10 @@ import (
 	"fmt"
 	"math"
 	"path/filepath"
+	"runtime"
 	"strconv"
+	"sync"
+	"weak"
 
 	"github.com/gav4you/go4wind/internal/jscompile"
 	"github.com/gav4you/go4wind/internal/jsmodule"
@@ -33,6 +36,8 @@ type Message struct {
 	Like string `json:"like,omitempty"`
 	// Spread says that the result can be anything that has values, such as a Set.
 	Spread bool `json:"spread,omitempty"`
+	// Drop has the numbers of objects in JavaScript that Go doesn't need any more.
+	Drop []int `json:"drop,omitempty"`
 
 	// Value is the result of a call. Own says that it is the default value that the
 	// other side has.
@@ -105,6 +110,7 @@ func (p *problem) err() error {
 //	{"r": [source, flags]}         a regular expression
 //	{"f": number, "o": [...]}      a function in JavaScript, with some of its properties
 //	{"g": number, "o": [...]}      a function in Go
+//	{"held": number}               an object in JavaScript that Go never looks into
 //	{"css": {...}}                 a node of PostCSS, with the number of "node" if it is in Go
 type Link struct {
 	exchange  func(Message) (Message, error)
@@ -114,6 +120,49 @@ type Link struct {
 	asking    bool // see origin
 	answer    any
 	plugins   map[*tailwind.PluginDef]any // as they are in JavaScript
+	held      held
+}
+
+// held are the objects in JavaScript that Go only passes on. Each is an empty object here.
+type held struct {
+	sync.Mutex
+	numbers map[weak.Pointer[tailwind.Obj]]int
+	dropped []int // those that are gone here since the last message
+}
+
+func (h *held) add(number int) *tailwind.Obj {
+	o := tailwind.NewObj()
+	h.Lock()
+	defer h.Unlock()
+	if h.numbers == nil {
+		h.numbers = map[weak.Pointer[tailwind.Obj]]int{}
+	}
+	key := weak.Make(o)
+	h.numbers[key] = number
+	runtime.AddCleanup(o, func(key weak.Pointer[tailwind.Obj]) {
+		h.Lock()
+		defer h.Unlock()
+		h.dropped = append(h.dropped, h.numbers[key])
+		delete(h.numbers, key)
+	}, key)
+	return o
+}
+
+func (h *held) number(o *tailwind.Obj) (number int, ok bool) {
+	if o.Len() > 0 {
+		return 0, false
+	}
+	h.Lock()
+	defer h.Unlock()
+	number, ok = h.numbers[weak.Make(o)]
+	return number, ok
+}
+
+func (h *held) drop() (numbers []int) {
+	h.Lock()
+	defer h.Unlock()
+	numbers, h.dropped = h.dropped, nil
+	return numbers
 }
 
 type goFunction struct {
@@ -149,7 +198,7 @@ func (l *Link) call(number int, args ...any) Message {
 	if args == nil {
 		args = []any{}
 	}
-	return l.exchangeCalls(Message{Call: &number, Args: args})
+	return l.exchangeCalls(Message{Call: &number, Args: args, Drop: l.held.drop()})
 }
 
 func (l *Link) exchangeCalls(m Message) Message {
@@ -261,6 +310,9 @@ func (l *Link) toGo(v any, isAPI bool) any {
 		}
 		if css := v["css"]; css != nil {
 			return l.css(css)
+		}
+		if number, ok := v["held"].(float64); ok {
+			return l.held.add(int(number))
 		}
 		if v["o"] == nil {
 			return nil
@@ -570,6 +622,9 @@ func (l *Link) toJS(v any) any {
 	case *tailwind.Obj:
 		if v == nil {
 			return undefined
+		}
+		if number, ok := l.held.number(v); ok {
+			return map[string]any{"held": number}
 		}
 		list := make([]any, 0, 2*v.Len())
 		for key, value := range v.All() {
