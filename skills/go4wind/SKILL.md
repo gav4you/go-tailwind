@@ -103,6 +103,7 @@ The documentation is in the command, for the version that the project has:
 | More classes than Tailwind has | `extra-classes` |
 | A look for articles and what comes out of Markdown | `typography` |
 | One color with a value for light and one for dark | `themes` |
+| Shades of a color, from 50 to 950, and which can be read on which | `themes#shades-of-a-color` |
 | A button for light and dark that remembers what somebody chose | `themes#a-switch-for-the-theme` |
 | The colors and sizes of the theme for a mail, an image or a chart | `themes#the-theme-in-a-program` |
 | Correcting what Tailwind 4 gets wrong | `fixes` |

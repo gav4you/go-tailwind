@@ -2074,9 +2074,8 @@
 			"section": "Colors and tokens",
 			"need": "Colors that are certain to be readable on each other",
 			"tailwind": "No",
-			"go4wind": "no",
-			"how": "Shades that are made for a contrast",
-			"work": "medium",
+			"go4wind": "yes",
+			"how": "`go4wind theme -shades brand=#3f3cbb` makes the shades 50 to 950 of a color. Text can be read on each one that is 500 away, for all 16.7 million colors, and between two of them as well. `go4windcolor.Shades` makes them while an app runs, for the color of a customer. [How](../../docs/themes.md#shades-of-a-color)",
 			"stars": 2230,
 			"sources": ["https://github.com/adobe/leonardo", "https://github.com/radix-ui/colors"],
 			"checked": "docs"

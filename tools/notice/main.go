@@ -22,8 +22,8 @@ internal/lightningcss, which is under the Mozilla Public License 2.0. The source
 code of both is at https://github.com/gav4you/go4wind.
 
 Most of it is ported from the projects below. If you pass on a program that has
-the package go4wind, go4windhttp/go4winddev, tailwind or tailwind4 in it, pass on these
-notices too. The packages go4windhttp and go4windmerge need none of them.
+the package go4wind, go4windcolor, go4windhttp/go4winddev, tailwind or tailwind4 in it,
+pass on these notices too. The packages go4windhttp and go4windmerge need none of them.
 `
 
 func main() {
