@@ -1,0 +1,1159 @@
+/*
+ * More classes for Tailwind 4, for CSS that Tailwind has no class for. They are off until
+ * a stylesheet asks for them:
+ *
+ *   @import "tailwindcss";
+ *   @import "go4wind/extra.css";
+ *
+ * After that, the finished stylesheet has only those that the project uses, as with
+ * Tailwind's own classes. docs/extra-classes.md shows all of them.
+ *
+ * This is Tailwind's own CSS, so npm's Tailwind reads it too, from a copy in the project.
+ *
+ * Most names are the CSS property and its value: if a later version of Tailwind has one of
+ * them too, it should mean the same. The others come from open pull requests of Tailwind
+ * (corner-*, content-visibility-*, interpolate-size-*, text-stable, standalone), from the
+ * plugin tailwindcss-safe-area (pb-safe and the like), and from the coming standard for
+ * form fields (clear-icon, slider-thumb and the like).
+ *
+ * A property that only ever takes words of your own has no class here, because
+ * [counter-reset:step] is as short as a class would be.
+ */
+
+@theme inline {
+  /* transition-fade: what is faded out can't be clicked or reached with the keyboard */
+  --transition-property-fade: opacity, visibility;
+
+  /* Tailwind's shadows, but not downwards: shadow-up-md, shadow-left-md, shadow-right-md */
+  --shadow-up-2xs: 0 -1px rgb(0 0 0 / 0.05);
+  --shadow-up-xs: 0 -1px 2px 0 rgb(0 0 0 / 0.05);
+  --shadow-up-sm: 0 -1px 3px 0 rgb(0 0 0 / 0.1), 0 -1px 2px -1px rgb(0 0 0 / 0.1);
+  --shadow-up-md: 0 -4px 6px -1px rgb(0 0 0 / 0.1), 0 -2px 4px -2px rgb(0 0 0 / 0.1);
+  --shadow-up-lg: 0 -10px 15px -3px rgb(0 0 0 / 0.1), 0 -4px 6px -4px rgb(0 0 0 / 0.1);
+  --shadow-up-xl: 0 -20px 25px -5px rgb(0 0 0 / 0.1), 0 -8px 10px -6px rgb(0 0 0 / 0.1);
+  --shadow-up-2xl: 0 -25px 50px -12px rgb(0 0 0 / 0.25);
+  --shadow-left-2xs: -1px 0 rgb(0 0 0 / 0.05);
+  --shadow-left-xs: -1px 0 2px 0 rgb(0 0 0 / 0.05);
+  --shadow-left-sm: -1px 0 3px 0 rgb(0 0 0 / 0.1), -1px 0 2px -1px rgb(0 0 0 / 0.1);
+  --shadow-left-md: -4px 0 6px -1px rgb(0 0 0 / 0.1), -2px 0 4px -2px rgb(0 0 0 / 0.1);
+  --shadow-left-lg: -10px 0 15px -3px rgb(0 0 0 / 0.1), -4px 0 6px -4px rgb(0 0 0 / 0.1);
+  --shadow-left-xl: -20px 0 25px -5px rgb(0 0 0 / 0.1), -8px 0 10px -6px rgb(0 0 0 / 0.1);
+  --shadow-left-2xl: -25px 0 50px -12px rgb(0 0 0 / 0.25);
+  --shadow-right-2xs: 1px 0 rgb(0 0 0 / 0.05);
+  --shadow-right-xs: 1px 0 2px 0 rgb(0 0 0 / 0.05);
+  --shadow-right-sm: 1px 0 3px 0 rgb(0 0 0 / 0.1), 1px 0 2px -1px rgb(0 0 0 / 0.1);
+  --shadow-right-md: 4px 0 6px -1px rgb(0 0 0 / 0.1), 2px 0 4px -2px rgb(0 0 0 / 0.1);
+  --shadow-right-lg: 10px 0 15px -3px rgb(0 0 0 / 0.1), 4px 0 6px -4px rgb(0 0 0 / 0.1);
+  --shadow-right-xl: 20px 0 25px -5px rgb(0 0 0 / 0.1), 8px 0 10px -6px rgb(0 0 0 / 0.1);
+  --shadow-right-2xl: 25px 0 50px -12px rgb(0 0 0 / 0.25);
+}
+
+/*
+ * As the parent has it. These are no values of the theme, because `go4wind canonicalize`
+ * then finds them for what is written by hand, as in rounded-[inherit].
+ */
+
+@utility rounded-inherit {
+  border-radius: inherit;
+}
+
+@utility rounded-s-inherit {
+  border-start-start-radius: inherit;
+  border-end-start-radius: inherit;
+}
+
+@utility rounded-e-inherit {
+  border-start-end-radius: inherit;
+  border-end-end-radius: inherit;
+}
+
+@utility rounded-t-inherit {
+  border-top-left-radius: inherit;
+  border-top-right-radius: inherit;
+}
+
+@utility rounded-r-inherit {
+  border-top-right-radius: inherit;
+  border-bottom-right-radius: inherit;
+}
+
+@utility rounded-b-inherit {
+  border-bottom-right-radius: inherit;
+  border-bottom-left-radius: inherit;
+}
+
+@utility rounded-l-inherit {
+  border-top-left-radius: inherit;
+  border-bottom-left-radius: inherit;
+}
+
+@utility rounded-ss-inherit {
+  border-start-start-radius: inherit;
+}
+
+@utility rounded-se-inherit {
+  border-start-end-radius: inherit;
+}
+
+@utility rounded-ee-inherit {
+  border-end-end-radius: inherit;
+}
+
+@utility rounded-es-inherit {
+  border-end-start-radius: inherit;
+}
+
+@utility rounded-tl-inherit {
+  border-top-left-radius: inherit;
+}
+
+@utility rounded-tr-inherit {
+  border-top-right-radius: inherit;
+}
+
+@utility rounded-br-inherit {
+  border-bottom-right-radius: inherit;
+}
+
+@utility rounded-bl-inherit {
+  border-bottom-left-radius: inherit;
+}
+
+@utility w-inherit {
+  width: inherit;
+}
+
+@utility min-w-inherit {
+  min-width: inherit;
+}
+
+@utility max-w-inherit {
+  max-width: inherit;
+}
+
+@utility h-inherit {
+  height: inherit;
+}
+
+@utility min-h-inherit {
+  min-height: inherit;
+}
+
+@utility max-h-inherit {
+  max-height: inherit;
+}
+
+@utility size-inherit {
+  --tw-sort: size;
+  width: inherit;
+  height: inherit;
+}
+
+@utility gap-inherit {
+  gap: inherit;
+}
+
+@utility gap-x-inherit {
+  column-gap: inherit;
+}
+
+@utility gap-y-inherit {
+  row-gap: inherit;
+}
+
+@utility cursor-inherit {
+  cursor: inherit;
+}
+
+@utility font-inherit {
+  font-family: inherit;
+}
+
+@utility leading-inherit {
+  --tw-leading: inherit;
+  line-height: inherit;
+}
+
+@utility tracking-inherit {
+  --tw-tracking: inherit;
+  letter-spacing: inherit;
+}
+
+/* The short names are taken: text-inherit is a color, and font-inherit the font family */
+@utility font-size-inherit {
+  font-size: inherit;
+}
+
+@utility font-weight-inherit {
+  font-weight: inherit;
+}
+
+/*
+ * Form fields. A browser that doesn't know one selector of a list leaves out all of it, so
+ * each part has a rule of its own.
+ */
+
+@utility spin-button-none {
+  appearance: textfield;
+  &::-webkit-inner-spin-button,
+  &::-webkit-outer-spin-button {
+    appearance: none;
+    margin: 0;
+  }
+}
+
+@custom-variant clear-icon (&::-webkit-search-cancel-button);
+
+@custom-variant picker-icon {
+  &::-webkit-calendar-picker-indicator {
+    @slot;
+  }
+  &::picker-icon {
+    @slot;
+  }
+}
+
+@custom-variant slider-thumb {
+  &::-webkit-slider-thumb {
+    @slot;
+  }
+  &::-moz-range-thumb {
+    @slot;
+  }
+}
+
+@custom-variant slider-track {
+  &::-webkit-slider-runnable-track {
+    @slot;
+  }
+  &::-moz-range-track {
+    @slot;
+  }
+  &::-webkit-progress-bar {
+    @slot;
+  }
+}
+
+@custom-variant slider-fill {
+  &::-moz-range-progress {
+    @slot;
+  }
+  &::-webkit-progress-value {
+    @slot;
+  }
+  &::-moz-progress-bar {
+    @slot;
+  }
+}
+
+@custom-variant color-swatch {
+  &::-webkit-color-swatch {
+    @slot;
+  }
+  &::-moz-color-swatch {
+    @slot;
+  }
+}
+
+@utility text-security-* {
+  -webkit-text-security: --value('none', 'disc', 'circle', 'square');
+}
+
+/* Touch screens, and apps that somebody installed */
+
+@custom-variant hover-none (@media (hover: none));
+
+@custom-variant standalone (@media (display-mode: standalone));
+
+@utility touch-callout-* {
+  -webkit-touch-callout: --value('none', 'default');
+}
+
+@utility tap-highlight-transparent {
+  -webkit-tap-highlight-color: transparent;
+}
+
+@utility tap-highlight-* {
+  -webkit-tap-highlight-color: --value(--color-*, [*]);
+  -webkit-tap-highlight-color: --alpha(--value(--color-*, [*]) / calc(--modifier(number) * 1%));
+  -webkit-tap-highlight-color: --alpha(--value(--color-*, [*]) / --modifier([*]));
+}
+
+@utility user-drag-* {
+  -webkit-user-drag: --value('none', 'auto', 'element');
+}
+
+/*
+ * The notch and the bars of a phone: pb-safe is the room that they need, pb-safe-or-4 at
+ * least that, and pb-safe-offset-4 as much more. Left and right stay so in a text that runs
+ * from right to left, and the order is that of Tailwind's own classes: p, px, pl.
+ */
+
+@utility p-safe {
+  padding: env(safe-area-inset-top) env(safe-area-inset-right)
+    env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+
+@utility px-safe {
+  --tw-sort: padding-inline;
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
+}
+
+@utility py-safe {
+  --tw-sort: padding-block;
+  padding-top: env(safe-area-inset-top);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+@utility pt-safe {
+  padding-top: env(safe-area-inset-top);
+}
+
+@utility pr-safe {
+  padding-right: env(safe-area-inset-right);
+}
+
+@utility pb-safe {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+@utility pl-safe {
+  padding-left: env(safe-area-inset-left);
+}
+
+@utility p-safe-or-* {
+  padding: max(env(safe-area-inset-top), --spacing(--value(number)))
+    max(env(safe-area-inset-right), --spacing(--value(number)))
+    max(env(safe-area-inset-bottom), --spacing(--value(number)))
+    max(env(safe-area-inset-left), --spacing(--value(number)));
+  padding: max(env(safe-area-inset-top), --value(--spacing-*, [*]))
+    max(env(safe-area-inset-right), --value(--spacing-*, [*]))
+    max(env(safe-area-inset-bottom), --value(--spacing-*, [*]))
+    max(env(safe-area-inset-left), --value(--spacing-*, [*]));
+}
+
+@utility px-safe-or-* {
+  --tw-sort: padding-inline;
+  padding-left: max(env(safe-area-inset-left), --spacing(--value(number)));
+  padding-right: max(env(safe-area-inset-right), --spacing(--value(number)));
+  padding-left: max(env(safe-area-inset-left), --value(--spacing-*, [*]));
+  padding-right: max(env(safe-area-inset-right), --value(--spacing-*, [*]));
+}
+
+@utility py-safe-or-* {
+  --tw-sort: padding-block;
+  padding-top: max(env(safe-area-inset-top), --spacing(--value(number)));
+  padding-bottom: max(env(safe-area-inset-bottom), --spacing(--value(number)));
+  padding-top: max(env(safe-area-inset-top), --value(--spacing-*, [*]));
+  padding-bottom: max(env(safe-area-inset-bottom), --value(--spacing-*, [*]));
+}
+
+@utility pt-safe-or-* {
+  padding-top: max(env(safe-area-inset-top), --spacing(--value(number)));
+  padding-top: max(env(safe-area-inset-top), --value(--spacing-*, [*]));
+}
+
+@utility pr-safe-or-* {
+  padding-right: max(env(safe-area-inset-right), --spacing(--value(number)));
+  padding-right: max(env(safe-area-inset-right), --value(--spacing-*, [*]));
+}
+
+@utility pb-safe-or-* {
+  padding-bottom: max(env(safe-area-inset-bottom), --spacing(--value(number)));
+  padding-bottom: max(env(safe-area-inset-bottom), --value(--spacing-*, [*]));
+}
+
+@utility pl-safe-or-* {
+  padding-left: max(env(safe-area-inset-left), --spacing(--value(number)));
+  padding-left: max(env(safe-area-inset-left), --value(--spacing-*, [*]));
+}
+
+@utility p-safe-offset-* {
+  padding: calc(env(safe-area-inset-top) + --spacing(--value(number)))
+    calc(env(safe-area-inset-right) + --spacing(--value(number)))
+    calc(env(safe-area-inset-bottom) + --spacing(--value(number)))
+    calc(env(safe-area-inset-left) + --spacing(--value(number)));
+  padding: calc(env(safe-area-inset-top) + --value(--spacing-*, [*]))
+    calc(env(safe-area-inset-right) + --value(--spacing-*, [*]))
+    calc(env(safe-area-inset-bottom) + --value(--spacing-*, [*]))
+    calc(env(safe-area-inset-left) + --value(--spacing-*, [*]));
+}
+
+@utility px-safe-offset-* {
+  --tw-sort: padding-inline;
+  padding-left: calc(env(safe-area-inset-left) + --spacing(--value(number)));
+  padding-right: calc(env(safe-area-inset-right) + --spacing(--value(number)));
+  padding-left: calc(env(safe-area-inset-left) + --value(--spacing-*, [*]));
+  padding-right: calc(env(safe-area-inset-right) + --value(--spacing-*, [*]));
+}
+
+@utility py-safe-offset-* {
+  --tw-sort: padding-block;
+  padding-top: calc(env(safe-area-inset-top) + --spacing(--value(number)));
+  padding-bottom: calc(env(safe-area-inset-bottom) + --spacing(--value(number)));
+  padding-top: calc(env(safe-area-inset-top) + --value(--spacing-*, [*]));
+  padding-bottom: calc(env(safe-area-inset-bottom) + --value(--spacing-*, [*]));
+}
+
+@utility pt-safe-offset-* {
+  padding-top: calc(env(safe-area-inset-top) + --spacing(--value(number)));
+  padding-top: calc(env(safe-area-inset-top) + --value(--spacing-*, [*]));
+}
+
+@utility pr-safe-offset-* {
+  padding-right: calc(env(safe-area-inset-right) + --spacing(--value(number)));
+  padding-right: calc(env(safe-area-inset-right) + --value(--spacing-*, [*]));
+}
+
+@utility pb-safe-offset-* {
+  padding-bottom: calc(env(safe-area-inset-bottom) + --spacing(--value(number)));
+  padding-bottom: calc(env(safe-area-inset-bottom) + --value(--spacing-*, [*]));
+}
+
+@utility pl-safe-offset-* {
+  padding-left: calc(env(safe-area-inset-left) + --spacing(--value(number)));
+  padding-left: calc(env(safe-area-inset-left) + --value(--spacing-*, [*]));
+}
+
+@utility m-safe {
+  margin: env(safe-area-inset-top) env(safe-area-inset-right)
+    env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+
+@utility mx-safe {
+  --tw-sort: margin-inline;
+  margin-left: env(safe-area-inset-left);
+  margin-right: env(safe-area-inset-right);
+}
+
+@utility my-safe {
+  --tw-sort: margin-block;
+  margin-top: env(safe-area-inset-top);
+  margin-bottom: env(safe-area-inset-bottom);
+}
+
+@utility mt-safe {
+  margin-top: env(safe-area-inset-top);
+}
+
+@utility mr-safe {
+  margin-right: env(safe-area-inset-right);
+}
+
+@utility mb-safe {
+  margin-bottom: env(safe-area-inset-bottom);
+}
+
+@utility ml-safe {
+  margin-left: env(safe-area-inset-left);
+}
+
+@utility m-safe-or-* {
+  margin: max(env(safe-area-inset-top), --spacing(--value(number)))
+    max(env(safe-area-inset-right), --spacing(--value(number)))
+    max(env(safe-area-inset-bottom), --spacing(--value(number)))
+    max(env(safe-area-inset-left), --spacing(--value(number)));
+  margin: max(env(safe-area-inset-top), --value(--spacing-*, [*]))
+    max(env(safe-area-inset-right), --value(--spacing-*, [*]))
+    max(env(safe-area-inset-bottom), --value(--spacing-*, [*]))
+    max(env(safe-area-inset-left), --value(--spacing-*, [*]));
+}
+
+@utility mx-safe-or-* {
+  --tw-sort: margin-inline;
+  margin-left: max(env(safe-area-inset-left), --spacing(--value(number)));
+  margin-right: max(env(safe-area-inset-right), --spacing(--value(number)));
+  margin-left: max(env(safe-area-inset-left), --value(--spacing-*, [*]));
+  margin-right: max(env(safe-area-inset-right), --value(--spacing-*, [*]));
+}
+
+@utility my-safe-or-* {
+  --tw-sort: margin-block;
+  margin-top: max(env(safe-area-inset-top), --spacing(--value(number)));
+  margin-bottom: max(env(safe-area-inset-bottom), --spacing(--value(number)));
+  margin-top: max(env(safe-area-inset-top), --value(--spacing-*, [*]));
+  margin-bottom: max(env(safe-area-inset-bottom), --value(--spacing-*, [*]));
+}
+
+@utility mt-safe-or-* {
+  margin-top: max(env(safe-area-inset-top), --spacing(--value(number)));
+  margin-top: max(env(safe-area-inset-top), --value(--spacing-*, [*]));
+}
+
+@utility mr-safe-or-* {
+  margin-right: max(env(safe-area-inset-right), --spacing(--value(number)));
+  margin-right: max(env(safe-area-inset-right), --value(--spacing-*, [*]));
+}
+
+@utility mb-safe-or-* {
+  margin-bottom: max(env(safe-area-inset-bottom), --spacing(--value(number)));
+  margin-bottom: max(env(safe-area-inset-bottom), --value(--spacing-*, [*]));
+}
+
+@utility ml-safe-or-* {
+  margin-left: max(env(safe-area-inset-left), --spacing(--value(number)));
+  margin-left: max(env(safe-area-inset-left), --value(--spacing-*, [*]));
+}
+
+@utility m-safe-offset-* {
+  margin: calc(env(safe-area-inset-top) + --spacing(--value(number)))
+    calc(env(safe-area-inset-right) + --spacing(--value(number)))
+    calc(env(safe-area-inset-bottom) + --spacing(--value(number)))
+    calc(env(safe-area-inset-left) + --spacing(--value(number)));
+  margin: calc(env(safe-area-inset-top) + --value(--spacing-*, [*]))
+    calc(env(safe-area-inset-right) + --value(--spacing-*, [*]))
+    calc(env(safe-area-inset-bottom) + --value(--spacing-*, [*]))
+    calc(env(safe-area-inset-left) + --value(--spacing-*, [*]));
+}
+
+@utility mx-safe-offset-* {
+  --tw-sort: margin-inline;
+  margin-left: calc(env(safe-area-inset-left) + --spacing(--value(number)));
+  margin-right: calc(env(safe-area-inset-right) + --spacing(--value(number)));
+  margin-left: calc(env(safe-area-inset-left) + --value(--spacing-*, [*]));
+  margin-right: calc(env(safe-area-inset-right) + --value(--spacing-*, [*]));
+}
+
+@utility my-safe-offset-* {
+  --tw-sort: margin-block;
+  margin-top: calc(env(safe-area-inset-top) + --spacing(--value(number)));
+  margin-bottom: calc(env(safe-area-inset-bottom) + --spacing(--value(number)));
+  margin-top: calc(env(safe-area-inset-top) + --value(--spacing-*, [*]));
+  margin-bottom: calc(env(safe-area-inset-bottom) + --value(--spacing-*, [*]));
+}
+
+@utility mt-safe-offset-* {
+  margin-top: calc(env(safe-area-inset-top) + --spacing(--value(number)));
+  margin-top: calc(env(safe-area-inset-top) + --value(--spacing-*, [*]));
+}
+
+@utility mr-safe-offset-* {
+  margin-right: calc(env(safe-area-inset-right) + --spacing(--value(number)));
+  margin-right: calc(env(safe-area-inset-right) + --value(--spacing-*, [*]));
+}
+
+@utility mb-safe-offset-* {
+  margin-bottom: calc(env(safe-area-inset-bottom) + --spacing(--value(number)));
+  margin-bottom: calc(env(safe-area-inset-bottom) + --value(--spacing-*, [*]));
+}
+
+@utility ml-safe-offset-* {
+  margin-left: calc(env(safe-area-inset-left) + --spacing(--value(number)));
+  margin-left: calc(env(safe-area-inset-left) + --value(--spacing-*, [*]));
+}
+
+@utility inset-safe {
+  inset: env(safe-area-inset-top) env(safe-area-inset-right)
+    env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+
+@utility inset-x-safe {
+  --tw-sort: inset-inline;
+  left: env(safe-area-inset-left);
+  right: env(safe-area-inset-right);
+}
+
+@utility inset-y-safe {
+  --tw-sort: inset-block;
+  top: env(safe-area-inset-top);
+  bottom: env(safe-area-inset-bottom);
+}
+
+@utility top-safe {
+  top: env(safe-area-inset-top);
+}
+
+@utility right-safe {
+  right: env(safe-area-inset-right);
+}
+
+@utility bottom-safe {
+  bottom: env(safe-area-inset-bottom);
+}
+
+@utility left-safe {
+  left: env(safe-area-inset-left);
+}
+
+@utility inset-safe-or-* {
+  inset: max(env(safe-area-inset-top), --spacing(--value(number)))
+    max(env(safe-area-inset-right), --spacing(--value(number)))
+    max(env(safe-area-inset-bottom), --spacing(--value(number)))
+    max(env(safe-area-inset-left), --spacing(--value(number)));
+  inset: max(env(safe-area-inset-top), --value(--spacing-*, [*]))
+    max(env(safe-area-inset-right), --value(--spacing-*, [*]))
+    max(env(safe-area-inset-bottom), --value(--spacing-*, [*]))
+    max(env(safe-area-inset-left), --value(--spacing-*, [*]));
+}
+
+@utility inset-x-safe-or-* {
+  --tw-sort: inset-inline;
+  left: max(env(safe-area-inset-left), --spacing(--value(number)));
+  right: max(env(safe-area-inset-right), --spacing(--value(number)));
+  left: max(env(safe-area-inset-left), --value(--spacing-*, [*]));
+  right: max(env(safe-area-inset-right), --value(--spacing-*, [*]));
+}
+
+@utility inset-y-safe-or-* {
+  --tw-sort: inset-block;
+  top: max(env(safe-area-inset-top), --spacing(--value(number)));
+  bottom: max(env(safe-area-inset-bottom), --spacing(--value(number)));
+  top: max(env(safe-area-inset-top), --value(--spacing-*, [*]));
+  bottom: max(env(safe-area-inset-bottom), --value(--spacing-*, [*]));
+}
+
+@utility top-safe-or-* {
+  top: max(env(safe-area-inset-top), --spacing(--value(number)));
+  top: max(env(safe-area-inset-top), --value(--spacing-*, [*]));
+}
+
+@utility right-safe-or-* {
+  right: max(env(safe-area-inset-right), --spacing(--value(number)));
+  right: max(env(safe-area-inset-right), --value(--spacing-*, [*]));
+}
+
+@utility bottom-safe-or-* {
+  bottom: max(env(safe-area-inset-bottom), --spacing(--value(number)));
+  bottom: max(env(safe-area-inset-bottom), --value(--spacing-*, [*]));
+}
+
+@utility left-safe-or-* {
+  left: max(env(safe-area-inset-left), --spacing(--value(number)));
+  left: max(env(safe-area-inset-left), --value(--spacing-*, [*]));
+}
+
+@utility inset-safe-offset-* {
+  inset: calc(env(safe-area-inset-top) + --spacing(--value(number)))
+    calc(env(safe-area-inset-right) + --spacing(--value(number)))
+    calc(env(safe-area-inset-bottom) + --spacing(--value(number)))
+    calc(env(safe-area-inset-left) + --spacing(--value(number)));
+  inset: calc(env(safe-area-inset-top) + --value(--spacing-*, [*]))
+    calc(env(safe-area-inset-right) + --value(--spacing-*, [*]))
+    calc(env(safe-area-inset-bottom) + --value(--spacing-*, [*]))
+    calc(env(safe-area-inset-left) + --value(--spacing-*, [*]));
+}
+
+@utility inset-x-safe-offset-* {
+  --tw-sort: inset-inline;
+  left: calc(env(safe-area-inset-left) + --spacing(--value(number)));
+  right: calc(env(safe-area-inset-right) + --spacing(--value(number)));
+  left: calc(env(safe-area-inset-left) + --value(--spacing-*, [*]));
+  right: calc(env(safe-area-inset-right) + --value(--spacing-*, [*]));
+}
+
+@utility inset-y-safe-offset-* {
+  --tw-sort: inset-block;
+  top: calc(env(safe-area-inset-top) + --spacing(--value(number)));
+  bottom: calc(env(safe-area-inset-bottom) + --spacing(--value(number)));
+  top: calc(env(safe-area-inset-top) + --value(--spacing-*, [*]));
+  bottom: calc(env(safe-area-inset-bottom) + --value(--spacing-*, [*]));
+}
+
+@utility top-safe-offset-* {
+  top: calc(env(safe-area-inset-top) + --spacing(--value(number)));
+  top: calc(env(safe-area-inset-top) + --value(--spacing-*, [*]));
+}
+
+@utility right-safe-offset-* {
+  right: calc(env(safe-area-inset-right) + --spacing(--value(number)));
+  right: calc(env(safe-area-inset-right) + --value(--spacing-*, [*]));
+}
+
+@utility bottom-safe-offset-* {
+  bottom: calc(env(safe-area-inset-bottom) + --spacing(--value(number)));
+  bottom: calc(env(safe-area-inset-bottom) + --value(--spacing-*, [*]));
+}
+
+@utility left-safe-offset-* {
+  left: calc(env(safe-area-inset-left) + --spacing(--value(number)));
+  left: calc(env(safe-area-inset-left) + --value(--spacing-*, [*]));
+}
+
+/* Layout: grid-cols-auto-fill-64 has as many columns as fit, each at least that wide */
+
+@utility grid-cols-auto-fill-* {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, --spacing(--value(number))), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, --value(--spacing-*, --container-*, [*])), 1fr));
+}
+
+@utility grid-cols-auto-fit-* {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, --spacing(--value(number))), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, --value(--spacing-*, --container-*, [*])), 1fr));
+}
+
+@utility grid-area-* {
+  --tw-sort: order;
+  grid-area: --value(ratio, 'auto', [*]);
+}
+
+@utility grid-template-areas-* {
+  grid-template-areas: --value(--grid-template-areas-*, 'none', [*]);
+}
+
+@utility content-visibility-* {
+  content-visibility: --value('auto', 'hidden', 'visible');
+}
+
+@utility contain-intrinsic-size-* {
+  contain-intrinsic-size: --spacing(--value(number));
+  contain-intrinsic-size: --value('none', [*]);
+}
+
+@utility contain-intrinsic-size-auto-* {
+  contain-intrinsic-size: auto --spacing(--value(number));
+  contain-intrinsic-size: auto --value([*]);
+}
+
+@utility overflow-anchor-* {
+  overflow-anchor: --value('auto', 'none');
+}
+
+/* padding-box is the usual box, but Chrome takes a calc() only after the name of one */
+@utility overflow-clip-margin-* {
+  overflow-clip-margin: padding-box --spacing(--value(number));
+  overflow-clip-margin: --value([*]);
+}
+
+@utility column-span-* {
+  column-span: --value('all', 'none');
+}
+
+@utility column-fill-* {
+  column-fill: --value('auto', 'balance');
+}
+
+/* A menu or a tooltip at the side of its button */
+
+@utility anchor-name-* {
+  anchor-name: --value('none', [*]);
+}
+
+@utility position-anchor-* {
+  position-anchor: --value('auto', [*]);
+}
+
+@utility position-area-* {
+  position-area: --value('none', 'top', 'right', 'bottom', 'left', 'center', [*]);
+}
+
+@utility position-area-top-left {
+  position-area: top left;
+}
+
+@utility position-area-top-right {
+  position-area: top right;
+}
+
+@utility position-area-bottom-left {
+  position-area: bottom left;
+}
+
+@utility position-area-bottom-right {
+  position-area: bottom right;
+}
+
+@utility position-area-top-span-left {
+  position-area: top span-left;
+}
+
+@utility position-area-top-span-right {
+  position-area: top span-right;
+}
+
+@utility position-area-top-span-all {
+  position-area: top span-all;
+}
+
+@utility position-area-bottom-span-left {
+  position-area: bottom span-left;
+}
+
+@utility position-area-bottom-span-right {
+  position-area: bottom span-right;
+}
+
+@utility position-area-bottom-span-all {
+  position-area: bottom span-all;
+}
+
+@utility position-area-left-span-top {
+  position-area: left span-top;
+}
+
+@utility position-area-left-span-bottom {
+  position-area: left span-bottom;
+}
+
+@utility position-area-left-span-all {
+  position-area: left span-all;
+}
+
+@utility position-area-right-span-top {
+  position-area: right span-top;
+}
+
+@utility position-area-right-span-bottom {
+  position-area: right span-bottom;
+}
+
+@utility position-area-right-span-all {
+  position-area: right span-all;
+}
+
+@utility position-try-* {
+  position-try: --value('none', 'flip-block', 'flip-inline', 'flip-start', [*]);
+}
+
+/* Movement. tw-animate-css, which go4wind knows too, has the delay, the direction and so on */
+
+@utility interpolate-size-allow {
+  interpolate-size: allow-keywords;
+}
+
+@utility interpolate-size-numeric {
+  interpolate-size: numeric-only;
+}
+
+@utility animation-timing-function-* {
+  animation-timing-function: --value(
+    --ease-*, 'linear', 'ease', 'step-start', 'step-end', [*]
+  );
+}
+
+@utility animation-timeline-scroll {
+  animation-timeline: scroll();
+}
+
+@utility animation-timeline-view {
+  animation-timeline: view();
+}
+
+@utility animation-timeline-* {
+  animation-timeline: --value('auto', 'none', [*]);
+}
+
+@utility animation-range-* {
+  animation-range: --value(
+    'normal', 'cover', 'contain', 'entry', 'exit', 'entry-crossing', 'exit-crossing', [*]
+  );
+}
+
+@utility view-transition-name-* {
+  view-transition-name: --value('none', 'match-element', [*]);
+}
+
+@utility view-transition-class-* {
+  view-transition-class: --value('none', [*]);
+}
+
+/* The parts of a view transition belong to the html element, and these are for every name */
+@custom-variant view-transition-group (&::view-transition-group(*));
+
+@custom-variant view-transition-image-pair (&::view-transition-image-pair(*));
+
+@custom-variant view-transition-old (&::view-transition-old(*));
+
+@custom-variant view-transition-new (&::view-transition-new(*));
+
+/* Text: font-450 is a weight that Tailwind has no name for */
+
+@utility font-* {
+  font-weight: --value(integer);
+}
+
+@utility small-caps {
+  font-variant-caps: small-caps;
+}
+
+@utility all-small-caps {
+  font-variant-caps: all-small-caps;
+}
+
+@utility titling-caps {
+  font-variant-caps: titling-caps;
+}
+
+@utility normal-caps {
+  font-variant-caps: normal;
+}
+
+@utility font-variant-ligatures-* {
+  font-variant-ligatures: --value(
+    'normal', 'none', 'common-ligatures', 'no-common-ligatures', 'discretionary-ligatures',
+    'no-discretionary-ligatures', 'historical-ligatures', 'no-historical-ligatures',
+    'contextual', 'no-contextual'
+  );
+}
+
+@utility font-kerning-* {
+  font-kerning: --value('auto', 'normal', 'none');
+}
+
+@utility text-box-trim-both {
+  text-box-trim: trim-both;
+}
+
+@utility text-box-trim-start {
+  text-box-trim: trim-start;
+}
+
+@utility text-box-trim-end {
+  text-box-trim: trim-end;
+}
+
+@utility text-box-trim-none {
+  text-box-trim: none;
+}
+
+@utility text-box-edge-cap {
+  text-box-edge: cap alphabetic;
+}
+
+@utility text-box-edge-ex {
+  text-box-edge: ex alphabetic;
+}
+
+@utility text-box-edge-text {
+  text-box-edge: text;
+}
+
+@utility word-spacing-* {
+  word-spacing: --spacing(--value(number));
+  word-spacing: --value('normal', [*]);
+}
+
+@utility -word-spacing-* {
+  word-spacing: --spacing(--value(number) * -1);
+  word-spacing: calc(--value([*]) * -1);
+}
+
+@utility text-stable {
+  text-wrap: stable;
+}
+
+@utility decoration-skip-ink-* {
+  text-decoration-skip-ink: --value('auto', 'none', 'all');
+}
+
+@utility underline-position-* {
+  text-underline-position: --value('auto', 'under', 'from-font', 'left', 'right', [*]);
+}
+
+@utility text-stroke-* {
+  -webkit-text-stroke-width: calc(--value(number) * 1px);
+  -webkit-text-stroke-width: --value([length]);
+  -webkit-text-stroke-color: --value(--color-*, [color]);
+  -webkit-text-stroke-color: --alpha(--value(--color-*, [color]) / calc(--modifier(number) * 1%));
+  -webkit-text-stroke-color: --alpha(--value(--color-*, [color]) / --modifier([*]));
+}
+
+@utility paint-order-* {
+  paint-order: --value('normal', 'fill', 'stroke', 'markers', [*]);
+}
+
+@utility writing-mode-* {
+  writing-mode: --value(
+    'horizontal-tb', 'vertical-rl', 'vertical-lr', 'sideways-rl', 'sideways-lr'
+  );
+}
+
+@utility text-orientation-* {
+  text-orientation: --value('mixed', 'upright', 'sideways');
+}
+
+@utility direction-* {
+  direction: --value('ltr', 'rtl');
+}
+
+@utility unicode-bidi-* {
+  unicode-bidi: --value(
+    'normal', 'embed', 'isolate', 'bidi-override', 'isolate-override', 'plaintext'
+  );
+}
+
+/* Corners, pictures, print and SVG */
+
+@utility corner-* {
+  --tw-sort: border-radius;
+  corner-shape: --value('round', 'squircle', 'square', 'bevel', 'scoop', 'notch', [*]);
+}
+
+@utility corner-s-* {
+  --tw-sort: border-start-radius;
+  corner-start-start-shape: --value(
+    'round', 'squircle', 'square', 'bevel', 'scoop', 'notch', [*]
+  );
+  corner-end-start-shape: --value(
+    'round', 'squircle', 'square', 'bevel', 'scoop', 'notch', [*]
+  );
+}
+
+@utility corner-e-* {
+  --tw-sort: border-end-radius;
+  corner-start-end-shape: --value(
+    'round', 'squircle', 'square', 'bevel', 'scoop', 'notch', [*]
+  );
+  corner-end-end-shape: --value(
+    'round', 'squircle', 'square', 'bevel', 'scoop', 'notch', [*]
+  );
+}
+
+@utility corner-t-* {
+  --tw-sort: border-top-radius;
+  corner-top-left-shape: --value(
+    'round', 'squircle', 'square', 'bevel', 'scoop', 'notch', [*]
+  );
+  corner-top-right-shape: --value(
+    'round', 'squircle', 'square', 'bevel', 'scoop', 'notch', [*]
+  );
+}
+
+@utility corner-r-* {
+  --tw-sort: border-right-radius;
+  corner-top-right-shape: --value(
+    'round', 'squircle', 'square', 'bevel', 'scoop', 'notch', [*]
+  );
+  corner-bottom-right-shape: --value(
+    'round', 'squircle', 'square', 'bevel', 'scoop', 'notch', [*]
+  );
+}
+
+@utility corner-b-* {
+  --tw-sort: border-bottom-radius;
+  corner-bottom-right-shape: --value(
+    'round', 'squircle', 'square', 'bevel', 'scoop', 'notch', [*]
+  );
+  corner-bottom-left-shape: --value(
+    'round', 'squircle', 'square', 'bevel', 'scoop', 'notch', [*]
+  );
+}
+
+@utility corner-l-* {
+  --tw-sort: border-left-radius;
+  corner-top-left-shape: --value(
+    'round', 'squircle', 'square', 'bevel', 'scoop', 'notch', [*]
+  );
+  corner-bottom-left-shape: --value(
+    'round', 'squircle', 'square', 'bevel', 'scoop', 'notch', [*]
+  );
+}
+
+@utility corner-ss-* {
+  --tw-sort: border-start-start-radius;
+  corner-start-start-shape: --value(
+    'round', 'squircle', 'square', 'bevel', 'scoop', 'notch', [*]
+  );
+}
+
+@utility corner-se-* {
+  --tw-sort: border-start-end-radius;
+  corner-start-end-shape: --value(
+    'round', 'squircle', 'square', 'bevel', 'scoop', 'notch', [*]
+  );
+}
+
+@utility corner-ee-* {
+  --tw-sort: border-end-end-radius;
+  corner-end-end-shape: --value(
+    'round', 'squircle', 'square', 'bevel', 'scoop', 'notch', [*]
+  );
+}
+
+@utility corner-es-* {
+  --tw-sort: border-end-start-radius;
+  corner-end-start-shape: --value(
+    'round', 'squircle', 'square', 'bevel', 'scoop', 'notch', [*]
+  );
+}
+
+@utility corner-tl-* {
+  --tw-sort: border-top-left-radius;
+  corner-top-left-shape: --value(
+    'round', 'squircle', 'square', 'bevel', 'scoop', 'notch', [*]
+  );
+}
+
+@utility corner-tr-* {
+  --tw-sort: border-top-right-radius;
+  corner-top-right-shape: --value(
+    'round', 'squircle', 'square', 'bevel', 'scoop', 'notch', [*]
+  );
+}
+
+@utility corner-br-* {
+  --tw-sort: border-bottom-right-radius;
+  corner-bottom-right-shape: --value(
+    'round', 'squircle', 'square', 'bevel', 'scoop', 'notch', [*]
+  );
+}
+
+@utility corner-bl-* {
+  --tw-sort: border-bottom-left-radius;
+  corner-bottom-left-shape: --value(
+    'round', 'squircle', 'square', 'bevel', 'scoop', 'notch', [*]
+  );
+}
+
+@utility image-rendering-* {
+  image-rendering: --value('auto', 'pixelated', 'crisp-edges');
+}
+
+@utility print-color-adjust-* {
+  print-color-adjust: --value('economy', 'exact');
+}
+
+@utility stroke-linecap-* {
+  stroke-linecap: --value('butt', 'round', 'square');
+}
+
+@utility stroke-linejoin-* {
+  stroke-linejoin: --value('miter', 'round', 'bevel');
+}
+
+@utility stroke-dasharray-* {
+  stroke-dasharray: --value(number, 'none', [*]);
+}
+
+@utility stroke-dashoffset-* {
+  stroke-dashoffset: --value(number, [*]);
+}
+
+@utility -stroke-dashoffset-* {
+  stroke-dashoffset: calc(--value(number) * -1px);
+  stroke-dashoffset: calc(--value([*]) * -1);
+}
+
+@utility stroke-opacity-* {
+  stroke-opacity: calc(--value(number) * 1%);
+  stroke-opacity: --value([*]);
+}
+
+@utility fill-opacity-* {
+  fill-opacity: calc(--value(number) * 1%);
+  fill-opacity: --value([*]);
+}
+
+@utility fill-rule-* {
+  fill-rule: --value('nonzero', 'evenodd');
+}
+
+@utility text-anchor-* {
+  text-anchor: --value('start', 'middle', 'end');
+}
+
+@utility dominant-baseline-* {
+  dominant-baseline: --value(
+    'auto', 'alphabetic', 'central', 'hanging', 'ideographic', 'mathematical', 'middle'
+  );
+}
+
+@utility alignment-baseline-* {
+  alignment-baseline: --value(
+    'baseline', 'alphabetic', 'central', 'hanging', 'ideographic', 'mathematical', 'middle'
+  );
+}
+
+@utility vector-effect-* {
+  vector-effect: --value('none', 'non-scaling-stroke');
+}
