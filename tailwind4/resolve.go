@@ -3,6 +3,7 @@ package tailwind4
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/url"
 	"os"
@@ -44,9 +45,14 @@ func FindStylesheet(id, base string) (path string, err error) { return styleshee
 // FindModule returns the file of a plugin or config that a stylesheet names, the
 // way the Tailwind CLI finds it. base is the folder of the stylesheet.
 func FindModule(id, base string) (path string, err error) {
-	path, err = esModules.find(id, base)
-	if err != nil {
-		path, err = commonJS.find(id, base)
+	path, noImport := esModules.find(id, base)
+	if noImport == nil {
+		return path, nil
+	}
+	path, err = commonJS.find(id, base)
+	var tried, more *jsmodule.Tried
+	if errors.As(err, &tried) && errors.As(noImport, &more) {
+		tried.Files = append(tried.Files, more.Files...)
 	}
 	return path, err
 }
@@ -66,12 +72,17 @@ var (
 
 // find looks for the file that a stylesheet in the folder base names.
 func (kind fileKind) find(id, base string) (path string, err error) {
-	defer catch(&err)
 	base, err = filepath.Abs(base)
 	if err != nil {
 		return "", err
 	}
 	r := &resolver{fileKind: kind, folders: []string{base}}
+	defer func() {
+		if e := (*Error)(nil); errors.As(err, &e) && e.Err == nil {
+			e.Err = &jsmodule.Tried{Files: r.tried}
+		}
+	}()
+	defer catch(&err)
 	for folder := base; folder != filepath.Dir(folder); {
 		folder = filepath.Dir(folder)
 		r.folders = append(r.folders, folder)
@@ -93,6 +104,7 @@ type resolver struct {
 	folders []string // that of the stylesheet, and those above
 	suffix  string   // what follows the name: `?inline` or `#part`
 	mains   []string // the folders whose main file was looked for
+	tried   []string // the files that the result depends on, unless there is one
 }
 
 // find looks for what an `@import` names, or for what the `imports` of a
@@ -144,7 +156,7 @@ func (r *resolver) file(path string, isFolder bool) string {
 			return found
 		}
 	}
-	if p := readPackage(path); p != nil && !slices.Contains(r.mains, path) {
+	if p := r.readPackage(path); p != nil && !slices.Contains(r.mains, path) {
 		if main, _ := p.field(r.main).(string); main != "" && main != "." {
 			r.mains = append(r.mains, path)
 			if found := r.file(filepath.Join(path, main), strings.HasSuffix(main, "/")); found != "" {
@@ -155,12 +167,29 @@ func (r *resolver) file(path string, isFolder bool) string {
 	return r.fileAt(filepath.Join(path, "index"))
 }
 
-func (kind fileKind) fileAt(path string) string {
-	for _, extension := range append([]string{""}, kind.extensions...) {
-		if info, err := jsmodule.Stat(path + extension); err == nil && info.Mode().IsRegular() {
-			return path + extension
+func (r *resolver) fileAt(path string) string {
+	for _, name := range r.names(path) {
+		r.tried = append(r.tried, name)
+		if info, err := jsmodule.Stat(name); err == nil && info.Mode().IsRegular() {
+			return name
 		}
 	}
+	return ""
+}
+
+// names returns the paths that a file can have, with an extension added to it or none.
+func (kind fileKind) names(path string) []string {
+	names := []string{path}
+	for _, extension := range kind.extensions {
+		names = append(names, path+extension)
+	}
+	return names
+}
+
+// lacks is for a package that is not there. It adds what would be looked for first.
+func (r *resolver) lacks(folder, name string) string {
+	r.tried = append(r.tried, filepath.Join(folder, "package.json"))
+	r.tried = append(r.tried, r.names(filepath.Join(folder, name))...)
 	return ""
 }
 
@@ -195,8 +224,9 @@ func (r *resolver) module(name string, isFolder bool) string {
 		}
 	}
 	for _, folder := range folders {
-		if !isFolderAt(folder) {
-			continue // to save looking for each name that the package can have
+		if !isFolderAt(folder) { // to save looking for each name that the package can have
+			r.lacks(filepath.Join(folder, pkg), "."+name[len(pkg):])
+			continue
 		}
 		if path := r.inPackage(filepath.Join(folder, pkg), "."+name[len(pkg):], isFolder); path != "" {
 			return path
@@ -217,9 +247,9 @@ func (r *resolver) inPackage(folder, name string, isFolder bool) string {
 		}
 	}
 	if !isFolderAt(folder) {
-		return "" // even if there is a `/../` in the name
+		return r.lacks(folder, name) // even if there is a `/../` in the name
 	}
-	p := readPackage(folder)
+	p := r.readPackage(folder)
 	if p == nil || p.field("exports") == nil {
 		return r.file(filepath.Join(folder, name), isFolder)
 	}
@@ -264,8 +294,9 @@ type packageJSON struct {
 type jsonObject = orderedMap[string, any]
 
 // readPackage returns the package.json in a folder, or nil.
-func readPackage(folder string) *packageJSON {
+func (r *resolver) readPackage(folder string) *packageJSON {
 	path := filepath.Join(folder, "package.json")
+	r.tried = append(r.tried, path)
 	content, err := jsmodule.FromDisk(path)
 	if err != nil {
 		return nil
@@ -307,7 +338,7 @@ func readJSON(d *json.Decoder) any {
 // nearestPackage returns the package that the stylesheet is in, or nil.
 func (r *resolver) nearestPackage() *packageJSON {
 	for _, folder := range r.folders {
-		if p := readPackage(folder); p != nil {
+		if p := r.readPackage(folder); p != nil {
 			return p
 		}
 	}

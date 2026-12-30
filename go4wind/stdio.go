@@ -300,7 +300,8 @@ type stdioAnswer struct {
 	// Files and Globs are what the stylesheet depends on besides its own text.
 	Files []string    `json:"files"`
 	Globs []stdioGlob `json:"globs"`
-	// Missing has the folders and files that `source(…)` and `@source` name and that are not there yet.
+	// Missing has the folders and files that `source(…)` and `@source` name and that are not there
+	// yet. After a mistake it also has the files that can end that when they come.
 	Missing []string    `json:"missing,omitempty"`
 	Error   *stdioError `json:"error,omitempty"`
 

@@ -101,6 +101,9 @@ func (b *Builder) compile() error {
 	type name struct{ id, base string }
 	imported := map[name]tailwind4.Stylesheet{}
 	b.lost = nil
+	if b.sheet != nil {
+		b.sheet.awaited = nil
+	}
 	b.inGo = b.o.goFiles(options.Base, func(name string) ([]byte, error) {
 		text, err := b.input.read(name)
 		b.uses(name, *b.input[name])
@@ -114,6 +117,7 @@ func (b *Builder) compile() error {
 		sheet, err := b.findStylesheet(id, base)
 		if err != nil {
 			b.missing = true
+			b.sheet.waitFor(err, nil)
 			return sheet, err
 		}
 		if !sheet.IsBuiltIn() {
@@ -140,6 +144,7 @@ func (b *Builder) compile() error {
 			var err error
 			if m, err = b.loadModule(r); err != nil {
 				b.missing = b.missing || len(m.files) == 0 // there is no file to wait for
+				b.sheet.waitFor(err, m.files)
 				return tailwind4.Module{}, err
 			}
 			modules[key] = m
@@ -389,7 +394,7 @@ func (b *Builder) howToImport(err error, id, base string) error {
 		file := strings.TrimSuffix(path.Base(strings.TrimSuffix(id, "/css")), ".css") + ".css"
 		why = fmt.Sprintf("%s. Without Node, put the stylesheet of the package next to this one and write @import %q", notInstalled, "./"+file)
 	}
-	return &tailwind4.Error{Message: e.Message + why, NotFound: true}
+	return &tailwind4.Error{Message: e.Message + why, Err: e.Err, NotFound: true}
 }
 
 // findFile asks the Node build for a file, if it can answer. The path is "" when

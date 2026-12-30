@@ -91,6 +91,12 @@ func FromDisk(path string) ([]byte, error) {
 	return text.Bytes(), nil
 }
 
+// Tried is why there is no file for a name: the files that decide about that, most of
+// which are not there. A build that watches starts again when one of them comes or changes.
+type Tried struct{ Files []string }
+
+func (t *Tried) Error() string { return "tried " + strings.Join(t.Files, ", ") }
+
 // Missing makes the error about a name that Windows does not allow, such as one with a ? or a
 // line break, one about a file that does not exist: there can be none with that name, and
 // Node says so too.

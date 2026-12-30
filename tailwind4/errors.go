@@ -4,14 +4,16 @@ import (
 	"errors"
 	"fmt"
 	"runtime"
+
+	"github.com/gav4you/go4wind/internal/jsmodule"
 )
 
 // Error is a mistake in a stylesheet, worded as Tailwind words it.
 type Error struct {
 	Message string
 	Place   *Place // nil when it is not known
-	// Err is the reason when a file that the stylesheet names can't be used. Place
-	// is that of the name then.
+	// Err is the reason when a file that the stylesheet names can't be used, or can't
+	// be found. Place is that of the name then.
 	Err error
 	// NotFound is set when there is no file for a name in the stylesheet.
 	NotFound bool
@@ -27,7 +29,8 @@ func (e *Error) Unwrap() error { return e.Err }
 // Error starts with the place of the mistake: "app.css:3:5: Missing opening (".
 // If that is in another file, Err says where.
 func (e *Error) Error() string {
-	if e.Place == nil || e.Err != nil {
+	_, isLost := e.Err.(*jsmodule.Tried)
+	if e.Place == nil || e.Err != nil && !isLost {
 		return e.Message
 	}
 	line, column := e.Place.Position()

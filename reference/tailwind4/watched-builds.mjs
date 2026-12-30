@@ -137,12 +137,54 @@ function webpackTool(name, isPostCSS) {
   }
 }
 
+/** esbuild's watch mode. */
+async function esbuildTool() {
+  const esbuild = await import('esbuild')
+  const { withOptions } = await import(pathToFileURL(written('-bun-plugin', 'go4wind-tailwind.mjs')))
+  const options = ({ root }, more) => ({
+    absWorkingDir: root,
+    entryPoints: ['src/main.js'],
+    outdir: 'dist',
+    bundle: true,
+    splitting: true,
+    format: 'esm',
+    chunkNames: '[name]',
+    logLevel: 'silent',
+    ...more,
+    plugins: [withOptions({ command: program }), ...(more.plugins ?? [])],
+  })
+  return {
+    name: `esbuild ${esbuild.version}`,
+    kinds: ['script'],
+    async build(walk) {
+      const { outputFiles } = await esbuild.build(options(walk, { write: false }))
+      return Object.fromEntries(outputFiles.map(({ path: file, text }) => [path.basename(file), text]))
+    },
+    async watch(walk) {
+      const test = {
+        name: 'test',
+        setup(build) {
+          build.onStart(() => walk.starts())
+          build.onEnd(({ errors }) => {
+            if (errors.length) walk.fails(errors.map(({ text }) => text).join('\n'))
+            walk.ends()
+          })
+        },
+      }
+      const context = await esbuild.context(options(walk, { plugins: [test] }))
+      await context.watch()
+      return () => context.dispose()
+    },
+  }
+}
+
 const TOOLS = {
   vite: viteTool,
   webpack: () => webpackTool('webpack'),
   'webpack-postcss': () => webpackTool('webpack', true),
   rspack: () => webpackTool('@rspack/core'),
   'rspack-postcss': () => webpackTool('@rspack/core', true),
+  esbuild: esbuildTool,
 }
 
 // ---- a walk ----
@@ -172,7 +214,7 @@ class Walk extends FrontEnd {
   }
   ends() {
     this.note(`    a build ends${this.error ? `: ${this.error.slice(0, 200)}` : ''}`)
-    this.isBuilding = false
+    Object.assign(this, { isBuilding: false, endedAt: Date.now() })
   }
 
   /** The text of a file. */
@@ -184,9 +226,11 @@ class Walk extends FrontEnd {
   /**
    * webpack and Rspack don't hear of another .gitignore. And like Tailwind's own, the loader and the plugin don't name the
    * folder of the project, because the build can write there. So a new file or folder right in it waits for the next build.
+   * Rspack 2.3.7 has watchpack 2.6.4 in it, which doesn't see what is new in a folder below a named one while a build runs.
    */
   async refresh(name) {
     if (this.tool.isWebpack && (name === '.gitignore' || /^web\/(?!src\/)/.test(name))) await this.saveAgain()
+    if (this.tool.isRspack && (this.isBuilding || Date.now() - this.endedAt < 100)) this.isUnseen = true
   }
 
   saveAgain() {
@@ -226,11 +270,13 @@ class Walk extends FrontEnd {
     for (let why; (why = this.isWrong(want)); await sleep(10)) {
       if (Date.now() - start > LONGEST) throw new Error(`${this.tool.name}: ${why}`)
       // After a mistake, postcss-loader only follows the stylesheet and the file that has it, with every plugin
-      if (this.tool.isPostCSS && !this.isBuilding && this.error && !isHelped && Date.now() - start > 500) {
+      const isDeaf = this.isUnseen || (this.tool.isPostCSS && this.error)
+      if (isDeaf && !this.isBuilding && !isHelped && Date.now() - start > 500) {
         isHelped = true
         await this.saveAgain()
       }
     }
+    this.isUnseen = false
     const time = Date.now() - start
     this.slowest = Math.max(this.slowest, time)
     this.note(`  after ${time} ms: ${want.mistake ? `a mistake: ${want.mistake.slice(0, 200)}` : 'the right files'}`)

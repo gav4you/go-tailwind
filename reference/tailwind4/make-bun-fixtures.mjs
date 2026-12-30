@@ -101,7 +101,8 @@ async function run(plugin, folder, { from = 'src/app.css', loads = [], bundler =
       const [css, map] = contents?.split(/\n\/\*# sourceMappingURL=data:application\/json;base64,(.*) \*\/\n?$/) ?? []
       if (contents === undefined) step.unchanged = true
       else Object.assign(step, { css, map: map && shortMap(map, short), loader })
-      step.files = [...new Set(watchFiles.map(short))].filter((name) => name !== from && !name.startsWith('tailwindcss/')).sort()
+      // Only go4wind names a .gitignore
+      step.files = [...new Set(watchFiles.map(short))].filter((name) => name !== from && !name.startsWith('tailwindcss/') && !name.endsWith('.gitignore')).sort()
       step.warnings.push(...warnings.map(({ text }) => text))
       if (mistake) {
         step.error = shortMessage(mistake.text, folder)
@@ -238,6 +239,10 @@ const EDITS = [
   { name: 'the same without it', files: { 'src/parts/theme.css': '@theme { --color-brand: #345678; }' }, css: '#345678' },
   { name: 'a template of a Go program', files: { 'views/page.templ': '<p class="mt-12">' }, css: '.mt-12' },
   { name: 'a new one', files: { 'views/new/page.templ': '<p class="mt-13">' }, css: '.mt-13' },
+  { name: 'which git leaves out now', files: { '.gitignore': 'new' }, gone: '.mt-13' },
+  { name: 'and no longer', files: { '.gitignore': '' }, css: '.mt-13' },
+  { name: 'an import of a file that is not there', files: { 'src/parts/theme.css': '@import "./late/last.css";\n@theme { --color-brand: #456789; }' }, css: '' },
+  { name: 'when it comes', files: { 'src/parts/late/last.css': '.last { @apply mt-14; }' }, css: '.last' },
 ]
 
 /** Saves these files while esbuild or Bun's development server runs, and returns which edits have come to the CSS. */
@@ -248,7 +253,7 @@ async function watch(go4wind, folder) {
     saveEdit(folder, edit.files ?? {}, 0)
     for (const end = Date.now() + 15000; Date.now() < end; await sleep(20)) {
       const text = await css()
-      if (edit.css ? !text.includes(edit.css) : text) continue
+      if (edit.gone ? !text || text.includes(edit.gone) : edit.css ? !text.includes(edit.css) : text) continue
       found.push(edit.name)
       break
     }

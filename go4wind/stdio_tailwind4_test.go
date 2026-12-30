@@ -373,6 +373,40 @@ func TestStdioTailwind4Missing(t *testing.T) {
 	expect(`@import "tailwindcss" source("./there");`, "")
 }
 
+// TestStdioAwaited: when a name leads to no file, webpack hears which files can end that.
+// esbuild waits for a file that is not there like for any other, but for a folder only in the
+// one that it is in.
+func TestStdioAwaited(t *testing.T) {
+	const css = "@import 'tailwindcss/utilities' source(none);\n"
+	p := newProject(t, map[string]string{"web/plugin.js": "module.exports = require('./values.js')", "web/a.html": "flex"})
+	file, dir := p.path("web/app.css"), realPath(p.dir)
+	b := startStdio(t, Options{})
+	for _, tt := range []struct{ css, want, folder string }{
+		{"@import './late.css';", "web/late.css", ""},
+		{"@import '../parts/late';", "parts/late.css", ""},
+		{"@import 'ui/late.css';", "node_modules/ui/package.json", ""},
+		{"@plugin './late';", "web/late.ts", ""},
+		{"@config './plugin.js';", "web/values.js", ""},
+		{"@source '../views/late';", "views/late", "."},
+		{"@source './**/*.html';", "", "web"},
+	} {
+		req := stdioRequest{CSS: css + tt.css, From: file, Dir: p.dir, Webpack: &webpackRequest{File: file}}
+		got := b.ask(req)
+		if isLate := slices.Contains(got.Missing, filepath.Join(dir, tt.want)); isLate != (tt.want != "") || (got.Error != nil) != (tt.folder == "") {
+			t.Errorf("%s: webpack waits for %q, error %v", tt.css, got.Missing, got.Error)
+		}
+		req.Webpack, req.Bundler = nil, &bundlerRequest{}
+		got = b.ask(req)
+		if tt.folder == "" {
+			if !slices.Contains(got.Files, filepath.Join(dir, tt.want)) || got.Missing != nil {
+				t.Errorf("%s: esbuild waits for %q, and %q is missing", tt.css, got.Files, got.Missing)
+			}
+		} else if !slices.Contains(got.Globs, stdioGlob{filepath.Join(dir, tt.folder), "*"}) {
+			t.Errorf("%s: esbuild looks at %q", tt.css, got.Globs)
+		}
+	}
+}
+
 // TestStdioTailwind4Places: PostCSS counts the places in a file from after its
 // byte order mark.
 func TestStdioTailwind4Places(t *testing.T) {

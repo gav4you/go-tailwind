@@ -41,6 +41,7 @@ type nodeSheet struct {
 
 	rebaseURLs bool
 	loaded     []string // the files that Bun's bundler has, of which some are not in the project
+	awaited    []string // the files that can end a mistake when they come or change
 
 	// findFile asks Vite for a file that the stylesheet names. It returns "" when
 	// that finds none. It is nil for the others.
@@ -49,6 +50,23 @@ type nodeSheet struct {
 	shared  *sharedModules
 	hasLock bool                         // of these, during a build
 	modules map[moduleFile]*loadedModule // those of this stylesheet
+}
+
+// waitFor remembers which files can end a mistake: those that the search for a name
+// depends on, and those that a plugin or a config has not found.
+func (s *nodeSheet) waitFor(err error, files deps) {
+	if s == nil {
+		return
+	}
+	var tried *jsmodule.Tried
+	if errors.As(err, &tried) {
+		s.awaited = append(s.awaited, tried.Files...)
+	}
+	for path, f := range files {
+		if !f.read && !endsInSlash(path) {
+			s.awaited = append(s.awaited, path)
+		}
+	}
 }
 
 func (s *nodeSheet) compile(o tailwind4.Options) (*tailwind4.Compiler, error) {
@@ -284,6 +302,16 @@ func (s *stdio) buildSheet(b *Builder, a *stdioAnswer) (*tailwind4Engine, error)
 	} else if b.noRoot != "" {
 		a.Missing = []string{b.noRoot}
 	}
+	if b.sheet.tool == bundler {
+		// esbuild waits for a file that it is told of like for any other. What `@source` names
+		// can be a folder too, and then it only shows in the one that it is in
+		for _, path := range a.Missing {
+			a.Globs = append(a.Globs, stdioGlob{folderAbove(path), "*"})
+		}
+		a.Files, a.Missing = sorted(append(a.Files, b.sheet.awaited...)), nil
+	} else {
+		a.Missing = sorted(append(a.Missing, b.sheet.awaited...))
+	}
 	if a.Unchanged || err != nil { // then res is that of the last good build
 		return engine, err
 	}
@@ -307,6 +335,15 @@ func (s *stdio) buildSheet(b *Builder, a *stdioAnswer) (*tailwind4Engine, error)
 	}
 	a.CSS, a.Map = res.CSS, res.SourceMap
 	return engine, nil
+}
+
+// folderAbove returns the nearest folder above a path that is there.
+func folderAbove(path string) string {
+	folder := filepath.Dir(path)
+	for !isDir(folder) && folder != filepath.Dir(folder) {
+		folder = filepath.Dir(folder)
+	}
+	return folder
 }
 
 // isFolder is a check that only npm @tailwindcss/vite and bun-plugin-tailwind have:
@@ -335,6 +372,13 @@ func (b *Builder) watchedFiles() (files []string, globs []stdioGlob) {
 			files = append(files, b.scan.RealPath(file))
 		}
 		globs = b.watchedGlobs()
+	}
+	if b.sheet.tool == bundler && b.found != nil {
+		for path, file := range b.found.ignore {
+			if file.isForServer(path) {
+				files = append(files, path)
+			}
+		}
 	}
 	itself := realPath(b.sheet.file)
 	files = slices.DeleteFunc(files, func(file string) bool { return file == itself || file == b.sheet.file })
