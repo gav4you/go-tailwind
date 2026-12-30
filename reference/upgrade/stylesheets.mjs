@@ -12,7 +12,7 @@ import { bundle, here, VERSION } from './tool.mjs'
 
 const checkout = process.argv[2]
 if (!checkout) throw new Error('usage: node stylesheets.mjs <tailwindcss checkout> [count [seed [name]]]')
-const count = Number(process.argv[3] ?? 4000)
+const count = Number(process.argv[3] ?? 2000)
 const src = path.resolve(checkout, 'packages/@tailwindcss-upgrade/src')
 
 const tool = pathToFileURL(await bundle({
