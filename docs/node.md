@@ -2,7 +2,7 @@
 
 [All pages](../README.md#documentation)
 
-A project that is built with Node can use `go4wind` as a package from npm, from version 1.2 on. It doesn't need Go. The package has the plugins for Vite, PostCSS and webpack, the command, and functions for your own programs. All of them hand their work to the program `go4wind`, which npm installs along, for your system only. For a Node front end next to a Go app, the [plugin in one file](front-ends.md#in-a-node-build) does the same without npm.
+A project that is built with Node can use `go4wind` as a package from npm, from version 1.2 on. It doesn't need Go. The package has the plugins for Vite, PostCSS, webpack, Bun and esbuild, the command, and functions for your own programs. All of them hand their work to the program `go4wind`, which npm installs along, for your system only. For a Node front end next to a Go app, the [plugin in one file](front-ends.md#in-a-node-build) does the same without npm.
 
 - **The CSS is the same,** byte for byte, as from `tailwindcss` 3.4.19 and 4.3.5.
 - **Fewer packages.** In a new Vite app, `npm install` gets 23 packages in place of 41, and none of them runs a script while it is installed.
@@ -30,6 +30,7 @@ So `vite.config.js`, your stylesheets, `import plugin from 'tailwindcss/plugin'`
 | `@tailwindcss/vite` | `npm:@go4wind/vite@^4.3.5` |
 | `@tailwindcss/postcss` | `npm:@go4wind/postcss@^4.3.5` |
 | `@tailwindcss/webpack`, `@tailwindcss/turbopack` | `npm:@go4wind/webpack@^4.3.5`, `npm:@go4wind/turbopack@^4.3.5` |
+| `bun-plugin-tailwind` | `npm:@go4wind/bun-plugin-tailwind@^0.1.2` |
 | `@tailwindcss/cli` | `npm:@go4wind/cli@^4.3.5` |
 | `@tailwindcss/node`, `@tailwindcss/oxide` | `npm:@go4wind/node@^4.3.5`, `npm:@go4wind/oxide@^4.3.5` |
 
@@ -55,7 +56,9 @@ A new project needs no stand-ins:
 - **Vite:** `import go4wind from 'go4wind/vite'`, then `plugins: [go4wind()]`.
 - **PostCSS:** `plugins: { 'go4wind/postcss': {} }`.
 - **webpack, Rspack and Turbopack:** `go4wind/webpack` as the last loader.
-- **The command:** `npx go4wind -i src/app.css -o dist/app.css`, with [all of its options](command.md), `check` and `canonicalize` included.
+- **Bun:** `import tailwind from 'go4wind/bun-tailwind'`, then `plugins: [tailwind]`. For its development server, `plugins = ["go4wind/bun-tailwind"]` in `bunfig.toml`.
+- **esbuild:** `import tailwind from 'go4wind/esbuild'`, then `plugins: [tailwind]`.
+- **The command:** `npx go4wind -i src/app.css -o dist/app.css`, with [all of its options](command.md), `check`, `sort` and `canonicalize` included.
 
 The options of the plugins are those of [the plugins in one file](front-ends.md#in-a-node-build). In the stylesheet, `@import 'tailwindcss'` stays: `go4wind` has that built in. Only the PostCSS plugin inside of Vite needs `@import 'go4wind'` for it, because Vite looks for the package first.
 

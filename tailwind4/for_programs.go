@@ -13,27 +13,6 @@ import (
 // numbers as `Features` in the npm package.
 func (c *Compiler) Features() int { return int(c.features) }
 
-// ClassOrder returns for each class name its place in the order that Tailwind recommends,
-// or -1 for one that is not Tailwind's. It is getClassOrder.
-func (c *Compiler) ClassOrder(classes []string) (order []int, err error) {
-	defer catch(&err)
-	position := map[string]int{}
-	for _, r := range c.ds.compileCandidates(classes, true, func(string) {}) {
-		if _, ok := position[r.class]; !ok {
-			position[r.class] = len(position)
-		}
-	}
-	order = make([]int, len(classes))
-	for i, class := range classes {
-		if at, ok := position[class]; ok {
-			order[i] = at
-		} else {
-			order[i] = -1
-		}
-	}
-	return order, nil
-}
-
 // ClassCSS returns the rules for each class name by itself, or "" for one that is not
 // Tailwind's. It is candidatesToCss.
 func (c *Compiler) ClassCSS(classes []string) (css []string, err error) {

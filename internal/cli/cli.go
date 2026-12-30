@@ -10,6 +10,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -20,6 +21,7 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/gav4you/go4wind/go4wind"
 	"github.com/gav4you/go4wind/internal/jsmodule"
@@ -57,6 +59,8 @@ func Main(name string, o go4wind.Options, more ...Command) {
 			}
 		case "canonicalize":
 			run, args = runCanonicalize, args[1:]
+		case "sort":
+			run, args = runSort, args[1:]
 		}
 	}
 	os.Exit(run(o, args, os.Stdout, os.Stderr))
@@ -105,6 +109,7 @@ func runBuild(o go4wind.Options, args []string, stdout, stderr io.Writer) int {
 	postcssPlugin := f.Bool("postcss-plugin", "write the PostCSS plugin that lets a Node build use this command in place of tailwindcss, e.g. with -o go4wind.cjs")
 	vitePlugin := f.Bool("vite-plugin", "write the plugin that does the same for Vite with Tailwind 4, in place of @tailwindcss/vite, e.g. with -o go4wind.js, or go4wind.ts in a project with TypeScript")
 	webpackLoader := f.Bool("webpack-loader", "write the loader that does the same for webpack, Rspack and Turbopack without PostCSS, in place of @tailwindcss/webpack, @tailwindcss/turbopack or @rsbuild/plugin-tailwindcss, e.g. with -o go4wind-loader.cjs")
+	bunPlugin := f.Bool("bun-plugin", "write the plugin that does the same for Bun's bundler, in place of bun-plugin-tailwind, and for esbuild, with Tailwind 4, e.g. with -o go4wind-tailwind.js, or go4wind-tailwind.ts in a project with TypeScript")
 	stdio := f.Bool("stdio", "build what a Node build asks for on standard input: how these plugins run this command")
 	printVersion := f.Bool("version", "print the version of this command and those of Tailwind CSS that it is a port of")
 	// Options of Tailwind's own commands that are not for new projects
@@ -116,7 +121,7 @@ func runBuild(o go4wind.Options, args []string, stdout, stderr io.Writer) int {
 	words, err := f.Parse(args)
 	switch {
 	case err == flag.ErrHelp, len(args) == 0 && isTerminal(stdout), len(args) > 0 && args[0] == "help":
-		fmt.Fprintf(stdout, "Usage: %[1]s [build] -i input.css -o output.css [options]\n       %[1]s check [options] [files]\n       %[1]s init [options]\n       %[1]s canonicalize [options] [class names]\n", command)
+		fmt.Fprintf(stdout, "Usage: %[1]s [build] -i input.css -o output.css [options]\n       %[1]s check [options] [files]\n       %[1]s init [options]\n       %[1]s sort [options] [files]\n       %[1]s canonicalize [options] [class names]\n", command)
 		for _, c := range others {
 			fmt.Fprintf(stdout, "       %s %s [options]\n", command, c.Name)
 		}
@@ -174,18 +179,22 @@ func runBuild(o go4wind.Options, args []string, stdout, stderr io.Writer) int {
 		markError(stderr, err)
 		return status
 	}
-	writesPlugin := *postcssPlugin || *vitePlugin || *webpackLoader
+	writesPlugin := *postcssPlugin || *vitePlugin || *webpackLoader || *bunPlugin
 	switch {
 	case overwrites(*cwd, *input, to.stylesheet):
-		return fail(2, fmt.Errorf("the input CSS and the output are the same file, %s", to.stylesheet))
+		from := to.stylesheet
+		if *input != "-" {
+			from = PathIn(*cwd, *input)
+		}
+		return fail(2, fmt.Errorf("Specified input file %s and output file %s are identical.", from, to.stylesheet))
 	case sourceMap.Value == "-":
 		return fail(2, errors.New("-map needs the name of a file, or nothing for a source map in the stylesheet"))
 	case isStylesheet(sourceMap.Value):
 		return fail(2, fmt.Errorf("-map=%[1]s would write the source map in place of the stylesheet. Write -map=%[1]s.map, or only -map to have it at the end of the output", sourceMap.Value))
 	case watching.Given && (to.stylesheet == "" || *candidates != "" || writesPlugin):
-		return fail(2, errors.New("-watch needs -o and cannot be used with -candidates, -postcss-plugin, -vite-plugin or -webpack-loader"))
+		return fail(2, errors.New("-watch needs -o and cannot be used with -candidates, -postcss-plugin, -vite-plugin, -webpack-loader or -bun-plugin"))
 	case *diff && (to.stylesheet == "" || watching.Given || *stdio || writesPlugin):
-		return fail(2, errors.New("-diff needs -o and cannot be used with -watch, -stdio, -postcss-plugin, -vite-plugin or -webpack-loader"))
+		return fail(2, errors.New("-diff needs -o and cannot be used with -watch, -stdio, -postcss-plugin, -vite-plugin, -webpack-loader or -bun-plugin"))
 	}
 	noBuild := 1
 	if *diff {
@@ -231,9 +240,12 @@ func runBuild(o go4wind.Options, args []string, stdout, stderr io.Writer) int {
 	switch {
 	case *diff:
 		res, err := go4wind.Diff(o, to.stylesheet)
-		report(res.Result, err, o, news)
+		report(res.Result, err, news)
 		if err != nil {
-			return fail(noBuild, err)
+			return fail(noBuild, inputMissing(err, o.Input))
+		}
+		if o.Candidates == nil {
+			fmt.Fprintf(news, "%s: %s\n", command, scanned(res.Result))
 		}
 		for _, p := range res.Problems {
 			fmt.Fprintln(stdout, p)
@@ -261,6 +273,8 @@ func runBuild(o go4wind.Options, args []string, stdout, stderr io.Writer) int {
 		err = save(to.stylesheet, withCommand(go4wind.VitePlugin, to.stylesheet), stdout)
 	case *webpackLoader:
 		err = save(to.stylesheet, withCommand(go4wind.WebpackLoader, to.stylesheet), stdout)
+	case *bunPlugin:
+		err = save(to.stylesheet, withCommand(go4wind.BunPlugin, to.stylesheet), stdout)
 	default:
 		err = build(o, to, stdout, news)
 	}
@@ -290,28 +304,59 @@ func overwrites(cwd, input, output string) bool {
 	return err == nil && missing == nil && to.Mode().IsRegular() && os.SameFile(from, to)
 }
 
-// build builds the stylesheet once and saves it. It prints what it was made of
-// and the warnings to news.
+// build builds the stylesheet once and saves it. It prints the warnings to news, what
+// the stylesheet was made of and how long that took.
 func build(o go4wind.Options, to target, stdout, news io.Writer) error {
+	start := time.Now()
 	head := headroom()
 	res, err := go4wind.Build(o)
 	runtime.KeepAlive(head)
-	report(res, err, o, news)
+	report(res, err, news)
 	if err != nil {
-		return err
+		return inputMissing(err, o.Input)
 	}
 	css, err := to.addSourceMap(res)
 	if err != nil {
 		return err
 	}
+	update := ""
 	if to.stylesheet == "" {
-		return save("", css, stdout)
+		err = save("", css, stdout)
+	} else {
+		_, update, err = outfile.WriteStylesheet(to.stylesheet, css)
 	}
-	_, update, err := outfile.WriteStylesheet(to.stylesheet, css)
 	if update != "" {
 		fmt.Fprintf(news, "%s: %s\n", command, update)
 	}
-	return err
+	if err != nil {
+		return err
+	}
+	about := done(time.Since(start))
+	if o.Candidates == nil {
+		about = scanned(res) + ". " + about
+	}
+	fmt.Fprintf(news, "%s: %s\n", command, about)
+	return nil
+}
+
+// done says how long a build took, in the words of Tailwind's own commands. Other
+// programs wait for these: the tasks of an editor, or a script that starts the server
+// after the first build.
+func done(took time.Duration) string {
+	return fmt.Sprintf("Done in %v", max(took.Round(time.Millisecond), time.Millisecond))
+}
+
+// inputMissing returns the error for an input CSS that is not there as Tailwind's
+// commands word it, and any other err as it is.
+func inputMissing(err error, input string) error {
+	var open *fs.PathError
+	if input == "" || !errors.Is(err, fs.ErrNotExist) || !errors.As(err, &open) {
+		return err
+	}
+	if full, _ := filepath.Abs(input); full != filepath.Clean(open.Path) {
+		return err // another file
+	}
+	return fmt.Errorf("Specified input file %s does not exist.", input)
 }
 
 // headroom has the garbage collector run less often. It does so each time the memory in
@@ -328,9 +373,9 @@ func headroom() []byte {
 	return make([]byte, 32<<20)
 }
 
-// report prints what a stylesheet was made of and the warnings. err is that of
-// the build.
-func report(res go4wind.Result, err error, o go4wind.Options, news io.Writer) {
+// report prints the version of Tailwind CSS that a stylesheet was built with, and the
+// warnings. err is that of the build.
+func report(res go4wind.Result, err error, news io.Writer) {
 	if res.Version != 0 {
 		fmt.Fprintln(news, chosen(res))
 	}
@@ -339,9 +384,6 @@ func report(res go4wind.Result, err error, o go4wind.Options, news io.Writer) {
 	}
 	for _, w := range res.Warnings {
 		fmt.Fprintln(news, warning(w))
-	}
-	if o.Candidates == nil {
-		fmt.Fprintf(news, "%s: %s\n", command, scanned(res))
 	}
 }
 
@@ -390,9 +432,10 @@ func Misused(stderr io.Writer, name string, err error) int {
 	return 2
 }
 
-// PathIn returns a path that starts in the folder dir.
+// PathIn returns a path that starts in the folder dir. As with Tailwind's commands, the
+// folder a in a/../b.css need not be there.
 func PathIn(dir, path string) string {
-	if path == "" || dir == "." {
+	if path == "" || dir == "." && !strings.Contains(path, "..") {
 		return path
 	}
 	return jsmodule.From(dir, path)

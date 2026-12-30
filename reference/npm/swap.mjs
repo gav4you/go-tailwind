@@ -1,8 +1,9 @@
 // Puts the packages of go4wind in the place of Tailwind's in a package.json, the way that
 // docs/node.md says. Nothing else in a project changes.
 const OURS = ['tailwindcss', 'vite', 'postcss', 'webpack', 'turbopack', 'cli', 'node', 'oxide']
-const nameOf = (name) => (name === 'tailwindcss' ? name : name.replace('@tailwindcss/', ''))
-const isOurs = (name) => name === 'tailwindcss' || (name.startsWith('@tailwindcss/') && OURS.includes(nameOf(name)))
+const BUN = 'bun-plugin-tailwind' // which has a version of its own
+const nameOf = (name) => (name === 'tailwindcss' || name === BUN ? name : name.replace('@tailwindcss/', ''))
+const isOurs = (name) => name === 'tailwindcss' || name === BUN || (name.startsWith('@tailwindcss/') && OURS.includes(nameOf(name)))
 
 /**
  * Returns the package.json with go4wind in it. versions are those of the stand-ins, 4 and 3.
@@ -12,7 +13,7 @@ const isOurs = (name) => name === 'tailwindcss' || (name.startsWith('@tailwindcs
 export function swap(about, versions, manager = 'npm') {
   about = structuredClone(about)
   const major = /(^|[^\d.])3(\.|$)/.test((about.dependencies?.tailwindcss ?? about.devDependencies?.tailwindcss ?? '4').replace(/^npm:.*@/, '')) ? 3 : 4
-  const alias = (name) => `npm:@go4wind/${nameOf(name)}@${name === 'tailwindcss' ? versions[major] : versions[4]}`
+  const alias = (name) => `npm:@go4wind/${nameOf(name)}@${name === 'tailwindcss' ? versions[major] : name === BUN ? '0.1.2' : versions[4]}`
   for (const kind of ['dependencies', 'devDependencies']) {
     for (const name of Object.keys(about[kind] ?? {})) if (isOurs(name)) about[kind][name] = alias(name)
   }

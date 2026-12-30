@@ -125,8 +125,8 @@ func (m *maker) main() (*pack, error) {
 	for _, s := range systems {
 		programs = append(programs, field{"@go4wind/" + s.name(), m.version})
 	}
-	p.about = append(always("Tailwind CSS 3 and 4, written in Go, for Vite, Next.js, webpack, PostCSS and the command line"),
-		field{"keywords", []string{"tailwindcss", "tailwind", "css", "vite-plugin", "postcss-plugin", "webpack-loader"}},
+	p.about = append(always("Tailwind CSS 3 and 4, written in Go, for Vite, Next.js, webpack, Bun, esbuild, PostCSS and the command line"),
+		field{"keywords", []string{"tailwindcss", "tailwind", "css", "vite-plugin", "postcss-plugin", "webpack-loader", "bun-plugin", "esbuild-plugin"}},
 		field{"bin", object{{"go4wind", "bin.cjs"}}},
 		field{"main", "index.cjs"},
 		field{"types", "index.d.ts"},
@@ -135,6 +135,9 @@ func (m *maker) main() (*pack, error) {
 			{"./vite", object{{"types", "./vite.d.mts"}, {"default", "./vite.mjs"}}},
 			{"./postcss", types("postcss", "postcss.cjs")},
 			{"./webpack", types("webpack", "webpack.cjs")},
+			// Bun's development server looks for tailwind in the name of a plugin
+			{"./bun-tailwind", object{{"types", "./bun-tailwind.d.mts"}, {"default", "./bun-tailwind.mjs"}}},
+			{"./esbuild", object{{"types", "./bun-tailwind.d.mts"}, {"default", "./bun-tailwind.mjs"}}},
 			{"./index.css", css("index")},
 			{"./theme.css", css("theme")},
 			{"./preflight.css", css("preflight")},
@@ -190,6 +193,7 @@ func split() (service string, plugins map[string]string, err error) {
 	for _, f := range []struct{ name, text, spawns, uses string }{
 		{"vite.mjs", go4wind.VitePlugin, "import { spawn } from 'node:child_process'\n", "import { ask, go4wind } from './service.cjs'\n"},
 		{"postcss.cjs", go4wind.PostCSSPlugin, "const { spawn } = require('child_process')\n", "const { ask, go4wind } = require('./service.cjs')\n"},
+		{"bun-tailwind.mjs", go4wind.BunPlugin, "import { spawn } from 'node:child_process'\n", "import { ask, go4wind } from './service.cjs'\n"},
 		{"webpack.cjs", go4wind.WebpackLoader, "const { spawn } = require('child_process')\n", "const { ask, go4wind } = require('./service.cjs')\n"},
 	} {
 		at := strings.Index(f.text, begin)

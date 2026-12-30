@@ -29,13 +29,20 @@ var PostCSSPlugin string = postCSSPart + programPart
 // VitePlugin is the source of the plugin that does the same for Vite, with
 // Tailwind 4: it takes the place of @tailwindcss/vite. It is an ES module without
 // dependencies, for a file such as go4wind.js, or go4wind.ts next to other TypeScript.
-var VitePlugin string = vitePart + programPart
+var VitePlugin string = vitePart + signalPart + programPart
 
 // WebpackLoader is the source of the loader that does the same for webpack, Rspack
 // and Turbopack, with Tailwind 4 and without PostCSS: it takes the place of
 // @tailwindcss/webpack and @tailwindcss/turbopack. It is a CommonJS module without
 // dependencies, for a file such as go4wind-loader.cjs.
 var WebpackLoader string = webpackPart + programPart
+
+// BunPlugin is the source of the plugin that does the same for Bun's bundler, with
+// Tailwind 4: it takes the place of bun-plugin-tailwind. It works in esbuild too. It is an
+// ES module without dependencies, for a file such as go4wind-tailwind.js, or
+// go4wind-tailwind.ts next to other TypeScript. Bun's development server looks for
+// tailwind in the name.
+var BunPlugin string = bunPart + signalPart + programPart
 
 var (
 	//go:embed postcss.cjs
@@ -44,13 +51,17 @@ var (
 	vitePart string
 	//go:embed webpack.cjs
 	webpackPart string
+	//go:embed bun.js
+	bunPart string
+	//go:embed signal.js
+	signalPart string // what those for Vite and Bun share
 	//go:embed program.js
 	programPart string // what all of them start and talk to
 )
 
 // Stdio builds the stylesheets that a Node build asks for, until in ends. It is
-// what [PostCSSPlugin], [VitePlugin] and [WebpackLoader] start and talk to, over
-// standard input and output: requests and answers are lines of JSON. The requests
+// what [PostCSSPlugin], [VitePlugin], [WebpackLoader] and [BunPlugin] start and talk to,
+// over standard input and output: requests and answers are lines of JSON. The requests
 // say which stylesheet and config to use; the rest is as in o. The stylesheets are
 // what tailwindcss 3 or the npm package for that tool makes in such a build, so
 // o.Pipeline changes nothing.
@@ -238,10 +249,11 @@ type stdioRequest struct {
 	Minify     bool `json:"minify"`
 	RebaseURLs bool `json:"rebaseUrls"`
 
-	// Vite asks for what npm @tailwindcss/vite makes of CSS, with Tailwind 4, and
-	// Webpack for what @tailwindcss/webpack makes of it.
+	// Vite asks for what npm @tailwindcss/vite makes of CSS, with Tailwind 4, Webpack
+	// for what @tailwindcss/webpack makes of it, and Bundler for bun-plugin-tailwind.
 	Vite    *viteRequest    `json:"vite,omitempty"`
 	Webpack *webpackRequest `json:"webpack,omitempty"`
+	Bundler *bundlerRequest `json:"bundler,omitempty"`
 
 	// Call names a function for a program that runs in Node, such as "build", and Args
 	// has its options. See stdio_calls.go.
@@ -263,7 +275,7 @@ type stdioRequest struct {
 
 // canBeForTailwind3 reports whether the version is still to be found out.
 func (req *stdioRequest) canBeForTailwind3() bool {
-	return req.Tree == nil && req.Vite == nil && req.Webpack == nil && req.Call == "" && req.Nesting == ""
+	return req.Tree == nil && req.Vite == nil && req.Webpack == nil && req.Bundler == nil && req.Call == "" && req.Nesting == ""
 }
 
 // viteRequest is what only Vite says about a stylesheet. From is the id that Vite
@@ -279,6 +291,14 @@ type viteRequest struct {
 type webpackRequest struct {
 	File      string `json:"file"`
 	SourceMap bool   `json:"sourceMap"`
+}
+
+// bundlerRequest is the same for Bun's bundler and esbuild. From is the path of the file.
+type bundlerRequest struct {
+	SourceMap bool `json:"sourceMap"`
+	// Loaded are the files that the bundle has, for example those of packages. They have
+	// classes too. Only Bun can tell.
+	Loaded []string `json:"loaded,omitempty"`
 }
 
 // stdioQuestion asks a Node build for a file that a stylesheet names, because the
@@ -499,7 +519,7 @@ func (s *stdio) fill(req stdioRequest, a *stdioAnswer) error {
 		return nest(req, a)
 	case req.Tree != nil:
 		return s.buildTree(req, a)
-	case req.Vite != nil, req.Webpack != nil:
+	case req.Vite != nil, req.Webpack != nil, req.Bundler != nil:
 		return s.buildText(req, a)
 	case !req.Tailwind4:
 		if at, ok := s.tailwind4At(req); ok {

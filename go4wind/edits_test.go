@@ -144,7 +144,7 @@ func FuzzEdits(f *testing.F) {
 		compare func(p *project, version int, tool string, options int) (different func(sheets []string) string)
 	}{
 		{4, "Builder", compareBuilder}, {4, "Watch", compareWatch},
-		{4, "vite", compareStdio}, {4, "webpack", compareStdio}, {4, "postcss", compareStdio},
+		{4, "vite", compareStdio}, {4, "webpack", compareStdio}, {4, "bundler", compareStdio}, {4, "postcss", compareStdio},
 		{3, "Builder", compareBuilder}, {3, "Watch", compareWatch}, {3, "postcss", compareStdio},
 	}
 	f.Fuzz(func(t *testing.T, choices []byte) {
@@ -407,6 +407,11 @@ func compareStdio(p *project, version int, tool string, options int) func(sheets
 					req.Vite = &viteRequest{File: req.From, Environment: "client", SourceMap: options&4 != 0}
 				case "webpack":
 					req.Webpack = &webpackRequest{File: req.From, SourceMap: options&4 != 0}
+				case "bundler":
+					req.Bundler = &bundlerRequest{SourceMap: options&4 != 0}
+					if options&8 != 0 {
+						req.Bundler.Loaded = []string{p.path("src/a.html"), p.path("ignored/e.txt"), p.path("node_modules/own/main.js"), p.path("app.css")}
+					}
 				case "postcss":
 					req.CSS, req.Tree = "", treeOf(t, req.CSS, req.From)
 				}

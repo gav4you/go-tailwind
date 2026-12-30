@@ -139,7 +139,7 @@ func TestMainPackage(t *testing.T) {
 			t.Errorf("it wants %s in version %s", name, version)
 		}
 	}
-	for _, name := range []string{"vite.mjs", "postcss.cjs", "webpack.cjs"} {
+	for _, name := range []string{"vite.mjs", "bun-tailwind.mjs", "postcss.cjs", "webpack.cjs"} {
 		if strings.Contains(files[name], "child_process") {
 			t.Errorf("%s starts the program itself, and not with service.cjs", name)
 		}
@@ -195,7 +195,7 @@ func TestStandIns(t *testing.T) {
 		}
 	}
 	three := names["@go4wind/tailwindcss@"+tailwind.Version]
-	if len(names) != 9 || three == nil || names["@go4wind/vite@"+tailwind4.Version] == nil {
+	if len(names) != 10 || three == nil || names["@go4wind/vite@"+tailwind4.Version] == nil {
 		t.Fatalf("%d packages", len(names))
 	}
 	for module, exports := range tailwind.JSHelpers() {
@@ -249,7 +249,7 @@ func TestRun(t *testing.T) {
 			t.Error(err)
 		}
 	}
-	if len(lines) != 11 || !strings.HasPrefix(lines[1], "go4wind-1.2.0-rc.1.tgz") {
+	if len(lines) != 12 || !strings.HasPrefix(lines[1], "go4wind-1.2.0-rc.1.tgz") {
 		t.Errorf("the order is\n%s", order)
 	}
 	for _, c := range [][3]string{{"v1.2.0", t.TempDir(), "host"}, {"1.2.0", "", "host"}, {"1.2.0", out, "host"}, {"1.2.0", t.TempDir(), "amiga-68k"}} {

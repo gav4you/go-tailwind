@@ -73,7 +73,7 @@ If something goes wrong after the tags:
 
     go run ./tools/npm -version 1.2.0 -o /tmp/npm
 
-makes all 27 packages, with the programs for 17 systems. `/tmp/npm/order.txt` has them in the order in which they have to go up, each with its tag: `go4wind` after its programs, and then the packages that need it. For each line:
+makes all 28 packages, with the programs for 17 systems. `/tmp/npm/order.txt` has them in the order in which they have to go up, each with its tag: `go4wind` after its programs, and then the packages that need it. For each line:
 
     npm publish /tmp/npm/FILE --access public --tag TAG
 

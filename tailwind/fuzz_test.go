@@ -43,6 +43,10 @@ func FuzzReadConfig(f *testing.F) {
 			f.Fatal(err)
 		}
 	}
+	// The full number takes half a minute for a loop that never ends. go test calls that a
+	// crash if its own time is over before.
+	defer func(most int) { maxSteps = most }(maxSteps)
+	maxSteps = 1_000_000
 	f.Fuzz(func(t *testing.T, src string) {
 		_, _ = LoadConfigFile("tailwind.config.js", func(name string) ([]byte, error) {
 			if filepath.Base(name) != "tailwind.config.js" {

@@ -29,4 +29,4 @@ The reason to change is one tool for Go and for Node, fewer packages, and no scr
 ## Open
 
 - **Real projects,** built with both. That is the measure that this question is for. It needs their packages, and it runs their code, so the owner has to agree first.
-- **Is it worth it to be on npm?** Each release needs 27 packages more, and somebody who watches them.
+- **Is it worth it to be on npm?** Each release needs 28 packages more, and somebody who watches them.

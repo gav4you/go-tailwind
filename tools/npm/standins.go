@@ -71,6 +71,8 @@ func (m *maker) standIns() ([]*pack, error) {
 			plugin("postcss", "import tailwindcss = require('go4wind/postcss')\nexport = tailwindcss\n")},
 		loader("webpack", field{"peerDependencies", object{{"@rspack/core", "^1.0.0 || ^2.0.0"}, {"webpack", "^5.0.0"}}}, field{"peerDependenciesMeta", object{{"@rspack/core", optional}, {"webpack", optional}}}),
 		loader("turbopack"),
+		{"bun-plugin-tailwind", "bun-plugin-tailwind", []field{{"exports", object{{".", object{{"types", "./index.d.mts"}, {"default", "./index.mjs"}}}}}},
+			map[string]string{"index.mjs": "=export { default } from 'go4wind/bun-tailwind'\n", "index.d.mts": "=export { default } from 'go4wind/bun-tailwind'\n"}},
 		{"cli", "@tailwindcss/cli", []field{{"bin", object{{"tailwindcss", "dist/index.mjs"}}}, {"exports", object{{"./package.json", "./package.json"}}}},
 			map[string]string{"dist/index.mjs": "cli/index.mjs"}},
 		{"node", "@tailwindcss/node", []field{{"exports", object{
@@ -87,6 +89,9 @@ func (m *maker) standIns() ([]*pack, error) {
 		version, tag, of := tailwind4.Version, "latest", s.of
 		if s.of == "tailwindcss 3" {
 			version, tag, of = version3, "v3", "tailwindcss"
+		}
+		if s.name == "bun-plugin-tailwind" {
+			version = "0.1.2" // of its own, with Tailwind 4.1.14 inside
 		}
 		p := &pack{name: "@go4wind/" + s.name, version: version, tag: tag}
 		p.about = append(always("Stands in for "+s.of+", with go4wind behind it, which is written in Go"), s.about...)

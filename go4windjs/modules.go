@@ -102,10 +102,22 @@ func (e *engine) require(from *module, name string) goja.Value {
 	return e.interop(m.exports())
 }
 
-// jsonDefault makes what a JSON file has its own default export.
+// jsonDefault makes what a JSON file has its own default export, as jiti does. The version of
+// it for Tailwind 4 leaves one alone that the file has. With the one for Tailwind 3 a theme
+// with all of the file contains itself then, and Tailwind stops. A config that stops runs once
+// more, and the default stays there too, as in later versions of Node if the import says
+// with { type: "json" }.
 func (e *engine) jsonDefault(m *module) {
-	if o, ok := m.exports().(*goja.Object); ok {
+	v := m.exports()
+	o, ok := v.(*goja.Object)
+	hasOwn := ok && o.Get("default") != nil
+	e.older = e.older || hasOwn && !e.v4
+	switch {
+	case hasOwn && (e.v4 || e.newer), e.v4 && !v.ToBoolean():
+	case ok:
 		_ = o.DefineDataProperty("default", o, goja.FLAG_NOT_SET, goja.FLAG_NOT_SET, goja.FLAG_NOT_SET)
+	default:
+		panic(e.vm.NewTypeError("a JSON file with neither an object nor a list in it can't be loaded here"))
 	}
 }
 
@@ -467,7 +479,7 @@ func (e *engine) all(from *module, exports, object goja.Value) goja.Value {
 		return exports
 	case isES:
 		if d := o.Get("default"); (d == nil || goja.IsUndefined(d)) && e.isCommonJS(o) {
-			e.noDefault = true
+			e.older = true
 			if e.newer {
 				e.addDefault(o, object.(*goja.Object))
 			}
