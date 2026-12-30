@@ -207,7 +207,7 @@ What people need and Tailwind doesn't give them, and whether go4wind does. Made 
 
 ## Telling you what is wrong
 
-**70.6%.** What somebody finds out about mistakes in the pages without looking at each one. Tailwind has a part of this in its extension for editors and nothing on the command line.
+**70.8%.** What somebody finds out about mistakes in the pages without looking at each one. Tailwind has a part of this in its extension for editors and nothing on the command line.
 
 ### Classes that do not exist: 100%
 
@@ -219,7 +219,7 @@ What people need and Tailwind doesn't give them, and whether go4wind does. Made 
 | Name the classes that version 4 has dropped | No | yes | With the new name | 1 |  | [Q9](../questions/009-which-changes-from-version-3-to-4-can-be.md), [Q32](../questions/032-how-many-of-the-problems-that-go4wind-check-reports.md) |
 | Say that a config from version 3 is not read any more | No | yes | With the line that loads it | 1 |  | [Q121](../questions/121-how-many-projects-with-tailwind-4-still-have-a.md), 7 of 407 projects |
 
-### Classes that have no effect: 88.2%
+### Classes that have no effect: 89.4%
 
 | What people need | Tailwind | go4wind | How | Counts | Work | Source |
 |---|---|---|---|---:|---|---|
@@ -230,6 +230,7 @@ What people need and Tailwind doesn't give them, and whether go4wind does. Made 
 | A rule of your own that switches Tailwind's classes off | No | yes | With the layer it belongs in | 2 |  | [Q109](../questions/109-which-rules-in-a-project-s-own-css-switch-the.md), 38 of 432 projects |
 | Classes for fields that need the forms plugin | No | yes | With the classes that work without it | 2 |  | [Q112](../questions/112-which-classes-do-nothing-because-the-one-that.md), 75 of 949 projects |
 | A long text that truncate does not cut | No | yes | With the element to change | 2 |  | [Q114](../questions/114-which-texts-with-truncate-are-not-cut-when-they.md), 47 of 949 projects |
+| A value that no browser can read, such as w-[500] | No | yes | With the value to write | 2 |  | [discussion 8863](https://github.com/tailwindlabs/tailwindcss/discussions/8863), 1 vote, 37 of 847 projects |
 | A switch for the dark theme that does nothing | No | yes | With the line for the stylesheet | 2 |  | [Q124](../questions/124-in-how-many-projects-does-the-switch-for-the-dark.md), 30 of 949 projects |
 | Something with sticky that never sticks | No | yes | With the element around it to change | 2 |  | [Q125](../questions/125-which-elements-with-sticky-never-stick-and-can.md), 18 of 183 projects |
 | hidden that does not hide next to inline-flex | No | yes | With what to write | 1 |  | [Q110](../questions/110-which-elements-does-hidden-no-longer-hide-with.md), 2 of 422 projects |

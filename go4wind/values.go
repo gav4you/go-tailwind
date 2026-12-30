@@ -212,6 +212,8 @@ func parts(property, value string) (out []string) {
 	return out
 }
 
+const unknownVariable = "unknown"
+
 // resolve puts the values of variables in a value.
 func resolve(value string, variables ...map[string]string) string {
 	for range 50 { // a variable can have others in it, or itself
@@ -230,7 +232,7 @@ func resolve(value string, variables ...map[string]string) string {
 				with = v
 			}
 		}
-		value = value[:i] + cmp.Or(strings.TrimSpace(with), "unknown"+name) + value[i+n+1:]
+		value = value[:i] + cmp.Or(strings.TrimSpace(with), unknownVariable+name) + value[i+n+1:]
 	}
 	return value
 }

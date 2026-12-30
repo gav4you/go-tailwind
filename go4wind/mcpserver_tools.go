@@ -148,8 +148,12 @@ func (s *mcpServer) explainOne(p *editorProject, c *checkedProject, class string
 	system := p.system
 	isExcluded := system.IsExcluded(class)
 	if rule := system.Rule(class); rule != "" && !isExcluded {
-		if c.c != nil && !c.c.Exists(class) { // it is only there for older projects
-			return class + " " + shortened(rule, longestRule) + "\n  " + c.c.message(class, c.c.Judge(class))
+		if c.c != nil && !c.c.Exists(class) { // it is only there for older projects, or no browser can read its value
+			f := c.c.Judge(class)
+			if bad := c.c.badValueOf(class); bad != nil {
+				f = bad.finding()
+			}
+			return class + " " + shortened(rule, longestRule) + "\n  " + c.c.message(class, f)
 		}
 		return class + " " + shortened(rule, longestRule)
 	}
@@ -217,7 +221,7 @@ func (s *mcpServer) together(p *editorProject, c *checkedProject, classes []stri
 	text := `<p class="` + strings.Join(classes, " ") + `">`
 	j := &toLook{
 		doc: &editorDoc{text: lsp.NewText(text, false)}, project: p, o: p.o, name: name, text: text, settings: s.settings.forDocs, root: s.settings.Tailwind.RootFontSize,
-		severities: map[string]string{unknownClass: "ignore", hiddenClass: "ignore", buildError: "ignore"},
+		severities: map[string]string{unknownClass: "ignore", invalidValue: "ignore", hiddenClass: "ignore", buildError: "ignore"},
 	}
 	found, _ := c.look(j, func([]intellisense.Problem) {})
 	for _, one := range found {

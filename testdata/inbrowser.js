@@ -279,7 +279,50 @@ async function pixels(pieces) {
   return pieces.map((_, i) => new Uint32Array(context.getImageData(0, i * height, width, height).data.buffer))
 }
 
+/**
+ * Says which declarations of a class the browser throws away, once variables have their values.
+ * A group has the class and its declarations as they are in the stylesheet, because what a
+ * browser can't read is not in its own rules any more.
+ */
+function lookAtDeclarations() {
+  const isTaken = (property, value) => view.CSS.supports(property, value) && (!/^(transition-property|will-change)$/.test(property) ||
+    value.split(',').every((name) => /^(all|none|auto|contents|scroll-position)$/.test(name.trim()) || view.CSS.supports(name.trim(), 'inherit')))
+  return groups.map(([name, ...declarations]) => {
+    const e = page.createElement('p')
+    e.className = name
+    e.innerHTML = '<i></i><i></i>' // for divide-x and the like
+    page.body.replaceChildren(e)
+    const styles = [e, ...e.children].map((one) => view.getComputedStyle(one))
+    return ['', ...declarations.map((declaration) => {
+      const [, property, value] = /^(.*?):(.*)$/s.exec(declaration), whole = withValues(value, styles)
+      return property[0] === '-' || isTaken(property, whole) ? '' : `${property}: ${whole}`
+    })]
+  })
+}
+
+/** Says which of the values each property takes. The first of an answer is the property. */
+function lookAtProperties() {
+  const names = Object.keys(Object.getOwnPropertyDescriptors(page.body.style)).concat(Object.keys(page.body.style))
+  const all = new Set([...names, ...properties].map((name) => name.replace(/[A-Z]/g, (letter) => '-' + letter.toLowerCase())))
+  return [...all].filter((name) => view.CSS.supports(name, 'inherit')).map((name) => [name, ...groups[0].filter((value) => view.CSS.supports(name, value))])
+}
+
+/** Puts the values of variables in. */
+function withValues(value, styles) {
+  for (let start; (start = value.lastIndexOf('var(')) >= 0;) {
+    let end = start + 3, depth = 0
+    do depth += { '(': 1, ')': -1 }[value[end++]] ?? 0
+    while (depth)
+    const [name, ...fallback] = value.slice(start + 4, end - 1).split(',')
+    const [found = fallback.join()] = styles.map((style) => style.getPropertyValue(name.trim())).filter(Boolean)
+    value = value.slice(0, start) + found + value.slice(end)
+  }
+  return value
+}
+
 function answer() {
+  if (look === 'declarations') return lookAtDeclarations()
+  if (look === 'properties') return lookAtProperties()
   if (look === 'lists') return lookAtLists()
   if (look === 'pixels') return lookAtPixels()
   if (look === 'shadow root') return lookInShadowRoot()

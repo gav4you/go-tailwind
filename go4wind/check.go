@@ -120,6 +120,10 @@ type CheckResult struct {
 // when the theme lacks the colour, when the class is from a plugin that is not
 // loaded, or when only a config has it that Tailwind 4 does not read.
 //
+// A class with a value that no browser can read is reported as well, because Tailwind
+// puts it into the CSS as it is: w-[500], which lacks its unit, or h-[100vh-4rem], which
+// needs a calc(). That is only for values that can be nothing but a mistake.
+//
 // It also says why a class that exists is not in the stylesheet of a build with
 // these options:
 //
@@ -337,6 +341,7 @@ func Check(o Options, co CheckOptions) (res CheckResult, err error) {
 // start makes a new checker ready.
 func (c *checker) start(co CheckOptions) {
 	c.others = &others{missing: c.missing}
+	c.badValues = map[string]*badValue{}
 	c.merger, c.selectors = sync.OnceValue(c.missing.newMerger), map[string][][]compound{}
 	c.forbid, c.allow = c.rules(co.Forbid), c.rules(co.Ignore)
 	c.startAnew()
@@ -427,7 +432,7 @@ func (b *Builder) checker3(co CheckOptions) (c *checker, files []string, err err
 	own.add(classfind.Styles{Classes: append(slices.Clone(b.cfg.Safelist), b.cfg.Blocklist...)})
 	engine := tailwind.NewBuilder(b.cfg, "@tailwind components; @tailwind utilities;", tailwind.Options{})
 	c = &checker{
-		Checker: classcheck.Tailwind3(b.cfg, own.has), strict: co.Strict, separator: b.cfg.Separator, build: engine.Build, plugins: b.cfgPath,
+		Checker: classcheck.Tailwind3(b.cfg, own.has), strict: co.Strict, separator: b.cfg.Separator, build: engine.Build, buildOnly: engine.Build, plugins: b.cfgPath,
 		missing: b.newMissing(3, own, scanned, b.input, b.config), sheet: sheet,
 	}
 	c.missing.content = b.cfg.Content
@@ -508,7 +513,7 @@ func (b *Builder) checker4(co CheckOptions) (c *checker, files []string, err err
 	}
 	own.names["not-prose"] = true // the typography plugin looks for it without the prefix
 	c = &checker{
-		Checker: classcheck.Tailwind4(compiled, own.has), strict: co.Strict, separator: ":", build: compiled.Build, plugins: b.o.Input,
+		Checker: classcheck.Tailwind4(compiled, own.has), strict: co.Strict, separator: ":", build: compiled.Build, buildOnly: compiled.BuildOnly, plugins: b.o.Input,
 		missing: b.newMissing(4, own, scanned, b.input),
 	}
 	c.missing.sources, _ = b.inGo.sources(scanner.Sources(compiled, b.o.Dir))
@@ -551,8 +556,9 @@ type checker struct {
 	find      func(name, src string) []classfind.List // as an editor finds the lists, or nil
 	strict    bool
 	separator string
-	build     func(classes []string) (string, error) // their CSS
-	plugins   string                                 // the file that says which plugins there are, or ""
+	build     func(classes []string) (string, error) // their CSS, and perhaps that of others
+	buildOnly func(classes []string) (string, error)
+	plugins   string // the file that says which plugins there are, or ""
 	missing   *missing
 	others    *others
 	unlayered *unlayered // with Tailwind 4
@@ -572,8 +578,10 @@ type checker struct {
 	styles    []style // of the whole project, once a rule needs them
 	trees     map[string][]*tailwind4.TreeNode
 	selectors map[string][][]compound
-	sources   map[string]string // the files that pages have a problem in
-	sheet     string            // the stylesheet without the classes of the pages
+	sources   map[string]string    // the files that pages have a problem in
+	sheet     string               // the stylesheet without the classes of the pages
+	badValues map[string]*badValue // by class, or nil where only the names count
+	variables map[string]string    // of the project's stylesheet, once setBy needs them
 
 	forbid, allow []rule
 
@@ -680,6 +688,7 @@ const (
 	isForbidden
 	isMissing // from the stylesheet
 	isForReact
+	isIgnoredByBrowsers
 )
 
 // check returns the problems in a file and how many classes it has.
@@ -737,6 +746,12 @@ func (c *checker) look(d *doc) (all []atPlace, classes int) {
 		for i := 0; i < len(l.Words); i++ {
 			w := l.Words[i]
 			if c.Exists(w.Text) {
+				continue
+			}
+			if m := c.badValueOf(w.Text); m != nil {
+				if !m.isRight(src) {
+					all = append(all, atPlace{pos: w.Pos, Problem: Problem{Class: w.Text, Message: c.message(w.Text, m.finding()), Suggestions: m.meant}, kind: isIgnoredByBrowsers})
+				}
 				continue
 			}
 			class, f, ok := c.spaced(src, l.Words[i:])

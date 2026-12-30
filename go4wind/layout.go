@@ -112,19 +112,26 @@ func (c *checker) layout(names map[string]bool, about topic) (*layout, error) {
 
 // readWhole is read for a stylesheet that several rules need.
 func (l *layout) readWhole(c *checker, css string) error {
+	nodes, err := c.tree(css)
+	if err == nil {
+		l.readNodes(nodes, at{to: math.Inf(1), depth: 1})
+	}
+	return err
+}
+
+// tree is nodesOf for a stylesheet that several rules need.
+func (c *checker) tree(css string) (nodes []*tailwind4.TreeNode, err error) {
 	nodes, ok := c.trees[css]
 	if !ok {
-		var err error
 		if nodes, err = nodesOf(css); err != nil {
-			return err
+			return nil, err
 		}
 		if c.trees == nil {
 			c.trees = map[string][]*tailwind4.TreeNode{}
 		}
 		c.trees[css] = nodes
 	}
-	l.readNodes(nodes, at{to: math.Inf(1), depth: 1})
-	return nil
+	return nodes, nil
 }
 
 // addAll adds what there is to know about the layout in the whole project: the rules for
@@ -132,9 +139,7 @@ func (l *layout) readWhole(c *checker, css string) error {
 // loads.
 func (l *layout) addAll(c *checker) error {
 	if c.missing.build() {
-		if err := l.readWhole(c, c.missing.sheet); err != nil {
-			return err
-		}
+		_ = l.readWhole(c, c.missing.sheet) // when it can't be read, it is as if there was none
 	}
 	if c.styles == nil {
 		if err := c.readStyles(); err != nil {
@@ -204,16 +209,7 @@ func (in at) with(s setting) setting {
 }
 
 // nodesOf returns the rules of a finished stylesheet.
-func nodesOf(css string) ([]*tailwind4.TreeNode, error) {
-	sheet, err := tailwind4.Compile("@theme{}"+css, tailwind4.Options{}) // without a theme it has no tree
-	if err != nil {
-		return nil, err
-	}
-	if _, err := sheet.Build(nil); err != nil {
-		return nil, err
-	}
-	return sheet.Tree().Nodes, nil
-}
+func nodesOf(css string) ([]*tailwind4.TreeNode, error) { return tailwind4.ParseNodes(css) }
 
 func (l *layout) read(css string, in at) error {
 	nodes, err := nodesOf(css)
