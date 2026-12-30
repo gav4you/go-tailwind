@@ -415,7 +415,7 @@ func (b *Builder) stylesheet() (compile func(tailwind4.Options) (*tailwind4.Comp
 		if css, err = b.o.readInput(b.input.read); err != nil {
 			return nil, options, err
 		}
-		options.From = b.o.inputName()
+		b.css, options.From = css, b.o.inputName()
 		if b.o.isForBundler() {
 			options.RebaseURLs, options.NoPropertyFallback = true, strings.HasSuffix(options.From, ".module.css")
 		}

@@ -8,7 +8,7 @@ One `go4wind` builds for both. It works out which version a project uses, and sa
 
     $ go4wind -i input.css -o static/app.css
     go4wind: Tailwind 4, because input.css has @import "tailwindcss"
-    go4wind: 12 files, 345 candidates
+    go4wind: 12 files, 345 candidates. Done in 24ms
 
 The input CSS tells it, or a stylesheet that it imports. The first of these that is there counts:
 
@@ -18,6 +18,7 @@ The input CSS tells it, or a stylesheet that it imports. The first of these that
 | `@tailwind base`, or `@import "tailwindcss/base"` | 3 |
 | Something else that only Tailwind 4 has, such as `@theme`, `@utility` or `@import "tailwindcss/utilities" layer(utilities)` | 4 |
 | `@layer base`, `@layer components` or `@layer utilities`, but nothing that loads Tailwind: Tailwind 3 stops there | 4 |
+| None of these, but the project's `package.json` asks for `tailwindcss` 4 (from version 1.2 on) | 4 |
 | None of these | 3 |
 
 Without an input CSS it is 3 if there is a [config](#config-for-tailwind-3), or a `package.json` that asks for `tailwindcss` 3, or if you use an option that is only for Tailwind 3, such as `-content`, or the pipeline `postcss` or `next`. Otherwise it is 4.

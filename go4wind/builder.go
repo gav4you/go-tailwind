@@ -44,7 +44,7 @@ type Builder struct {
 	cfgPath string           // the config file, or "" when there is none
 	cfgErr  error
 	input   deps   // the files css comes from, with those it imports
-	css     string // only for Tailwind 3
+	css     string // "" for Tailwind 4 in a Node build
 	cssErr  error
 	find    finder // nil without a config
 	found   *found
@@ -457,7 +457,7 @@ func (b *Builder) build(content []entry) error {
 		b.warnings = slices.Clone(b.cfg.Warnings)
 	}
 	b.warnings = append(append(b.warnings, b.withoutEffect()...), b.otherVersion()...)
-	if b.version == 3 && b.o.hasInput() && strings.TrimSpace(b.css) == "" {
+	if b.sheet == nil && b.o.hasInput() && strings.TrimSpace(b.css) == "" {
 		b.warnings = append(b.warnings, b.o.inputName()+` is empty, so the stylesheet is too. For Tailwind 4, write @import "tailwindcss"; in it`)
 	}
 	var libs []string

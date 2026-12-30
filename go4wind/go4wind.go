@@ -111,12 +111,12 @@ type Options struct {
 	//
 	//   - Input, or a stylesheet that it imports, tells it. With
 	//     `@import "tailwindcss"` it is for 4, else with `@tailwind base` for 3,
-	//     else with a rule that only Tailwind 4 has, such as @theme, for 4, and
-	//     without any of these for 3.
-	//   - Without an Input it is 3 if there is a config in Dir or in a folder
-	//     that Frontend names, or a package.json there that asks for
-	//     tailwindcss 3, or if there are options that are only for 3, or a
-	//     Pipeline other than CLI. Otherwise it is 4.
+	//     else with a rule that only Tailwind 4 has, such as @theme, for 4.
+	//     Without any of these it is for 3, unless a package.json in Dir or in a
+	//     folder that Frontend names asks only for tailwindcss 4.
+	//   - Without an Input it is 3 if there is a config in one of these folders,
+	//     or a package.json that asks for tailwindcss 3, or if there are options
+	//     that are only for 3, or a Pipeline other than CLI. Otherwise it is 4.
 	//
 	// Tailwind 4 has its config in Input, which can name a config file with
 	// @config and plugins with @plugin. It scans all files in Dir that git does

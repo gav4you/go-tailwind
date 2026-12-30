@@ -154,20 +154,20 @@ How much of what Tailwind has go4wind has too. [How the scores are made](README.
 
 ## Tests
 
-**71.5%.** How much of the code and of the behavior the tests watch.
+**94.1%.** How much of the code and of the behavior the tests watch.
 
 | Section | Score | Counted | What is missing | Work |
 |---|---:|---|---|---|
 | go4wind's own code | 94.8% | 63,927 of 67,432 statements that run in the tests | Most of it is in the small tools and the examples. The two engines have 97.8 and 94.5% | medium |
 | Code of the add-on go4windjs | 92.1% | 5,511 of 5,982 statements that run in the tests | 471, spread over all of it. Most stand in for parts of Node, PostCSS and `Intl` that no plugin in the tests asks for, or write rare configs with `migrate` | medium |
 | Tailwind's tests of stylesheets | 96% | 1,517 of 1,579 tests | 62, mostly about the order of class names and the inside of the compiler | small |
-| Tailwind's tests of whole builds | 55.7% | 106 of 190 tests | Those for the command and for PostCSS have not been tried | medium |
+| Tailwind's tests of whole builds | 99.5% | 206 of 207 tests, with those that a loop makes | In one a plugin writes a line with `console.log()`, which only go4windjs shows | small |
 | Planted mistakes | 98% | 51 of 52 small mistakes in the two engines and the minifier that a test notices | One in the estimate of how much memory a plugin takes | small |
 
 - **go4wind's own code** is at 100% when: every statement runs in a test. Measured on 2026-12-28. How: `go test -coverpkg=./... -coverprofile=c.out ./...`, then `go run ./scorecard cover c.out`.
 - **Code of the add-on go4windjs** is at 100% when: every statement runs in a test. Measured on 2026-12-28. How: The same in `go4windjs`, which has modules of its own to download, see [how](README.md#measure-it-again).
 - **Tailwind's tests of stylesheets** is at 100% when: each runs here as well. Measured on 2026-12-28. How: `node count-tests.mjs` for version 4, 983 of 1,034. For version 3, 534 of 545, the names in `testdata/tailwind3/tests.json.gz` against the tests in its repository.
-- **Tailwind's tests of whole builds** is at 100% when: each passes with go4wind in place of its package. Measured on 2026-12-28. How: Those for Vite, webpack and Turbopack pass, see [NOTES.md](../../NOTES.md).
+- **Tailwind's tests of whole builds** is at 100% when: each passes with go4wind in place of Tailwind's package. Measured on 2026-12-29. How: `reference/tailwind4/whole-builds.mjs`. It changes what ten of them expect, where go4wind differs [on purpose](../../NOTES.md#tailwinds-tests-of-whole-builds).
 - **Planted mistakes** is at 100% when: every one that changes something is noticed. Measured on 2026-12-28. How: `research/mutate` with 60 changes and the seed 20261228. Seven did not compile, and one changes nothing.
 
 ## Getting and using it

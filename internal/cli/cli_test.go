@@ -101,14 +101,14 @@ func TestOlderStylesheet(t *testing.T) {
 		if err := os.WriteFile("app.css", []byte(old), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		want := "\ngo4wind: app.css was from Tailwind 4.1.18, and now it is from " + tailwind4.Version + ". So lines that you didn't touch can be different\n"
+		want := "\ngo4wind: app.css was from Tailwind 4.1.18, and now it is from " + tailwind4.Version + ". So lines that you didn't touch can be different\ngo4wind: Done in "
 		if strings.Contains(options, "3") {
 			want = strings.Replace(want, tailwind4.Version, tailwind.Version, 1)
 		}
 		for i := range 2 {
 			var out, errs bytes.Buffer
 			status := runBuild(go4wind.Options{}, append([]string{"-candidates", "classes.txt"}, strings.Fields(options)...), &out, &errs)
-			if stderr, says := errs.String(), i == 0 && !strings.Contains(options, "silent") && options != ""; status != 0 || strings.HasSuffix(stderr, want) != says || strings.Contains(stderr, "4.1.18") != says {
+			if stderr, says := errs.String(), i == 0 && !strings.Contains(options, "silent") && options != ""; status != 0 || strings.Contains(stderr, want) != says || strings.Contains(stderr, "4.1.18") != says {
 				t.Errorf("%q, build %d: status %d, stderr\n%s\nshould it say %q: %v", options, i+1, status, stderr, want, says)
 			}
 		}
