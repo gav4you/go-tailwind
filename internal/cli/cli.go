@@ -470,14 +470,18 @@ func readLines(name string) ([]string, error) {
 // version is the version of a released program, which tools/programs sets.
 var version string
 
-// versions says what this program is. Without version, it asks Go, which knows
-// the version that go install was asked for, or the commit.
+// versions says what this program is.
 func versions() string {
-	own := version
-	if info, ok := debug.ReadBuildInfo(); ok && own == "" {
-		own = info.Main.Version
+	return fmt.Sprintf("%s %s, a port of Tailwind CSS %s and %s", command, ownVersion(), tailwind.Version, tailwind4.Version)
+}
+
+// ownVersion returns the version of this program. Without version, it asks Go, which
+// knows the version that go install was asked for, or the commit.
+func ownVersion() string {
+	if info, ok := debug.ReadBuildInfo(); ok && version == "" {
+		return info.Main.Version
 	}
-	return fmt.Sprintf("%s %s, a port of Tailwind CSS %s and %s", command, own, tailwind.Version, tailwind4.Version)
+	return version
 }
 
 // save writes text to the file at path, or to standard output without one.
