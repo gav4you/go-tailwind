@@ -108,7 +108,7 @@ func (m *maker) standIns() ([]*pack, error) {
 			}
 			p.files = append(p.files, file{name, []byte(text), strings.HasPrefix(text, "#!")})
 		}
-		p.add("README.md", fmt.Sprintf(standInReadme, of, of, p.name, version, strings.TrimPrefix(site, "https://")))
+		p.add("README.md", fmt.Sprintf(standInReadme, of, of, p.name, version, of, strings.TrimPrefix(site, "https://")))
 		p.add("LICENSE", m.read("LICENSE"))
 		p.add("NOTICE", m.read("NOTICE"))
 		packs = append(packs, p)
@@ -116,7 +116,7 @@ func (m *maker) standIns() ([]*pack, error) {
 	return packs, nil
 }
 
-const standInReadme = "This package stands in for `%s`: it has the same files, and hands everything over to go4wind, which is Tailwind CSS written in Go. In `package.json`:\n\n    \"%s\": \"npm:%s@^%s\"\n\nMore about it: https://%s\n"
+const standInReadme = "This package stands in for `%s`: it has the same files, and hands everything over to go4wind, which is Tailwind CSS written in Go. In `package.json`:\n\n    \"%s\": \"npm:%s@^%s\"\n\nWith npm, run `npm uninstall %s` before that, because npm keeps Tailwind's own if it is there and has the same version.\n\nMore about it: https://%s\n"
 
 // typed is a file that has other types for `import`, because TypeScript wants to know which kind
 // of module they are of.

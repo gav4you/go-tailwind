@@ -200,8 +200,8 @@ func TestStandIns(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(project, "package.json"), []byte(`{"dependencies": {"`+m[1]+`": "*"}}`), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		if s := setup.FindStandIns(project, version); len(s.Changes) != 1 || s.Changes[0].New != strings.TrimSpace(m[0]) {
-			t.Errorf("%s: init says %q", m[0], s.Changes)
+		if s := setup.FindStandIns(project, version); len(s.Files[0].Changes) != 1 || s.Files[0].Changes[0].New != strings.TrimSpace(m[0]) {
+			t.Errorf("%s: init says %q", m[0], s.Files)
 		}
 		names[p.name+"@"+p.version] = files
 		if a.Dependencies["go4wind"] != "^1.2.0" {

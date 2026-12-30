@@ -21,7 +21,14 @@ Nothing but `package.json` changes. There are packages that stand in for Tailwin
    }
 ```
 
-So `vite.config.js`, your stylesheets, `import plugin from 'tailwindcss/plugin'` and the types in `tailwind.config.ts` go on to work, and so do other packages that look for Tailwind, such as its extension for editors, its plugin for Prettier, and linters. To go back, write the old lines again. `npx go4wind init` names the lines for your project.
+So `vite.config.js`, your stylesheets, `import plugin from 'tailwindcss/plugin'` and the types in `tailwind.config.ts` go on to work, and so do other packages that look for Tailwind, such as its extension for editors, its plugin for Prettier, and linters.
+
+**With npm, take Tailwind's packages out first.** npm doesn't look at the name behind `npm:`, so it keeps a package that is there already and has the right version, and says nothing about it. These two commands change `package.json` too:
+
+    npm uninstall tailwindcss @tailwindcss/vite
+    npm install --save-dev tailwindcss@npm:@go4wind/tailwindcss@4 @tailwindcss/vite@npm:@go4wind/vite@4
+
+In a project of several packages, take them out of all of them at once, with `-w` and the folder of each, and put them in again at once. `npm ls tailwindcss` shows which one is there. pnpm, Yarn and Bun take the new lines with a normal install. To go back, do the same with Tailwind's packages. `npx go4wind init` names the lines and the commands for your project, and says if npm has kept a package of Tailwind.
 
 | Tailwind's | with `go4wind` |
 |---|---|
@@ -45,7 +52,7 @@ A stand-in has the version of Tailwind that it matches.
       "@tailwindcss/oxide": "npm:@go4wind/oxide@^4.3.5"
     }
 
-Yarn and Bun have the same under the name `resolutions`, and pnpm under `overrides` in `pnpm-workspace.yaml`.
+npm only heeds this for what it installs anew. So take the other package out with `npm uninstall`, and put it in again. Yarn and Bun have the same under the name `resolutions`, and pnpm under `overrides` in `pnpm-workspace.yaml`.
 
 ## Under its own name
 
