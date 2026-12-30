@@ -71,3 +71,41 @@ func TestTreeHelpers(t *testing.T) {
 		}
 	}
 }
+
+// TestCrash: a panic on one of the goroutines goes on where the work was given out, and there it
+// can be caught.
+func TestCrash(t *testing.T) {
+	defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(4))
+	crashed := func(work func()) (why any) {
+		defer func() { why = recover() }()
+		work()
+		return nil
+	}
+	const n = 100
+	for bad := range n {
+		var visits atomic.Int32
+		visit := func(i int) {
+			visits.Add(1)
+			if time.Sleep(10 * time.Microsecond); i == bad {
+				panic("oh")
+			}
+		}
+		if got := crashed(func() { Each(n, visit) }); got != "oh" || visits.Load() != n {
+			t.Errorf("Each at %d: %v after %d visits", bad, got, visits.Load())
+		}
+		visits.Store(0)
+		tree := func(i int) (below []int) {
+			if i == -1 {
+				for i := range n {
+					below = append(below, i)
+				}
+				return below
+			}
+			visit(i)
+			return nil
+		}
+		if got := crashed(func() { Tree(-1, tree) }); got != "oh" || visits.Load() != n {
+			t.Errorf("Tree at %d: %v after %d visits", bad, got, visits.Load())
+		}
+	}
+}

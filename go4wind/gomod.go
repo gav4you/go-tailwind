@@ -22,6 +22,7 @@ import (
 
 	"github.com/gav4you/go4wind/internal/goenv"
 	"github.com/gav4you/go4wind/internal/jsmodule"
+	"github.com/gav4you/go4wind/internal/workers"
 )
 
 // goApp is an app whose go.mod says where its packages are.
@@ -132,7 +133,7 @@ func (a *goApp) packages(files []string) map[string]*goPackage {
 		return within(a.dir, f) && (!isTemplate(f) || listed[dir] && isSource(name))
 	})
 	imports := make([][]string, len(files))
-	parallel(len(files), func(i int) { imports[i] = importsOf(files[i]) })
+	workers.Each(len(files), func(i int) { imports[i] = importsOf(files[i]) })
 	todo = append(todo, slices.Concat(imports...)...)
 
 	for len(todo) > 0 {
@@ -289,7 +290,7 @@ func (a *goApp) list() []*goPackage {
 		}
 	}
 	visit(a.dir)
-	parallel(len(pkgs), func(i int) {
+	workers.Each(len(pkgs), func(i int) {
 		if !pkgs[i].read() {
 			pkgs[i] = nil
 		}
@@ -367,7 +368,7 @@ func (p *goPackage) read() (hasGo bool) {
 	}
 	names := slices.DeleteFunc(slices.Clone(p.sources), func(name string) bool { return !isImporter(name) })
 	heads := make([]goHead, len(names))
-	parallel(len(names), func(i int) { heads[i] = readHead(filepath.Join(p.Dir, names[i])) })
+	workers.Each(len(names), func(i int) { heads[i] = readHead(filepath.Join(p.Dir, names[i])) })
 	seen := map[string]bool{}
 	for i, h := range heads {
 		if isTemplate(names[i]) {
