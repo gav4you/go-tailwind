@@ -129,22 +129,29 @@ module.exports = { theme: { colors: { other: 'red' } } }
 	addFiles(t, dir, "\n-- b.html --\n<p class=\"bg-main\">\n-- c.html --\n<p class=\"hover:bg-main/50\">")
 	asks(find, `{"query": "background: #445566"}`, "bg-main\n\nbg-main { background-color: #445566; }\n  the same: bg-brand")
 
-	const mistake = "app.css:3:15: Cannot apply unknown utility class `flexx`. Did you mean `flex`?"
+	const wrong, flexx = "@theme { color: red }", `a.html:1:11: unknown class "flexx"; did you mean "flex"?`
+	const mistake = "app.css:3:10: `@theme` blocks must only contain custom properties or `@keyframes`.\n\n  @theme {\n>   color: red;\n  }"
 	addFiles(t, dir, "\n-- a.html --\n<p class=\"flexx p-4 px-2\">")
-	asks("check_files", `{"files": ["a.html"]}`, `a.html:1:11: unknown class "flexx"; did you mean "flex"?`)
-	addFiles(t, dir, "\n-- app.css --\n"+sheet+".btn { @apply flexx; }")
+	asks("check_files", `{"files": ["a.html"]}`, flexx)
+	addFiles(t, dir, "\n-- app.css --\n"+sheet+wrong)
 	if err := os.Remove(filepath.Join(dir, "tailwind.config.js")); err != nil { // which the check has looked at
 		t.Fatal(err)
 	}
 	asks(explain, class, "There is a mistake in the project now, so this is from before it: "+mistake+"\n\nbg-brand { background-color: #445566; }")
 	asks("check_files", `{}`, mistake+"\nThe class names can only be checked once that is corrected.")
 	asks("check_files", `{"files": ["a.html", "b.html"]}`, mistake+"\nThe class names in a.html, b.html can only be checked once that is corrected.")
+
+	// A mistake in one rule changes nothing for what else is in the stylesheet
+	const inRule = "app.css:3:15: Cannot apply unknown utility class `flexx`. Did you mean `flex`?"
 	addFiles(t, dir, "\n-- app.css --\n"+sheet+".btn { @apply flexx; }\n.box { @apply mt-2 mb-2 p-4 px-2; }")
-	asks("check_files", `{"files": ["app.css"]}`, mistake)
+	asks(explain, `{"classes": ["bg-brand", "btn"]}`, "There is a mistake in the project now: "+inRule+"\n\nbg-brand { background-color: #112233; }\nbtn { @apply flexx; }\n  It is a class of the project, with rules in app.css")
+	asks("check_files", `{}`, inRule+"\n"+flexx)
+	asks("check_files", `{"files": ["a.html", "b.html"]}`, flexx+"\n"+inRule)
+	asks("check_files", `{"files": ["app.css"]}`, "app.css:3:15: can't apply the unknown class \"flexx\"; did you mean \"flex\"?\n\nThese are no mistakes, but there is a shorter form:\napp.css:4:15: \"mt-2 mb-2\" can be written as \"my-2\"")
 
 	addFiles(t, dir, "\n-- app.css --\n"+sheet+".btn { @apply flex; }\n-- a.html --\n<p class=\"flexx bg-main btn\">")
 	asks(explain, `{"classes": ["bg-brand", "btn"]}`, "bg-brand { background-color: #112233; }\nbtn { display: flex; }\n  It is a class of the project, with rules in app.css")
-	asks("check_files", `{"files": ["a.html", "b.html"]}`, `a.html:1:11: unknown class "flexx"; did you mean "flex"?`)
+	asks("check_files", `{"files": ["a.html", "b.html"]}`, flexx)
 
 	if err := os.Remove(filepath.Join(dir, "app.css")); err != nil {
 		t.Fatal(err)
@@ -196,7 +203,7 @@ module.exports = { theme: { colors: { other: 'red' } } }
 	}
 
 	// Another project that had a mistake when somebody asked about it
-	dir = writeProject(t, "\n-- app.css --\n@import \"tailwindcss\";\n-- docs/app.css --\n"+sheet+".btn { @apply flexx; }").Dir
+	dir = writeProject(t, "\n-- app.css --\n@import \"tailwindcss\";\n-- docs/app.css --\n"+sheet+wrong).Dir
 	s = newMCPServer(Options{Dir: dir}, CheckOptions{})
 	asks(explain, `{"classes": ["flex"], "file": "docs/app.css"}`, "error: go4wind can't load docs/app.css: docs/"+mistake)
 	addFiles(t, dir, "\n-- docs/app.css --\n"+sheet)

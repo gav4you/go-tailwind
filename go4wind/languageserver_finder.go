@@ -17,6 +17,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/gav4you/go4wind/internal/classcheck"
 	"github.com/gav4you/go4wind/internal/classfind"
 	"github.com/gav4you/go4wind/internal/filekind"
 	"github.com/gav4you/go4wind/internal/intellisense"
@@ -69,12 +70,13 @@ type toLook struct {
 	unsaved map[string]string
 }
 
-// lookInside finds the problems that show in the document alone.
-func (j *toLook) lookInside(parsed *intellisense.Document) {
-	if j.project.system == nil {
+// lookInside finds the problems that show in the document alone, by what a system has.
+func (j *toLook) lookInside(parsed *intellisense.Document, system *intellisense.System) {
+	j.sure, j.inGo = nil, nil
+	if system == nil {
 		return
 	}
-	for _, p := range j.project.system.Problems(parsed, j.doc.folder()) {
+	for _, p := range system.Problems(parsed, j.doc.folder()) {
 		if canBeInGo(p, j.text) {
 			j.inGo = append(j.inGo, p)
 		} else {
@@ -283,13 +285,15 @@ func (f *problemFinder) look(j *toLook) {
 
 // checkedProject is what it takes to look for problems in the documents of a project.
 type checkedProject struct {
-	o      Options
-	isOwn  bool // see editorProject
-	b      *Builder
-	c      *checker
-	files  []string // that a check of the whole project looks at
-	err    error    // why it doesn't build. b and c are of the last time that it did
-	loaded time.Time
+	o     Options
+	isOwn bool // see editorProject
+	b     *Builder
+	c     *checker
+	files []string // that a check of the whole project looks at
+	err   error    // why it doesn't build
+	// isBefore says that c is from before err, or nil, see editorProject
+	isBefore bool
+	loaded   time.Time
 
 	shorten *shortener               // for Tailwind 4, once it is needed
 	names   *tailwind4.Canonicalizer // that it has, which takes long to get to know all names
@@ -305,7 +309,7 @@ type checkedProject struct {
 func (p *checkedProject) load(co CheckOptions, from *Builder) {
 	p.asked, p.loaded = time.Time{}, time.Now()
 	b, names := p.b, p.names
-	if b == nil || p.err != nil || b.isOld() {
+	if b == nil || p.isBefore || b.isOld() {
 		b, names = NewBuilder(p.o), nil
 		if p.isOwn { // the CSS of classes shows which of them win, and nothing has a place for it
 			b.unsaved = func(path string) (string, bool) {
@@ -314,6 +318,7 @@ func (p *checkedProject) load(co CheckOptions, from *Builder) {
 			}
 		}
 	}
+	b.goesOn, p.isBefore = true, true
 	p.err = guard(func() error {
 		if err := b.o.check(); err != nil {
 			return err
@@ -326,8 +331,8 @@ func (p *checkedProject) load(co CheckOptions, from *Builder) {
 			return err
 		}
 		c.start(co)
-		p.b, p.c, p.files, p.names, p.shorten, p.unseen = b, c, files, names, nil, map[string]*Problem{}
-		return nil
+		p.b, p.c, p.files, p.names, p.shorten, p.unseen, p.isBefore = b, c, files, names, nil, map[string]*Problem{}, false
+		return b.mistake
 	})
 	if p.b == nil {
 		p.b = b
@@ -367,6 +372,13 @@ func (p *checkedProject) look(j *toLook, tell func([]intellisense.Problem)) (all
 			errs = append(errs, err)
 		}
 	}
+	err := p.err                  // of the files as they were saved
+	var typed *tailwind4.Compiler // of the stylesheets as the editor has them
+	if j.unsaved != nil {
+		if typed, err = p.tryBuild(j); typed != nil { // what the document defines counts in it before it is saved
+			j.lookInside(intellisense.NewDocument(j.name, "", j.text, j.settings), intellisense.For4(typed))
+		}
+	}
 	try(func() ([]intellisense.Problem, error) { return j.missingInGo(), nil })
 	if p.c != nil {
 		if p.b.version == 4 {
@@ -382,7 +394,7 @@ func (p *checkedProject) look(j *toLook, tell func([]intellisense.Problem)) (all
 			d.isApart = p.c.missing.isApart(d.file)
 			try(func() ([]intellisense.Problem, error) { return p.problems(j, d) })
 		}
-		try(func() ([]intellisense.Problem, error) { return p.applied(j, d) })
+		try(func() ([]intellisense.Problem, error) { return p.applied(j, d, typed) })
 		if p.b.version == 4 && p.shorten == nil {
 			tell(all)
 		}
@@ -390,10 +402,6 @@ func (p *checkedProject) look(j *toLook, tell func([]intellisense.Problem)) (all
 	}
 	if j.isOff(buildError) {
 		return all, errs
-	}
-	err := p.err // of the file as it was saved
-	if j.unsaved != nil {
-		err = p.tryBuild(j)
 	}
 	if wrong, ok := j.mistake(err); ok && !slices.ContainsFunc(slices.Concat(j.sure, all), func(known intellisense.Problem) bool {
 		return known.Start < wrong.End && wrong.Start < known.End // that says it better
@@ -582,8 +590,9 @@ func offsetOf(src string, line, column int) int {
 
 var utilityNameRe = lazyregexp.New(`@utility\s+([^\s{]+)`)
 
-// applied returns the problems with the classes in the @apply rules of a document.
-func (p *checkedProject) applied(j *toLook, d *doc) (all []intellisense.Problem, err error) {
+// applied returns the problems with the classes in the @apply rules of a document. typed is what
+// has the classes if stylesheets are not saved yet, or nil.
+func (p *checkedProject) applied(j *toLook, d *doc, typed *tailwind4.Compiler) (all []intellisense.Problem, err error) {
 	var lists []list
 	for _, words := range classfind.Applied(d.file, d.src) {
 		lists = append(lists, list{List: classfind.List{Kind: classfind.Attr, Words: words}, exist: len(words)})
@@ -608,12 +617,16 @@ func (p *checkedProject) applied(j *toLook, d *doc) (all []intellisense.Problem,
 		}
 	}
 	if !j.isOff(unknownApplied) {
+		known := c.Checker
+		if typed != nil {
+			known = classcheck.Tailwind4(typed, c.missing.own.has)
+		}
 		for _, l := range lists {
 			for _, w := range l.Words {
-				if c.Has(w.Text) || strings.ContainsAny(w.Text, "${}") || strings.HasPrefix(w.Text, "@") || w.Text == "!important" || isOwn(w.Text) {
+				if known.Has(w.Text) || strings.ContainsAny(w.Text, "${}") || strings.HasPrefix(w.Text, "@") || w.Text == "!important" || isOwn(w.Text) {
 					continue
 				}
-				f := c.Judge(w.Text)
+				f := known.Judge(w.Text)
 				q := intellisense.Problem{Start: w.Pos, End: w.Pos + len(w.Text), Code: unknownApplied, Message: "can't apply the " + c.message(w.Text, f)}
 				if !strings.HasPrefix(q.Message, "can't apply the unknown") {
 					q.Message = c.message(w.Text, f)
@@ -674,11 +687,13 @@ func (p *checkedProject) shorter(j *toLook, d *doc) (all []intellisense.Problem,
 
 // ---- builds ----
 
-// tryBuild builds the project's stylesheet with what the editor has not saved yet.
-func (p *checkedProject) tryBuild(j *toLook) error {
+// tryBuild builds the project's stylesheet with what the editor has not saved yet. typed is what
+// it is for Tailwind 4, without a rule that err is about, or nil.
+func (p *checkedProject) tryBuild(j *toLook) (typed *tailwind4.Compiler, err error) {
 	b := NewBuilder(j.o)
+	b.goesOn = true
 	b.unsaved = func(path string) (string, bool) { text, ok := j.unsaved[realFile(path)]; return text, ok }
-	return guard(func() error {
+	err = guard(func() error {
 		if err := b.o.check(); err != nil {
 			return err
 		}
@@ -687,7 +702,11 @@ func (p *checkedProject) tryBuild(j *toLook) error {
 		}
 		if b.version == 4 {
 			b.input = deps{}
-			return b.compile()
+			if err := b.compile(); err != nil {
+				return err
+			}
+			typed = b.compiled()
+			return b.mistake
 		}
 		if err := b.loadInput(); err != nil {
 			return err
@@ -698,6 +717,7 @@ func (p *checkedProject) tryBuild(j *toLook) error {
 		_, err := b.tryInput()
 		return err
 	})
+	return typed, err
 }
 
 // mistake returns the problem that an error of a build has in a document. ok is false if it is

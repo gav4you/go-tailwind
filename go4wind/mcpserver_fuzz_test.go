@@ -134,10 +134,10 @@ func (s *assistantSession) question() {
 	s.t.Fatalf("%s\n%s\nwant\n%s", s.story(), strings.ReplaceAll(got, s.dir, ""), strings.ReplaceAll(want, s.dir, ""))
 }
 
-// isBroken reports whether a server knows a project that can't be built.
+// isBroken reports whether a server knows a project with a mistake that stops all of it.
 func (s *mcpServer) isBroken() bool {
 	return slices.ContainsFunc(s.allProjects(), func(p *editorProject) bool {
 		c := s.checked[p]
-		return p.err != nil || c != nil && c.err != nil
+		return p.isBefore || c != nil && c.isBefore
 	})
 }

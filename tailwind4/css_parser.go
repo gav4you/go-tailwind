@@ -18,6 +18,7 @@ type cssText struct {
 	units []int32
 	// noComments is set when no comment ends in the rest of the text
 	noComments bool
+	goesOn     bool // after a mistake in a declaration, which becomes a comment, or in a comment
 }
 
 func newCSSText(text string, file *File) *cssText {
@@ -60,8 +61,8 @@ func (t *cssText) commentEnd(start int) int {
 		}
 		t.noComments = true
 	}
-	if t.corrected {
-		t.fail(start, start+2, "Unterminated comment")
+	if t.corrected && !t.goesOn {
+		t.invalid(start, start+2, "", "Unterminated comment")
 	}
 	return start
 }
@@ -70,6 +71,16 @@ func (t *cssText) commentEnd(start int) int {
 func (t *cssText) fail(start, end int, format string, args ...any) {
 	defer locate(t.place(start, end))
 	throw(format, args...)
+}
+
+// invalid is fail for a declaration or a comment. It returns what takes the place of a declaration if
+// the parser goes on.
+func (t *cssText) invalid(start, end int, declaration, message string) *node {
+	if t.goesOn {
+		return asComment(declaration)
+	}
+	defer locate(t.place(start, end))
+	panic(thrown{err: &Error{Message: message, inDeclaration: true}})
 }
 
 // parseCSS reads a stylesheet that is not from a file.
@@ -190,7 +201,7 @@ func (t *cssText) parse() (ast []*node, unclosed *Place) {
 			}
 			n := t.parseDeclaration(parent, input[start:end], colon, valueEnd)
 			if n == nil {
-				t.fail(start, i, "Invalid custom property, expected a value")
+				n = t.invalid(start, i, trim(input[start:end]), "Invalid custom property, expected a value")
 			}
 			add(parent, n, start, i)
 
@@ -208,7 +219,7 @@ func (t *cssText) parse() (ast []*node, unclosed *Place) {
 				if len(buffer) == 0 {
 					continue
 				}
-				t.fail(bufferStart, i, "Invalid declaration: `%s`", trim(text))
+				n = t.invalid(bufferStart, i, trim(text), "Invalid declaration: `"+trim(text)+"`")
 			}
 			add(parent, n, bufferStart, i)
 			buffer = buffer[:0]
@@ -240,7 +251,7 @@ func (t *cssText) parse() (ast []*node, unclosed *Place) {
 				} else if parent != nil {
 					n := t.parseDeclaration(parent, text, strings.IndexByte(text, ':'), len(text))
 					if n == nil {
-						t.fail(bufferStart, i, "Invalid declaration: `%s`", trim(text))
+						n = t.invalid(bufferStart, i, trim(text), "Invalid declaration: `"+trim(text)+"`")
 					}
 					add(parent, n, bufferStart, i)
 				}

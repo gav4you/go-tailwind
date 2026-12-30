@@ -875,28 +875,127 @@ site/index.html:1:25: unknown class "tw:flexx"; did you mean "tw:flex"?
 -- views/list.html --
 <p class="flexx">Text</p>
 >> explain_classes {"classes": ["btn", "p-4"]}
-error: go4wind can't load app.css: app.css:2:19: Cannot apply unknown utility class `flexx`. Did you mean `flex`?
+There is a mistake in the project now: app.css:2:19: Cannot apply unknown utility class `flexx`. Did you mean `flex`?
+
+btn { padding: 1rem /* 16px */; }
+  It is a class of the project, with rules in app.css
+p-4 { padding: 1rem /* 16px */; }
 
 >> find_classes {"query": "padding: 1rem"}
-error: go4wind can't load app.css: app.css:2:19: Cannot apply unknown utility class `flexx`. Did you mean `flex`?
+There is a mistake in the project now: app.css:2:19: Cannot apply unknown utility class `flexx`. Did you mean `flex`?
+
+p-4
+
+p-4 { padding: 1rem /* 16px */; }
 
 >> show_theme {}
-error: go4wind can't load app.css: app.css:2:19: Cannot apply unknown utility class `flexx`. Did you mean `flex`?
+There is a mistake in the project now: app.css:2:19: Cannot apply unknown utility class `flexx`. Did you mean `flex`?
+
+The project has Tailwind CSS 4.3.5 with app.css.
+
+classes that Tailwind knows nothing of, for which there are no variants:
+  btn
 
 >> check_files {"files": ["index.html"]}
 app.css:2:19: Cannot apply unknown utility class `flexx`. Did you mean `flex`?
-The class names in index.html can only be checked once that is corrected.
 
 >> check_files {"files": ["views"]}
+views/list.html:1:11: unknown class "flexx"; did you mean "flex"?
 app.css:2:19: Cannot apply unknown utility class `flexx`. Did you mean `flex`?
-The class names in views can only be checked once that is corrected.
 
 >> check_files {"files": ["app.css"]}
-app.css:2:19: Cannot apply unknown utility class `flexx`. Did you mean `flex`?
+app.css:2:19: can't apply the unknown class "flexx"; did you mean "flex"?
 
 >> check_files {}
 app.css:2:19: Cannot apply unknown utility class `flexx`. Did you mean `flex`?
+views/list.html:1:11: unknown class "flexx"; did you mean "flex"?
+
+== Mistakes in a stylesheet for Tailwind 3 ==
+-- tailwind.config.js --
+module.exports = { content: ['./*.html'], theme: { extend: { colors: { navy: 'navy' } } } }
+-- app.css --
+@import './more.css';
+@tailwind components;
+@tailwind utilities;
+@layer components { .btn { @apply p-4 flexx; color: theme('colors.none'); } }
+@screen nope { .box { top: 0; } }
+-- more.css --
+.card { @apply blokc; }
+.row { col }
+-- index.html --
+<p class="btn box card hover:btn flexx text-navy">Text</p>
+>> explain_classes {"classes": ["btn", "box", "card", "text-navy"]}
+There is a mistake in the project now: more.css:2:8: Unknown word col
+
+btn { @apply p-4 flexx; color: theme('colors.none'); }
+box { @screen nope { top: 0; } }
+  It is a class of the project, with rules in app.css
+card is a class of the project, with rules in more.css
+text-navy { color: #000080; }
+
+>> check_files {}
+more.css:2:8: Unknown word col
+index.html:1:34: unknown class "flexx"; did you mean "flex"?
+
+>> check_files {"files": ["index.html"]}
+index.html:1:34: unknown class "flexx"; did you mean "flex"?
+more.css:2:8: Unknown word col
+
+>> check_files {"files": ["app.css", "more.css"]}
+app.css:4:39: can't apply the unknown class "flexx"; did you mean "flex"?
+app.css:4:60: the theme has no "colors.none"
+app.css:5:9: the theme has no screen "nope"
+more.css:1:16: can't apply the unknown class "blokc"; did you mean "block"?
+more.css:2:8: Unknown word col
+
+== Mistakes that nothing can go on after ==
+-- one/app.css --
+@import "tailwindcss";
+@theme { color: red; }
+-- one/index.html --
+<p class="flexx">Text</p>
+-- two/tailwind.config.js --
+module.exports = { content: ['./two/*.html'] }
+-- two/app.css --
+@import './none.css';
+@tailwind utilities;
+-- two/index.html --
+<p class="flexx">Text</p>
+>> explain_classes {"classes": ["flex"], "file": "one/index.html"}
+error: go4wind can't load one/app.css: one/app.css:2:10: `@theme` blocks must only contain custom properties or `@keyframes`.
+
+  @theme {
+>   color: red;
+  }
+
+>> check_files {}
+Of one/app.css:
+one/app.css:2:10: `@theme` blocks must only contain custom properties or `@keyframes`.
+
+  @theme {
+>   color: red;
+  }
 The class names can only be checked once that is corrected.
+
+Of two/app.css:
+Failed to find './none.css'
+  in [
+    two
+  ]
+The class names can only be checked once that is corrected.
+
+>> check_files {"files": ["one/index.html", "two/app.css"]}
+one/app.css:2:10: `@theme` blocks must only contain custom properties or `@keyframes`.
+
+  @theme {
+>   color: red;
+  }
+Failed to find './none.css'
+  in [
+    two
+  ]
+The class names in one/index.html can only be checked once that is corrected.
+The class names in two/app.css can only be checked once that is corrected.
 
 == A config that needs an engine for JavaScript ==
 -- tailwind.config.js --

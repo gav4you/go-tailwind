@@ -137,11 +137,15 @@ func (ds *designSystem) compileCandidate(c *candidate, respectImportant bool) (r
 	for i, r := range rules {
 		nodes[i] = r.node
 	}
+	var m *mistakes
+	if ds.own[c.root] && ds.mistakes != nil && ds.mistakes.first != nil {
+		m = ds.mistakes // it can be in the `@utility`, and is known already
+	}
 	var err error
 	func() {
 		defer catch(&err)
-		ds.substituteFunctions(&nodes)
-		ds.substituteVariants(&nodes)
+		ds.substituteFunctions(&nodes, m)
+		ds.substituteVariants(&nodes, m)
 	}()
 	if err != nil {
 		if ds.budget.isSpent() {

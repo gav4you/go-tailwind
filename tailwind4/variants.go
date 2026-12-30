@@ -130,7 +130,7 @@ func (vs *variants) fromAST(name string, ast []*node, ds *designSystem) {
 				throw("`@custom-variant %s` uses itself, or more than %d others in a row", name, maxChain)
 			}
 			defer func() { ds.using-- }()
-			ds.substituteVariants(&body)
+			ds.substituteVariants(&body, nil)
 		}
 		if usesScope {
 			ds.substituteSlots(&body, []*node{context(contextValues{source: "user"}, n.nodes...)})
@@ -158,7 +158,7 @@ func (ds *designSystem) compoundsForBody(ast []*node) (c compounds) {
 		}
 	}()
 	body := ds.budget.clone(ast)
-	ds.substituteVariants(&body)
+	ds.substituteVariants(&body, nil)
 	var selectors []string
 	walk(&body, func(n *node, _ *visit[*node]) nodeAction {
 		switch {
@@ -884,7 +884,7 @@ func (ds *designSystem) substituteSlots(ast *[]*node, nodes []*node) {
 
 // substituteVariants replaces every `@variant` with the rules of that variant.
 // It reports whether there was any.
-func (ds *designSystem) substituteVariants(ast *[]*node) bool {
+func (ds *designSystem) substituteVariants(ast *[]*node, m *mistakes) bool {
 	found := false
 	walkShared(ast, changedLists[*node]{}, func(n *node, _ *visit[*node]) nodeAction {
 		// A variant can put its nodes in more than one place. They are replaced only
@@ -893,6 +893,7 @@ func (ds *designSystem) substituteVariants(ast *[]*node) bool {
 		if n.kind != atRuleNode || n.name != "@variant" {
 			return nodeAction{}
 		}
+		defer m.note()
 		defer locate(n.src)
 		found = true
 

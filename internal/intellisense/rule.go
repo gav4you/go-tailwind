@@ -26,11 +26,11 @@ func (s *System) nested(class string) []*tailwind4.TreeNode {
 }
 
 // OwnRule is Rule for a class that the project has without Tailwind. It is about the stylesheet that
-// Tailwind makes, where @apply is the CSS that it stands for. If that one does not have the class,
+// Tailwind makes, where @apply is the CSS that it stands for. If that one has nothing for the class,
 // it goes by the rules of another one.
 func (s *System) OwnRule(class string, others func() []*tailwind4.TreeNode) string {
 	rules := rulesFor(class, s.built())
-	if rules = rules[:min(len(rules), maxRules)]; len(rules) == 0 {
+	if rules = rules[:min(len(rules), maxRules)]; len(Declarations(rules)) == 0 { // as with a mistake in its @apply
 		rules = others()
 	}
 	if len(rules) == 0 {
@@ -51,7 +51,7 @@ func (s *System) built() []*tailwind4.TreeNode {
 func (s *System) inside(class string, nodes []*tailwind4.TreeNode, isInside bool) (out []*tailwind4.TreeNode) {
 	for _, n := range nodes {
 		switch {
-		case n.Type == "decl":
+		case n.Type == "decl", n.Type == "comment": // in place of something with a mistake
 			out = append(out, n)
 		case n.Type == "rule":
 			selector, isIn := withAmpersand(n.Selector, class), isInside
@@ -147,6 +147,9 @@ func (v *Values) oneLine(nodes []*tailwind4.TreeNode) string {
 					b.WriteString(" !important")
 				}
 				b.WriteString("; ")
+				continue
+			case "comment":
+				b.WriteString("/*" + n.Text + "*/ ")
 				continue
 			case "rule":
 				b.WriteString(n.Selector + " ")

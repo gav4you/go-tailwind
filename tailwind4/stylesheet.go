@@ -68,6 +68,7 @@ type stylesheet struct {
 	budget          *budget
 	replaced        map[int]*tailwind.PluginDef // see usePort
 	on              switches
+	mistakes        mistakes
 }
 
 // customUtility is a `@utility`, or a variable of the theme that leaves some out.
@@ -86,7 +87,7 @@ func readStylesheet(ast []*node, base string, load loaders, polyfills polyfills)
 	if load.budget == nil {
 		load.budget = newBudget(0)
 	}
-	s := &stylesheet{theme: &theme{budget: load.budget, fixes: load.fixes}, polyfills: polyfills, budget: load.budget, replaced: load.replaced}
+	s := &stylesheet{theme: &theme{budget: load.budget, fixes: load.fixes}, polyfills: polyfills, budget: load.budget, replaced: load.replaced, mistakes: mistakes{budget: load.budget}}
 	s.ast = []*node{context(contextValues{base: base, hasBase: true}, ast...)}
 	use := func(f features, used bool) {
 		if used {
@@ -102,7 +103,7 @@ func readStylesheet(ast []*node, base string, load loaders, polyfills polyfills)
 	walk(&s.ast, s.readAtRule, nil)
 
 	s.ds = newDesignSystem(s.theme, s.budget)
-	s.ds.important = s.important
+	s.ds.important, s.ds.mistakes = s.important, &s.mistakes
 	if s.utilities != nil {
 		s.ds.source = s.utilities.src
 	}
@@ -121,9 +122,10 @@ func readStylesheet(ast []*node, base string, load loaders, polyfills polyfills)
 	s.addTheme()
 	s.warnPassedOver()
 
-	use(usesVariants, s.ds.substituteVariants(&s.ast))
-	use(usesThemeFunction, s.ds.substituteFunctions(&s.ast))
-	use(usesApply, s.ds.substituteApply(&s.ast))
+	defer s.mistakes.end()
+	use(usesVariants, s.ds.substituteVariants(&s.ast, &s.mistakes))
+	use(usesThemeFunction, s.ds.substituteFunctions(&s.ast, &s.mistakes))
+	use(usesApply, s.ds.substituteApply(&s.ast, &s.mistakes))
 
 	s.placeComponents()
 	// The `@tailwind utilities` prints as what is in it from now on

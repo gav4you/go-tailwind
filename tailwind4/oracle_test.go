@@ -146,7 +146,7 @@ func (r *recorded) compile(from string) (c *Compiler, err error) {
 	ast, _ := Stylesheet{Content: r.CSS, Path: from}.parse(r.fixes, nil)
 	c = compile(ast, r.Base, load, p)
 	c.input = r.CSS
-	return c, nil
+	return c, c.mistakes.first
 }
 
 // place is where in a plugin an error is.
