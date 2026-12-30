@@ -88,6 +88,9 @@ const lines = [
   '--cwd web -i - -o out.css < imports.css',
 ]
 
+/** A path as on other systems. A drive comes after a slash, and in the JSON of a source map there are two backslashes for one. */
+const slashed = (name) => (path.sep === '/' ? name : name.replace(/^[A-Z]:/, '/$&').replace(/\\+/g, '/'))
+
 /**
  * Runs the command of one version in a new project, with these words and a file of the project as its standard
  * input. The command finds Tailwind's stylesheets in the folder modules. Returns what comes out.
@@ -103,15 +106,17 @@ function run(version, command, modules, words, stdin) {
   // minified stylesheet they do not start with a slash
   const readable = (text) => {
     text = text.replace(/(;base64,)([\w+/=]+)/g, (_, start, map) => start + Buffer.from(map, 'base64'))
+    // On Windows Tailwind 4 writes the address of a map with backslashes too, as in ..\out.css.map
+    if (path.sep === '\\') text = text.replace(/[A-Z]:\\[^"]+|sourceMappingURL=(?!data:).+/g, slashed)
     for (const [name, short] of [[folder, '/ROOT/'], [modules, '']]) {
-      text = text.replaceAll(name + '/', short).replaceAll(name.slice(1) + '/', short.slice(1))
+      text = text.replaceAll(slashed(name) + '/', short).replaceAll(slashed(name).slice(1) + '/', short.slice(1))
     }
     return text
   }
   const env = { ...process.env, NODE_PATH: modules }
   const { status, stdout } = spawnSync(process.execPath, [command, ...words], { cwd: folder, env, encoding: 'utf8', input: project[stdin] })
   const written = {}
-  for (const name of fs.readdirSync(folder, { recursive: true }).sort()) {
+  for (const name of fs.readdirSync(folder, { recursive: true }).map(slashed).sort()) {
     const file = path.join(folder, name)
     if (!fs.statSync(file).isFile()) continue
     const text = fs.readFileSync(file, 'utf8')

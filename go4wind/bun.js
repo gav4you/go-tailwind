@@ -47,6 +47,7 @@ export const withOptions = (options = {}) => ({
     const built = new Set() // the stylesheets that it has had without a mistake
     const mistakes = []
     let signal, nextLook
+    let lookTime = 5 // about how long one look for other CSS takes
 
     // Files with class names, and those of languages that other plugins load. No pictures or
     // fonts: Bun before 1.4.4 crashes when a plugin is asked for one and leaves it to Bun
@@ -116,7 +117,7 @@ export const withOptions = (options = {}) => ({
           const { css, error } = await request().catch(() => answer)
           return css !== answer.css || error?.reason !== answer.error?.reason
         }))
-        const time = Date.now() - start
+        lookTime = Math.min(Math.max(5, Date.now() - start), 1.5 * lookTime) // one can take long because the computer is busy
         if (isNews.includes(true)) await new Promise((resolve) => setTimeout(resolve, 200)) // Bun can have noticed it as well
         if (nextLook !== look) return
         if (isNews.includes(true) && signal) change(signal)
@@ -126,7 +127,7 @@ export const withOptions = (options = {}) => ({
           if (++sheet.told === 3) sheets.delete(file)
           if (isWindows) touch(file)
         }
-        if (sheets.size) lookLater(Math.min(Math.max(500, 100 * time), 10000))
+        if (sheets.size) lookLater(Math.min(100 * lookTime, 10000))
       }, ms)
       look.unref()
       nextLook = look
