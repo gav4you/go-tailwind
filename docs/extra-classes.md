@@ -164,7 +164,7 @@ Where a browser doesn't know something, the page looks as without the class. As 
 
 ## Good to know
 
-- **Names:** Most are the CSS property and its value: `writing-mode: vertical-rl` is `writing-mode-vertical-rl`. If Tailwind plans a class, as for `corner-shape`, the name is the one from there. Those with `safe` are the ones of the plugin [tailwindcss-safe-area](https://github.com/mvllow/tailwindcss-safe-area).
+- **How they are called:** Most have the name of the CSS property and its value: `writing-mode: vertical-rl` is `writing-mode-vertical-rl`. If Tailwind plans a class, as for `corner-shape`, the name is the one from there. Those with `safe` are the ones of the plugin [tailwindcss-safe-area](https://github.com/mvllow/tailwindcss-safe-area).
 - **When Tailwind gets such a class itself,** go4wind leaves its own out from the version on that knows the new Tailwind, and the changelog says so. A test compares the two lists.
 - **Below Tailwind's import:** Write the line after `@import "tailwindcss";`. It can't have a layer or a media query, as in `@import "go4wind/extra.css" layer(utilities);`, because `@utility` has to be at the top.
 - **`--spacing` has to be in your theme.** If you take it out, with `--spacing: initial` or `--*: initial`, Tailwind stops with "The --spacing(…) function requires that the `--spacing` theme variable exists". The classes with a number need it.
