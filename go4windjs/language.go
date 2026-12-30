@@ -47,6 +47,11 @@ func (e *engine) setLanguage() {
 		}
 		return e.vm.ToValue(jsmath.Hypot(n...))
 	}))
+	parseInt := e.function("parseInt", func(c goja.FunctionCall) goja.Value {
+		return e.vm.ToValue(jsmath.ParseInt(e.toText(c.Argument(0)), int32(c.Argument(1).ToInteger())))
+	})
+	e.hide(g, "parseInt", parseInt)
+	e.hide(class("Number"), "parseInt", parseInt)
 	stringify, _ := goja.AssertFunction(class("JSON").Get("stringify"))
 	e.hide(class("JSON"), "stringify", e.function("stringify", func(c goja.FunctionCall) goja.Value {
 		space := c.Argument(2)

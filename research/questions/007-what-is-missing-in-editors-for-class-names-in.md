@@ -10,7 +10,7 @@ opened: 2026-12-23
 closed: 2026-12-24
 because: answered
 decision: build
-outcome: A page in our README, for now. Tailwind's own language server works in templ and gomponents after one setting, also in a project without npm packages, and rustywind sorts nearly all lists there. Since 27 December 2026 go4wind is to have all that Tailwind has, so a command that sorts and a language server are on the scorecard. They are worth it where they do more than what is there: class names in plain Go strings, names that don't exist, and plugins without npm.
+outcome: A page in our README, for now. Tailwind's own language server works in templ and gomponents after one setting, also in a project without npm packages, and rustywind sorts nearly all lists there. Since 27 December 2026 go4wind is to have all that Tailwind has. So there is go4wind sort now, which also sorts class names in Go code and in expressions of templ, and a language server is on the scorecard. That is worth it where it does more than what is there: class names in plain Go strings, names that don't exist, and plugins without npm.
 reopen: Tailwind's language server stops working for templ or without npm packages, or people who use go4wind ask for sorting.
 ---
 
@@ -34,4 +34,5 @@ reopen: Tailwind's language server stops working for templ or without npm packag
 
 - **No language server of our own.** Tailwind's does all that is asked for. Ours would save Node outside Visual Studio Code and some memory, and nobody we found asks for that.
 - **No command that sorts, for now.** It would be right more often than rustywind and could read Go code. But hardly any project sorts, and those that want to can.
+- **Later,** with the new goal: [`go4wind sort`](../../docs/sort.md). It has Tailwind's order for all of 38,000 random lists and finds the lists in Go code too. "Sorted class names" in [NOTES.md](../../NOTES.md#sorted-class-names) has what was measured.
 - **Write the page**: the setting for templ, the pattern for gomponents, the `daisyui.mjs` file for version 4 and the line that keeps Tailwind from reading it for class names, and that a version 3 config with somebody else's plugin needs that one package installed for the editor.

@@ -250,6 +250,12 @@ type uncut struct {
 	at float64 // one of these widths with the text, which can be hidden on others
 }
 
+// uncutText is a text with one of the reasons.
+type uncutText struct {
+	*cutText
+	uncut
+}
+
 // screenWidths are widths of screens in pixels, from one up to another. They are in order,
 // and there is something between any two.
 type screenWidths [][2]float64
@@ -265,6 +271,14 @@ func (w screenWidths) add(from, to float64) screenWidths {
 	})
 	w = append(w, [2]float64{from, to})
 	slices.SortFunc(w, func(a, b [2]float64) int { return cmp.Compare(a[0], b[0]) })
+	return w
+}
+
+// with returns the widths with others.
+func (w screenWidths) with(others screenWidths) screenWidths {
+	for _, one := range others {
+		w = w.add(one[0], one[1])
+	}
 	return w
 }
 
@@ -379,27 +393,38 @@ func (t *cuts) problems(c *checker) (findings, error) {
 		by string
 	}
 	keyOf := func(u uncut) key { return key{u.spot(u.start), u.growth, u.by} }
-	var all []uncut
-	texts := map[key][]*cutText{}
+	var all []uncut // with the screens of all their texts
+	texts := map[key][]*uncutText{}
 	for _, text := range t.all {
 		for _, u := range l.found(text.box) {
 			key := keyOf(u)
-			if !slices.ContainsFunc(texts[key], func(o *cutText) bool { return o.isPlaceOf(text.box) }) {
-				texts[key] = append(texts[key], text)
-			}
-			i := slices.IndexFunc(all, func(one uncut) bool { return keyOf(one) == key })
+			i := slices.IndexFunc(texts[key], func(o *uncutText) bool { return o.cutText.isPlaceOf(text.box) })
 			if i < 0 {
-				all = append(all, u)
-				continue
+				i, texts[key] = len(texts[key]), append(texts[key], &uncutText{text, u})
 			}
-			for _, one := range u.on {
-				all[i].on = all[i].on.add(one[0], one[1])
+			one := texts[key][i]
+			one.on = one.on.with(u.on)
+			if i = slices.IndexFunc(all, func(one uncut) bool { return keyOf(one) == key }); i < 0 {
+				all = append(all, u)
+			} else {
+				all[i].on = all[i].on.with(u.on)
 			}
 		}
 	}
 	problems := findings{}
 	for _, u := range all {
-		problems.add(c, u.doc, u.start, u.problem(c, l, texts[keyOf(u)]))
+		// The message names the texts for which it is right on all these screens. What helps
+		// them helps the others too
+		texts := texts[keyOf(u)]
+		i := slices.IndexFunc(texts, func(one *uncutText) bool { return slices.Equal(one.on, u.on) })
+		u = texts[max(i, 0)].uncut
+		var named []*cutText
+		for _, one := range texts {
+			if slices.Equal(one.on, u.on) {
+				named = append(named, one.cutText)
+			}
+		}
+		problems.add(c, u.doc, u.start, u.problem(c, l, named))
 	}
 	return problems, nil
 }

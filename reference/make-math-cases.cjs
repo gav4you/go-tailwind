@@ -1,7 +1,7 @@
 // Writes what x ** y, Math.cbrt(x) and other functions give in Node to pow.txt,
 // cbrt.txt and so on in internal/jsmath/testdata, for the tests there: a line is
-// the arguments and the result, each as the bits of the number. In number.txt,
-// parse.txt, format.txt, precision.txt and base.txt one of them is a text, as JSON.
+// the arguments and the result, each as the bits of the number. In number.txt, parse.txt,
+// integer.txt, format.txt, precision.txt and base.txt one of them is a text, as JSON.
 //
 // Since Node 24, x ** y is what the C library of the computer gives. Run this on
 // Linux with glibc, on a processor that has FMA:
@@ -75,3 +75,12 @@ for (const f of ['exp', 'log', 'log2', 'log10']) write(f + '.txt', powers, Math[
 const several = [[], [3], [-3], [NaN], [NaN, 1, Infinity], [0, -0, 0]]
 for (let i = 0; i < 300; i++) several.push(Array.from({ length: 1 + (i % 6) }, () => (random() - 0.5) * 10 ** Math.round(random() * 4)))
 write('hypots.txt', several, Math.hypot)
+
+// the base, then the text, with numbers of up to 80 digits in each base, and larger than any
+const integers = [...parsed, '0X', '-0x', '0x0x1', '+0XfF.5', '-12.9px', 'zz', 'Zz9 9', '08', '000123456789012345678901234567890', '9007199254740993', '-9007199254740993'].flatMap((s) => [0, 10, 16, 36].map((base) => [base, s]))
+for (let base = 2; base <= 36; base++) {
+  for (const digits of [3, 12, 20, 40, 80]) integers.push([base, (digits % 8 ? '-' : '00') + Array.from({ length: digits }, () => Math.floor(random() * base).toString(base)).join('') + ['', 'z', '.5', ' 1'][base % 4]])
+  integers.push([base, '1' + '0'.repeat(60) + '1'], [base, (base - 1).toString(base).repeat(1100)])
+}
+integers.push([1, '1'], [37, '1'], [-1, '1'], [2 ** 31, '1'])
+texts('integer.txt', integers.map(([base, s]) => [bits(parseInt(s, base)), JSON.stringify(base + ' ' + s)]))

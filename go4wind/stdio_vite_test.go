@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"path"
 	"path/filepath"
 	"reflect"
@@ -27,6 +28,10 @@ func TestStdioVite(t *testing.T) { testRecordedTexts(t, "vite") }
 // TestStdioWebpack: the loader for webpack gets what npm @tailwindcss/webpack makes of
 // them (reference/tailwind4/make-webpack-fixtures.mjs).
 func TestStdioWebpack(t *testing.T) { testRecordedTexts(t, "webpack") }
+
+// TestStdioBun: the plugin for Bun and esbuild gets what bun-plugin-tailwind makes of them
+// (reference/tailwind4/make-bun-fixtures.mjs).
+func TestStdioBun(t *testing.T) { testRecordedTexts(t, "bun") }
 
 // testRecordedTexts asks for the stylesheets in the record of a tool that has their text.
 func testRecordedTexts(t *testing.T, tool string) {
@@ -86,6 +91,12 @@ func testRecordedTexts(t *testing.T, tool string) {
 				case req.Webpack != nil:
 					req.From, req.Dir, req.Webpack.File = filepath.FromSlash(req.From), filepath.FromSlash(req.Dir), filepath.FromSlash(req.Webpack.File)
 					requests = append(requests, req)
+				case req.Bundler != nil:
+					req.From, req.Dir = filepath.FromSlash(req.From), filepath.FromSlash(req.Dir)
+					for i, name := range req.Bundler.Loaded {
+						req.Bundler.Loaded[i] = filepath.FromSlash(name)
+					}
+					requests = append(requests, req)
 				default:
 					answers[questions[len(questions)-1]] = req.Found
 				}
@@ -115,12 +126,10 @@ func testRecordedTexts(t *testing.T, tool string) {
 				if e := got.Error; e != nil {
 					if reason = strings.ReplaceAll(filepath.ToSlash(e.Reason), dir, "DIR"); e.Line > 0 {
 						file := e.File
-						if file == requests[i].From {
-							if tool == "vite" {
-								file = requests[i].Vite.File
-							} else {
-								file = requests[i].Webpack.File
-							}
+						if req := requests[i]; file == req.From && req.Vite != nil {
+							file = req.Vite.File
+						} else if file == req.From && req.Webpack != nil {
+							file = req.Webpack.File
 						}
 						at = fmt.Sprintf("%s:%d:%d", short(file), e.Line, e.Column)
 					}
@@ -155,6 +164,12 @@ func testRecordedTexts(t *testing.T, tool string) {
 				for _, file := range got.Files {
 					files = append(files, short(file))
 				}
+				if tool == "bun" { // TestStdioBundlerFolders is about the folders
+					got.Globs = nil
+					if want.Files == nil {
+						files = nil // Bun has no use for them
+					}
+				}
 				for _, g := range got.Globs {
 					if tool == "webpack" { // which has only folders
 						if name := short(g.Dir); !slices.Contains(globs, name) {
@@ -181,8 +196,8 @@ func testRecordedTexts(t *testing.T, tool string) {
 	}
 }
 
-// TestStdioWebpackMap: webpack can have the source map that Vite gets, and one for
-// optimized CSS too. npm @tailwindcss/webpack has none.
+// TestStdioWebpackMap: webpack and esbuild can have the source map that Vite gets, and one
+// for optimized CSS too. npm @tailwindcss/webpack has none.
 func TestStdioWebpackMap(t *testing.T) {
 	t.Parallel()
 	p := newProject(t, map[string]string{"colors.css": ".b {\n  color: red;\n}", "a.html": "flex"})
@@ -197,23 +212,91 @@ func TestStdioWebpackMap(t *testing.T) {
 	}
 	want.Map = strings.ReplaceAll(want.Map, filepath.ToSlash(p.dir)+"/", strings.Trim(asJSON(p.dir+string(filepath.Separator)), `"`))
 
-	req.Webpack = &webpackRequest{File: name, SourceMap: true}
-	if got := b.ask(req); got.CSS != want.CSS || got.Map != want.Map {
-		t.Errorf("CSS\n%s\nmap  %s\nwant %s", got.CSS, got.Map, want.Map)
-	}
-	req.Webpack = &webpackRequest{File: name}
-	if got := b.ask(req); got.CSS != want.CSS || got.Map != "" {
-		t.Errorf("when none is asked for: %s", asJSON(got))
-	}
-	req.Webpack.SourceMap, req.Optimize = true, true
-	want.Map = regexp.MustCompile(`"mappings":"[^"]+`).ReplaceAllString(want.Map, `"mappings":";AAAA;;;;ACCA;;;;AACA`)
-	if got := b.ask(req); got.CSS == want.CSS || got.Map != want.Map {
-		t.Errorf("for optimized CSS: %s\nmap  %s\nwant %s", got.CSS, got.Map, want.Map)
+	optimized := regexp.MustCompile(`"mappings":"[^"]+`).ReplaceAllString(want.Map, `"mappings":";AAAA;;;;ACCA;;;;AACA`)
+	for tool, with := range map[string]func(sourceMap bool) stdioRequest{
+		"webpack": func(sourceMap bool) stdioRequest {
+			req.Webpack, req.Bundler = &webpackRequest{File: name, SourceMap: sourceMap}, nil
+			return req
+		},
+		"esbuild": func(sourceMap bool) stdioRequest {
+			req.Webpack, req.Bundler = nil, &bundlerRequest{SourceMap: sourceMap}
+			return req
+		},
+	} {
+		if got := b.ask(with(true)); got.CSS != want.CSS || got.Map != want.Map {
+			t.Errorf("%s: CSS\n%s\nmap  %s\nwant %s", tool, got.CSS, got.Map, want.Map)
+		}
+		if got := b.ask(with(false)); got.CSS != want.CSS || got.Map != "" {
+			t.Errorf("%s, when none is asked for: %s", tool, asJSON(got))
+		}
+		req := with(true)
+		req.Optimize = true
+		if got := b.ask(req); got.CSS == want.CSS || got.Map != optimized {
+			t.Errorf("%s, for optimized CSS: %s\nmap  %s\nwant %s", tool, got.CSS, got.Map, optimized)
+		}
 	}
 	ofVite.Optimize = true
 	if got := b.askWith(ofVite, func(fileQuestion) string { return "" }); got.CSS == want.CSS || got.Error != nil || got.Map != "" {
 		t.Errorf("for a build with Vite: %s", asJSON(got))
 	}
+}
+
+// TestStdioBundlerFolders: esbuild only notices a new file in a folder that it was told, and
+// not in those below it. So it gets each one in which a new file could have classes. Bun
+// says which files a bundle has: they count until they are gone.
+func TestStdioBundlerFolders(t *testing.T) {
+	t.Parallel()
+	const css = "@import 'tailwindcss/utilities';\n@theme { --spacing: 1px }\n"
+	p := newProject(t, map[string]string{
+		".gitignore": "out", "app.css": css, "a/b/c/x.html": "p-1", "a/.x/y": "p-2", "out/z.html": "p-3", "node_modules/ui/button.js": "p-4",
+	})
+	if err := os.Mkdir(p.path("new"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	b := startStdio(t, Options{})
+	req := stdioRequest{CSS: css, From: p.path("app.css"), Dir: p.dir, Bundler: &bundlerRequest{}}
+	for _, tt := range []struct{ css, folders, classes string }{
+		{css, ". a a/.x a/b a/b/c new", "1 2"},
+		{css + "@source './out';", ". a a/.x a/b a/b/c new out", "1 2 3"},
+		{strings.Replace(css, ";", " source('./a/b');", 1), "a/b a/b/c", "1"},
+		{strings.Replace(css, ";", " source(none);", 1), "", ""},
+	} {
+		req.CSS, req.Bundler.Loaded = tt.css, nil
+		got := b.ask(req)
+		var folders []string
+		for _, g := range got.Globs {
+			folder, err := filepath.Rel(realPath(p.dir), g.Dir)
+			if err != nil || g.Glob != "*" {
+				t.Errorf("%s: error %v, glob %q", tt.css, err, g.Glob)
+			}
+			folders = append(folders, filepath.ToSlash(folder))
+		}
+		if list := strings.Join(folders, " "); list != tt.folders || got.Globs == nil || classNumbers(got.CSS) != tt.classes {
+			t.Errorf("%s: folders %s, classes %s", tt.css, list, classNumbers(got.CSS))
+		}
+	}
+
+	req.CSS = css
+	button := p.path("node_modules/ui/button.js")
+	req.Bundler.Loaded = []string{button, p.path("a/b/c/x.html"), p.path("gone.js"), p.path("app.css")}
+	if got := b.ask(req); got.Error != nil || classNumbers(got.CSS) != "1 2 4" {
+		t.Errorf("with loaded files: %+v, classes %s", got.Error, classNumbers(got.CSS))
+	}
+	if err := os.Remove(button); err != nil {
+		t.Fatal(err)
+	}
+	if got := b.ask(req); got.Error != nil || classNumbers(got.CSS) != "1 2" {
+		t.Errorf("when one is gone: %+v, classes %s", got.Error, classNumbers(got.CSS))
+	}
+}
+
+// classNumbers returns the n of the classes p-n in a stylesheet.
+func classNumbers(css string) string {
+	var numbers []string
+	for _, m := range regexp.MustCompile(`(?m)^ *\.p-(\d+) `).FindAllStringSubmatch(css, -1) {
+		numbers = append(numbers, m[1])
+	}
+	return strings.Join(numbers, " ")
 }
 
 // TestStdioViteQuestions: Vite says where the files are that a stylesheet names. It

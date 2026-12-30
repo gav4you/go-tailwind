@@ -908,6 +908,8 @@ func (m *jsModule) values(at jsread.Stmt, v any) (steps jsSteps) {
 		}
 	case *jsProxy:
 		m.unsupported(at, "all of a Proxy")
+	case *jsExports:
+		x.whole()
 	}
 	m.fail(at, "%s is not a list", describeNode(at))
 	return steps
@@ -2138,6 +2140,9 @@ func (m *jsModule) operate(at jsread.Node, op string, l, r any) any {
 		}
 		return m.isIn(at, r, m.propertyKey(at, l))
 	case "instanceof":
+		if e, ok := l.(*jsExports); ok && e.raw == nil {
+			m.unsupported(at, "instanceof with all that a file exports")
+		}
 		switch class := function(r).(type) {
 		case *jsFunc:
 			return m.madeBy(at, l, class)
@@ -2574,7 +2579,11 @@ func (m *jsModule) str(at jsread.Node, v any) string {
 
 // plainText is str for a value for which the config has no function that does it.
 func (m *jsModule) plainText(at jsread.Node, v any) string {
-	if _, ok := v.(*jsProxy); !ok && isFunction(v) {
+	switch v.(type) {
+	case *jsIter, *jsProxy, *jsExports:
+		m.unsupported(at, "the text of "+describeNode(at))
+	}
+	if isFunction(v) {
 		return m.functionText(at, v)
 	}
 	switch x := v.(type) {
@@ -2602,8 +2611,6 @@ func (m *jsModule) plainText(at jsread.Node, v any) string {
 		m.unsupported(at, "the text of "+describeNode(at))
 	case *jsMap:
 		return "[object " + x.class() + "]"
-	case *jsIter, *jsProxy:
-		m.unsupported(at, "the text of "+describeNode(at))
 	case *jsArguments:
 		return "[object Arguments]"
 	}
@@ -2612,6 +2619,9 @@ func (m *jsModule) plainText(at jsread.Node, v any) string {
 
 func (m *jsModule) functionText(at jsread.Node, v any) string {
 	text, ok := textOfFunction(v)
+	if ok && m.run.reader != nil && m.canBeProxy(v) && m.run.exportsOf(v) != nil {
+		ok = false // the proxy of jiti has no text of its own
+	}
 	if _, isOwn := v.(*jsFunc); isOwn && !ok {
 		m.unsupported(at, "the text of a function")
 	} else if !ok {

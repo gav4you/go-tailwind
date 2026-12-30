@@ -14,5 +14,6 @@ func HasNoClasses[Text string | []byte](content Text) bool {
 		strings.HasPrefix(start, "MZ") && strings.Contains(start, "PE\x00\x00") ||
 		strings.HasPrefix(start, "// The PostCSS plugin of go4wind") ||
 		strings.HasPrefix(start, "// The Vite plugin of go4wind") ||
-		strings.HasPrefix(start, "// The loader of go4wind")
+		strings.HasPrefix(start, "// The loader of go4wind") ||
+		strings.HasPrefix(start, "// The Bun plugin of go4wind")
 }

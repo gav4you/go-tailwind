@@ -14,6 +14,7 @@ func TestNodeBuild(t *testing.T) {
 	const (
 		vite      = `{"devDependencies": {"@tailwindcss/vite": "^4", "vite": "^8"}}`
 		next      = `{"dependencies": {"next": "16"}, "devDependencies": {"tailwindcss": "^3.4.1"}}`
+		bun       = `{"dependencies": {"bun-plugin-tailwind": "^0.1.2", "tailwindcss": "4"}}`
 		viteFile  = "import { defineConfig } from 'vite'\nimport tailwindcss from '@tailwindcss/vite'\n\nexport default defineConfig({\n  optimizeDeps: { exclude: ['@tailwindcss/vite'] },\n  plugins: [tailwindcss()],\n})\n"
 		viteOwn   = "import tailwindcss from './go4wind.js'\n\nexport default {\n  plugins: [tailwindcss()],\n}\n"
 		postCSS3  = "module.exports = {\n  plugins: {\n    'postcss-import': {},\n    'tailwindcss/nesting': {},\n    tailwindcss: {},\n    autoprefixer: {},\n  },\n}\n"
@@ -53,6 +54,10 @@ func TestNodeBuild(t *testing.T) {
 			"4 | web/a.css | web/webpack.config.js makes web/a.css with @tailwindcss/webpack | -webpack-loader -o web/go4wind-loader.cjs | { loader: '@tailwindcss/webpack' }, > { loader: './go4wind-loader.cjs' },"},
 		{"Rsbuild", files{"web/package.json": "{}", "web/rsbuild.config.ts": "import { pluginTailwindcss } from '@rsbuild/plugin-tailwindcss'\n\nexport default { plugins: [pluginTailwindcss()] }\n", "web/a.css": base4}, Options{},
 			"4 | web/a.css | web/rsbuild.config.ts makes web/a.css with @rsbuild/plugin-tailwindcss | -webpack-loader -o web/go4wind-loader.cjs | import { pluginTailwindcss } from '@rsbuild/plugin-tailwindcss' > import { pluginTailwindcss } from './go4wind-loader.cjs'"},
+		{"Bun", files{"package.json": bun, "tsconfig.json": "{}", "build.ts": "import tailwind from \"bun-plugin-tailwind\";\nawait Bun.build({ entrypoints: [\"a.html\"], external: [\"bun-plugin-tailwind\"], plugins: [tailwind] });\n", "bunfig.toml": "[serve.static]\n# plugins = [\"bun-plugin-tailwind\"]\nplugins = [\"bun-plugin-tailwind\"]\n", "a.css": base4}, Options{},
+			`4 | a.css | build.ts makes a.css with bun-plugin-tailwind | -bun-plugin -o go4wind-tailwind.ts | import tailwind from "bun-plugin-tailwind"; > import tailwind from "./go4wind-tailwind";; bunfig.toml: plugins = ["bun-plugin-tailwind"] > plugins = ["./go4wind-tailwind"]`},
+		{"Bun, with a script in a folder", files{"web/package.json": bun, "web/scripts/bundle.js": "const { default: tailwind } = await import('bun-plugin-tailwind')\n", "web/bunfig.toml": "[serve.static]\nplugins = [\n  'bun-plugin-tailwind', # for the CSS\n]\n", "web/a.css": base4}, Options{},
+			"4 | web/a.css | web/bunfig.toml makes web/a.css with bun-plugin-tailwind | -bun-plugin -o web/go4wind-tailwind.js | 'bun-plugin-tailwind', # for the CSS > './go4wind-tailwind.js', # for the CSS; web/scripts/bundle.js: const { default: tailwind } = await import('bun-plugin-tailwind') > const { default: tailwind } = await import('../go4wind-tailwind.js')"},
 		{"Nuxt", files{"web/package.json": `{"devDependencies": {"nuxt": "4"}}`, "web/nuxt.config.ts": "export default defineNuxtConfig({\n  css: ['~/a.css'],\n  postcss: {\n    plugins: {\n      tailwindcss: {},\n      autoprefixer: {},\n    },\n  },\n  build: {\n    tailwindcss: {},\n    transpile: ['tailwindcss'],\n  },\n})\n", "web/tailwind.config.js": config3, "web/a.css": base3}, Options{},
 			"3 | web/a.css | web/nuxt.config.ts makes web/a.css with tailwindcss | -postcss-plugin -o web/go4wind.cjs | tailwindcss: {}, > " + postCSS + ": {},"},
 		{"Nuxt with Tailwind 4", files{"package.json": `{"devDependencies": {"nuxt": "4"}}`, "nuxt.config.ts": "export default defineNuxtConfig({\n  postcss: { plugins: { '@tailwindcss/postcss': {} } },\n  hooks: {\n    '@tailwindcss/postcss': () => {},\n  },\n})\n", "a.css": base4}, Options{},
@@ -83,6 +88,10 @@ func TestNodeBuild(t *testing.T) {
 			"4 | web/app.css | web/vite.config.js makes web/app.css with web/go4wind.js"},
 		{"the plugin for PostCSS is there", files{"package.json": next, "postcss.config.js": strings.Replace(postCSS3, "tailwindcss:", postCSS+":", 1), "tailwind.config.js": config3, "app.css": base3}, Options{},
 			"3 | app.css | postcss.config.js makes app.css with go4wind.cjs"},
+		{"the plugin for Bun is there", files{"package.json": bun, "build.ts": "import tailwind from './go4wind-tailwind'\n", "app.css": base4}, Options{},
+			"4 | app.css | build.ts makes app.css with go4wind-tailwind"},
+		{"a script that builds something else", files{"package.json": bun, "build.ts": "import { compile } from 'tailwindcss'\n", "app.css": base4}, Options{},
+			"4 | app.css"},
 		{"a tool that is only in a script", files{"package.json": `{"scripts": {"build": "webpack --mode production"}}`, "postcss.config.mjs": postCSS4, "a.css": base4}, Options{},
 			`4 | a.css | postcss.config.mjs makes a.css with @tailwindcss/postcss | -postcss-plugin -o go4wind.cjs | plugins: ["@tailwindcss/postcss"], > plugins: [process.cwd() + '/go4wind.cjs'],`},
 		{"a config for PostCSS that nothing reads", files{"package.json": `{"scripts": {"css": "tailwindcss -i in.css -o out.css"}, "dependencies": {"vite": "8"}}`, "postcss.config.js": postCSS3, "tailwind.config.js": config3, "in.css": base3}, Options{},
@@ -152,6 +161,11 @@ func checkNodeBuild(t *testing.T, name string, project files, o Options, want st
 			var changes []string
 			for _, c := range b.Changes {
 				changes = append(changes, c.Old+" > "+c.New)
+			}
+			for _, other := range b.Also {
+				for _, c := range other.Changes {
+					changes = append(changes, other.Config+": "+c.Old+" > "+c.New)
+				}
 			}
 			parts[3], parts[4] = strings.Join(changes, "; "), strings.Join(r.More, ", ")
 			if r.Template != "" {
