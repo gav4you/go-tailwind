@@ -88,7 +88,7 @@ func (t *fields) look(c *checker, d *doc, lists []list) {
 		if !slices.ContainsFunc(lists, func(l list) bool { return l.Value == at[0]+start-1 }) {
 			continue // it is in a comment
 		}
-		for _, name := range strings.Fields(tag[start:end]) {
+		for _, name := range strings.FieldsFunc(tag[start:end], isSpaceRune) {
 			start += strings.Index(tag[start:end], name)
 			f.classes = append(f.classes, classfind.Word{Text: name, Pos: at[0] + start})
 			start += len(name)

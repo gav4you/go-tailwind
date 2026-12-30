@@ -120,6 +120,10 @@ func (p *randomProject) check(t *testing.T, refused *atomic.Int32) {
 			t.Fatalf("%s: %s\n%s\n%s", name, r.Summary(), r.Report(3), p)
 		}
 	}
+	// No tool says what go4wind check has to find in it. But it must get through.
+	if _, err := Check(Options{Dir: dir, Input: input, Content: []string{"./index." + p.Extension}}, CheckOptions{Strict: true}); err != nil && strings.Contains(err.Error(), "runtime error") {
+		t.Fatalf("go4wind check: %v\n%s", err, p)
+	}
 }
 
 var (
