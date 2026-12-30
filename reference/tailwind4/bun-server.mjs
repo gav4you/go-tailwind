@@ -256,7 +256,7 @@ console.log(String(Bun.serve({ port, hostname: '127.0.0.1', development: true, r
     const want = await this.build()
     this.isMistaken = Boolean(want.mistake)
     for (const [i, page] of this.pages.entries()) {
-      for (;;) {
+      for (let loads = 0; ;) {
         const is = (await page.run(LOOK).catch(() => {})) ?? {}
         const why = this.isWrong(is, want, page.had)
         if (!why) {
@@ -272,10 +272,9 @@ console.log(String(Bun.serve({ port, hostname: '127.0.0.1', development: true, r
           const isLeft = !want.mistake && is.title === FAILED && !isMessage(is.message)
           // What happens while a page is loading, Bun tells only the others
           const canMiss = why !== LOST && Date.now() - start > 3000 && this.changes.some((time) => time > is.from - 100 && time < (is.to ?? is.from + 400) + 100)
-          if (isLeft || canMiss) {
+          if ((isLeft || canMiss) && loads++ < 2) {
             this.note(`  page ${i + 1} is loaded again${isLeft ? ' after the repair' : `: ${why}, and something happened while it was loading`}`)
             this[isLeft ? 'repaired' : 'missed']++
-            this.changes = []
             await page.load()
             start = Date.now()
           }
