@@ -98,6 +98,7 @@ func readConfig(name string, readFile func(string) ([]byte, error)) (user *tailw
 
 func (e *engine) readConfig(name, file string, src []byte) (user *tailwind.Obj, err error) {
 	defer inFile(name, &err)
+	defer e.finder.Forget()
 	e.run(func() { user = e.configFile(e.main(file, src)) })
 	return user, nil
 }
@@ -138,7 +139,7 @@ func (e *engine) configFile(v goja.Value) *tailwind.Obj {
 // engine runs one config file with everything it imports.
 type engine struct {
 	vm       *goja.Runtime
-	readFile jsmodule.ReadFile
+	finder   *jsmodule.Finder
 	modules  map[string]*module // by absolute path
 	files    []*module          // by number, which is a file's name in the engine
 	builtins map[string]*builtin
@@ -207,7 +208,7 @@ func newEngine(readFile func(string) ([]byte, error)) *engine {
 		vm:        goja.New(),
 		given:     map[any]*goja.Object{},
 		entries:   map[*tailwind.PluginDef]goja.Value{},
-		readFile:  readFile,
+		finder:    jsmodule.New(readFile),
 		modules:   map[string]*module{},
 		builtins:  map[string]*builtin{},
 		made:      map[*goja.Object]*goja.Object{},

@@ -8,7 +8,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/gav4you/go4wind/internal/jsmodule"
 	"github.com/gav4you/go4wind/internal/jsread"
 	"github.com/gav4you/go4wind/internal/lazyregexp"
 )
@@ -47,7 +46,7 @@ var selectorVersions = lazyregexp.New(`^(?:[~^]?[67](?:\.|$)|$)`)
 
 // selectorParser finds the package for the file m. A project need not have it installed.
 func (m *jsModule) selectorParser() (any, bool) {
-	version := jsmodule.ReadFile(m.run.readFile).Version(filepath.Dir(m.path), "postcss-selector-parser")
+	version := m.run.finder.Version(filepath.Dir(m.path), "postcss-selector-parser")
 	if !selectorVersions.MatchString(version) || version == "7.2.0" {
 		return nil, false
 	}

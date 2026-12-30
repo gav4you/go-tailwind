@@ -394,7 +394,7 @@ func (e *engine) fsModule() goja.Value {
 			e.throw("%v", err)
 		}
 		b, err := e.readLooked(abs)
-		if err != nil && !e.v4 && e.readFile.IsBaseStyles(abs) {
+		if err != nil && !e.v4 && e.finder.IsBaseStyles(abs) {
 			b, err = []byte(tailwind.Preflight()), nil
 		}
 		if err != nil {
@@ -596,7 +596,7 @@ func (e *engine) look(path string) {
 	if os.IsPathSeparator(path[len(path)-1]) {
 		abs = strings.TrimSuffix(abs, string(filepath.Separator)) + string(filepath.Separator)
 	}
-	data, err := e.readFile(abs)
+	data, err := e.finder.Read(abs)
 	e.looked = lookedAt{abs, data, err}
 }
 
@@ -606,7 +606,7 @@ func (e *engine) readLooked(abs string) ([]byte, error) {
 	if e.looked = (lookedAt{}); l.path == abs {
 		return l.data, l.err
 	}
-	return e.readFile(abs)
+	return e.finder.Read(abs)
 }
 
 func (e *engine) fileType(mode os.FileMode) *goja.Object {
