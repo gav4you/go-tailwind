@@ -31,6 +31,8 @@ func TestVersion(t *testing.T) {
 		{css(loads3), Options{}, "3, app.css has @tailwind base"},
 		{css(`@import "tailwindcss/base"; @import "tailwindcss/utilities";`), Options{}, `3, app.css has @import "tailwindcss/base"`},
 		{css("@tailwind utilities;"), Options{}, "3, nothing in app.css is only for Tailwind 4"},
+		{css(`@tailwind utilities; @import "go4wind/fixes.css";`), Options{}, `4, app.css has @import "go4wind/fixes"`},
+		{css(`@tailwind base; @import "go4wind/fixes.css";`), Options{}, "3, app.css has @tailwind base"},
 		{css("a { b: theme(colors.red.500) }"), Options{}, "3, nothing in app.css is only for Tailwind 4"},
 		{css(""), Options{}, `3, app.css has no @import "tailwindcss" and nothing else of Tailwind`},
 		{css("/* @tailwind base; */ @import 'https://a.b/c.css'; a { color: red }"), Options{}, `3, app.css has no @import "tailwindcss" and nothing else of Tailwind`},

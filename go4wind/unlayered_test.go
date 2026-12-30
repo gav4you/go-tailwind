@@ -1,6 +1,7 @@
 package go4wind
 
 import (
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -81,6 +82,16 @@ css/more.css:4:1: "[data-x='1'], .row" is in no layer, so "gap-2" in views/home.
 	want(t, check(CheckOptions{Ignore: []string{"panel", "font-*", "md:*", "p-8", "gap-2", "m*-*"}}), `
 css/more.css:1:1: ".note" is in no layer, so "[animation-delay:150ms]" in views/home.templ:13 and 1 more of Tailwind's classes have no effect. To let them win, put the rule into @layer components
 `)
+	// With this import daisyUI's classes are in the layer for components
+	sheet, err := os.ReadFile(o.Input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	corrected := strings.Replace(string(sheet), `@import "./more.css";`, `@import "go4wind/fixes.css"; @import "./more.css";`, 1)
+	addFiles(t, o.Dir, "\n-- css/app.css --\n"+corrected)
+	want(t, check(CheckOptions{}), strings.Replace(reported, "@layer utilities.own", "@layer components", 1))
+	addFiles(t, o.Dir, "\n-- css/app.css --\n"+string(sheet))
+
 	res, err := Check(o, CheckOptions{Files: []string{filepath.Join(o.Dir, "views", "list.go")}})
 	if err != nil || len(res.Problems) != 2 || len(res.Files) != 2 {
 		t.Errorf("one file: problems %v in %v, error %v", res.Problems, res.Files, err)

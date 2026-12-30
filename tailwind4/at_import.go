@@ -212,8 +212,13 @@ type importRule struct {
 // Released under the MIT License.
 func (f fixes) parseImport(params []*valueNode) *importRule {
 	var i importRule
-	// `layer` and `supports()` count too, although nothing is in them: #20732
-	isEmpty := func(value string, isThere bool) bool { return value == "" && !(f.corrected && isThere) }
+	// No browser loads a stylesheet with two of them. An empty one, such as `layer`, counts
+	// too: #20732
+	onlyOne := func(name string, isThere bool) {
+		if f.corrected && isThere {
+			throw("An `@import` can only have one `%s(…)`", name)
+		}
+	}
 	for at, n := range params {
 		if n.kind == separatorValue {
 			continue
@@ -231,16 +236,18 @@ func (f fixes) parseImport(params []*valueNode) *importRule {
 		}
 		switch {
 		case name == "layer":
-			if !isEmpty(i.layer, i.hasLayer) {
+			onlyOne(name, i.hasLayer)
+			if i.layer != "" {
 				return nil
 			}
-			if !isEmpty(i.supports, i.hasSupports) {
+			if i.supports != "" || f.corrected && i.hasSupports {
 				throw("`layer(…)` in an `@import` should come before any other functions or conditions")
 			}
 			i.layer, i.hasLayer = valueToCSS(n.nodes), true
 			continue
 		case name == "supports" && n.kind == functionValue:
-			if !isEmpty(i.supports, i.hasSupports) {
+			onlyOne(name, i.hasSupports)
+			if i.supports != "" {
 				return nil
 			}
 			i.supports, i.hasSupports = valueToCSS(n.nodes), true

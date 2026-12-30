@@ -197,6 +197,7 @@ type at struct {
 	needsMouse  bool
 	isWeak      bool
 	depth       int  // of the layers in the one for utilities
+	hasLayer    bool // components have a layer of their own, see hasComponents
 	isTailwinds bool // the stylesheet is for the classes in names
 	isElsewhere bool
 	page        string
@@ -257,6 +258,7 @@ func (l *layout) read(css string, in at) error {
 	if err != nil {
 		return err
 	}
+	in.hasLayer = hasComponents(nodes)
 	l.readNodes(nodes, in)
 	return nil
 }
@@ -277,7 +279,7 @@ func (l *layout) readNodes(nodes []*tailwind4.TreeNode, in at) {
 			}
 			sets = append(sets, s)
 		case n.Type == "atrule" && n.Name == "layer":
-			if in.depth == 0 && n.Params != "utilities" {
+			if in.depth == 0 && n.Params != "utilities" && !(in.hasLayer && n.Params == "components") {
 				continue
 			}
 			now.depth++

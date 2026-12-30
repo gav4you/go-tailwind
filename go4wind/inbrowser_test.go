@@ -236,6 +236,7 @@ func (p markup) marked(problem Problem) string {
 // question is what a browser is asked about groups of pieces of HTML.
 type question struct {
 	CSS     string     `json:"css"`
+	Other   string     `json:"other"` // the stylesheet that lookWithOther compares with
 	Width   int        `json:"width"` // of the screen
 	Look    string     `json:"look"`  // the function in testdata/inbrowser.js that looks at them
 	Groups  [][]string `json:"groups"`

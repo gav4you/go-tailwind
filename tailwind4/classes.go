@@ -35,7 +35,7 @@ func (c *Compiler) HasClass(class string) bool {
 func (c *Compiler) IsWord(name string) bool {
 	// A variable of the theme is in the CSS when it is used, and the order of rules can
 	// depend on every variant, also on that of a name which is no class
-	if strings.HasPrefix(name, "--") || strings.Contains(name, ":") {
+	if _, ok := c.ds.usedVariable(name); ok || strings.Contains(name, ":") {
 		return false
 	}
 	return !c.ds.utilities.mayHave(name) || len(c.ds.parse(name)) == 0
@@ -44,7 +44,7 @@ func (c *Compiler) IsWord(name string) bool {
 // HasSameWords reports whether IsWord always says the same for two stylesheets, because
 // their utilities have the same names.
 func (c *Compiler) HasSameWords(other *Compiler) bool {
-	if c.ds.theme.prefix != other.ds.theme.prefix {
+	if c.ds.theme.prefix != other.ds.theme.prefix || c.ds.fixes != other.ds.fixes {
 		return false
 	}
 	for kind, utilities := range c.ds.utilities.byName {

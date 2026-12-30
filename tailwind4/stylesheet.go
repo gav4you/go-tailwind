@@ -123,8 +123,11 @@ func readStylesheet(ast []*node, base string, load loaders, polyfills polyfills)
 		return nodeAction{kind: walkSkip}
 	}, nil)
 
-	license := comment("! tailwindcss v" + Version + " | MIT License | https://tailwindcss.com ")
-	s.ast = append([]*node{license}, s.ast...)
+	license := "! tailwindcss v" + Version + " | MIT License | https://tailwindcss.com "
+	if s.theme.corrected { // so it isn't quite Tailwind's. Package go4windmerge reads this, too
+		license += "| " + corrections + ".css "
+	}
+	s.ast = append([]*node{comment(license)}, s.ast...)
 	return s
 }
 

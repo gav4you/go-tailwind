@@ -41,11 +41,12 @@ type TreeNode struct {
 
 // HasTailwind reports whether there is a rule in the tree that Tailwind could
 // replace. npm @tailwindcss/postcss looks for the same ones before it does
-// anything else.
+// anything else. An `@IMPORT` counts only with the corrections of its mistakes.
 func (t *Tree) HasTailwind() bool {
 	var has func(n *TreeNode) bool
 	has = func(n *TreeNode) bool {
-		return n.Type == "atrule" && slices.Contains(tailwindRules, n.Name) || slices.ContainsFunc(n.Nodes, has)
+		return n.Type == "atrule" && (slices.Contains(tailwindRules, n.Name) || strings.Contains(n.Params, corrections)) ||
+			slices.ContainsFunc(n.Nodes, has)
 	}
 	return slices.ContainsFunc(t.Nodes, has)
 }
@@ -71,7 +72,7 @@ func CheckSyntax(css, from string) (err error) {
 // mistake alone.
 var tailwindWords = []string{
 	"@import", "@reference", "@theme", "@variant", "@config", "@plugin", "@apply", "@tailwind",
-	"@utility", "@custom-variant", "@source", "@slot", "theme(", "--spacing(", "--alpha(",
+	"@utility", "@custom-variant", "@source", "@slot", "theme(", "--spacing(", "--alpha(", corrections,
 }
 
 // splitWord matches a comment inside a word, such as `@tail/**/wind`. Tailwind reads that

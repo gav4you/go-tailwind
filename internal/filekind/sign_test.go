@@ -29,6 +29,8 @@ func TestFindSign(t *testing.T) {
 		"@import/* a */'tailwindcss/index.css'":         `@import "tailwindcss/index"`,
 		`@import "tailwindcss/nothing";`:                "",
 		`@import "tailwindcss-animate";`:                "",
+		`@import "go4wind/extra.css" layer(a);`:         `@import "go4wind/extra"`,
+		`@import "go4wind-more";`:                       "",
 		`@import url("tailwindcss");`:                   "",
 		`@import url(tailwindcss);`:                     "",
 

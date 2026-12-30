@@ -210,7 +210,7 @@ func (d *versionFiles) findSign(css, file, base string) (best filekind.Sign, mis
 		if best.Kind >= filekind.Loads3 {
 			break
 		}
-		if strings.HasPrefix(name+"/", "tailwindcss/") || filekind.IsOnWeb(name) {
+		if strings.HasPrefix(name+"/", "tailwindcss/") || strings.HasPrefix(name, "go4wind/") || filekind.IsOnWeb(name) {
 			continue
 		}
 		sheet, n, err := d.inGo.load(name, base)
