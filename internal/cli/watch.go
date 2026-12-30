@@ -8,7 +8,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/gav4you/go4wind/go4wind"
 	"github.com/gav4you/go4wind/internal/outfile"
@@ -17,10 +16,11 @@ import (
 // watch builds the stylesheet, and again after each save, until ctx is done. It
 // prints a line about every build to news, and the version of Tailwind CSS and
 // the warnings if the one before did not have them. After an error it goes on.
+// The last line about a build ends with how long it took, also after an error.
 func watch(ctx context.Context, o go4wind.Options, to target, news, stderr io.Writer) error {
 	version := 0
 	var warnings []string
-	said := "" // the last message
+	said, failed := "", "" // the last line, and the error of the last build
 	return go4wind.Watch(ctx, o, func(e go4wind.Event) {
 		if e.Version != version {
 			fmt.Fprintln(news, chosen(e.Result))
@@ -35,12 +35,12 @@ func watch(ctx context.Context, o go4wind.Options, to target, news, stderr io.Wr
 		about := scanned(e.Result)
 		// The project can have what it wrote too
 		changed := slices.DeleteFunc(e.Changed, func(file string) bool {
-			return isSameFile(file, to.stylesheet) || isSameFile(file, to.sourceMap) || endsWith(file, said)
+			return isSameFile(file, to.stylesheet) || isSameFile(file, to.sourceMap) || endsWith(file, said) || endsWith(file, failed)
 		})
 		if len(changed) > 0 {
 			about = nameFiles(changed)
 		}
-		wrote, err := false, e.Err
+		wrote, err := false, inputMissing(e.Err, o.Input)
 		css, update := "", ""
 		if err == nil {
 			css, err = to.addSourceMap(e.Result)
@@ -48,22 +48,27 @@ func watch(ctx context.Context, o go4wind.Options, to target, news, stderr io.Wr
 		if err == nil {
 			wrote, update, err = outfile.WriteStylesheet(to.stylesheet, css)
 		}
-		if !wrote && e.Changed != nil && len(changed) == 0 && (err == nil || message(err) == said) {
+		if !wrote && e.Changed != nil && len(changed) == 0 && (err == nil || message(err) == failed) {
 			return // it only saw what it wrote itself
 		}
-		switch took := max(e.Took.Round(time.Millisecond), time.Millisecond); {
+		failed = ""
+		switch {
 		case err != nil:
-			said = message(err)
-			fmt.Fprintln(stderr, said)
-			return
+			failed = message(err)
+			fmt.Fprintln(stderr, failed)
+			about = to.stylesheet + " stays as it was"
+			if _, err := os.Stat(to.stylesheet); err != nil {
+				about = to.stylesheet + " is not there yet"
+			}
 		case wrote:
-			said = fmt.Sprintf("%s: %s: wrote %s in %v", command, about, to.stylesheet, took)
+			about += ": wrote " + to.stylesheet
 		default:
-			said = fmt.Sprintf("%s: %s: %s is up to date (%v)", command, about, to.stylesheet, took)
+			about += ": " + to.stylesheet + " is up to date"
 		}
 		if update != "" {
-			said += fmt.Sprintf("\n%s: %s", command, update)
+			fmt.Fprintf(news, "%s: %s\n", command, update)
 		}
+		said = fmt.Sprintf("%s: %s. %s", command, about, done(e.Took))
 		fmt.Fprintln(news, said)
 	})
 }

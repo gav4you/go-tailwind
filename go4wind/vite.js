@@ -100,7 +100,7 @@ export default (options = {}) => {
         // Other files can matter if some have classes, or if one is missing. A source that is not there yet has no glob
         const scans = answer.globs.length > 0 || run.text.includes('@source') || Boolean(answer.error)
         sheets.set(key, { ...answer, id, environment: name, scans, build: run.build, start: run.start })
-        if (watched) context.addWatchFile((signal ??= createSignal(config.root)))
+        if (watched && (signal ??= createSignal(config.root))) context.addWatchFile(signal)
         if (answer.error) throw mistake(answer.error, id, config)
         said.set(id, answer.warnings)
         const code = answer.unchanged ? run.text : answer.css
@@ -393,26 +393,6 @@ function dateOf(file) {
   try {
     return fs.statSync(file).mtimeMs
   } catch {}
-}
-
-// createSignal makes a file that a build watches only to be told something. Nobody takes it
-// away when the build is stopped, so it has the same name each time
-function createSignal(root) {
-  let folder = os.tmpdir()
-  try {
-    folder = fs.realpathSync(folder) // on a Mac it is a link, and changes are reported for where it leads
-  } catch {}
-  const file = path.join(folder, 'go4wind-' + Buffer.from(root).toString('base64url').slice(-100))
-  change(file)
-  return file
-}
-
-function change(file) {
-  const { O_WRONLY, O_CREAT, O_NOFOLLOW } = fs.constants // others can put a link there
-  try {
-    // It is as long as before. Emptying the file first could lead to two builds
-    fs.writeFileSync(file, String(Date.now()), { flag: O_WRONLY | O_CREAT | O_NOFOLLOW })
-  } catch {} // without a folder for it, the next save has to do
 }
 
 // TypeScript would compare the plugin with the types of the project's version of

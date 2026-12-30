@@ -258,7 +258,7 @@ What people need and Tailwind doesn't give them, and whether go4wind does. Made 
 
 ## Building and watching
 
-**36.7%.** What a build can write, and whether each save arrives.
+**44.2%.** What a build can write, and whether each save arrives.
 
 ### What a build can write: 16.6%
 
@@ -293,12 +293,12 @@ What people need and Tailwind doesn't give them, and whether go4wind does. Made 
 | Folders on a network or in a container | Needs an option | yes | Finds saves by itself where the system does not report them | 1 |  | [command.md](https://github.com/gav4you/go-tailwind/blob/main/docs/command.md#watch-mode) |
 | Memory that grows until the computer stops | Reported for the native module | yes | No native module | 1 |  | [issue 20464](https://github.com/tailwindlabs/tailwindcss/issues/20464) |
 
-### With other tools: 20%
+### With other tools: 80%
 
 | What people need | Tailwind | go4wind | How | Counts | Work | Source |
 |---|---|---|---|---:|---|---|
-| A plugin for the bundler of Bun | Wished for, not merged | no | go4wind runs beside it. A plugin would be small, like the one for esbuild | 3 | small | [pull 16295](https://github.com/tailwindlabs/tailwindcss/pull/16295), 89 votes |
 | A plugin for Parcel 3, which takes programs in Go | Parcel has one of its own | no | Open question | 1 | medium | [Q129](../questions/129-could-go4wind-be-a-plugin-of-parcel-3-which-takes.md) |
+| A plugin for the bundler of Bun | Wished for, not merged. Bun has one, with Tailwind 4.1.14 inside | yes | A file that go4wind writes. It is a plugin for esbuild too | 3 |  | [pull 16295](https://github.com/tailwindlabs/tailwindcss/pull/16295), [front-ends.md](https://github.com/gav4you/go-tailwind/blob/main/docs/front-ends.md#in-a-node-build), 89 votes |
 | In a program with esbuild | Only through others | yes | A plugin in Go | 1 |  | [front-ends.md](https://github.com/gav4you/go-tailwind/blob/main/docs/front-ends.md#with-esbuild) |
 
 ### Without Node: 100%
@@ -441,17 +441,17 @@ What people need and Tailwind doesn't give them, and whether go4wind does. Made 
 
 ## Go apps
 
-**83.9%.** Tailwind knows nothing of Go. This is what people do by hand today.
+**89.2%.** Tailwind knows nothing of Go. This is what people do by hand today.
 
-### Building with Go: 83.3%
+### Building with Go: 100%
 
 | What people need | Tailwind | go4wind | How | Counts | Work | Source |
 |---|---|---|---|---:|---|---|
-| Import the stylesheet of a Go module by its name | No | no | Copy it, or find its folder first | 1 | small | [Q28](../questions/028-do-the-component-libraries-for-templ-work-with.md) |
 | Say that a stylesheet in git is out of date | No | yes | -diff | 2 |  | [Q26](../questions/026-how-many-projects-publish-a-stylesheet-that-lacks.md), 28 of 381 projects |
 | Build from Go code, without another program | Start the program from Go | yes | go4wind.Build, Watch and Builder | 1 |  | [Q21](../questions/021-what-do-go-frameworks-and-generators-that-start.md) |
 | A stylesheet for pages from a database, or at the start of the app | Start the program from the app | yes | BuildText | 1 |  | [Q14](../questions/014-do-go-apps-need-stylesheets-that-are-built-while.md) |
 | Hugo sites | Through Node | yes | A guide. One command beside Hugo | 1 |  | [Q10](../questions/010-can-go4wind-give-hugo-sites-a-way-to-build.md) |
+| Import the stylesheet of a Go module by its name | No | yes | By its path in Go. `@source` takes one too | 1 |  | [Q28](../questions/028-do-the-component-libraries-for-templ-work-with.md) |
 
 ### Serving and working: 85.7%
 

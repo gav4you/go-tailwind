@@ -101,14 +101,14 @@ func TestOlderStylesheet(t *testing.T) {
 		if err := os.WriteFile("app.css", []byte(old), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		want := "\ngo4wind: app.css was from Tailwind 4.1.18, and now it is from " + tailwind4.Version + ". So lines that you didn't touch can be different\n"
+		want := "\ngo4wind: app.css was from Tailwind 4.1.18, and now it is from " + tailwind4.Version + ". So lines that you didn't touch can be different\ngo4wind: Done in "
 		if strings.Contains(options, "3") {
 			want = strings.Replace(want, tailwind4.Version, tailwind.Version, 1)
 		}
 		for i := range 2 {
 			var out, errs bytes.Buffer
 			status := runBuild(go4wind.Options{}, append([]string{"-candidates", "classes.txt"}, strings.Fields(options)...), &out, &errs)
-			if stderr, says := errs.String(), i == 0 && !strings.Contains(options, "silent") && options != ""; status != 0 || strings.HasSuffix(stderr, want) != says || strings.Contains(stderr, "4.1.18") != says {
+			if stderr, says := errs.String(), i == 0 && !strings.Contains(options, "silent") && options != ""; status != 0 || strings.Contains(stderr, want) != says || strings.Contains(stderr, "4.1.18") != says {
 				t.Errorf("%q, build %d: status %d, stderr\n%s\nshould it say %q: %v", options, i+1, status, stderr, want, says)
 			}
 		}
@@ -161,7 +161,7 @@ func TestRunDiff(t *testing.T) {
 		version   = "go4wind: Tailwind 4, because in.css has @import \"tailwindcss\"\n"
 		lacking   = "in.css:1:43: \"card\" is not in out.css\nviews/b.html:1:11: \"p-5\" is not in out.css\n"
 		outOfDate = "go4wind: out.css is out of date; without -diff, this command writes it again\n"
-		misused   = "go4wind: -diff needs -o and cannot be used with -watch, -stdio, -postcss-plugin, -vite-plugin or -webpack-loader\n"
+		misused   = "go4wind: -diff needs -o and cannot be used with -watch, -stdio, -postcss-plugin, -vite-plugin, -webpack-loader or -bun-plugin\n"
 	)
 	for _, tt := range []struct {
 		line           string
@@ -180,6 +180,7 @@ func TestRunDiff(t *testing.T) {
 		{"-o go4wind.cjs -diff -postcss-plugin", 2, "", misused},
 		{"-o go4wind.js -diff -vite-plugin", 2, "", misused},
 		{"-o go4wind-loader.cjs -diff -webpack-loader", 2, "", misused},
+		{"-o go4wind-tailwind.js -diff -bun-plugin", 2, "", misused},
 	} {
 		if status, stdout, stderr := run(tt.line); status != tt.status || stdout != tt.stdout || !strings.HasPrefix(stderr, tt.stderr) {
 			t.Errorf("%s: status %d, stdout\n%s\nstderr\n%s\nwant %d,\n%s\nand\n%s", tt.line, status, stdout, stderr, tt.status, tt.stdout, tt.stderr)

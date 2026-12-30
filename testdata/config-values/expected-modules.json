@@ -16,6 +16,7 @@
  "def": {"is":"the default","one":1,"two":"two"},
  "cycle": ["a","b knows a"],
  "same": [true,2,true,true,true,true],
+ "json": [["default","alpha"],"2px","2px",true,"2px",["list","nested"],["one","two"],true,2,"object"],
  "everything": "two",
  "exported": {"renamed":"dir/file.ts","first":1,"again":1,"is":"the default","one":1,"two":"two","cjs":{"a":1,"b":2,"nested":{"c":3},"default":{"a":1,"b":2,"nested":{"c":3}}},"last":2},
  "path": ["b/c.js","/","x/y/","a/b",".",".","/","./",".",".","/","/","/a","./a/..","a"],

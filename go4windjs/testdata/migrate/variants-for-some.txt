@@ -1,0 +1,40 @@
+Variants that are not the same as their selectors and at-rules for some classes: for a color, or for a rule in another at-rule, as in each:md:p-1.
+-- tailwind.config.js --
+const next = (f) => new Function('f', 'return f()')(f)
+
+module.exports = {
+  content: [{ raw: 'plain:p-1 each:p-1' }],
+  corePlugins: { preflight: false },
+  plugins: [
+    ({ addVariant }) => {
+      addVariant('plain', ({ container }) => {
+        container.walkDecls('color', (decl) => { decl.value = next(() => 'CanvasText') })
+        return '@media (forced-colors: active)'
+      })
+    },
+    ({ addVariant, postcss }) => {
+      addVariant('each', ({ container }) => {
+        container.walkRules((rule) => {
+          const at = next(() => postcss.atRule({ name: 'media', params: 'print' }))
+          rule.replaceWith(at)
+          at.append(rule)
+        })
+      })
+    },
+  ],
+}
+-- new --
+// tailwind.config.js:7: the plugin gives other CSS for plain:text-current
+// tailwind.config.js:13: the plugin gives other CSS for each:md:[--a:b], hover:each:md:[--a:b]
+module.exports = {
+  content: [{ raw: 'plain:p-1 each:p-1' }],
+  corePlugins: { preflight: false },
+  plugins: [
+    ({ addVariant }) => {
+      addVariant('plain', '@media (forced-colors: active)')
+    },
+    ({ addVariant }) => {
+      addVariant('each', '@media print')
+    },
+  ],
+}

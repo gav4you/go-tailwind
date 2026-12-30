@@ -395,7 +395,10 @@ func TestPluginWords(t *testing.T) {
 		"left out":     {"", css + "@utility program { top: 0 }"},
 		"not left out": {"\n", css},
 	} {
-		p := newProject(t, map[string]string{"go4wind.cjs": tt.start + PostCSSPlugin, "go4wind.js": tt.start + VitePlugin, "go4wind-loader.cjs": tt.start + WebpackLoader, "app.css": tt.css})
+		p := newProject(t, map[string]string{"app.css": tt.css})
+		for file, plugin := range map[string]string{"go4wind.cjs": PostCSSPlugin, "go4wind.js": VitePlugin, "go4wind-loader.cjs": WebpackLoader, "go4wind-tailwind.js": BunPlugin} {
+			p.write(file, tt.start+plugin)
+		}
 		res, err := Build(Options{Dir: p.dir, Input: p.path("app.css")})
 		if err != nil || strings.Contains(res.CSS, "{") {
 			t.Errorf("%s: error %v, stylesheet:\n%s", name, err, res.CSS)

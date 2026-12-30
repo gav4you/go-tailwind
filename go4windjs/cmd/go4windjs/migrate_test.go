@@ -38,7 +38,7 @@ func TestMigrate(t *testing.T) {
 		{"JSON", map[string]string{"tailwind.config.json": `{ "content": ["*.html"] }`}, "", 0, `{ "content": ["*.html"] }`, "go4wind can read tailwind.config.json as it is", nil},
 		{"no content", map[string]string{"tailwind.config.js": strings.Replace(copies, "html", "vue", 1)}, "", 0, strings.Replace(migrated, "html", "vue", 1), "go4windjs: the new config gives the same base styles, but no content files were found", nil},
 		{"other CSS", map[string]string{"tailwind.config.js": important}, "-o new.js", 1, "",
-			"go4windjs: tailwind.config.js:4: the plugin gives other CSS for strong:space-x-1, strong:p-4, strong:underline\ngo4windjs: the new config gives other CSS for this project:\n  changed: .strong\\:underline:hover\n",
+			"go4windjs: tailwind.config.js:4: the plugin gives other CSS for strong:space-x-1, strong:p-4, strong:text-current and another one\ngo4windjs: the new config gives other CSS for this project:\n  changed: .strong\\:underline:hover\n",
 			map[string]string{"new.js": "module.exports = {\n  content: ['./*.html'],\n  plugins: [\n    ({ addVariant }) => {\n      addVariant('strong', '&:hover')\n    },\n  ],\n}\n"}},
 		{"a comment less", map[string]string{"tailwind.config.js": strings.Replace(adds, "ADDED", "[postcss.comment({ text: 'a' }), { a: { order: 1 } }]", 1)}, "-o new.js", 0, "",
 			"go4windjs: the new config gives the same rules for this project, with other comments or spaces (1 files, 6 candidates)\n",

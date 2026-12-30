@@ -44,7 +44,7 @@ type Builder struct {
 	cfgPath string           // the config file, or "" when there is none
 	cfgErr  error
 	input   deps   // the files css comes from, with those it imports
-	css     string // only for Tailwind 3
+	css     string // "" for Tailwind 4 in a Node build
 	cssErr  error
 	find    finder // nil without a config
 	found   *found
@@ -53,6 +53,8 @@ type Builder struct {
 	sheet   *nodeSheet         // the stylesheet for Tailwind 4 when a Node build has it, or nil
 	loaded  []string           // the files that the stylesheet for Tailwind 4 names, but none of an installed plugin
 	names   []named            // what is in it instead of their paths
+	inGo    *goFiles           // finds what the stylesheet for Tailwind 4 names by its path in Go
+	lost    []string           // warnings about sources that it doesn't find
 	scan    *scanner.Search    // the last search of Tailwind 4's scanner, or nil
 	noRoot  string             // the folder that the stylesheet names with `source(…)`, if it is not there, or ""
 	libs    libraryTracker     // the component libraries that content files import
@@ -416,8 +418,8 @@ func (b *Builder) read(files []entry, reads map[string]*reading) {
 		var text []byte
 		text, r.changed, r.err = r.refresh(e)
 		if r.err == nil && r.changed {
-			if text = jsmodule.FromUTF16(text); b.all && bytes.IndexByte(text, 0) >= 0 {
-				text = nil // it is no text, but a program for example
+			if text = jsmodule.FromUTF16(text); (b.all || b.sheet != nil && len(b.sheet.loaded) > 0) && bytes.IndexByte(text, 0) >= 0 {
+				text = nil // it is no text, but a program or a picture for example
 			}
 			r.source.loads3 = b.isGuess() && !filekind.IsDocument(e.path) && bytes.Contains(text, []byte("cdn.tailwindcss.com"))
 			r.source.err = guard(func() error { return b.content.Set(e.path, string(text)) })
@@ -458,9 +460,10 @@ func (b *Builder) build(content []entry) error {
 		b.warnings = slices.Clone(b.cfg.Warnings)
 	}
 	b.warnings = append(append(b.warnings, b.withoutEffect()...), b.otherVersion()...)
-	if b.version == 3 && b.o.hasInput() && strings.TrimSpace(b.css) == "" {
+	if b.sheet == nil && b.o.hasInput() && strings.TrimSpace(b.css) == "" {
 		b.warnings = append(b.warnings, b.o.inputName()+` is empty, so the stylesheet is too. For Tailwind 4, write @import "tailwindcss"; in it`)
 	}
+	b.warnings = append(b.warnings, b.lost...)
 	var libs []string
 	if b.libs.last != nil {
 		libs = b.libs.last.modules

@@ -1,0 +1,17 @@
+A function in darkMode that writes the name of the class itself, in a project with few of Tailwind's utilities.
+-- tailwind.config.js --
+const next = (f) => new Function('f', 'return f()')(f)
+
+module.exports = {
+  content: [{ raw: 'dark:p-1' }],
+  corePlugins: ['padding'],
+  darkMode: ['variant', ({ modifySelectors, separator }) => {
+    modifySelectors(({ className }) => next(() => `.dark .dark\\${separator}${className}`))
+  }],
+}
+-- new --
+module.exports = {
+  content: [{ raw: 'dark:p-1' }],
+  corePlugins: ['padding'],
+  darkMode: ['variant', '.dark &'],
+}
