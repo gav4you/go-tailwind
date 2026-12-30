@@ -307,15 +307,7 @@ func (m *missing) walk(visit func(name string)) error {
 const maxSource = 1 << 19 // a larger one is data, or a bundle
 
 // realSlashPath returns the one name that a file has however it is found.
-func realSlashPath(file string) string {
-	if abs, err := filepath.Abs(filepath.FromSlash(file)); err == nil {
-		file = abs
-	}
-	if real, err := filepath.EvalSymlinks(file); err == nil {
-		file = real
-	}
-	return filepath.ToSlash(file)
-}
+func realSlashPath(file string) string { return filepath.ToSlash(realFile(filepath.FromSlash(file))) }
 
 var spareRe = lazyregexp.New(`(?i)(?:^|/)(?:[._][^/]*|tests?|e2e|fixtures?|examples?|samples?|demos?|docs?|documentation|design|mock-?ups?|mocks?|prototypes?|drafts?|archived?|old|backup|legacy|deprecated|planning|storybook|stories|dist|build|out|output|target|coverage|te?mp|e?mails?|newsletters?|third_party|vendor|node_modules|skills|handoff|scaffold(?:s|ing)?|boilerplate|skeletons?|gen|generated|generators?|codegen)/`)
 
