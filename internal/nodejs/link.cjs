@@ -8,6 +8,9 @@ const { fileURLToPath } = require('url')
 
 // In the first argument of these functions of the plugin API, a function counts as its text
 const STYLES = new Set(['addBase', 'addComponents', 'addUtilities'])
+// Their values can be objects, which only the plugin's own function looks into. A plugin for
+// icons has thousands of them, each with a picture. So they stay here
+const MATCHES = new Set(['matchUtilities', 'matchComponents'])
 // What of a function Go has to know
 const PROPERTIES = ['__isOptionsFunction', 'handler', 'config', 'bareValueOf']
 
@@ -18,6 +21,8 @@ exports.Link = class Link {
   #require
   #functions = [] // of JavaScript, by number
   #numbers = new Map()
+  #held = new Map() // objects that Go only has a number of, until it drops them
+  #lastHeld = 0
   #goNumbers = new WeakMap() // of functions that are in Go
   #postcss
   #containers = [] // rules in Go that the function gets which runs now
@@ -30,7 +35,8 @@ exports.Link = class Link {
   }
 
   // run does what a message from Go asks for, and returns the message with the result.
-  run({ call, args = [], spread }) {
+  run({ call, args = [], spread, drop }) {
+    for (const number of drop ?? []) this.#held.delete(number)
     const around = this.#containers
     this.#containers = []
     try {
@@ -90,6 +96,19 @@ exports.Link = class Link {
     return { o: Object.keys(value).flatMap((key) => [key, inside(value[key])]) }
   }
 
+  // options is encode for those of MATCHES.
+  #options(options) {
+    if (!isPlain(options) || !isPlain(options.values)) return this.encode(options)
+    const hold = (value) => {
+      if (!isPlain(value)) return this.encode(value)
+      this.#held.set(++this.#lastHeld, value)
+      return { held: this.#lastHeld }
+    }
+    const { values } = options
+    const held = { o: Object.keys(values).flatMap((key) => [key, hold(values[key])]) }
+    return { o: Object.keys(options).flatMap((key) => [key, key === 'values' ? held : this.encode(options[key])]) }
+  }
+
   #function(f, around) {
     if (!this.#numbers.has(f)) {
       this.#numbers.set(f, this.#functions.length)
@@ -109,6 +128,7 @@ exports.Link = class Link {
     if (value === null || typeof value !== 'object') return value
     if (Array.isArray(value)) return value.map((item) => this.decode(item))
     if (value.f !== undefined) return this.#functions[value.f]
+    if (value.held !== undefined) return this.#held.get(value.held)
     if (value.g !== undefined) return this.#properties(this.#fromGo(value), value.o)
     if (value.o) return this.#properties({}, value.o)
     if (value.r) return new RegExp(...value.r)
@@ -141,7 +161,8 @@ exports.Link = class Link {
       const last = args[1]
       const isObject = last !== undefined && (last === null || typeof last === 'object' || typeof last === 'function')
       const like = (name === 'theme' || name === 'config') && isObject ? kindOf(last) : undefined
-      const next = this.#callGo(g, args.map((arg, i) => this.encode(arg, i === 0 && STYLES.has(name))), like)
+      const encode = (arg, i) => (i === 1 && MATCHES.has(name) ? this.#options(arg) : this.encode(arg, i === 0 && STYLES.has(name)))
+      const next = this.#callGo(g, args.map(encode), like)
       return next.own ? last : this.decode(next.value)
     }
     this.#goNumbers.set(f, g)
@@ -201,6 +222,8 @@ function makeNode(postcss, plain, sourceOf) {
   return node
 }
 exports.makeNode = makeNode
+
+const isPlain = (value) => typeof value === 'object' && value !== null && [Object.prototype, null].includes(Object.getPrototypeOf(value))
 
 // Whether it is a node that PostCSS made. One that isn't in a tree yet has no parent
 const isNode = (value) => typeof value.type === 'string' && typeof value.raws === 'object' && Object.getPrototypeOf(value) !== Object.prototype
