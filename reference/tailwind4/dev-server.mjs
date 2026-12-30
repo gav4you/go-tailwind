@@ -292,7 +292,8 @@ class Walk extends FrontEnd {
         // What happens while a page is loading, Vite tells only the others. And a page that loads while Vite starts again gets an error.
         // When files are saved at the same moment, the message of a mistake can come after the update for its correction, and stays
         const canMiss = this.saves.some((time) => this.loads.some(({ from, to }) => from < time + 300 && time < to)) || start - this.restartedAt < 2000 || (this.isLate && !want.mistake)
-        if (Date.now() - start < (!this.steps ? 60000 : canMiss || this.unseen.size ? 3000 : 10000)) {
+        // A page takes longer to load on a computer that has much to do
+        if (Date.now() - start < (!this.steps ? 60000 : canMiss || this.unseen.size ? 3000 : is.isConnected ? 10000 : 30000)) {
           await sleep(15)
           continue
         }
@@ -318,6 +319,7 @@ class Walk extends FrontEnd {
           start = Date.now()
           continue
         }
+        if (!is.isConnected) await this.explain(page)
         const names = (styles) => new Set(Object.values(styles ?? {}).join('\n').match(/^ *[.@][^{\n]*/gm)?.map((s) => s.trim()))
         const [has, has2] = [names(is.styles), names(want.styles)]
         const missing = [...has2].filter((s) => !has.has(s)), extra = [...has].filter((s) => !has2.has(s))
@@ -337,6 +339,17 @@ class Walk extends FrontEnd {
       this.loads = this.loads.filter(({ to }) => to === Infinity)
     }
     this.note(`  after ${time} ms: ${want.mistake ? 'a mistake' : 'the right styles'}`)
+  }
+
+  /** Notes what a page has loaded, and what the server answers, when the page does not finish loading. */
+  async explain(page) {
+    const soon = (answer) => Promise.race([answer.catch(String), sleep(3000).then(() => 'no answer')])
+    const files = `performance.getEntriesByType('resource').map((e) => [new URL(e.name).pathname, e.responseStatus, Math.round(e.duration) + ' ms'].join(' '))`
+    this.note(`  the page is ${await soon(page.run(`[document.readyState, ...${files}].join(', ')`))}`)
+    for (const url of ['', '@vite/client', 'connect.js', 'src/main.js', 'src/app.css']) {
+      const answer = fetch(this.address + url).then(async (response) => `${response.status}, ${(await response.text()).length} characters`)
+      this.note(`  the server has for /${url}: ${await soon(answer)}`)
+    }
   }
 
   /** Returns the rules of a stylesheet as a browser writes them. */
