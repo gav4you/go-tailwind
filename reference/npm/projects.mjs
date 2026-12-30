@@ -19,6 +19,7 @@ import { settingsFor, startRegistry } from './registry.mjs'
 
 const [packages, folder, results, ...names] = process.argv.slice(2)
 const VERSIONS = { 3: '3.4.19', 4: '4.3.5' }
+const isTailwinds = (name) => name === 'tailwindcss' || PARTS.includes(name.replace(/^@tailwindcss\//, ''))
 const PARTS = ['vite', 'postcss', 'webpack', 'turbopack', 'cli', 'node', 'oxide']
 const runs = Number(process.env.RUNS ?? 1)
 const kinds = (process.env.KIND ?? 'tailwind,go4wind').split(',')
@@ -87,6 +88,42 @@ function change(dir, project, kind) {
   }
 }
 
+/**
+ * For npm, the command that takes the packages out and puts them in again. After a change in
+ * package.json alone, npm keeps a package of Tailwind that has the right version, because it
+ * doesn't look at the name behind npm:.
+ */
+function again(dir, project) {
+  let command = ''
+  for (const entry of project.packages ?? ['package.json']) {
+    const file = entry.file ?? entry
+    const about = JSON.parse(fs.readFileSync(path.join(dir, file), 'utf8'))
+    const where = path.dirname(file) === '.' ? '' : ` -w ${path.dirname(file)}`
+    for (const [group, flag] of [['dependencies', '--save-prod'], ['devDependencies', '--save-dev']]) {
+      const names = Object.keys(about[group] ?? {}).filter(isTailwinds)
+      const all = names.map((name) => `'${name}@${about[group][name]}'`).join(' ')
+      const options = `${INSTALL.npm.replace('npm install', '')}${where}`
+      if (names.length) command += ` && npm uninstall${options} ${names.join(' ')} && npm install${options} ${flag} ${all}`
+    }
+  }
+  return INSTALL.npm + command
+}
+
+/** Makes sure that the packages of a kind are what is installed for an app. */
+function check(dir, app, kind) {
+  let found = 0
+  for (let at = path.join(dir, app.dir); at.startsWith(dir); at = path.dirname(at)) {
+    for (const name of ['tailwindcss', ...PARTS.map((part) => `@tailwindcss/${part}`)]) {
+      const file = path.join(at, 'node_modules', name, 'package.json')
+      if (!fs.existsSync(file)) continue
+      const about = JSON.parse(fs.readFileSync(file, 'utf8'))
+      found++
+      if (about.name.startsWith('@go4wind/') !== (kind === 'go4wind') || !Object.values(VERSIONS).includes(about.version)) return `${file} is ${about.name} ${about.version}`
+    }
+  }
+  return found ? '' : `no package of Tailwind for ${app.name}`
+}
+
 /** All CSS in a folder, by its file, without the names of source maps. */
 function stylesheets(dir) {
   const found = {}
@@ -118,11 +155,12 @@ for (const [name, project] of Object.entries(projects)) {
     if (process.env.STEPS !== 'build') {
       await run('git checkout -q -- .', dir, env, path.join(to, 'git.log'))
       change(dir, project, kind)
-      const time = await step('install', project.install ?? INSTALL[project.manager])
+      const time = await step('install', project.manager === 'npm' ? again(dir, project) : INSTALL[project.manager])
       console.log(`${name}: ${kind} installed in ${Math.round(time / 1000)} s`)
       for (const [i, [command, cwd]] of (project.prepare ?? []).entries()) if (!failed) await step(`prepare-${i + 1}`, command, cwd)
     }
     for (const app of project.apps) {
+      failed ||= check(dir, app, kind)
       if (failed) break
       const out = path.join(dir, app.dir, app.out)
       const all = []
