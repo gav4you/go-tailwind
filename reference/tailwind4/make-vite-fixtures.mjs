@@ -470,6 +470,8 @@ async function buildBothAndWatch(plugin, isSvelteKit) {
   const out = []
   for (const [name, text] of [['start'], ['new.html', 'm-1'], ['nothing'], ['main.js', 'import "./app.css" // m-2'], ['nothing'], ['newer.html', 'm-3']]) {
     if (text) save(path.join(folder, name), text)
+    // Vite can build so soon after a save that the date of the file looks later than the build
+    if (name === 'main.js') fs.utimesSync(path.join(folder, name), new Date(), new Date(Date.now() + 1000))
     for (const end = Date.now() + (name === 'nothing' ? 1500 : LONGEST); !builds && Date.now() < end; ) await sleep(20)
     await sleep(500)
     out.push(`${name}: ${builds} build, ${fs.readFileSync(path.join(folder, 'dist/client/app.css'), 'utf8').match(/\.m-\d/g)}`)

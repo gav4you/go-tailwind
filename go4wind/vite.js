@@ -49,6 +49,7 @@ export default (options = {}) => {
   let builtAt, nextLook, signal, outputs
   let lookTime = 10 // about how long one look for other classes takes
   const missed = new Map() // the date of each file that was saved while it was not watched
+  const noticed = new Map() // the date of each file that Vite has seen change, by environment
   const isWatched = ({ meta }) => config.command === 'build' && meta?.watchMode
   const stylesheets = plugin({
     name: 'go4wind',
@@ -134,6 +135,10 @@ export default (options = {}) => {
       }
       stopLooking()
     },
+    // The next build has this change. It can begin within the milliseconds that a date is off
+    watchChange(file) {
+      if (isWatched(this)) noticed.set(`${this.environment?.name} ${file.replaceAll(path.sep, '/')}`, dateOf(file))
+    },
     // Vite 5 to 7 keep the result for a stylesheet until a file changes that was named with it. But
     // of such a file they hear nothing any more once an editor has put another one in its place. So
     // the files are named for the whole build, and each build makes the stylesheets again. The first
@@ -217,7 +222,8 @@ export default (options = {}) => {
     if (sheet.isChecked) return false
     sheet.isChecked = true
     const dates = [fileOf(sheet.id), ...sheet.files].map((file) => [file, isOutput(file) ? 0 : dateOf(file)])
-    const saved = dates.filter(([file, date]) => date > sheet.start && date !== missed.get(file)) // a date can be in the future
+    const isKnown = ([file, date]) => date === missed.get(file) || date === noticed.get(`${sheet.environment} ${file}`) // it can be in the future
+    const saved = dates.filter((file) => file[1] > sheet.start && !isKnown(file))
     for (const [file, date] of saved) missed.set(file, date)
     return saved.length > 0
   }
