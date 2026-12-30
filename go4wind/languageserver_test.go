@@ -41,7 +41,7 @@ type editorClient struct {
 func init() { longestWait = time.Minute } // for slow computers
 
 // connectEditor starts a language server without saying anything to it.
-func connectEditor(t testing.TB, o Options, dir string, settings map[string]json.RawMessage) *editorClient {
+func connectEditor(t testing.TB, o Options, dir string, settings map[string]json.RawMessage, wrap ...int) *editorClient {
 	toServer, fromClient := io.Pipe()
 	toClient, fromServer := io.Pipe()
 	c := &editorClient{
@@ -49,7 +49,11 @@ func connectEditor(t testing.TB, o Options, dir string, settings map[string]json
 		problems: map[string]chan lsp.PublishDiagnosticsParams{}, ended: make(chan error, 1), versions: map[string]int{},
 	}
 	go func() {
-		c.ended <- LanguageServer(o, CheckOptions{}, toServer, fromServer)
+		var so SortOptions
+		if len(wrap) > 0 {
+			so.Wrap = wrap[0]
+		}
+		c.ended <- LanguageServer(o, CheckOptions{}, so, toServer, fromServer)
 		fromServer.Close()
 	}()
 	go c.read()
@@ -57,8 +61,8 @@ func connectEditor(t testing.TB, o Options, dir string, settings map[string]json
 }
 
 // startEditor starts a language server for a folder. It ends with the test.
-func startEditor(t testing.TB, o Options, dir string, capabilities string, settings map[string]json.RawMessage) *editorClient {
-	c := connectEditor(t, o, dir, settings)
+func startEditor(t testing.TB, o Options, dir string, capabilities string, settings map[string]json.RawMessage, wrap ...int) *editorClient {
+	c := connectEditor(t, o, dir, settings, wrap...)
 	uri := lsp.URIOf(dir)
 	c.request("initialize", fmt.Sprintf(`{"rootUri": %q, "workspaceFolders": [{"uri": %q, "name": "project"}], "capabilities": %s}`, uri, uri, capabilities))
 	c.tell("initialized", `{}`)

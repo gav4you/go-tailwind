@@ -26,6 +26,7 @@ func TestLSPOptions(t *testing.T) {
 		{args: []string{"-h"}, isTerminal: true, stdout: "Usage: go4wind lsp [options]\n"},
 		{args: []string{"-nope"}, status: 2, stderr: "-nope"},
 		{args: []string{"a.css"}, status: 2, stderr: "go4wind lsp: it takes no arguments besides options, but there is a.css"},
+		{args: []string{"-wrap=-1"}, status: 2, stderr: "go4wind lsp: the option -wrap can't be -1: it is how many characters a line can have"},
 		{args: []string{"-stdio"}, isTerminal: true, status: 2, stderr: "go4wind lsp: it is for an editor to start, not for a terminal"},
 		{stdin: ""}, // the editor has gone
 		{stdin: "What?\r\n\r\n", status: 1, stderr: "a message without its Content-Length"},
@@ -52,7 +53,7 @@ func TestLSP(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	args := []string{"-cwd", dir, "-i", "a.css", "-css", "more.css", "-ignore", "flx,js-*", "-forbid", "p-4", "-strict"}
+	args := []string{"-cwd", dir, "-i", "a.css", "-css", "more.css", "-ignore", "flx,js-*", "-forbid", "p-4", "-strict", "-wrap", "20"}
 
 	in, toServer := io.Pipe()
 	fromServer, out := io.Pipe()
@@ -105,8 +106,13 @@ func TestLSP(t *testing.T) {
 	if got, want := strings.Join(got, ", "), "10 forbiddenClass, 33 unknownClass"; got != want {
 		t.Errorf("got %s, want %s", got, want)
 	}
-	send("2", "shutdown", `null`)
-	until(func(m *lsp.Message) bool { return string(m.ID) == "2" })
+	send("2", "textDocument/codeAction", fmt.Sprintf(`{"textDocument": {"uri": %q}, "range": {"start": {"line": 0, "character": 0}, "end": {"line": 0, "character": 0}}, "context": {"diagnostics": [], "only": ["source.sortClasses"]}}`, page))
+	m = until(func(m *lsp.Message) bool { return string(m.ID) == "2" })
+	if want := `"newText":"\n  flx js-a from-more\n  mine p-4 text-own\n"`; !strings.Contains(string(m.Result), want) {
+		t.Errorf("got %s, want %s in it", m.Result, want)
+	}
+	send("3", "shutdown", `null`)
+	until(func(m *lsp.Message) bool { return string(m.ID) == "3" })
 	send("", "exit", `null`)
 	for { // what it still says
 		if _, err := c.Read(); err != nil {
