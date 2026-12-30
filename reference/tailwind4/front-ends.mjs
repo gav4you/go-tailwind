@@ -196,7 +196,7 @@ export class FrontEnd {
         if (this.sheets.includes('other.css')) lines.push("import './other.css'")
         if (this.owner === 'main.js') lines.push("import tile from './tile.module.css'")
         lines.push(...this.appIn('main.js'))
-        if (this.accepts('main.js')) lines.push('import.meta.hot?.accept()')
+        if (this.accepts('main.js')) lines.push('if (import.meta.hot) import.meta.hot.accept()') // Bun does not take ?.
         return lines.join('\n') + '\n'
       }
       case '.gitignore':

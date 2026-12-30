@@ -30,8 +30,9 @@ const require = createRequire(import.meta.url)
 const tailwindcss = require('@tailwindcss/webpack')
 
 /** Has a loader build a stylesheet, again after each edit, and returns all that it did. */
-async function run(loader, folder, { from = 'src/app.css', query = '', css, options = {}, mode, edits = [], missing = new Set() }) {
+async function run(loader, folder, { from = 'src/app.css', query = '', css, options = {}, mode, edits = [], missing = new Set(), forgotten = [] }) {
   const short = shortener(folder)
+  const webpackFiles = { purge: (name) => forgotten.push(short(name)) }
   const file = path.join(folder, from)
   const { log, warn, error } = console
   console.log = console.warn = console.error = () => {}
@@ -51,6 +52,7 @@ async function run(loader, folder, { from = 'src/app.css', query = '', css, opti
           addDependency: (name) => files.add(name),
           addContextDependency: (name) => folders.add(name),
           addMissingDependency: (name) => missing.add(short(name)),
+          fs: webpackFiles,
           emitWarning: (warning) => step.warnings.push(warning.message),
         }, text)
       })
@@ -180,6 +182,21 @@ const MISSING = {
   names: { webpack: ['a', 'src/one.html', 'views'], Turbopack: [] },
 }
 
+/**
+ * webpack remembers for a minute which files are in a folder. If the folder is not watched meanwhile, as after a mistake,
+ * and one of the files is gone, it follows no file and no folder of the stylesheet any more. So ours has it forget a
+ * folder that the build before didn't name. npm's doesn't.
+ */
+const FORGET = {
+  files: { 'web/app.css': '@import "tailwindcss" source("../views");', 'views/a.html': 'flex' },
+  edits: [
+    { 'web/app.css': '.a { @apply nope; }' }, // then only the folder of the stylesheet is watched
+    { 'web/app.css': '@import "tailwindcss" source("../views");' },
+    { 'views/a.html': 'grid' },
+  ],
+  folders: ['views', 'web', 'views'],
+}
+
 const [program = buildProgram('-webpack-loader', 'go4wind-loader.cjs'), part, parts] = process.argv.slice(2)
 const go4wind = { command: program, loader: require(path.join(path.dirname(program), 'go4wind-loader.cjs')) }
 const OPTIONS = [{}, { optimize: true }, { optimize: { minify: false } }]
@@ -201,6 +218,10 @@ if (parts) {
     fs.rmSync(folder, { recursive: true })
   }
   delete process.env.TURBOPACK
+  const edited = write(FORGET.files), forgotten = []
+  await run(go4wind.loader, edited, { from: 'web/app.css', edits: FORGET.edits, forgotten, options: { command: go4wind.command } })
+  check('the folders that webpack has to forget', FORGET.folders, forgotten)
+  fs.rmSync(edited, { recursive: true })
   for (const { name, options, config = {}, files } of RSBUILD_CASES) {
     const folder = write({ ...site, ...files })
     const want = await buildSite(pluginTailwindcss(options), folder, config)

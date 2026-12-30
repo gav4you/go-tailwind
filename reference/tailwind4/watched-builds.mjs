@@ -120,14 +120,17 @@ function webpackTool(name, isPostCSS) {
       const compiler = start(walk, out)
       const stats = await new Promise((resolve, reject) => compiler.run((error, stats) => (error ? reject(error) : resolve(stats))))
       await new Promise((resolve) => compiler.close(resolve))
-      if (stats.hasErrors()) throw new Error(messageOf(stats))
-      const files = { 'main.css': fs.readFileSync(path.join(out, 'main.css'), 'utf8') }
+      const files = !stats.hasErrors() && { 'main.css': fs.readFileSync(path.join(out, 'main.css'), 'utf8') }
       remove(out)
+      if (!files) throw new Error(messageOf(stats))
       return files
     },
     async watch(walk) {
       const compiler = start(walk, path.join(walk.root, 'dist'))
-      compiler.hooks.watchRun.tap('test', () => walk.starts())
+      compiler.hooks.watchRun.tap('test', () => {
+        if (isPostCSS) compiler.inputFileSystem.purge() // what the loader does in `watch`, and a plugin for PostCSS can't
+        walk.starts()
+      })
       const watching = compiler.watch({ aggregateTimeout: 20 }, (error, stats) => {
         if (error || stats.hasErrors()) walk.fails(error?.message ?? messageOf(stats))
         walk.ends()

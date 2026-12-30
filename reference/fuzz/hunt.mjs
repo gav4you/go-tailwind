@@ -59,6 +59,7 @@ const HUNTS = {
   live: { title: 'Live reload: pages of an app that changes', pkg: 'go4windhttp', test: 'TestLiveInBrowser', seed: 'LIVE_SEED' },
   vite: { title: "Vite's dev server: pages of a front end that changes", walks: 'reference/tailwind4/dev-server.mjs' },
   watching: { title: 'Builds that watch a front end that changes', walks: 'reference/tailwind4/watched-builds.mjs', tools: ['webpack', 'webpack-postcss', 'rspack', 'rspack-postcss'] },
+  bun: { title: "Bun's development server: pages of a front end that changes", walks: 'reference/tailwind4/bun-server.mjs', needs: 'reference/bun' },
   build: { title: 'Crashes: Tailwind 3', pkg: 'tailwind', test: 'FuzzBuild' },
   config: { title: 'Crashes: tailwind.config.js', pkg: 'tailwind', test: 'FuzzReadConfig' },
   minify: { title: 'Crashes: minifier', pkg: 'internal/lightningcss', test: 'FuzzRun' },
@@ -164,11 +165,11 @@ function judge(result, seed) {
 const walked = {}
 /** One round of walks. What `npm ci` has installed takes turns: the versions of Vite, and for builds that watch the other tools. */
 function walk(result, seed) {
-  const { walks, tools = [] } = HUNTS[result.name]
+  const { walks, needs: own, tools = [] } = HUNTS[result.name]
   const installed = (name) => (fs.existsSync(path.join(root, name, 'node_modules')) ? fs.readdirSync(path.join(root, name, 'node_modules')) : [])
   const vite = tools.length ? { TOOL: 'vite' } : {}
-  const turns = [{ env: vite }]
-  for (const name of installed('reference/vite')) {
+  const turns = [{ needs: own, env: vite }]
+  for (const name of own ? [] : installed('reference/vite')) {
     if (/^vite\d+$/.test(name)) turns.push({ needs: 'reference/vite', env: { ...vite, VITE: `reference/vite/node_modules/${name}` } })
   }
   if (installed('reference/webpack').length) for (const TOOL of tools) turns.push({ needs: 'reference/webpack', env: { TOOL } })
