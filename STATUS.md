@@ -28,10 +28,9 @@ The owner merges, nobody else. All of them come from `main`.
 | [#254](https://github.com/gav4you/go-tailwind/pull/254) | Corrects the crash of `go4wind check` at classes such as `[color:red]/50` | pass | Whoever opened it calls it ready, then the owner's merge |
 | [#273](https://github.com/gav4you/go-tailwind/pull/273) | Adds `go4wind lsp`, which helps with class names in editors | see there | The owner's merge |
 | [#274](https://github.com/gav4you/go-tailwind/pull/274) | Adds `go4wind mcp`, which answers AI assistants about class names | see there | #273, then the owner's merge |
-| [#263](https://github.com/gav4you/go-tailwind/pull/263) | Classes for CSS that Tailwind has no class for, off by default | see there | The owner's word on whether go4wind should have such classes |
 | [#168](https://github.com/gav4you/go-tailwind/pull/168) | Copies this repository into another one after each change | passed on an older `main`, in conflict now | Whether the owner still wants it, and a secret that only the owner can add |
 
-244, 245 and 246 merge into each other without a conflict, and their tests pass together. 244 and 249 both change one recording, and [the steps](research/tailwind-next.md#on-the-day-of-the-release) say what to do about it. These are in conflict with `main` since 30 December: 244 and 246 in `CHANGELOG.md`, 248 in `tools/releases/engines.go`, in the list `otherScripts`, and 254 on this page. Keep the lines of both sides. 249 and `main` both change `testdata/random/tailwind3.json.gz`. Take the one of `main` and let `reference/fuzz/tailwind3.mjs` record it again with the new Tailwind. After 263 is merged, `go run ./scorecard record` makes the numbers new. After each merge, take the numbers under `waiting` in the scorecard's data over into its scores.
+244, 245 and 246 merge into each other without a conflict, and their tests pass together. 244 and 249 both change one recording, and [the steps](research/tailwind-next.md#on-the-day-of-the-release) say what to do about it. These are in conflict with `main` since 30 December: 244 and 246 in `CHANGELOG.md`, 248 in `tools/releases/engines.go`, in the list `otherScripts`, and 254 on this page. Keep the lines of both sides. 249 and `main` both change `testdata/random/tailwind3.json.gz`. Take the one of `main` and let `reference/fuzz/tailwind3.mjs` record it again with the new Tailwind. After each merge, take the numbers under `waiting` in the scorecard's data over into its scores.
 
 ## What only the owner can do
 
@@ -79,7 +78,7 @@ Besides, the script that makes random folders, `reference/tailwind4/trees.mjs`, 
 
 ### 4. After that
 
-The lowest areas of [the scorecard](research/scorecard/README.md#the-scores). On the side of beating Tailwind that is [new CSS without classes](research/scorecard/gaps.md#new-css-without-classes): 48 gaps, 39 of them small work, and the wish with the most votes of all.
+The lowest areas of [the scorecard](research/scorecard/README.md#the-scores). On the side of beating Tailwind these are [themes and design](research/scorecard/gaps.md#themes-and-design) and [Tailwind's known mistakes](research/scorecard/gaps.md#tailwinds-known-mistakes). [New CSS without classes](research/scorecard/gaps.md#new-css-without-classes) was the lowest, and has [a stylesheet](docs/extra-classes.md) now that fills most of its gaps. What is left there is hardly in any public project: "More classes" in [NOTES.md](NOTES.md) has the numbers. Look there before you add another class.
 
 ## Branches
 
