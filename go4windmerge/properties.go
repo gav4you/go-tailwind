@@ -68,12 +68,14 @@ var properties = func() map[string][]property {
 	}
 
 	// The corners, so that both upper ones go together as left and right do.
-	one("border-radius", "border-radius", physical)
-	for name, s := range map[string]sides{
-		"top-left": left, "top-right": right, "bottom-left": top, "bottom-right": bottom,
-		"start-start": inlineStart, "start-end": inlineEnd, "end-start": blockStart, "end-end": blockEnd,
-	} {
-		one("border-"+name+"-radius", "border-radius", s)
+	for _, corners := range []struct{ group, before, after string }{{"border-radius", "border-", "-radius"}, {"corner-shape", "corner-", "-shape"}} {
+		one(corners.group, corners.group, physical)
+		for name, s := range map[string]sides{
+			"top-left": left, "top-right": right, "bottom-left": top, "bottom-right": bottom,
+			"start-start": inlineStart, "start-end": inlineEnd, "end-start": blockStart, "end-end": blockEnd,
+		} {
+			one(corners.before+name+corners.after, corners.group, s)
+		}
 	}
 
 	for group, names := range map[string][]string{
@@ -102,6 +104,7 @@ var properties = func() map[string][]property {
 		"list-style":      {"list-style-type", "list-style-position", "list-style-image"},
 		"font":            {"font-style", "font-variant", "font-weight", "font-stretch", "font-size", "line-height", "font-family"},
 		"flex-flow":       {"flex-direction", "flex-wrap"},
+		"grid-area":       {"grid-row", "grid-row-start", "grid-row-end", "grid-column", "grid-column-start", "grid-column-end"},
 		"transition":      {"transition-property", "transition-duration", "transition-timing-function", "transition-delay"},
 		"background": {"background-color", "background-image", "background-position", "background-size",
 			"background-repeat", "background-attachment", "background-origin", "background-clip"},

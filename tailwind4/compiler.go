@@ -313,9 +313,11 @@ func builtIn(id string) (css, name string, ok bool) {
 	return string(text), "tailwindcss/" + file + ".css", err == nil
 }
 
-// otherPackages are the stylesheets of other npm packages that are built in, by their
-// names in an `@import`. The files are in css/.
+// otherPackages are the stylesheets of other npm packages that are built in, and the one
+// that go4wind has itself, by their names in an `@import`. The files are in css/.
 var otherPackages = map[string]string{
+	"go4wind/extra":         "go4wind/extra.css",
+	"go4wind/extra.css":     "go4wind/extra.css",
 	"shadcn/tailwind.css":   "shadcn/tailwind.css",
 	"tw-animate-css":        "tw-animate-css/tw-animate.css",
 	"tw-animate-css/prefix": "tw-animate-css/tw-animate-prefix.css",
@@ -326,16 +328,17 @@ var otherPackages = map[string]string{
 func PackageNames() []string {
 	var names []string
 	for _, file := range otherPackages {
-		name, _, _ := strings.Cut(file, "/")
-		names = append(names, name)
+		if name, _, _ := strings.Cut(file, "/"); name != "go4wind" {
+			names = append(names, name)
+		}
 	}
 	slices.Sort(names)
 	return slices.Compact(names)
 }
 
 // PackageStylesheet returns the stylesheet that is built in for an `@import` of an npm
-// package other than tailwindcss. LoadFile has it for projects without the package. ok
-// is false for all others.
+// package other than tailwindcss, or of "go4wind/extra.css", which has more classes than
+// Tailwind. LoadFile has it for projects without the package. ok is false for all others.
 func PackageStylesheet(id string) (sheet Stylesheet, ok bool) {
 	file, ok := otherPackages[id]
 	if !ok {
