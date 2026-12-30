@@ -77,6 +77,11 @@ export const projects = {
     manager: 'pnpm',
     node: NODE24,
     packages: ['apps/studio/package.json'],
+    prepare: [
+      ["npx turbo run build --filter='studio^...' --filter='design-system^...' --filter='ui-library^...' --filter='learn^...' --filter='www^...'"],
+      ['npx turbo run build:registry --filter=design-system --filter=ui-library'],
+      ['pnpm run content:build:core', 'apps/www'],
+    ],
     apps: [
       { name: 'studio', dir: 'apps/studio', build: 'NODE_OPTIONS=--max-old-space-size=10240 npx vite build --mode production', out: 'dist' },
       { name: 'design-system', dir: 'apps/design-system', build: 'npx velite build --strict && npx next build --turbopack', out: '.next/static', caches: ['.next'] },
