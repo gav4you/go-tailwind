@@ -6,6 +6,7 @@ import (
 	"maps"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"unicode"
@@ -40,7 +41,8 @@ type SortResult struct {
 	edits []edit.File
 }
 
-// Kept is a list of class names whose order matters, so that nobody but you can change it.
+// Kept is a list of class names whose order matters, or can matter, so that nobody but you can
+// change it.
 type Kept struct {
 	File   string `json:"file"`
 	Line   int    `json:"line"`
@@ -65,7 +67,8 @@ func (k Kept) String() string {
 //
 //   - when two of its names set the same and a function or component gets it, since these can
 //     go by the last one, as tailwind-merge does,
-//   - when a selector goes by the start or the end of the list, such as [class^="icon-"].
+//   - when a selector goes by the start or the end of the list, such as [class^="icon-"],
+//   - when something in it is no class name, such as @if($on) from Laravel.
 func Sort(o Options, so SortOptions) (res SortResult, err error) {
 	defer func() {
 		if r := recover(); r != nil {
@@ -227,12 +230,13 @@ func (b *Builder) sorter() *Sorter {
 }
 
 // List returns a list of class names, such as the value of a class attribute, in order, with
-// one space between two of them. A list with {{ in it stays as it is.
+// one space between two of them. A list with code in it, such as {{, stays as it is.
 func (s *Sorter) List(classes string) string {
-	if strings.Contains(classes, "{{") {
+	names := strings.FieldsFunc(classes, isSpaceRune)
+	if strings.Contains(classes, "{{") || slices.ContainsFunc(names, isPiece) {
 		return classes
 	}
-	return strings.Join(s.Names(strings.FieldsFunc(classes, isSpaceRune)), " ")
+	return strings.Join(s.Names(names), " ")
 }
 
 // Names returns class names in order. A name of Tailwind's that is there twice goes.
@@ -348,6 +352,9 @@ func (s *Sorter) check(files []unsorted) error {
 		}
 		for i := range f.lists {
 			l := &f.lists[i]
+			if l.why != "" {
+				continue
+			}
 			if l.isApplied {
 				applied = append(applied, l)
 			} else if i := slices.IndexFunc(selectors, func(p orderSelector) bool { return p.depends(l.names, f.src[l.start:l.end], l.text) }); i >= 0 {
@@ -385,6 +392,7 @@ func (f unsorted) sorted() (text string, changes []Change, kept []Kept) {
 func (s *Sorter) unsorted(name, src string) (all []sorting, err error) {
 	type run struct {
 		words   []classfind.Word
+		piece   string // of some code, in the same list
 		kind    classfind.Kind
 		applied bool
 	}
@@ -394,14 +402,16 @@ func (s *Sorter) unsorted(name, src string) (all []sorting, err error) {
 			if l.Kind == classfind.Loose {
 				continue
 			}
-			for _, words := range sameRuns(src, l.Words) {
-				runs = append(runs, run{words: words, kind: l.Kind})
+			split, piece := sameRuns(src, l.Words)
+			for _, words := range split {
+				runs = append(runs, run{words: words, piece: piece, kind: l.Kind})
 			}
 		}
 	}
 	for _, words := range classfind.Applied(name, src) {
-		for _, words := range sameRuns(src, words) {
-			runs = append(runs, run{words: words, applied: true})
+		split, piece := sameRuns(src, words)
+		for _, words := range split {
+			runs = append(runs, run{words: words, piece: piece, applied: true})
 		}
 	}
 	slices.SortStableFunc(runs, func(a, b run) int { return a.words[0].Pos - b.words[0].Pos })
@@ -423,6 +433,13 @@ func (s *Sorter) unsorted(name, src string) (all []sorting, err error) {
 			continue
 		}
 		end = l.end
+		if r.piece != "" {
+			l.why = strconv.Quote(r.piece) + " is no class name"
+			if !slices.IsSorted(slices.DeleteFunc(order, func(place int) bool { return place < 0 })) {
+				all = append(all, l)
+			}
+			continue
+		}
 		l.sorted, l.text = sortedText(src, r.words, order)
 		if l.isApplied = r.applied; l.isApplied {
 			l.hasRules = map[string]bool{}

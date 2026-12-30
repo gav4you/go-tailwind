@@ -34,8 +34,9 @@ For a browser it doesn't matter in which order the names in `class` are. Where i
 - **A component, or a function that merges classes,** such as `twmerge.Merge`, gets two names for the same. It can go by the last one.
 - **A selector goes by the start or the end of the list,** as `[class^="icon-"]` does.
 - **An `@apply` with Tailwind 3** has two classes for the same, such as `px-4 px-2`. There the last one wins. With Tailwind 4 the order makes no difference.
+- **The list has something else in it than class names,** such as `[[if .Wide]]` when your Go templates have these delimiters, or `@if($wide)` from Laravel. A class could come under another condition there. The same goes for a value with a space in it, as in `w-[calc(1rem + 2px)]`, which `go4wind check` reports as a mistake.
 
-That is rare: of 172,000 lists in public Go projects which were in another order, 11 have to stay.
+That is rare: of 96,000 lists in public Go projects which were in another order, 41 have to stay.
 
 If a file changes while the command runs, or can't be written, all of them stay as they were.
 

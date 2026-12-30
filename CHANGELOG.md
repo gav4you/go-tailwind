@@ -143,6 +143,9 @@
 - A config that never ends stops the build with an error. With some, such as `while (!list.includes(name)) {}` and a long list, the build went on all the same.
 - With Tailwind 3, a class with an opacity, such as `glow-brand/50`, was missing if a plugin has the function for that color in its own list of values, as in `values: { brand: ({ opacityValue }) => … }`.
 - `go4wind check` kept quiet about some unknown classes when any page in the project loads Tailwind or Bootstrap from a CDN. A page that stands alone, such as a mock-up or a `404.html`, no longer has a say in the others.
+- `go4wind check` took some other text for class names: code after a string that ends in the middle of an attribute, as in Python's `html.split('<p class="flex')[1]`, an expression in Vue's `:popper-class` and the like, and `#{…}` with quotes in it in Elixir and Ruby. It also took names of your own such as `open-issues` for `open:issues`, if you have a class `issues`. Of its 20,000 reports in 826 public projects 127 were wrong for one of these reasons.
+- `go4wind check` also finds mistakes in classes that a condition adds in Elixir, in Ruby, in PHP and after a `+` in JavaScript, as in `class={if(@on, do: "flex", else: "gird")}`, `"p-2 #{on ? 'flex' : 'gird'}"`, `'<p class="p-2 ' . ($on ? 'flex' : 'gird') . '">'` and `"p-2" + (on ? " flex" : " gird")`.
+- `go4wind check` suggests `[font:inherit]` for `font-inherit`, and no longer `text-inherit`, which is for the color. It also knows what to write for Bootstrap's `fs-1` to `fs-9`, and for `text-wrap-balance`, `whitespace-wrap` and `hover::flex`.
 - With Tailwind 4, `go4windmerge` took the shadow away from `drop-shadow-lg drop-shadow-red-500 blur-sm`. It left out `drop-shadow-lg`, which the color belongs to. A random test in a browser found it.
 
 ## v1.1.0 (2026-12-25)

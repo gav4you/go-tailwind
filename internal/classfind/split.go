@@ -89,8 +89,14 @@ func (f *finder) words(ps []piece, kind Kind) []Word {
 			words = append(words, Word{f.src[p.start:p.end], p.start, f.when})
 			continue
 		}
-		// ${open ? "block" : "hidden"} has classes of its own
-		for _, open := range [...]string{"${", "{"} {
+		// ${open ? "block" : "hidden"} has classes of its own, and so has ' + (open ? 'block' : 'hidden') + '
+		if code := f.between(p); code.End > 0 {
+			inner := *f
+			inner.src = f.src[:code.End]
+			inner.expression(code.Start, kind, []frame{{inherit: true}})
+			continue
+		}
+		for _, open := range [...]string{"${", "#{", "{"} {
 			if text := f.src[p.start:p.end]; strings.HasPrefix(text, open) && !strings.HasPrefix(text, "{{") && !strings.HasPrefix(text, "{%") {
 				f.expression(p.start+len(open), kind, []frame{{inherit: true}})
 				break
@@ -136,6 +142,16 @@ func (f *finder) pieces(ps []piece, start, end int) []piece {
 		i++
 	}
 	return ps
+}
+
+// between returns the code of a piece that ends the string around it, and goes on with it
+// after the code: color of ' + color + '. The result is empty for any other piece.
+func (f *finder) between(p piece) Value {
+	text := f.src[p.start:p.end]
+	if !concatRe.MatchString(text) && !(f.dots && dotsRe.MatchString(text)) {
+		return Value{}
+	}
+	return f.trimmed(p.start+strings.IndexAny(text, "+.")+1, p.start+strings.LastIndexAny(text, "+."))
 }
 
 func matchBlocks(ps []piece) {
@@ -207,6 +223,8 @@ func apart(ps []piece, i, dir, depth int) bool {
 var (
 	joinRe   = lazyregexp.New("^\\\\?[\"'`]\\s*\\+\\s*\\\\?[\"'`]")
 	concatRe = lazyregexp.New("^\\\\?[\"'`]\\s*\\+[^;\n]*?\\+\\s*\\\\?[\"'`]")
+	dotRe    = lazyregexp.New("^\\\\?[\"'`]\\s*[+.]\\s*\\\\?[\"'`]") // these two in PHP
+	dotsRe   = lazyregexp.New("^\\\\?[\"'`]\\s*[+.][^;\n]*?[+.]\\s*\\\\?[\"'`]")
 	verbRe   = lazyregexp.New(`^%(?:\[\d+\]|\.?\d+)?[sdvqxft]`)
 	actionRe = lazyregexp.New(`^[-~=\s#]*(/?\s*[\w$]*)`)
 	assignRe = lazyregexp.New(`^-?\s*\$\w+(?:\s*,\s*\$\w+)?\s*:?=[^=]`)
@@ -243,10 +261,14 @@ func (f *finder) filledIn(p int, braces bool) (pieceKind, int) {
 		}
 	case '"', '\'', '`', '\\':
 		// '<p class="flex ' + 'p-2">' and '<p class="' + classes + '">'
-		if m := joinRe.FindString(src[:min(len(src), maxFilledIn)]); m != "" {
+		join, concat := joinRe, concatRe
+		if f.dots {
+			join, concat = dotRe, dotsRe
+		}
+		if m := join.FindString(src[:min(len(src), maxFilledIn)]); m != "" {
 			return nothing, p + len(m)
 		}
-		if m := concatRe.FindString(src[:min(len(src), maxFilledIn)]); m != "" {
+		if m := concat.FindString(src[:min(len(src), maxFilledIn)]); m != "" {
 			return filled, p + len(m)
 		}
 	}

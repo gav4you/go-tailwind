@@ -138,6 +138,11 @@ func TestMistakes(t *testing.T) {
 		resize-v resize-y
 		ew-resize cursor-ew-resize
 		opacity-1 opacity-100
+		font-inherit [font:inherit]
+		whitespace-wrap whitespace-normal
+		text-wrap-balance text-balance
+		overscroll-behavior-y-contain overscroll-y-contain
+		will-change-opacity will-change-[opacity]
 		scale-x-1 scale-x-100
 
 		min-w-sm min-w-[24rem]
@@ -165,6 +170,10 @@ func TestMistakes(t *testing.T) {
 		hover:zinc-300/50 hover:text-zinc-300/50 hover:bg-zinc-300/50 hover:border-zinc-300/50
 
 		flex, flex
+		card, card
+		hover:flex: hover:flex
+		hover::flex hover:flex
+		hover::card hover:card
 		mt4 mt-4
 		items_center items-center
 		hover-bg-red-500 hover:bg-red-500
@@ -584,6 +593,16 @@ func TestOwnNames(t *testing.T) {
 		print-block print:block
 		duration duration-500
 		from-10 from-10%
+		fs-6 text-base
+		fas
+	`)
+	judgeAll(t, newChecker(t, nil, "issues", "kind", "host"), false, `
+		open-issues
+		active_issues
+		open-collapse open:collapse
+		kind:
+		:host
+		std::vector
 	`)
 	for name := range ordinary {
 		if f := c.Judge(name); !c.Exists(name) && f.Likely {
