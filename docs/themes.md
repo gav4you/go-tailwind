@@ -6,11 +6,12 @@ With Tailwind 4 the colors, sizes and fonts of a project are in its stylesheet, 
 
 - [Give a color one value for light and one for dark](#light-dark-and-other-themes), and more for other themes
 - [Leave out classes that nobody should use](#leave-out-classes)
+- [Take the colors, sizes and fonts from a design program](#colors-from-a-design-program) such as Figma
 - [Make the shades of a color](#shades-of-a-color), and know which of them can be read on which
 - [Put a button for light and dark on the page](#a-switch-for-the-theme) that remembers what somebody chose
 - [Take the values of the theme into a program](#the-theme-in-a-program), for mails, images and charts
 
-Tailwind has nothing for this. The last three work for Tailwind 3 as well. The first two are off until your stylesheet asks for them:
+Tailwind has nothing for this. The last four work for Tailwind 3 as well. The first two are off until your stylesheet asks for them:
 
 ```css
 @import "tailwindcss";
@@ -88,6 +89,40 @@ These classes then have no CSS, also not with `md:` or `!`. `@apply` stops at th
 - **There is a warning** when a line leaves nothing out, because the name is misspelled.
 - **Your editor** doesn't suggest them, if it has [`go4wind lsp`](editors.md), which is there from version 1.2 on.
 - **A property in brackets** such as `[color:red]` always works. To find these in your pages, use [`go4wind check -forbid`](check.md#rules-of-your-own).
+
+## Colors from a design program
+
+Somebody has drawn your app in a program such as Figma, and its colors, sizes and fonts have names there. The program calls them variables or design tokens. From version 1.2 on, this command makes a theme of them:
+
+    go4wind theme -tokens Light.tokens.json Dark.tokens.json -o tokens.css
+
+In Figma, open the variables, click a collection with the right mouse button, and choose **Export modes**. That saves these files, one for each mode. Penpot, Tokens Studio, Style Dictionary and other programs with [the common format](https://www.designtokens.org/tr/2025.10/format/) work in the same way, and so does the `tokens.json` of a design system that Claude has made. You can also name a folder with all files, or a .zip file. Import what the command has written into your stylesheet:
+
+```css
+@import "tailwindcss";
+@import "./tokens.css";
+```
+
+The classes have the names of the design:
+
+| In the design | In a page |
+|---|---|
+| The colors `surface` and `brand/500` | `bg-surface`, `border-brand-500/20` |
+| The colors `text/muted` and `bg/page` | `text-muted`, `bg-page` |
+| The sizes `space/md` and `radius/card` | `p-md`, `gap-md`, `rounded-card` |
+| The text style `heading/h1` | `text-heading-h1`, with its line height and its weight |
+| The font `font/heading` and the shadow `shadow/card` | `font-heading`, `shadow-card` |
+
+- **Light and dark:** the command sees by the name `Dark.tokens.json` what is for the dark, and also by the name of a group or a theme in a file. Then `bg-surface` alone is right in both. When it is dark, your stylesheet says, as [with every theme](#light-dark-and-other-themes).
+- **Other themes** get their name in front of the file: `ocean=Ocean.tokens.json`, and `ocean:dark=…` for the dark one of these. They count where the variant with that name does, which the stylesheet has to have, as in `@custom-variant ocean (&:where([data-theme=ocean], [data-theme=ocean] *));`.
+- **What belongs together stays together.** If the design says that `link` is the same as `brand/500`, the theme has `--color-link: var(--color-brand-500);`.
+- **When the design changes,** save the files again, and run the command again. It writes the whole file anew, so put values of your own into another one. You can also have [`go generate`](#the-theme-in-a-program) do it: `//go:generate go tool go4wind theme -tokens design -o tokens.css`, where `design` is the folder with the files.
+- **Numbers:** if the design has a size with the name `4`, and that is 4 pixels, then `p-4` is 4 pixels in your whole project, and no longer 16. The command says so. If you don't want that, leave out the file with the sizes.
+- **What has no place in a theme** stays out, such as texts and borders with all that belongs to them. The command says how many there are, and which values it can't read.
+- **Only what your pages use** gets into the stylesheet. A design with a thousand colors doesn't make it larger.
+- **For Tailwind 3** write `-o tokens.json`, and take the file into the config: `theme: { extend: require("./tokens.json") }`. It has one value for each name, so those for the dark aren't in it.
+
+The command loads nothing from the web and runs no scripts. So give it the JSON files for Style Dictionary, and not its config.
 
 ## Shades of a color
 

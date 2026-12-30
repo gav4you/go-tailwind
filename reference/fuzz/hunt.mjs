@@ -69,6 +69,7 @@ const HUNTS = {
   check: { title: 'Crashes: go4wind check, a file', pkg: 'internal/classfind', test: 'FuzzFind' },
   pages: { title: 'Crashes: go4wind check, components', pkg: 'internal/templpages', test: 'FuzzPages' },
   judge: { title: 'Crashes: go4wind check, a class', pkg: 'internal/classcheck', test: 'FuzzJudge' },
+  tokens: { title: 'go4wind theme: files of design programs', pkg: 'internal/designtokens', test: 'FuzzTokens', minimize: '0x' },
   has: { title: 'Crashes: go4wind check, Tailwind 3', pkg: 'tailwind', test: 'FuzzHasClass' },
   merge: { title: 'Merging classes', pkg: 'go4windmerge', test: 'FuzzMerge' },
   compile: { title: 'Crashes: Tailwind 4', pkg: 'tailwind4', test: 'FuzzCompile' },

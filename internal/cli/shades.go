@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -101,7 +102,7 @@ func writeShades(o go4wind.Options, all []*shaded, file string, asJSON bool, std
 		_, err := io.WriteString(stdout, text)
 		return err
 	}
-	wrote, err := outfile.Write(file, text)
+	wrote, err := writeOwn(file, text)
 	switch {
 	case err != nil:
 		return err
@@ -111,6 +112,21 @@ func writeShades(o go4wind.Options, all []*shaded, file string, asJSON bool, std
 		fmt.Fprintf(stderr, "%s: %s is up to date\n", command, file)
 	}
 	return nil
+}
+
+// writeOwn writes a file, but not in place of a stylesheet that somebody wrote. The one that a project has
+// is easily named behind -o.
+func writeOwn(file, text string) (wrote bool, err error) {
+	if info, err := os.Stat(file); err == nil && info.Mode().IsRegular() && filepath.Ext(file) == ".css" {
+		old, err := os.ReadFile(file)
+		if err != nil {
+			return false, err
+		}
+		if strings.TrimSpace(string(old)) != "" && !strings.Contains(string(old), `Made by "`+command+` theme -`) {
+			return false, fmt.Errorf("%s isn't from this command, so it stays as it is. Write into a file of its own, and import that one in %[1]s", file)
+		}
+	}
+	return outfile.Write(file, text)
 }
 
 // shadesCSS writes the colors for the stylesheet of a project with Tailwind 4.
