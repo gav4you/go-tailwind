@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -32,6 +33,8 @@ func askServer(t *testing.T, s *mcpServer, tool, arguments string) (answer strin
 				read[name] = value
 			case float64:
 				read[name] = int(value)
+			case bool:
+				read[name] = value
 			case []any:
 				list := []string{}
 				for _, one := range value {
@@ -281,6 +284,40 @@ func TestMCPServerSameTime(t *testing.T) {
 	}
 }
 
+// TestMCPServerNamesFile: of several stylesheets with rules for a class, the answer always
+// names the main one, or else the one that it imports first.
+func TestMCPServerNamesFile(t *testing.T) {
+	const imports = "@import './z.css'; @import './a.css'; @import './b.css'; @import './c.css'; @import './d.css'; @import './e.css'; @import './f.css';"
+	files := map[string]string{}
+	for _, name := range strings.Fields("a b c d e f z") {
+		files[name+".css"] = ".card { color: red } .box { color: red }"
+	}
+	for version, start := range map[int]string{3: imports + " @tailwind utilities;", 4: "@import 'tailwindcss'; " + imports} {
+		files["main.css"] = start + " .card { top: 0 }"
+		if version == 3 {
+			files["tailwind.config.js"] = "module.exports = { content: [] }"
+		} else {
+			delete(files, "tailwind.config.js")
+		}
+		dir := folderWith(t, files)
+		for range 3 {
+			answer, err := askServer(t, newMCPServer(Options{Dir: dir}, CheckOptions{}), "explain_classes", `{"classes": ["card", "box"]}`)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var named []string
+			for _, line := range strings.Split(answer, "\n") {
+				if _, file, ok := strings.Cut(line, "with rules in "); ok {
+					named = append(named, file)
+				}
+			}
+			if want := []string{"main.css", "z.css"}; !slices.Equal(named, want) {
+				t.Errorf("Tailwind %d: it names %q, want %q, in\n%s", version, named, want, answer)
+			}
+		}
+	}
+}
+
 // TestMCPServerFolders: where a server looks for projects.
 func TestMCPServerFolders(t *testing.T) {
 	dir := writeProject(t, `
@@ -436,7 +473,11 @@ func TestMCPServerLongAnswers(t *testing.T) {
 	for i := range 80 {
 		fmt.Fprintf(&page, "<p class=\"flex p-4 flex%d\"></p>\n<p class=\"flex p-4 blokc\"></p>\n", i)
 	}
-	files := "\n-- app.css --\n@import \"tailwindcss\";\n-- a.html --\n" + page.String()
+	long := ""
+	for i := range 200 {
+		long += fmt.Sprintf("--variable-%d: 1px; ", i)
+	}
+	files := "\n-- app.css --\n@import \"tailwindcss\";\n@utility long { " + long + "}\n-- a.html --\n" + page.String()
 	for i := range 12 { // each mistake is in all of them
 		files += fmt.Sprintf("-- views/%d-%s.html --\n", i, strings.Repeat("a-long-name-", 10))
 		for k := range 40 {
@@ -449,12 +490,16 @@ func TestMCPServerLongAnswers(t *testing.T) {
 		classes = append(classes, fmt.Sprintf("p-%d", i))
 	}
 	list, _ := json.Marshal(map[string]any{"classes": classes})
+	whole, _ := json.Marshal(map[string]any{"classes": classes, "whole": true})
 	for _, x := range []struct {
 		tool, arguments string
 		longest         int
 		wants           []string
 	}{
 		{"explain_classes", string(list), longestAnswer + 500, []string{"p-1 {", "more class names. Ask about fewer at once"}},
+		{"explain_classes", string(whole), 400_000, []string{"p-1 {", "\np-2999 { padding: 749.75rem /* 11996px */; }\n"}},
+		{"explain_classes", `{"classes": ["long"]}`, longestRule + 100, []string{"long { --variable-0: 1px; ", " more characters)\n"}},
+		{"explain_classes", `{"classes": ["long"], "whole": true}`, len(long) + 100, []string{"long { " + long + "}\n"}},
 		{"find_classes", `{"query": "border", "limit": 1000}`, longestList + 6_000, []string{"border {", " more: "}},
 		{"check_files", `{"files": ["a.html"]}`, 10_000, []string{"a.html:2:20: unknown class \"blokc\"", "(also at 4:20 6:20", "and 69 more)", "… and 31 more\n"}},
 		{"check_files", `{"files": ["views"]}`, longestAnswer + 2_000, []string{"/0-a-long-name-", "gap-0x", " and 1 more)", "… and "}},

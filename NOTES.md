@@ -1643,6 +1643,13 @@ Whole runs of `go4wind` on published Go projects, with their modules in the modu
   - The answers are text, as somebody would write it, and not JSON: class names with their CSS need no other form.
   - `check_files` says about a page all that `go4wind check` does with its name, which goes through all pages of the project each time. An editor looks at the page alone, which is quicker, but doesn't know what a component gets from other files. An assistant asks only once in a while.
   - `my-0` stays in the answer for `margin: 0 auto`, although Tailwind's base styles have taken margins away already, because the element can be in a page without them.
+- **In a terminal** [`go4wind explain`, `find` and `theme`](docs/explain.md) ask the same questions. `internal/cli/ask.go` gives one request to `go4wind.MCPServer` in memory and prints the answer, so the two never say different things. What a command does in another way:
+  - A long rule, such as that of `prose`, is there to its end, with a line for each declaration. An assistant gets the start of it, because it pays for each word.
+  - Standard input is read only with `-` in place of the words. Many programs that start a command leave it open, and then reading it would never end.
+  - `-tailwind 3` and `-tailwind 4` ask in an empty folder, where nothing changes Tailwind's own theme.
+  - Words such as `-mt-4` and `--color-brand` are no options, although they start with a dash. A misspelled option still gets its message.
+  - The exit status says whether there is an answer, not whether the class exists. For that there is `go4wind check`.
+  - Tried in 921 folders of public Go projects (30 December 2026): `theme`, `explain -` with a page of the project, and `find` with three declarations. None crashed, and 916 folders have an answer. In three a package isn't installed, one config needs a file that its own build writes, and one stylesheet is in a hidden folder. With four commands at a time on 4 processors, the theme and a page take 0.2 s in the middle, and a search 0.5 s. With Tailwind 4 it is up to 2 s, because the answer goes through all classes that there are.
 - **Not done:** the newest addition to the protocol, for skills.
 
 ## Finished stylesheets

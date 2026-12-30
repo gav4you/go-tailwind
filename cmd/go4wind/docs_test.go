@@ -71,6 +71,14 @@ func output(t *testing.T, dir string, env []string, name string, args ...string)
 	return string(out)
 }
 
+// wordsOf splits a command as a shell does, where some of them are in quotes.
+func wordsOf(command string) (words []string) {
+	for _, word := range regexp.MustCompile(`"[^"]*"|\S+`).FindAllString(command, -1) {
+		words = append(words, strings.Trim(word, `"`))
+	}
+	return words
+}
+
 // TestDocs makes a new project with the Go code in the documentation, and builds it
 // with both versions of Tailwind. The generator, the command and the server for
 // development all have to give the same stylesheet, also with a vendor folder.
@@ -299,7 +307,7 @@ func TestDocsAssistants(t *testing.T) {
 	}
 	dir := t.TempDir()
 	run := func(command string) {
-		words := strings.Fields(command)
+		words := wordsOf(command)
 		output(t, dir, nil, words[0], words[1:]...)
 	}
 	for path, text := range (files{
@@ -322,9 +330,10 @@ import (
 		run(command)
 	}
 	run("go test .")
-	if about := "go tool go4wind docs"; !strings.Contains(text, "`"+about+"`") {
-		t.Errorf("the text doesn't name %s", about)
-	} else {
+	for _, about := range []string{"docs", "theme", `find "padding: 18px"`} {
+		if about = "go tool go4wind " + about; !strings.Contains(text, "`"+about+"`") {
+			t.Errorf("the text doesn't name %s", about)
+		}
 		run(about)
 	}
 	save(t, filepath.Join(dir, "AGENTS.md"), text)
@@ -343,7 +352,7 @@ func TestDocsSkill(t *testing.T) {
 		save(t, filepath.Join(dir, path), text)
 	}
 	run := func(command string) string {
-		words := strings.Fields(command)
+		words := wordsOf(command)
 		return output(t, dir, nil, words[0], words[1:]...)
 	}
 	lines := regexp.MustCompile(`(?m)^    (go tool go4wind docs skill -o (\S+))`).FindAllStringSubmatch(read(t, "../../docs/assistants.md"), -1)
@@ -358,7 +367,7 @@ func TestDocsSkill(t *testing.T) {
 		}
 	}
 	commands := regexp.MustCompile("go tool go4wind [^`\n#]+(#\\S+)?").FindAllString(skill, -1)
-	if len(commands) != 6 {
+	if len(commands) != 9 {
 		t.Errorf("the skill has the commands %q", commands)
 	}
 	for _, command := range commands {
