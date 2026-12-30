@@ -104,3 +104,32 @@ func TestForbidWithPrefix(t *testing.T) {
 		}
 	}
 }
+
+// TestCheckLeftOut: the theme leaves utilities out, so the pages that use them have a problem.
+func TestCheckLeftOut(t *testing.T) {
+	const css = `
+-- in.css --
+@import "tailwindcss";
+@import "go4wind/theme.css";
+@theme { --utility-float-*: initial; --utility-container: initial; }
+@utility container { width: 70rem; }
+@layer components { .card { top: 0 } }
+-- a.html --
+<p class="float-left md:float-right! container card p-4 floot-left clear-both">
+`
+	o := Options{Dir: writeProject(t, css).Dir}
+	want(t, problems(t, o, CheckOptions{}), `
+a.html:1:11: "float-left" has no CSS, because "--utility-float-*: initial" in the theme leaves it out
+a.html:1:22: "md:float-right!" has no CSS, because "--utility-float-*: initial" in the theme leaves it out
+`)
+
+	// Many of them have one cause
+	o = Options{Dir: writeProject(t, css+strings.Repeat(`<p class="float-left clear-both p-4"></p>`+"\n", 30)).Dir}
+	res, err := Check(o, CheckOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := `all 32 problems have one cause: the theme leaves the classes out, with "--utility-float-*: initial"`; !slices.Contains(res.Remarks, want) {
+		t.Errorf("%q\nwant %q", res.Remarks, want)
+	}
+}

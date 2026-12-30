@@ -302,6 +302,8 @@ This also works for sizes of text, corners, shadows and fonts. In `@theme` they 
 
 `*` stands for any text. A pattern also finds the class with a variant or a `!`, such as `md:text-[11px]`. `-forbid "text-[*"` is only for sizes and colors of text, and `-forbid "dark:*"` for all classes with that variant.
 
+**Classes that nobody should use,** such as `float-left`. `-forbid "float-*"` finds them, and the build still writes their CSS. From version 1.2 on, a theme for Tailwind 4 can [leave them out](themes.md#leave-out-classes) of the build too.
+
 ## In an editor
 
 **While you type:** from version 1.2 on, [`go4wind lsp`](editors.md) shows these problems in Neovim, Emacs, Helix, Zed, GoLand and other editors, many with a repair. It also suggests class names, shows their CSS and colors, and sorts them. For Visual Studio Code there is [Tailwind's extension](editors.md#tailwinds-own-language-server), which knows less about Go projects.
