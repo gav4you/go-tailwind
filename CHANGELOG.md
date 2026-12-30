@@ -147,6 +147,7 @@
 - With Tailwind 3, a class with an opacity, such as `glow-brand/50`, was missing if a plugin has the function for that color in its own list of values, as in `values: { brand: ({ opacityValue }) => … }`.
 - `go4wind check` kept quiet about some unknown classes when any page in the project loads Tailwind or Bootstrap from a CDN. A page that stands alone, such as a mock-up or a `404.html`, no longer has a say in the others.
 - With Tailwind 4, `go4windmerge` took the shadow away from `drop-shadow-lg drop-shadow-red-500 blur-sm`. It left out `drop-shadow-lg`, which the color belongs to. A random test in a browser found it.
+- `go4wind check` stopped with an error such as "Missing closing }" when a page had a class such as `[a(b:c]`, for which Tailwind itself writes CSS that nothing can read. Now it leaves that rule out and checks all other classes.
 
 ## v1.1.0 (2026-12-25)
 

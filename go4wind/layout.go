@@ -203,8 +203,20 @@ func (in at) with(s setting) setting {
 	return s
 }
 
-// nodesOf returns the rules of a finished stylesheet.
+// nodesOf returns the rules of a finished stylesheet. Both versions of Tailwind have CSS that nothing can
+// read for a few class names that nobody means, such as [a(b:c]. Those rules are left out.
 func nodesOf(css string) ([]*tailwind4.TreeNode, error) {
+	nodes, err := parsed(css)
+	if err == nil {
+		return nodes, nil
+	}
+	if nodes, err := parsed(readable(css)); err == nil {
+		return nodes, nil
+	}
+	return nil, err
+}
+
+func parsed(css string) ([]*tailwind4.TreeNode, error) {
 	sheet, err := tailwind4.Compile("@theme{}"+css, tailwind4.Options{}) // without a theme it has no tree
 	if err != nil {
 		return nil, err
@@ -213,6 +225,37 @@ func nodesOf(css string) ([]*tailwind4.TreeNode, error) {
 		return nil, err
 	}
 	return sheet.Tree().Nodes, nil
+}
+
+// readable returns a finished stylesheet without the rules that can't be read. What Tailwind writes ends a
+// line with each {, and the } for it is alone in a line that starts in the same place.
+func readable(css string) string {
+	var out strings.Builder
+	lines := strings.SplitAfter(css, "\n")
+	for i := 0; i < len(lines); i++ {
+		start, rule := i, lines[i]
+		if text := strings.TrimRight(rule, "\r\n"); strings.HasSuffix(text, "{") {
+			closing := text[:len(text)-len(strings.TrimLeft(text, " \t"))] + "}"
+			for j := i + 1; j < len(lines); j++ {
+				if strings.TrimRight(lines[j], "\r\n") == closing {
+					i = j
+					break
+				}
+			}
+			if rule = strings.Join(lines[start:i+1], ""); i > start && !canRead(rule) {
+				if rule = lines[start] + readable(strings.Join(lines[start+1:i], "")) + lines[i]; !canRead(rule) {
+					continue
+				}
+			}
+		}
+		out.WriteString(rule)
+	}
+	return out.String()
+}
+
+func canRead(css string) bool {
+	_, err := parsed(css)
+	return err == nil
 }
 
 func (l *layout) read(css string, in at) error {

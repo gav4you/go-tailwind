@@ -1080,3 +1080,25 @@ func TestCheckStops(t *testing.T) {
 		}
 	}
 }
+
+// TestCheckUnreadable has classes for which Tailwind writes CSS that nothing can read. The
+// others of the page get checked as without them.
+func TestCheckUnreadable(t *testing.T) {
+	for input, class := range map[string]string{"@import 'tailwindcss';": "[a(b:c]", "@tailwind utilities;": "[@media_)x]:flex"} {
+		check := func(class string) string {
+			p := newProject(t, map[string]string{"input.css": input, "a.html": `<button class="outline-none flx ` + class + `">x</button><p class="mt-2 mt-1">x</p>`})
+			res, err := Check(Options{Dir: p.dir, Input: p.path("input.css")}, CheckOptions{})
+			if err != nil {
+				t.Fatalf("%s: %v", class, err)
+			}
+			var found []string
+			for _, p := range res.Problems {
+				found = append(found, p.Class+": "+p.Message)
+			}
+			return strings.Join(found, "\n")
+		}
+		if got, want := check(class), check("underline"); got != want || strings.Count(want, "\n") < 2 {
+			t.Errorf("%s: got\n%s\nwant\n%s", class, got, want)
+		}
+	}
+}

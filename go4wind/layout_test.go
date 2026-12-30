@@ -254,3 +254,37 @@ func TestScreens(t *testing.T) {
 		}
 	}
 }
+
+// TestReadable has rules that can't be read, in and around others.
+func TestReadable(t *testing.T) {
+	const css = `@layer utilities {
+  .a {
+    b(c: d;
+  }
+  .e {
+    f: g;
+    &:hover {
+      h(i: j;
+    }
+  }
+}
+@media )x {
+  .k {
+    l: m;
+  }
+}
+.n {
+  o: p;
+}
+`
+	const want = "@layer utilities {\n  .e {\n    f: g;\n  }\n}\n.n {\n  o: p;\n}\n"
+	if got := readable(css); got != want {
+		t.Errorf("got\n%s\nwant\n%s", got, want)
+	}
+	if _, err := nodesOf(css); err != nil {
+		t.Error(err)
+	}
+	if _, err := nodesOf(".a { b(c: d }"); err == nil {
+		t.Error("no error")
+	}
+}
