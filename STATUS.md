@@ -68,7 +68,6 @@ Besides, the script that makes random folders, `reference/tailwind4/trees.mjs`, 
 ### 3. Known and not corrected
 
 - **`go4wind check` can pass on one computer and fail in a fresh copy.** It takes the classes of a stylesheet that git ignores, such as a finished one in `out/`, as proof that a class has CSS. Try it with a class that only such a file has.
-- **`go4wind check` stops at a class whose CSS can't be read,** with an error such as "Missing closing }". A few names that nobody means give such CSS, such as `[a(b:c]` with version 4 and `[@media_)x]:flex` with version 3, and `nodesOf` in `go4wind/layout.go` reads it again. Try it with `<button class="outline-none [a(b:c]">`. The check should leave such a class out and go on.
 - **A range in a pattern for the content,** such as `{1..3}`, [stops with an error](docs/limits.md) that says what to write.
 - `list.split()` of PostCSS before about 8.4.19 treats escapes outside of quotes in another way.
 
