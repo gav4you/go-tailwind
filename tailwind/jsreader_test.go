@@ -1,10 +1,13 @@
 package tailwind
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/gav4you/go4wind/internal/jsread"
 )
 
 // TestStepLimit: a file that computes for too long is an error, but the plugin
@@ -94,5 +97,151 @@ func TestExportsTogether(t *testing.T) {
 		if got != c.want && !strings.HasSuffix(got, ": "+c.want+" can't be read without a JavaScript engine") {
 			t.Errorf("%s\ngot  %s\nwant %s", c.config, got, c.want)
 		}
+	}
+}
+
+// TestManyFiles: Node can't run any of these files, because of what the last one has. So
+// Tailwind's loader lets Node try each of them, and then runs it itself. What came of a try
+// must hold for the next file that imports the same one. If not, each file more takes twice as
+// long, and there are plugins with hundreds of them.
+func TestManyFiles(t *testing.T) {
+	load := func(last string, n int) (steps int) {
+		t.Helper()
+		files := map[string]string{
+			"/p/config.mjs": "import { y } from './0.mjs'\nexport default { y: () => y }",
+			"/p/empty.mjs":  "export default 1",
+			"/p/names.cjs":  "exports.a = 1",
+		}
+		for i := range n {
+			imports := fmt.Sprintf("import { y as next } from './%d.mjs'\nexport const y = next", i+1)
+			if i == n-1 {
+				imports = last
+			}
+			for f := range 10 { // a step each whenever the file is loaded
+				imports += fmt.Sprintf("\nfunction f%d() {}", f)
+			}
+			files[fmt.Sprintf("/p/%d.mjs", i)] = fmt.Sprintf("import './work%d.mjs'\n", i) + imports
+			files[fmt.Sprintf("/p/work%d.mjs", i)] = "for (let i = 0; i < 20; i++) ;"
+		}
+		reader := &JSReader{ReadFile: readFiles(files)}
+		r, _, err := reader.load("/p/config.mjs", func(*jsRun, any) bool { return true })
+		if err != nil {
+			t.Fatal(last, ": ", err)
+		}
+		return r.steps
+	}
+	for _, c := range []struct {
+		last string
+		each int // the steps for one file: work takes 100 of them, and the functions take 10
+	}{
+		{"import e from './empty'\nexport const y = e", 230}, // Node wants the extension. It is the same run for both
+		{"import { a } from './empty.mjs'\nexport const y = typeof a", 120},
+		{"import { a } from './names.cjs'\nexport const y = a", 120}, // which depends on the version of Node
+		{"export const y = WebAssembly.compile()", 120},              // which a config can have if it doesn't use y
+	} {
+		if steps := load(c.last, 12); steps > 12*c.each {
+			t.Errorf("%s\n%d steps for each of 12 files, and not %d", c.last, steps/12, c.each)
+		}
+	}
+}
+
+// TestReadLater: what a function in a config or a plugin asks for when it runs is as the files
+// are then, although the reader has looked at them before.
+func TestReadLater(t *testing.T) {
+	files := map[string]string{
+		"/p/a.js": "require.resolve('./x.js')\nmodule.exports = { theme: { spacing: () => require('./x.js') } }",
+		"/p/b.js": "require.resolve('./x.js')\nmodule.exports = ({ addBase }) => addBase(require('./x.js'))",
+	}
+	put := func(version string) { files["/p/x.js"] = "module.exports = { a: '" + version + "' }" }
+	want := func(name string, v any) {
+		t.Helper()
+		if o, _ := v.(*Obj); o == nil || o.lookup("a") != "new" {
+			t.Errorf("%s has %v", name, v)
+		}
+	}
+
+	put("old")
+	user, err := ReadConfigFile("/p/a.js", readFiles(files))
+	if err != nil {
+		t.Fatal(err)
+	}
+	put("new")
+	config, err := ResolveConfig(user)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want("a config for Tailwind 3", config.Theme.lookup("spacing"))
+
+	put("old")
+	plugin, err := (&JSReader{ReadFile: readFiles(files)}).Plugin("/p/b.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	put("new")
+	var base any
+	plugin.(*PluginDef).Handler(NewPluginAPI(NewObj("addBase", JSFunc(func(args ...any) any {
+		base = args[0]
+		return nil
+	})), nil, nil))
+	want("a plugin for Tailwind 4", base)
+}
+
+// TestStop: that a file has stopped is noted if it does so each time, and then the next file
+// that imports it gets the same error.
+func TestStop(t *testing.T) {
+	for name, c := range map[string]struct {
+		why          any
+		native, runs bool // see jsRun.stop
+		tries        int
+		again        bool
+	}{
+		"needs an engine":                    {why: &UnsupportedError{What: "x"}, again: true},
+		"needs one, in a try statement":      {why: &UnsupportedError{What: "x"}, tries: 1},
+		"has an import that Node can't find": {why: &posError{msg: "x", atLink: true}, native: true, again: true},
+		"has one that jiti can't find":       {why: &posError{msg: "x", atLink: true}},
+		"throws an error":                    {why: &posError{msg: "x"}, native: true, runs: true},
+		"depends on the version of Node":     {why: needsLoader{}, native: true, again: true},
+		"depends on it once it runs":         {why: needsLoader{}, native: true, runs: true},
+		"needs a file that does":             {why: needsLoader{runs: true}, native: true},
+		"has a mistake in its syntax":        {why: &jsread.Error{Msg: "x"}, native: true},
+	} {
+		stops := func(r *jsRun, file jsStop) (why any) {
+			defer func() { why = recover() }()
+			r.stopAgain(file)
+			return nil
+		}
+		r, file := &jsRun{tries: c.tries}, jsStop{"/p/a.mjs", c.native, true}
+		if why := stops(r, file); why != nil {
+			t.Errorf("a file that %s stops before it runs: %v", name, why)
+		}
+		if why := r.stop(file, c.why, c.runs); fmt.Sprintf("%T", why) != fmt.Sprintf("%T", c.why) {
+			t.Errorf("a file that %s stops with %v", name, why)
+		}
+		if e, ok := c.why.(*posError); ok {
+			e.final = true // by a file that imports this one
+		}
+		why := stops(r, file)
+		if (why != nil) != c.again {
+			t.Errorf("a file that %s stops again: %v", name, why)
+		}
+		if e, ok := why.(*posError); ok && (e.msg != "x" || e.final) {
+			t.Errorf("a file that %s stops with another error: %+v", name, e)
+		}
+		if other := (jsStop{"/p/a.mjs", !c.native, true}); stops(r, other) != nil {
+			t.Errorf("a file that %s stops when something else runs it", name)
+		}
+	}
+
+	// Node runs a.cjs up to the require(), so it can have changed something by then
+	r, _, err := (&JSReader{ReadFile: readFiles(map[string]string{
+		"/p/config.mjs": "import a from './a.cjs'\nexport default { a }",
+		"/p/a.cjs":      "module.exports = require('./x.mts')",
+		"/p/x.mts":      "export const x: number = 1",
+	})}).load("/p/config.mjs", func(*jsRun, any) bool { return true })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.stops) > 0 {
+		t.Errorf("noted: %v", r.stops)
 	}
 }

@@ -54,6 +54,7 @@ func newEngine4(readFile func(string) ([]byte, error)) *engine {
 
 func (e *engine) module(path string, src []byte, kind tailwind4.ModuleKind) (module tailwind4.Module, err error) {
 	defer inFile(path, &err)
+	defer e.finder.Forget()
 	module.Base, module.Repeatable = filepath.Dir(path), func() bool { return !e.isUnsteady }
 	e.run(func() {
 		v := e.main(path, src)

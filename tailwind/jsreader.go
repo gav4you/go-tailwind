@@ -117,8 +117,8 @@ var configNames = []string{"blocklist", "content", "darkMode", "important", "plu
 // UnsupportedError.
 
 // needsLoader is a panic that stops the run of a file which not every version of Node
-// runs, or not in the same way.
-type needsLoader struct{}
+// runs, or not in the same way. runs tells that code of a file has run before it.
+type needsLoader struct{ runs bool }
 
 // load runs a file. v is the plugin or the config in what it exports. In a file that
 // was compiled to CommonJS that is exports.default. Node has all exports as the
@@ -139,7 +139,8 @@ func (reader *JSReader) load(name string, isIt func(r *jsRun, v any) bool) (r *j
 		return nil, nil, err
 	}
 	abs, shown := jsmodule.RealPath(abs), jsmodule.RelPath(name)
-	r = &jsRun{readFile: readFile, modules: map[string]*jsModule{}, reader: reader, nodeOnly: true}
+	r = &jsRun{finder: jsmodule.New(readFile), modules: map[string]*jsModule{}, reader: reader, nodeOnly: true}
+	defer r.finder.Forget()
 	if m := r.inNode(abs, shown, src); m != nil {
 		r.loaded = true
 		v := m.exported()
@@ -159,7 +160,7 @@ func (reader *JSReader) load(name string, isIt func(r *jsRun, v any) bool) (r *j
 		maps.DeleteFunc(r.modules, func(_ string, m *jsModule) bool { return m.isES || m.esm })
 		r.natives, r.nodeRan, r.nodeOnly = r.modules, true, false
 	} else {
-		r = &jsRun{readFile: readFile, natives: map[string]*jsModule{}, reader: reader}
+		r = &jsRun{finder: r.finder, natives: map[string]*jsModule{}, stops: r.stops, parsed: r.parsed, reader: reader}
 	}
 	r.modules, r.required, r.unsure = map[string]*jsModule{}, map[string]bool{}, map[string]bool{}
 	m := r.load(abs, shown, src, r.isForNode(abs, shown, src))
@@ -262,7 +263,7 @@ func (r *jsRun) howInNode(abs, shown string, src []byte) (isES, ok bool) {
 // isESFile reports whether every version of Node takes a file for an ES module.
 func (r *jsRun) isESFile(abs string) bool {
 	ext := strings.ToLower(filepath.Ext(abs))
-	return ext == ".mjs" || ext == ".js" && jsmodule.ReadFile(r.readFile).PackageType(abs) == "module"
+	return ext == ".mjs" || ext == ".js" && r.finder.PackageType(abs) == "module"
 }
 
 // openForJiti loads a file for one that jiti can be what runs. jiti lets Node load it, with
@@ -274,7 +275,7 @@ func (m *jsModule) openForJiti(at jsread.Node, abs, shown string, src []byte) *j
 	r := m.run
 	byNode, mistake := r.isForNode(abs, shown, src), lacksType(at, abs)
 	if !mistake {
-		isNodes := byNode && jsmodule.ReadFile(r.readFile).IsForNode(abs, src) ||
+		isNodes := byNode && r.finder.IsForNode(abs, src) ||
 			r.isESFile(abs) && !isRequire(at) && !r.required[m.path]
 		// Later versions of Node can require() an ES module. In a try statement they go on if
 		// something is wrong with it, and there jiti has no part in it
@@ -357,6 +358,53 @@ func (r *jsRun) loadNative(abs, shown string, src []byte) (file *jsModule, mista
 	return r.load(abs, shown, src, true), false
 }
 
+// jsStop is a file that has stopped, and what ran it.
+type jsStop struct {
+	file           string
+	native, byNode bool // as in jsModule
+}
+
+// stop notes why a file has stopped, if it does so each time: because it needs an engine, or
+// at an import statement, where Node stops before it runs any of the files. In a package with
+// hundreds of files each of them would be tried again for each one that imports it. runs tells
+// that the file itself has begun to run. stop returns the panic to go on with.
+func (r *jsRun) stop(file jsStop, why any, runs bool) any {
+	note := why
+	switch e := why.(type) {
+	case *UnsupportedError:
+		if r.tries > 0 { // which can be the reason
+			return why
+		}
+	case needsLoader:
+		if e.runs = e.runs || runs; e.runs {
+			return e
+		}
+	case *posError:
+		if !e.atLink || !file.native {
+			return why
+		}
+		note = *e // others change it
+	default:
+		return why
+	}
+	if r.stops == nil {
+		r.stops = map[jsStop]any{}
+	}
+	r.stops[file] = note
+	return why
+}
+
+// stopAgain stops where a file has stopped before.
+func (r *jsRun) stopAgain(file jsStop) {
+	switch e := r.stops[file].(type) {
+	case nil:
+	case posError:
+		panic(&e)
+	default:
+		panic(e)
+	}
+}
+
 // unlink forgets the files after the first ran if Node has not run them. Before it runs the
 // files, it looks for all that their import statements name.
 func (r *jsRun) unlink(e *posError, ran int) {
@@ -423,7 +471,7 @@ func (m *jsModule) findFile(name string, at jsread.Node) (string, []byte) {
 // not for an import statement. at is only for errors. inNode tells whether there can be a
 // version of Node that finds it.
 func (m *jsModule) findIn(dir, name string, at jsread.Node, isCall bool) (file string, src []byte, inNode bool) {
-	r, files := m.run, jsmodule.ReadFile(m.run.readFile)
+	r, files := m.run, m.run.finder
 	byNode := files.Import
 	switch {
 	case r.reader == nil && !m.byNode:

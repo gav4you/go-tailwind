@@ -80,15 +80,15 @@ func (e *engine) require(from *module, name string) goja.Value {
 		e.notFound(from, name)
 	}
 	m := e.modules[file]
-	if m == nil && from.loader != node && e.readFile.IsForNode(file, src) {
+	if m == nil && from.loader != node && e.finder.IsForNode(file, src) {
 		// jiti hands the name to Node, which does not find a file without its extension .cjs
-		if found, _ := e.readFile.RequireOlder(filepath.Dir(from.file), name); found == file {
+		if found, _ := e.finder.RequireOlder(filepath.Dir(from.file), name); found == file {
 			m = e.tryNode(file, src)
 		}
 	}
 	if m == nil {
 		by := from.loader
-		if by == node && e.trying == 0 && !e.readFile.IsForNode(file, src) {
+		if by == node && e.trying == 0 && !e.finder.IsForNode(file, src) {
 			by = jiti // for createRequire() in a file that jiti runs. Later versions of Node can do it
 		}
 		m = e.load(file, src, by)
@@ -134,19 +134,19 @@ func (e *engine) find(from *module, name string, isImport bool) (file string, sr
 	dir := filepath.Dir(from.file)
 	switch {
 	case !e.v4:
-		if file, ok := e.readFile.BaseStyles(dir, name); ok {
+		if file, ok := e.finder.BaseStyles(dir, name); ok {
 			return file, []byte(tailwind.Preflight())
 		}
 		if from.loader == node {
-			return e.readFile.RequireOlder(dir, name)
+			return e.finder.RequireOlder(dir, name)
 		}
-		return e.readFile.Find(dir, name)
+		return e.finder.Find(dir, name)
 	case from.loader != node:
-		return e.readFile.Find4(dir, name, isImport)
+		return e.finder.Find4(dir, name, isImport)
 	case isImport:
-		return e.readFile.Import(dir, name)
+		return e.finder.Import(dir, name)
 	}
-	return e.readFile.Require(dir, name)
+	return e.finder.Require(dir, name)
 }
 
 func (e *engine) notFound(from *module, name string) {
@@ -687,7 +687,7 @@ func balanced(s string) string {
 // packageType is the "type" in the package.json next to or above a file.
 func (e *engine) packageType(file string) string {
 	for dir := filepath.Dir(file); ; dir = filepath.Dir(dir) {
-		if b, err := e.readFile(filepath.Join(dir, "package.json")); err == nil {
+		if b, err := e.finder.Read(filepath.Join(dir, "package.json")); err == nil {
 			var p struct{ Type any }
 			_ = json.Unmarshal(b, &p)
 			s, _ := p.Type.(string)
@@ -843,7 +843,7 @@ func (e *engine) builtin(from *module, name string) *builtin {
 	if e.v4 {
 		version = "4"
 	}
-	if from != nil && e.readFile.HasOtherTailwind(from.file, name, version) {
+	if from != nil && e.finder.HasOtherTailwind(from.file, name, version) {
 		return nil
 	}
 	if e.replaceable(from, name) {
@@ -874,7 +874,7 @@ func (e *engine) replaceable(from *module, name string) bool {
 			port = tailwind.FindPort("daisyui")
 		}
 		if port != nil {
-			_, other := port.Other(e.readFile, filepath.Dir(from.file))
+			_, other := port.Other(e.finder.Read, filepath.Dir(from.file))
 			return other
 		}
 	}

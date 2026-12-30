@@ -413,7 +413,7 @@ func installed(read jsmodule.ReadFile, name, base string) bool {
 	if err != nil {
 		return false
 	}
-	_, ok := read.Installed(base, name)
+	_, ok := jsmodule.New(read).Installed(base, name)
 	return ok
 }
 
