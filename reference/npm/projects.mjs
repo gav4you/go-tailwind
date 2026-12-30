@@ -156,6 +156,12 @@ const toCompare = (all) => JSON.stringify(Object.values(all).map((text) => text.
 /** What a check says, without how long it took. */
 const saysOf = (file) => fs.readFileSync(file, 'utf8').replace(/\x1b\[[\d;]*m/g, '').replace(/\b\d+(\.\d+)?\s?(ms|s|seconds)\b/g, 'TIME')
 
+/**
+ * Whether a build ended with an error only to recommend an upgrade. Next.js does that after
+ * everything is built, if it has a newer version for security and sees that an agent runs it.
+ */
+const isOnlyAdvice = (log) => fs.readFileSync(log, 'utf8').includes('Error [SecurityFatalError]')
+
 const middle = (times) => Math.round(times.toSorted((a, b) => a - b)[times.length >> 1])
 let isSame = true
 for (const [name, project] of Object.entries(projects)) {
@@ -169,8 +175,9 @@ for (const [name, project] of Object.entries(projects)) {
     const to = path.join(results, name, kind)
     fs.mkdirSync(to, { recursive: true })
     const step = async (what, command, cwd = '.') => {
-      const { code, time } = await run(command, path.join(dir, cwd), env, path.join(to, `${what}.log`))
-      if (code) failed ||= `${kind}: ${what} ends with ${code}, see ${path.join(to, `${what}.log`)}`
+      const log = path.join(to, `${what}.log`)
+      const { code, time } = await run(command, path.join(dir, cwd), env, log)
+      if (code && !isOnlyAdvice(log)) failed ||= `${kind}: ${what} ends with ${code}, see ${path.join(to, `${what}.log`)}`
       return time
     }
     if (process.env.STEPS !== 'build') {

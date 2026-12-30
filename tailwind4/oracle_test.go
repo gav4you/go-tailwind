@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -182,6 +183,36 @@ func (r *recorded) check(t *testing.T) {
 		if css != b.CSS {
 			t.Fatalf("%s\n\n%q\n\n%s", r.CSS, b.Candidates, difference(css, b.CSS))
 		}
+	}
+	r.checkReset(t, c)
+}
+
+// others are classes with a variant, a variable of the theme, keyframes and an `@property`.
+var others = strings.Fields("mt-3 hover:text-red-500/50 max-md:font-mono animate-spin [--x:var(--color-lime-500)] before:shadow-lg --text-xs not-a-class")
+
+// checkReset builds the first ones once more, after others, and wants what there was then.
+func (r *recorded) checkReset(t *testing.T, c *Compiler) {
+	t.Helper()
+	if len(r.Builds) == 0 || r.Builds[0].Error != "" {
+		return
+	}
+	for range 2 { // what a reset gives back must not have changed either
+		c.Reset()
+		if _, err := c.Build(others); err != nil {
+			return // a mistake in a plugin or utility that one of these uses
+		}
+		c.Reset()
+		css, err := c.Build(r.Builds[0].Candidates)
+		if err != nil || css != r.Builds[0].CSS {
+			t.Fatalf("%s\n\n%q after others\n\nerror: %v\n%s", r.CSS, r.Builds[0].Candidates, err, difference(css, r.Builds[0].CSS))
+		}
+	}
+	fresh, err := r.compile("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fresh.Build(r.Builds[0].Candidates); err != nil || !slices.Equal(fresh.Warnings(), c.Warnings()) {
+		t.Fatalf("%s\n\nwarnings: %q\nwant:     %q, %v", r.CSS, c.Warnings(), fresh.Warnings(), err)
 	}
 }
 

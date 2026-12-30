@@ -104,6 +104,7 @@ type Compiler struct {
 	built      bool
 	tree       []*node // what the last build made, and its CSS
 	css        string
+	start      *start // nil before the first build
 }
 
 // Compile reads a stylesheet.
@@ -333,6 +334,64 @@ func compile(ast []*node, base string, load loaders, polyfills polyfills) *Compi
 	return c
 }
 
+// start is what a Compiler has before its first build, except for what builds don't change.
+type start struct {
+	candidates     orderedMap[string, struct{}]
+	parsed         map[string][]*candidate
+	parsedVariants orderedMap[string, *variant]
+	compiled       map[compiledKey][]compiledRule
+	invalid        map[string]bool
+	tracked        map[string]bool
+	unused         []*themeValue
+	budget         budget
+	warnings       int
+	inside         []*node // what `@tailwind utilities` has in it, which it only keeps when there are no classes
+}
+
+func (c *Compiler) newStart() *start {
+	s := &start{
+		candidates:     c.candidates.clone(),
+		parsed:         maps.Clone(c.ds.parsed),
+		parsedVariants: c.ds.parsedVariants.clone(),
+		compiled:       maps.Clone(c.ds.compiled),
+		invalid:        maps.Clone(c.ds.invalid),
+		tracked:        maps.Clone(c.ds.tracked),
+		budget:         *c.ds.budget,
+		warnings:       len(c.warnings),
+	}
+	if c.utilities != nil {
+		s.inside = c.utilities.nodes
+	}
+	for _, v := range c.theme.values.all() {
+		if v.options&themeUsed == 0 {
+			s.unused = append(s.unused, v)
+		}
+	}
+	return s
+}
+
+// Reset makes the next build one for its class names alone, as if the stylesheet was
+// compiled again. It takes no time, while a plugin can need a second to set itself up. It
+// must not be called after a build that failed.
+func (c *Compiler) Reset() {
+	s := c.start
+	if s == nil {
+		return
+	}
+	c.start = nil // the next build makes one, because it writes to these
+	c.candidates, c.changed, c.rules, c.built = s.candidates, s.candidates.len() > 0, 0, false
+	if c.utilities != nil {
+		c.utilities.nodes = s.inside
+	}
+	ds := c.ds
+	ds.parsed, ds.parsedVariants, ds.compiled, ds.order = s.parsed, s.parsedVariants, s.compiled, nil
+	ds.invalid, ds.tracked, *ds.budget = s.invalid, s.tracked, s.budget
+	for _, v := range s.unused {
+		v.options &^= themeUsed
+	}
+	c.warnings = slices.Clip(c.warnings[:s.warnings])
+}
+
 // Build returns the CSS for all class names that it was given so far. Names
 // that are not Tailwind's are ignored.
 //
@@ -344,6 +403,9 @@ func (c *Compiler) Build(classes []string) (css string, err error) {
 	// There is nothing of Tailwind in the stylesheet
 	if c.features == 0 {
 		return c.input, nil
+	}
+	if c.start == nil {
+		c.start = c.newStart()
 	}
 
 	if c.utilities != nil {
