@@ -1993,9 +1993,9 @@
 			"section": "Themes",
 			"need": "A switch for the theme that remembers the choice and does not flash",
 			"tailwind": "By hand",
-			"go4wind": "no",
-			"how": "A small script and a handler for Go",
-			"work": "small",
+			"go4wind": "yes",
+			"how": "A script for the head of a page: `styles.ThemeSwitch = true` in a Go app, and `go4wind theme -switch` for all others. Any button, list or checkbox with `data-set-theme` then changes the theme. The check says when `dark:` does not go by it. [How](../../docs/themes.md#a-switch-for-the-theme)",
+			"projects": [177, 896],
 			"stars": 6366,
 			"sources": ["https://github.com/pacocoursey/next-themes"],
 			"checked": "docs"

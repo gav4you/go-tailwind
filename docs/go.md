@@ -135,6 +135,7 @@ Good to know:
 - With [air](https://github.com/air-verse/air), you don't need its proxy. Pages notice by themselves that the app was restarted.
 - The stylesheet is under `/styles/`, so write addresses in `url()` in full: `url(/images/logo.svg)`.
 - If your app sends a `Content-Security-Policy`, it has to allow `'self'` in `script-src`, `style-src` and `connect-src` for `go4winddev`. With nonces alone, the browser blocks the script that follows your edits. In production `style-src 'self'` is enough.
+- From version 1.2 on, `styles.ThemeSwitch = true` puts [a script for a light and a dark page](themes.md#a-switch-for-the-theme) into `styles.Tags()`. It remembers what somebody chose, and sets it before the page shows. A policy then needs `script-src 'self'` in production too.
 
 ## Component libraries
 
