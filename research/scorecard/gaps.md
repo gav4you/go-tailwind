@@ -208,7 +208,7 @@ What people need and Tailwind doesn't give them, and whether go4wind does. Made 
 
 ## Telling you what is wrong
 
-**52%.** What somebody finds out about mistakes in the pages without looking at each one. Tailwind has a part of this in its extension for editors and nothing on the command line.
+**66.4%.** What somebody finds out about mistakes in the pages without looking at each one. Tailwind has a part of this in its extension for editors and nothing on the command line.
 
 ### Classes that do not exist: 100%
 
@@ -235,14 +235,14 @@ What people need and Tailwind doesn't give them, and whether go4wind does. Made 
 | A switch for the dark theme that does nothing | No | yes | With the line for the stylesheet | 2 |  | [Q124](../questions/124-in-how-many-projects-does-the-switch-for-the-dark.md), 30 of 949 projects |
 | hidden that does not hide next to inline-flex | No | yes | With what to write | 1 |  | [Q110](../questions/110-which-elements-does-hidden-no-longer-hide-with.md), 2 of 422 projects |
 
-### Pages that some people cannot use: 34.6%
+### Pages that some people cannot use: 57.6%
 
 | What people need | Tailwind | go4wind | How | Counts | Work | Source |
 |---|---|---|---|---:|---|---|
 | Text that is too faint to read | No | no | Would need to know what is behind a text. The check can already put pages together | 3 | large | [Q65](../questions/065-how-many-pages-have-text-that-is-too-faint-to.md), 310 of 906 projects |
-| A page that is wider than a phone | No | no | Mostly a row that does not wrap, which only a browser can know. The live preview could name it | 3 | large | [Q126](../questions/126-which-pages-are-wider-than-a-phone-because-of-a.md), 163 of 716 projects |
 | A button without a name on a phone | No | no | Open question | 1 | medium | [Q127](../questions/127-which-buttons-have-no-name-on-a-phone-because-the.md) |
 | A focus that is invisible in a contrast theme of Windows | No | partly | Three lines in the documentation. The check could name the places | 3 | small | [Q123](../questions/123-should-go4wind-check-say-that-a-contrast-theme-of.md), 102 of 407 projects |
+| A page that is wider than a phone | No | yes | In the page itself, in the live preview: with the element, and a class that was tried | 3 |  | [Q126](../questions/126-which-pages-are-wider-than-a-phone-because-of-a.md), [Q132](../questions/132-can-the-live-preview-name-the-element-that-makes.md), 163 of 716 projects |
 | A button without a focus outline | No | yes | With what to write | 2 |  | [Q116](../questions/116-which-elements-lose-the-browser-s-focus-outline.md), 57 of 949 projects |
 | A button that only shows under the mouse | No | yes | With the class for phones and the keyboard | 1 |  | [Q115](../questions/115-which-elements-only-show-under-the-mouse-so-that.md), 28 of 949 projects |
 

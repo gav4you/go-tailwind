@@ -139,6 +139,8 @@ With Tailwind 3 a tap on the list item did what the mouse does. Tailwind 4 has `
 @custom-variant hover (&:hover);
 ```
 
+The check can't say which element makes a page wider than a phone, because that depends on how wide the texts are. From version 1.2 on, [the live preview](go.md#serve-it-from-a-go-web-app) says so in the page.
+
 Who works with the keyboard has to see where on the page it is. Browsers draw an outline for that, and `focus:outline-none` takes it away:
 
 ```templ

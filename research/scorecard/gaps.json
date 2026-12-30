@@ -1503,11 +1503,10 @@
 			"section": "Pages that some people cannot use",
 			"need": "A page that is wider than a phone",
 			"tailwind": "No",
-			"go4wind": "no",
-			"how": "Mostly a row that does not wrap, which only a browser can know. The live preview could name it",
-			"work": "large",
+			"go4wind": "yes",
+			"how": "In the page itself, in the live preview: with the element, and a class that was tried",
 			"projects": [163, 716],
-			"sources": ["Q126"],
+			"sources": ["Q126", "Q132"],
 			"checked": "research"
 		},
 		{

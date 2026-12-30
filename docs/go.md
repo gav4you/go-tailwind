@@ -111,7 +111,7 @@ From version 1.2 on, a page that is wider than the phone it is open on says why.
 
     With "flex-wrap" it fits.
 
-It goes when the page fits. If you close it, it stays away in this tab.
+It goes when the page fits. If something else is too wide as well, it says so, and names that next. If you close it, it stays away in this tab.
 
 [`examples/webapp`](../examples/webapp) does both, with Tailwind 4. Try it with `go run . -dev` in that folder, then edit `templates/index.html` or `input.css`.
 
