@@ -30,6 +30,7 @@ func TestBoxes(t *testing.T) {
 		{"a.templ", `<div>me@home.de <b></b> @big( <p></p>`, "div?, b in div"},
 		{"a.html", `<div>@big { <p></p> }</div>`, "div, p in div"},
 		{"a.templ", `<p { attrs... }></p><p class={ "a", b }></p><p data-x={ y }></p>`, "p?, p?, p"},
+		{"a.tsx", `<p className="a" {...b}><i onClick={() => set({ ...old, on: true })} className="c d"/></p>`, "p?, i.c.d in p"},
 		{"a.tsx", `const [a] = useState<string>(""); n<max && n > 1; return <><Card className="x"><p className="a"></p></Card><i {...props}/></>`, "Card.x?, p.a in Card, i?"},
 		{"a.tsx", `<Button asChild><a className="b"><i/></a></Button><Menu.Item as={Fragment}><p></p></Menu.Item><Menu as="p"><p></p></Menu>`,
 			"Button?, a.b? in Button, i in a, Menu.Item?, p? in Menu.Item, Menu?, p in Menu"},

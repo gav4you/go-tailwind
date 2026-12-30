@@ -179,9 +179,9 @@ func (all findings) add(c *checker, d *doc, pos int, p Problem) {
 // classes, such as :class.
 func (d *doc) isBound(t templpages.Tag) bool {
 	if t.Class == [2]int{} {
-		return boundRe.MatchString(d.src[t.Start:t.End])
+		return canChange(d.src[t.Start:t.End])
 	}
-	return boundRe.MatchString(d.src[t.Start:t.Class[0]]) || boundRe.MatchString(d.src[t.Class[1]:t.End]) // the classes themselves are often long
+	return canChange(d.src[t.Start:t.Class[0]]) || canChange(d.src[t.Class[1]:t.End]) // the classes themselves are often long
 }
 
 // elements returns the elements of a page.
