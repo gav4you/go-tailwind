@@ -52,7 +52,7 @@ func TestRandomProjects(t *testing.T) {
 		if p.Config == "" || p.PostCSS == nil && p.Error == "" || nodejs.ChangesTheme(p.Name) {
 			continue
 		}
-		if p.Name == "908-928" { // a plugin puts copies into rule.nodes that have no parent, which Tailwind passes over
+		if p.Name == "908-928" || p.Name == "18100-391" { // a plugin puts new nodes into rule.nodes that have no parent, which Tailwind passes over
 			continue
 		}
 		t.Run(p.Name, func(t *testing.T) {

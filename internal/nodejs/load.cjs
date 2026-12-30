@@ -54,10 +54,11 @@ exports.Loader = class Loader {
     this.files.add(file)
     let known = this.#modules.get(file)
     if (!known && file.endsWith('.json')) {
-      const value = native(file)
-      known = { exports: isObject(value) ? (Array.isArray(value) ? [...value] : { ...value }) : value }
-      // The one of Tailwind 4 keeps a default that the file has. Both stop at a number or a text
-      if (!this.#v4 || (value && !('default' in value))) Object.defineProperty(known.exports, 'default', { get: () => known.exports })
+      const json = native(file)
+      known = { exports: json }
+      // A file that Node runs itself gets the default too, as with Tailwind. The one of Tailwind 4
+      // keeps a default that the file has, and both stop at a number or a text
+      if (!this.#v4 || (json && !('default' in json))) Object.defineProperty(json, 'default', { value: json })
       this.#modules.set(file, known)
     }
     if (file.endsWith('.json')) return known.exports
