@@ -1,8 +1,9 @@
 // Zoom measures when Safari on an iPhone zooms in at a field, whether it zooms out again, and whether
-// the live preview says so. It taps fields in the iPhone simulator of a Mac, through Safari's own driver:
+// the live preview says so. It needs the iPhone simulator of a Mac, and something that taps in it as a
+// finger does: WebDriverAgent (https://github.com/appium/WebDriverAgent), which listens on port 8100.
+// Safari's own driver can't. Its taps give a field no focus.
 //
-//	sudo safaridriver --enable
-//	go run ./phones/zoom
+//	PHONE=UDID go run ./phones/zoom
 //
 // Chrome never zooms in there. With its driver, this shows what the page says in Chrome while it acts
 // as a phone:
@@ -14,6 +15,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"net/http"
@@ -69,6 +71,29 @@ func pages() (all []page) {
 	)
 }
 
+// watcher is in each page. It tells how the page looks before somebody taps the field, while that has
+// the focus, and four seconds after it has lost it. Then it goes to the next page.
+const watcher = `<script>
+	const field = document.querySelector('.f'), view = visualViewport, page = +location.pathname.slice(1);
+	const tell = when => fetch('/look?when=' + when, { method: 'POST', body: JSON.stringify({ page, when, scale: view.scale, width: view.width, left: view.offsetLeft,
+		layout: document.documentElement.clientWidth, size: parseFloat(getComputedStyle(field).fontSize), browser: navigator.userAgent,
+		says: document.querySelector('pre[role]')?.firstChild.data ?? '' }) });
+	addEventListener('load', () => setTimeout(tell, 500, 'before'));
+	field.addEventListener('focus', () => setTimeout(async () => {
+		await tell('during');
+		field.blur();
+		setTimeout(tell, 4000, 'after');
+	}, 1800), { once: true });
+	if (location.search) setTimeout(() => field.focus(), 1500);
+</script>`
+
+type look struct {
+	Page                             int
+	When                             string
+	Scale, Width, Left, Layout, Size float64
+	Browser, Says                    string
+}
+
 type driver struct{ url string }
 
 func (d *driver) do(method, path string, in, out any) error {
@@ -80,6 +105,7 @@ func (d *driver) do(method, path string, in, out any) error {
 	if err != nil {
 		return err
 	}
+	req.Header.Set("Content-Type", "application/json")
 	res, err := (&http.Client{Timeout: 5 * time.Minute}).Do(req)
 	if err != nil {
 		return err
@@ -98,49 +124,20 @@ func (d *driver) do(method, path string, in, out any) error {
 	return json.Unmarshal(answer.Value, out)
 }
 
-type state struct {
-	Scale, Width, Left, Layout, Size float64
-	Has                              bool
-	Browser, Says, Events            string
-}
-
-func (d *driver) look() (s state) {
-	if err := d.do("POST", "/execute/sync", map[string]any{"args": []any{}, "script": `const f = document.querySelector('.f'), v = visualViewport;
-		return { scale: v.scale, width: v.width, left: v.offsetLeft, layout: document.documentElement.clientWidth,
-			size: parseFloat(getComputedStyle(f).fontSize), has: document.activeElement === f, browser: navigator.userAgent, events: (window.all ?? []).join(' ') + ' height ' + v.height,
-			says: document.querySelector('pre[role]')?.firstChild.data ?? '' };`}, &s); err != nil {
-		fmt.Println("  look:", err)
-	}
-	return s
-}
-
-func (d *driver) eval(script string) {
-	if err := d.do("POST", "/execute/sync", map[string]any{"args": []any{}, "script": script}, nil); err != nil {
-		fmt.Println("  eval:", err)
-	}
-}
-
-// tap puts a finger on an element and lifts it again. The command for a click is not enough in
-// Safari on an iPhone: a script gives the focus then, and for that Safari never zooms in.
-func (d *driver) tap(selector string) error {
+// tap finds the field and puts a finger on it.
+func (d *driver) tap(using, value string) error {
 	var element map[string]string
-	if err := d.do("POST", "/element", map[string]any{"using": "css selector", "value": selector}, &element); err != nil {
+	if err := d.do("POST", "/element", map[string]any{"using": using, "value": value}, &element); err != nil {
 		return err
 	}
-	finger := map[string]any{"type": "pointer", "id": "finger", "parameters": map[string]any{"pointerType": "touch"}, "actions": []any{
-		map[string]any{"type": "pointerMove", "duration": 0, "origin": element, "x": 0, "y": 0},
-		map[string]any{"type": "pointerDown", "button": 0},
-		map[string]any{"type": "pause", "duration": 60},
-		map[string]any{"type": "pointerUp", "button": 0},
-	}}
-	return d.do("POST", "/actions", map[string]any{"actions": []any{finger}}, nil)
+	for _, id := range element {
+		return d.do("POST", "/element/"+id+"/click", map[string]any{}, nil)
+	}
+	return errors.New("there is no field")
 }
 
 func main() {
 	all := pages()
-	if n, _ := strconv.Atoi(os.Getenv("FIRST")); n > 0 {
-		all = all[:n]
-	}
 	dir, err := os.MkdirTemp("", "zoom")
 	if err != nil {
 		log.Fatal(err)
@@ -154,22 +151,39 @@ func main() {
 	}
 	styles := go4winddev.New(context.Background(), "/styles/", go4wind.Options{Input: input})
 	http.Handle("GET /styles/", styles)
-	http.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
-		var i int
-		fmt.Sscanf(r.URL.Path, "/%d", &i)
-		p := all[i%len(all)]
-		fmt.Fprintf(w, `<!doctype html><html lang="en"><head><title>Zoom</title>%s%s<script>window.all = []; for (const type of ['touchstart', 'touchend', 'mousedown', 'mouseup', 'click', 'focusin', 'focusout']) addEventListener(type, (e) => all.push(type + (e.isTrusted ? '' : '(script)') + ':' + e.target.localName), true)</script></head><body style="font: 16px sans-serif; margin: 1rem"><h1>%s</h1><p>%s</p>%s<p>%[4]s</p></body></html>`, styles.Tags(), p.head, p.what, text, p.field)
+	looks := make(chan look, 100)
+	http.HandleFunc("POST /look", func(w http.ResponseWriter, r *http.Request) {
+		var l look
+		if err := json.NewDecoder(r.Body).Decode(&l); err == nil {
+			looks <- l
+		}
+	})
+	http.HandleFunc("GET /", func(w http.ResponseWriter, r *http.Request) {
+		i, err := strconv.Atoi(r.URL.Path[1:])
+		if err != nil || i >= len(all) {
+			http.NotFound(w, r)
+			return
+		}
+		p := all[i]
+		field := strings.Replace(p.field, `class="f`, `aria-label="probe" class="f`, 1)
+		fmt.Fprintf(w, `<!doctype html><html lang="en"><head><title>Zoom</title>%s%s</head><body style="font: 16px sans-serif; margin: 1rem"><h1>%s</h1><p>%s</p>%s<p>%[4]s</p>%[6]s</body></html>`, styles.Tags(), p.head, p.what, text, field, watcher)
 	})
 	go func() { log.Fatal(http.ListenAndServe("127.0.0.1:8123", nil)) }()
 
-	want := map[string]any{"browserName": "safari", "platformName": "ios", "safari:useSimulator": true, "safari:deviceType": "iPhone"}
-	if udid := os.Getenv("PHONE"); udid != "" {
-		want["safari:deviceUDID"] = udid
+	d := &driver{"http://127.0.0.1:8100"}
+	want := map[string]any{}
+	open := func(url string) error {
+		return exec.Command("xcrun", "simctl", "openurl", os.Getenv("PHONE"), url).Run()
 	}
-	cmd := exec.Command("safaridriver", "-p", "4723")
-	isChrome := os.Getenv("WEBDRIVER") != ""
+	using, value, isChrome := "accessibility id", "probe", os.Getenv("WEBDRIVER") != ""
 	if isChrome {
-		cmd = exec.Command(os.Getenv("WEBDRIVER"), "--port=4723")
+		d.url, using, value = "http://127.0.0.1:4723", "css selector", ".f"
+		cmd := exec.Command(os.Getenv("WEBDRIVER"), "--port=4723")
+		cmd.Stderr = os.Stderr
+		if err := cmd.Start(); err != nil {
+			log.Fatal(err)
+		}
+		defer cmd.Process.Kill()
 		options := map[string]any{
 			"args":            []string{"--headless=new", "--no-sandbox"},
 			"mobileEmulation": map[string]any{"deviceMetrics": map[string]any{"width": 390, "height": 844, "pixelRatio": 3, "touch": true}},
@@ -178,79 +192,74 @@ func main() {
 			options["binary"] = name
 		}
 		want = map[string]any{"goog:chromeOptions": options}
-	}
-	cmd.Stderr = os.Stderr
-	if err := cmd.Start(); err != nil {
+		open = func(url string) error { return d.do("POST", "/url", map[string]any{"url": url}, nil) }
+	} else if err := open("http://127.0.0.1:8123/0"); err != nil {
 		log.Fatal(err)
 	}
-	defer cmd.Process.Kill()
-	d := &driver{"http://127.0.0.1:4723"}
 	for range 60 {
 		if d.do("GET", "/status", nil, nil) == nil {
 			break
 		}
 		time.Sleep(time.Second)
 	}
-	var session struct {
-		SessionID    string
-		Capabilities map[string]any
+	var session struct{ SessionID string }
+	if err := d.do("POST", "/session", map[string]any{"capabilities": map[string]any{"alwaysMatch": want}}, &session); err != nil {
+		log.Fatal(err)
 	}
-	for try := range 3 {
-		err := d.do("POST", "/session", map[string]any{"capabilities": map[string]any{"alwaysMatch": want}}, &session)
-		if err == nil {
-			break
-		}
-		fmt.Println("session:", err)
-		if try == 2 {
-			os.Exit(1)
-		}
-		time.Sleep(10 * time.Second)
-	}
-	fmt.Println(session.Capabilities)
 	d.url += "/session/" + session.SessionID
 	defer d.do("DELETE", "", nil, nil)
 
+	// wait returns the next look at a page, or none after a while.
+	wait := func(page int, when string, atMost time.Duration) (l look, ok bool) {
+		late := time.After(atMost)
+		for {
+			select {
+			case l = <-looks:
+				if l.Page == page && l.When == when {
+					return l, true
+				}
+			case <-late:
+				return look{}, false
+			}
+		}
+	}
 	fmt.Printf("%-36s %6s %8s %8s %8s %8s %8s %8s\n", "", "text", "before", "tapped", "left", "after 4s", "script", "width")
 	for i, p := range all {
-		row := func(open string, focus func()) (before, during, after state) {
-			if err := d.do("POST", "/url", map[string]any{"url": open}, nil); err != nil {
-				fmt.Println("  open:", err)
-				return
+		row := func(url string, focus func() error) (before, during, after look, note string) {
+			if err := open(url); err != nil {
+				return before, during, after, "  open: " + err.Error()
 			}
-			time.Sleep(700 * time.Millisecond)
-			before = d.look()
-			focus()
-			time.Sleep(1800 * time.Millisecond)
-			during = d.look()
-			d.eval("document.activeElement.blur()")
-			time.Sleep(4 * time.Second)
-			return before, during, d.look()
+			before, ok := wait(i, "before", 30*time.Second)
+			if !ok {
+				return before, during, after, "  the page didn't load"
+			}
+			if err := focus(); err != nil {
+				return before, during, after, "  tap: " + err.Error()
+			}
+			if during, ok = wait(i, "during", 10*time.Second); !ok {
+				return before, during, after, "  the field has no focus"
+			}
+			after, _ = wait(i, "after", 10*time.Second)
+			return before, during, after, ""
 		}
 		address := fmt.Sprintf("http://127.0.0.1:8123/%d", i)
-		before, during, after := row(address, func() {
-			if err := d.tap(".f"); err != nil {
-				fmt.Println("  tap:", err)
-			}
-		})
+		before, during, after, note := row(address, func() error { return d.tap(using, value) })
 		if i == 0 {
 			fmt.Println(before.Browser)
 		}
 		// Nobody taps, a script gives it the focus.
-		byScript := during
+		var byScript look
 		if i%4 == 0 {
-			_, byScript, _ = row(address+"?script", func() { d.eval("document.querySelector('.f').focus()") })
+			_, byScript, _, _ = row(address+"?script", func() error { return nil })
 		}
-		note := ""
-		if i < 2 || !during.Has && i < 8 {
-			fmt.Println("  events:", during.Events)
-		}
-		if !during.Has {
-			note = "  the field has no focus"
+		if note != "" {
+			fmt.Printf("%-36s %6.2f %8.3f%s\n", p.what, before.Size, before.Scale, note)
+			continue
 		}
 		if zooms, says := during.Scale > before.Scale+0.001, strings.Contains(during.Says, "On an iPhone"); zooms != says && !isChrome {
-			note += fmt.Sprintf("  THE PAGE SAYS %q", during.Says)
+			note = fmt.Sprintf("  THE PAGE SAYS %q", during.Says)
 		} else if says {
-			note += "  and it says so"
+			note = "  and it says so"
 		}
 		fmt.Printf("%-36s %6.2f %8.3f %8.3f %8.1f %8.3f %8.3f %8.0f%s\n", p.what, during.Size, before.Scale, during.Scale, during.Left, after.Scale, byScript.Scale, during.Layout, note)
 	}

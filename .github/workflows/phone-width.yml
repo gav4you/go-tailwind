@@ -57,12 +57,24 @@ jobs:
           xcrun simctl bootstatus "$phone" -b | tail -3
           echo "PHONE=$phone" >> "$GITHUB_ENV"
           sudo safaridriver --enable
-      - name: Fields at which it zooms in
-        if: matrix.phone == 'iphone'
+      - name: Something that taps as a finger does
         run: |
-          FIRST=6 /tmp/zoom
-          open -a Simulator && sleep 20
-          /tmp/zoom
-      - name: The live preview
-        if: ${{ !cancelled() }}
-        run: PICTURES=1 /tmp/phones ${{ matrix.phone }}
+          git clone --quiet --depth 1 https://github.com/appium/WebDriverAgent /tmp/wda
+          cd /tmp/wda && git log -1 --format='%H %cs'
+          defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
+          open -a Simulator
+          nohup xcodebuild -project WebDriverAgent.xcodeproj -scheme WebDriverAgentRunner -destination "id=$PHONE" -derivedDataPath /tmp/wda-build CODE_SIGNING_ALLOWED=NO test > /tmp/wda.txt 2>&1 &
+          for i in $(seq 180); do
+            curl -s --max-time 5 http://127.0.0.1:8100/status && break
+            sleep 5
+          done
+          tail -5 /tmp/wda.txt | cut -c1-300
+      - name: Fields at which it zooms in
+        run: cd research && /tmp/zoom
+      - name: What it shows
+        if: always()
+        run: |
+          xcrun simctl io "$PHONE" screenshot --type=jpeg /tmp/shows.jpg
+          sips -Z 600 /tmp/shows.jpg > /dev/null
+          echo "picture shows $(base64 -i /tmp/shows.jpg | tr -d '\n')"
+          grep -E "error|Error|ServerURL" /tmp/wda.txt | head -20 | cut -c1-300
