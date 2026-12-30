@@ -213,6 +213,18 @@ function lookAtThemes(html) {
   return ''
 }
 
+/** Says what a color looks like on black, and how much one can see through it: 63,60,187,255. */
+function lookAtColor(color) {
+  const context = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d', { willReadFrequently: true })
+  document.body.style.color = ''
+  document.body.style.color = color
+  if (!document.body.style.color) return ''
+  context.fillStyle = getComputedStyle(document.body).color
+  context.fillRect(0, 0, 1, 1)
+  const [r, g, b, alpha] = context.getImageData(0, 0, 1, 1).data
+  return [r, g, b].map((v) => Math.round(v * alpha / 255)) + ',' + alpha
+}
+
 /** The same as lookAt for lists of classes, with the rules for them in the order of the list. */
 function lookAtLists() {
   const own = sheetOf('')
@@ -343,6 +355,7 @@ function answer() {
   if (look === 'shadow root') return lookInShadowRoot()
   if (look === 'sticky') return groups.map((group) => group.map(lookAtSticky))
   if (look === 'themes') return groups.map((group) => group.map(lookAtThemes))
+  if (look === 'colors') return groups.map((group) => group.map(lookAtColor))
   const answers = []
   for (let i = 0; i < groups.length; i += 50) answers.push(...lookAt(groups.slice(i, i + 50)))
   return answers

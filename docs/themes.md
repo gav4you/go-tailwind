@@ -6,8 +6,9 @@ With Tailwind 4 the colors, sizes and fonts of a project are in its stylesheet, 
 
 - [Give a color one value for light and one for dark](#light-dark-and-other-themes), and more for other themes
 - [Leave out classes that nobody should use](#leave-out-classes)
+- [Take the values of the theme into a program](#the-theme-in-a-program), for mails, images and charts
 
-Tailwind has nothing for this, so it is off until your stylesheet asks for it:
+Tailwind has nothing for this. The last one is a command, and it works for Tailwind 3 as well. The others are off until your stylesheet asks for them:
 
 ```css
 @import "tailwindcss";
@@ -84,3 +85,67 @@ These classes then have no CSS, also not with `md:` or `!`. `@apply` stops at th
 - **There is a warning** when a line leaves nothing out, because the name is misspelled.
 - **Your editor** doesn't suggest them, if it has [`go4wind lsp`](editors.md), which is there from version 1.2 on.
 - **A property in brackets** such as `[color:red]` always works. To find these in your pages, use [`go4wind check -forbid`](check.md#rules-of-your-own).
+
+## The theme in a program
+
+A mail, an image, a PDF file or a chart needs the colors of your project too, but knows nothing of its stylesheet. [More than half of the mail programs](https://www.caniemail.com/features/css-variables/), with Gmail and Outlook among them, have no variables, and many have no `rem` and no `oklch()`. From version 1.2 on, this command writes the values of your theme as they need them, with Tailwind 3 and 4:
+
+    go4wind theme -o theme/theme.go
+
+Say your stylesheet has these:
+
+```css
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --color-brand: oklch(0.43 0.19 279);
+  --color-line: --alpha(var(--color-brand) / 20%);
+  --color-page: var(--page);
+  --spacing-gutter: 1.125rem;
+}
+
+:root { --page: white; }
+.dark { --page: #0b0b0f; }
+```
+
+Then the file has a constant for each value of your theme, and for those of Tailwind:
+
+```go
+const (
+	ColorBrand = "#4135b3"
+	ColorLine  = "#4135b333"
+	ColorPage  = "#ffffff"
+)
+
+const (
+	SpacingGutter = "18px"
+)
+
+const (
+	DarkColorPage = "#0b0b0f"
+)
+```
+
+- **Colors** are the ones that a browser shows, also with `color-mix()` or `oklch(from …)`. Those that you can see through have two more digits.
+- **Sizes** are in pixels, with 16 for a `rem`. Only breakpoints stay as they are, because a script asks the browser about them, as in `matchMedia("(width >= 48rem)")`.
+- **Another theme** has only the values that are different there. It can come from `@theme dark`, from a rule such as `.dark` or `[data-theme=ocean]`, from `@media (prefers-color-scheme: dark)` or from `light-dark()`.
+- **For JavaScript** write `-o theme.json`. There the color is `theme.color.brand`, and `theme.themes.dark.color.page` is the one for dark. `-json` prints the same.
+- **A part of it:** `go4wind theme colors -o colors.go` has only the colors. The [other parts](explain.md#what-the-theme-has) are `spacing`, `fonts` and so on.
+
+To have it follow your stylesheet, put this line into a file in Go, and run `go generate ./...`:
+
+```go
+//go:generate go tool go4wind theme -o theme.go
+```
+
+The file is written again only when a value is another one. It gets the package of the other files in its folder.
+
+In a page or a mail with `html/template`, a color or a size can go into `style="color: {{.}}"` as it is. A list of fonts can't, because of its quotes: make it a `template.CSS` first. For a package that wants numbers, take the color apart:
+
+```go
+c := color.RGBA{A: 255}
+fmt.Sscanf(theme.ColorBrand, "#%02x%02x%02x", &c.R, &c.G, &c.B)
+```
+
+A program that should read the stylesheet itself, while it runs, gets the same values from [`go4wind.Theme`](https://pkg.go.dev/github.com/gav4you/go4wind/go4wind#Theme).

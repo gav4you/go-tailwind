@@ -208,14 +208,14 @@ func init() {
 					return CssColor{}, err
 				}
 				alpha, err := cp.alpha(p, legacy)
-				return componentColor(spaceColor{space, c, alpha}), err
+				return cp.color(spaceColor{space, c, alpha}), err
 			})
 		}
 	}
 	// lab(), lch() and their ok versions: 100% is lBasis or cBasis.
 	labFunction := func(space colorSpace, lBasis, cBasis float32) func(*Parser) (CssColor, error) {
 		return func(p *Parser) (CssColor, error) {
-			return parseRelativeColor(p, &componentParser{allowNone: true}, space, lightDark, func(p *Parser, cp *componentParser) (CssColor, error) {
+			return parseRelativeColor(p, &componentParser{allowNone: true, likeBrowsers: p.t.all.likeBrowsers}, space, lightDark, func(p *Parser, cp *componentParser) (CssColor, error) {
 				c, err := cp.labComponents(p, space, lBasis, cBasis)
 				if err != nil {
 					return CssColor{}, err
@@ -282,7 +282,7 @@ func parseRGBFunction(p *Parser, cp *componentParser) (CssColor, error) {
 		return CssColor{}, err
 	}
 	alpha, err := cp.alpha(p, legacy)
-	return componentColor(spaceColor{spaceRGB, c, alpha}), err
+	return cp.color(spaceColor{spaceRGB, c, alpha}), err
 }
 
 // predefinedSpaces are the names color() takes.
@@ -338,7 +338,7 @@ func parsePredefinedColor(p *Parser) (CssColor, error) {
 			return CssColor{}, errInvalidValue
 		}
 		origin = origin.resolveMissing()
-		return components(p, &componentParser{allowNone: true, from: &origin})
+		return components(p, &componentParser{allowNone: true, from: &origin, likeBrowsers: p.t.all.likeBrowsers})
 	})
 }
 
@@ -404,13 +404,21 @@ func parseRelativeColor[T any](p *Parser, cp *componentParser, space colorSpace,
 		return zero, err
 	}
 	return distribute(p, from, lightDark, func(p *Parser, from CssColor) (T, error) {
-		origin, ok := from.in(space)
+		in := CssColor.in
+		if p.t.all.likeBrowsers {
+			in = CssColor.unbounded
+		}
+		origin, ok := in(from, space)
 		if !ok {
 			var zero T
 			return zero, errInvalidValue
 		}
-		origin = origin.resolve()
-		return parse(p, &componentParser{allowNone: cp.allowNone, from: &origin})
+		if p.t.all.likeBrowsers {
+			origin = origin.resolveMissing()
+		} else {
+			origin = origin.resolve()
+		}
+		return parse(p, &componentParser{allowNone: cp.allowNone, from: &origin, likeBrowsers: p.t.all.likeBrowsers})
 	})
 }
 
@@ -420,7 +428,8 @@ type componentParser struct {
 	allowNone bool
 	// from is the origin colour of a relative colour, in the function's
 	// space: its channels can be used as keywords.
-	from *spaceColor
+	from         *spaceColor
+	likeBrowsers bool // see PlainColor
 }
 
 // channels are the channel keywords of each colour space.
@@ -449,7 +458,7 @@ func (cp *componentParser) channel(ident string, allowAngle bool) *Calc {
 		if !equalFold(ident, name) {
 			continue
 		}
-		if i != cp.from.Space.hueIndex() {
+		if i != cp.from.Space.hueIndex() || cp.likeBrowsers {
 			return &Calc{Kind: cNumber, N: cp.from.C[i]}
 		}
 		if allowAngle {
@@ -543,6 +552,10 @@ func (cp *componentParser) hue(p *Parser) (float32, error) {
 // alpha reads the optional alpha of a colour function: "/ alpha", or
 // ", alpha" in the legacy syntax.
 func (cp *componentParser) alpha(p *Parser, legacy bool) (float32, error) {
+	usual := float32(1)
+	if cp.likeBrowsers && cp.from != nil {
+		usual = cp.from.Alpha
+	}
 	if legacy {
 		if p.IsExhausted() {
 			return 1, nil
@@ -551,7 +564,7 @@ func (cp *componentParser) alpha(p *Parser, legacy bool) (float32, error) {
 			return 0, err
 		}
 	} else if p.Try(func(p *Parser) error { return p.ExpectDelim('/') }) != nil {
-		return 1, nil
+		return usual, nil
 	}
 	v, err := cp.component(p, 1)
 	return clamp32(v, 0, 1), err
@@ -586,7 +599,11 @@ func (cp *componentParser) rgbComponents(p *Parser) (c [3]float32, legacy bool, 
 		if v.Pct {
 			v.V *= 255
 		}
-		c[i] = clamp32(round32(v.V), 0, 255)
+		if cp.isUnbounded() {
+			c[i] = v.V
+		} else {
+			c[i] = clamp32(round32(v.V), 0, 255)
+		}
 	}
 	return c, legacy, nil
 }
@@ -607,7 +624,9 @@ func (cp *componentParser) hueComponents(p *Parser, allowLegacy bool) (c [3]floa
 		if err != nil {
 			return c, legacy, err
 		}
-		c[i] = clamp32(v, 0, 100)
+		if c[i] = clamp32(v, 0, 100); cp.isUnbounded() {
+			c[i] = v
+		}
 	}
 	if legacy && (isNaN32(c[1]) || isNaN32(c[2])) {
 		return c, legacy, errInvalidValue
@@ -629,7 +648,11 @@ func (cp *componentParser) labComponents(p *Parser, space colorSpace, lBasis, cB
 	if c[0], err = cp.component(p, lBasis); err != nil {
 		return c, err
 	}
-	c[0] = clamp32(c[0], 0, math.MaxFloat32)
+	most := float32(math.MaxFloat32)
+	if cp.likeBrowsers {
+		most = lBasis
+	}
+	c[0] = clamp32(c[0], 0, most)
 	if c[1], err = cp.component(p, cBasis); err != nil {
 		return c, err
 	}
@@ -758,7 +781,11 @@ func parseColorMix(p *Parser) (CssColor, error) {
 	if parts[0]+parts[1] == 0 {
 		return CssColor{}, errInvalidValue
 	}
-	mixed, ok := sides[0].mix(sides[1], parts[0], parts[1], space, method)
+	mix := mixColors
+	if p.t.all.likeBrowsers {
+		mix = mixLikeBrowsers
+	}
+	mixed, ok := sides[0].mix(sides[1], parts[0], parts[1], space, method, mix)
 	if !ok {
 		return CssColor{}, errInvalidValue
 	}
@@ -767,7 +794,7 @@ func parseColorMix(p *Parser) (CssColor, error) {
 
 // mix is CssColor::interpolate: the part p1 of c and the part p2 of o, mixed
 // in the space t. ok is false for currentcolor and system colours.
-func (c CssColor) mix(o CssColor, p1, p2 float32, t colorSpace, method hueMethod) (mixed CssColor, ok bool) {
+func (c CssColor) mix(o CssColor, p1, p2 float32, t colorSpace, method hueMethod, mix func(a, b spaceColor, p1, p2 float32, t colorSpace, method hueMethod) CssColor) (mixed CssColor, ok bool) {
 	if c.Kind == colorLightDark || o.Kind == colorLightDark {
 		sides := func(c CssColor) (light, dark CssColor) {
 			if c.Kind == colorLightDark {
@@ -777,8 +804,8 @@ func (c CssColor) mix(o CssColor, p1, p2 float32, t colorSpace, method hueMethod
 		}
 		cl, cd := sides(c)
 		ol, od := sides(o)
-		light, ok1 := cl.mix(ol, p1, p2, t, method)
-		dark, ok2 := cd.mix(od, p1, p2, t, method)
+		light, ok1 := cl.mix(ol, p1, p2, t, method, mix)
+		dark, ok2 := cd.mix(od, p1, p2, t, method, mix)
 		return lightDark(light, dark), ok1 && ok2
 	}
 	// The space a colour was written in; the 8-bit colours count as srgb.
@@ -793,7 +820,7 @@ func (c CssColor) mix(o CssColor, p1, p2 float32, t colorSpace, method hueMethod
 	if !ok1 || !ok2 {
 		return CssColor{}, false
 	}
-	return mixColors(a, b, p1, p2, t, method).css(), true
+	return mix(a, b, p1, p2, t, method), true
 }
 
 // ---- printing ----

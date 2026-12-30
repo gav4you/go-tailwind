@@ -179,6 +179,14 @@ func (e *Editor) ThemeValue(path string) (value string, ok bool) {
 	return value, ok
 }
 
+// WithoutFunctions returns a value with what --alpha(), --spacing() and theme() stand for in it.
+func (e *Editor) WithoutFunctions(value string) string {
+	if callsFunction(value) {
+		e.try(func() { value = e.ds.substituteFunctionsInValue(value, false) })
+	}
+	return value
+}
+
 // VariableName returns the variable that a path of Tailwind 3's theme stands for:
 // "--color-red-500" for "colors.red.500". It is "" if there can be none.
 func (e *Editor) VariableName(path string) string {
@@ -235,7 +243,7 @@ func (e *Editor) ThemeParts() (parts []ThemePart) {
 	for _, v := range t.variants {
 		values := map[string]string{}
 		for key, value := range v.values.all() {
-			values[t.prefixKey(key)] = value.value
+			values[t.prefixKey(key)] = e.WithoutFunctions(value.value)
 		}
 		for _, p := range v.places {
 			part := ThemePart{Variant: v.name, Selector: strings.Join(p.tops, ", "), Values: values}

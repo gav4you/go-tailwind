@@ -334,7 +334,7 @@ What people need and Tailwind doesn't give them, and whether go4wind does. Made 
 
 ## Themes and design
 
-**6.9%.** What a project needs around colors, sizes and themes.
+**12.5%.** What a project needs around colors, sizes and themes.
 
 ### Themes: 41.6%
 
@@ -346,13 +346,13 @@ What people need and Tailwind doesn't give them, and whether go4wind does. Made 
 | One color with a value for light and one for dark | By hand, in two places | yes | With `@import "go4wind/theme.css"` in the stylesheet, `@theme dark { … }` has the values that count where `dark:` does, also for shadows. Any other variant about the page can be there too. The check, the language server and the server for assistants know it | 2 |  | [discussion 15083](https://github.com/tailwindlabs/tailwindcss/discussions/15083), [tw-colors](https://github.com/L-Blondy/tw-colors), 21 votes, 509 stars |
 | Leave out utilities that nobody should use | Version 3 could, version 4 can not | yes | With `@import "go4wind/theme.css"` in the stylesheet, `--utility-float-*: initial` in the theme leaves them out. The check and the language server know it | 2 |  | [discussion 16132](https://github.com/tailwindlabs/tailwindcss/discussions/16132), 29 votes |
 
-### Colors and tokens: 0%
+### Colors and tokens: 33.3%
 
 | What people need | Tailwind | go4wind | How | Counts | Work | Source |
 |---|---|---|---|---:|---|---|
 | Colors from a design program (design tokens) | No | no | Reads the common JSON format into a theme | 2 | medium | [style-dictionary](https://github.com/style-dictionary/style-dictionary), [figma-plugin](https://github.com/tokens-studio/figma-plugin), 4,965 stars |
-| Values of the theme in a program, for charts and mails | Version 3 has a function for it, version 4 has none | no | The engine has the values. A small function | 2 | small | [Q18](../questions/018-do-go-programs-need-values-of-the-theme-such-as.md), 58 of 950 projects |
 | Colors that are certain to be readable on each other | No | no | Shades that are made for a contrast | 2 | medium | [leonardo](https://github.com/adobe/leonardo), [colors](https://github.com/radix-ui/colors), 2,230 stars |
+| Values of the theme in a program, for charts and mails | Version 3 has a function for it, version 4 has none | yes | go4wind theme -o theme.go or theme.json writes them, and go4wind.Theme returns them, with the values for dark. Colors as #3f3cbb, as Chrome draws them | 2 |  | [Q18](../questions/018-do-go-programs-need-values-of-the-theme-such-as.md), 58 of 950 projects |
 
 ### Long texts (typography): 0%
 

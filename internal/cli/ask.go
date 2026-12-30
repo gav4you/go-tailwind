@@ -64,6 +64,9 @@ lists all that there is of it, also Tailwind's own. The parts are:
   ` + strings.Join(intellisense.Parts[:7], ", ") + `,
   ` + strings.Join(intellisense.Parts[7:], ", ") + `
 
+With -o it writes the values into a file for a program, for mails, images and
+charts: colors as #3f3cbb and sizes in pixels.
+
 `,
 }}
 
@@ -83,6 +86,11 @@ func (q question) run(o go4wind.Options, args []string, stdin io.Reader, stdout,
 	input := f.String("i, input", "", "`file` with the stylesheet of the project (default: the one in the current folder that loads Tailwind, or else in the project around it)")
 	config := f.String("c, config", "", "config `file` for Tailwind 3")
 	page := f.String("file", "", "`page` of the project that the answer should be about, if the folder has several of them")
+	output, asJSON := new(string), new(bool)
+	if q.name == "theme" {
+		output = f.String("o, output", "", "write the values into this `file`: constants for theme.go, and data for theme.json")
+		asJSON = f.Bool("json", "print the values as they are in theme.json")
+	}
 	limit := new(int)
 	if q.name == "find" {
 		limit = f.Int("limit", "for words: how many classes to list with their CSS, as a `number` (default: 20)")
@@ -111,7 +119,14 @@ func (q question) run(o go4wind.Options, args []string, stdin io.Reader, stdout,
 		return Misused(stderr, name, fmt.Errorf("the option -tailwind can be 3 or 4, not %d", *version))
 	case *version != 0 && *input+*config+*page+*css+*cwd != "":
 		return Misused(stderr, name, errors.New("-tailwind is for Tailwind without a project, so the options for one can't be with it"))
+	case *output != "" && *asJSON:
+		return Misused(stderr, name, errors.New("-json prints the values and -o writes them, so only one of them can be there"))
+	case *output != "" && !slices.Contains([]string{".go", ".json"}, filepath.Ext(*output)):
+		return Misused(stderr, name, fmt.Errorf("the option -o takes a file for Go or JavaScript, such as theme.go or theme.json, not %s", *output))
+	case (*output != "" || *asJSON) && *page != "":
+		return Misused(stderr, name, errors.New("name the stylesheet with -i in place of a page with -file, if the values are for a program"))
 	}
+	isFile := *output != "" || *asJSON
 
 	asked := strings.Join(words, " ")
 	if asked == "-" && q.needs != "" { // never without being told, because it may have no end
@@ -125,7 +140,7 @@ func (q question) run(o go4wind.Options, args []string, stdin io.Reader, stdout,
 	switch asked = strings.TrimSpace(asked); {
 	case asked == "" && q.needs != "":
 		return Misused(stderr, name, errors.New("it needs "+q.needs))
-	case asked == "" && *version != 0:
+	case asked == "" && *version != 0 && !isFile:
 		return Misused(stderr, name, errors.New("with -tailwind it needs a part, such as "+intellisense.Parts[0]))
 	case asked != "" && q.needs == "" && !slices.Contains(intellisense.Parts, asked):
 		return Misused(stderr, name, fmt.Errorf("the theme has no part %q, only %s", asked, strings.Join(intellisense.Parts, ", ")))
@@ -156,6 +171,12 @@ func (q question) run(o go4wind.Options, args []string, stdin io.Reader, stdout,
 		}
 		defer os.RemoveAll(empty)
 		o.Dir, o.Version = empty, *version
+	}
+	if isFile {
+		if err := writeTheme(o, asked, PathIn(cmp.Or(*cwd, "."), *output), command+" "+q.name+" "+strings.Join(args, " "), stdout, stderr); err != nil {
+			return fail(err)
+		}
+		return 0
 	}
 	answer, err := ask(o, co, q.tool, arguments)
 	if err != nil {

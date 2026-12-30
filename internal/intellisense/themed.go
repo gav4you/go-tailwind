@@ -140,6 +140,14 @@ func splitAtCommas(list string) (parts []string) {
 // it where it is something else. There is nothing for a value without them, or if one of them has
 // no value.
 func (s *System) themes(value string) []themed {
+	if all := s.withUsual(value); len(all) > 0 && all[0].value != "" {
+		return all
+	}
+	return nil
+}
+
+// withUsual is themes for a value that may be unknown in all of the page. Then the first text is "".
+func (s *System) withUsual(value string) []themed {
 	if !strings.Contains(value, "var(--") {
 		return nil
 	}
@@ -149,6 +157,7 @@ func (s *System) themes(value string) []themed {
 	if s.inThemes == nil {
 		s.inThemes = map[string][]themed{}
 	}
+	key := value
 	value = strings.ReplaceAll(value, "<alpha-value>", "1")
 	places, isOutside := []pagePart{{}}, false
 	replaceVariables(value, false, func(r reference) (string, bool) {
@@ -170,15 +179,15 @@ func (s *System) themes(value string) []themed {
 		return values.Inlined(oneSpaced(is))
 	}
 	var all []themed
-	if usual := in(places[0]); usual != "" && isOutside {
-		all = append(all, themed{places[0], usual})
+	if isOutside {
+		all = append(all, themed{places[0], in(places[0])})
 		for _, p := range places[1:] {
-			if other := in(p); other != "" && other != usual {
+			if other := in(p); other != "" && other != all[0].value {
 				all = append(all, themed{p, other})
 			}
 		}
 	}
-	s.inThemes[value] = all
+	s.inThemes[key] = all
 	return all
 }
 
