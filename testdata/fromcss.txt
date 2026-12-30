@@ -820,3 +820,24 @@ ul > li:not(:last-child) { margin-bottom: 8px }
 	3 and 4: .a: border border-[red]
 .a { border-left: 2px dashed red; border-right: 2px solid red }
 	3 and 4: .a: border-x-2 border-[red] [border-left:2px_dashed_red]
+background: #123456; color: #3b82f6
+	3: bg-[#123456] text-blue-500
+	4: bg-[#123456] text-blue-500
+	4: (blue-500 is #3b82f6 in Tailwind 3 and #2b7fff in this project)
+background: linear-gradient(to right, red 10% 20%, blue)
+	3 and 4: bg-[linear-gradient(to_right,red_10%_20%,blue)]
+.list > * + * { border-left: 1px solid }
+	3 and 4: .list: divide-x
+.r:is(.a, .b) { color: red }
+	3 and 4: .r:is(.a, .b): text-[red]
+background: #1da1f2; color: #fff; padding: 1rem
+	3 and 4: bg-[#1da1f2] text-white p-4
+.tab[aria-current="page"] { font-weight: 600 }
+	3 and 4: .tab: aria-[current=page]:font-semibold
+@container not (min-width: 400px) { .card { padding: 1rem } }
+	3 and 4: .card: [@container_not_(min-width:400px)]:p-4
+PADDING: 1rem
+	3 and 4: p-4
+font-size: 14px; line-height: 22px
+	3: text-sm/[22px]
+	4: text-sm/5.5

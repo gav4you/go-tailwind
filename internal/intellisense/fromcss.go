@@ -91,6 +91,8 @@ type chooser struct {
 	height  string            // line-height as it is written, if wanted has it in pixels
 	missing map[string]bool   // the properties that no class sets yet
 	classes []chosen
+	// isOnOther says that no class has the background that is wanted
+	isOnOther bool
 	surroundings
 	note func(string)
 }
@@ -157,7 +159,7 @@ func (c *chooser) best() (best []*entry, does settings) {
 			seen[k] = true
 			for _, sets := range []settings{k.sets, c.doneIn(c.part, k)} {
 				n := c.covers(sets)
-				if n == 0 || c.missing["background-color"] && sets[0].property == "color" { // which goes by what is behind it
+				if n == 0 || c.missing["background-color"] && !c.isOnOther && sets[0].property == "color" { // which goes by what is behind it
 					continue
 				}
 				switch isSame := slices.Equal(sets, does); {
@@ -342,6 +344,10 @@ func (s *System) classesFor(asked []declaration, around surroundings, note func(
 	c.textWithHeight()
 	for len(c.missing) > 0 {
 		best, does := c.best()
+		if len(best) == 0 && c.missing["background-color"] && !c.isOnOther {
+			c.isOnOther = true
+			continue
+		}
 		if len(best) == 0 {
 			break
 		}

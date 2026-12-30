@@ -293,6 +293,21 @@ func TestImportFolder(t *testing.T) {
 	}
 }
 
+// TestImportRound: two folders whose package.json name each other have no stylesheet, and
+// looking for it ends.
+func TestImportRound(t *testing.T) {
+	cfg := fixtureConfig{}.load(t)
+	for _, field := range []string{"style", "main"} {
+		dir := writeSheets(t, map[string]string{
+			"a/package.json": `{"` + field + `": "../b.css"}`, "b.css/package.json": `{"` + field + `": "../c.css"}`, "c.css/package.json": `{"` + field + `": "../b.css"}`,
+		})
+		_, err := BuildWith(cfg, "@import \"./a\";\n", nil, Options{From: filepath.Join(dir, "in.css")})
+		if err == nil || !strings.Contains(err.Error(), "Failed to find './a'") {
+			t.Errorf("%s: %v", field, err)
+		}
+	}
+}
+
 // TestImportDevice: a device is not a file, as for postcss-import. /dev/zero has no
 // end.
 func TestImportDevice(t *testing.T) {
@@ -307,7 +322,7 @@ func TestImportDevice(t *testing.T) {
 	}
 	for _, name := range []string{zero, "./zero.css", "./zero"} {
 		_, err := BuildWith(cfg, "@import \""+name+"\";\n", nil, Options{From: filepath.Join(dir, "in.css")})
-		if want := "Failed to find '" + name + "'"; err == nil || !strings.HasPrefix(err.Error(), want) {
+		if want := filepath.Join(dir, "in.css") + ":1:1: Failed to find '" + name + "'"; err == nil || !strings.HasPrefix(err.Error(), want) {
 			t.Errorf("got %v, want %s", err, want)
 		}
 	}
@@ -344,7 +359,7 @@ func TestImportCircularMedia(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			dir := writeSheets(t, files)
 			_, err := BuildWith(cfg, "@import \"./a.css\";\n", nil, Options{From: filepath.Join(dir, "in.css")})
-			if err == nil || !strings.HasPrefix(err.Error(), "Circular `@import` of "+dir) {
+			if err == nil || !strings.HasPrefix(err.Error(), dir) || !strings.Contains(err.Error(), ".css:1:1: Circular `@import` of "+dir) {
 				t.Errorf("got %v", err)
 			}
 		})

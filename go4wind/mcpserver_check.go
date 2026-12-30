@@ -175,7 +175,7 @@ func (s *mcpServer) checkSome(names []string) (string, error) {
 				of = shorter
 			}
 			line, column := position(j.text, one.Start)
-			of[path] = append(of[path], Problem{File: path, Line: line, Column: column, Message: one.Message})
+			of[path] = append(of[path], Problem{File: path, Line: line, Column: column, Message: s.said(one.Message)})
 		}
 		for _, err := range errs {
 			s.report(err)

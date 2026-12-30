@@ -107,6 +107,30 @@ func TestExportsTogether(t *testing.T) {
 	}
 }
 
+// TestYieldInTry: a generator that goes on after a yield in a try statement is in that statement
+// again. There a mistake that only some versions of Node make can't be told from the others.
+func TestYieldInTry(t *testing.T) {
+	for _, c := range []struct{ generator, want string }{
+		{"try { yield 1; require('fs'); yield 3 } catch { yield 2 }", "require, for which the versions of Node differ,"},
+		{"try { try { yield 1 } catch {} require('fs'); yield 3 } catch { yield 2 }", "require, for which the versions of Node differ,"},
+		{"try { yield 1 } catch {} require('fs'); yield 3", "3"},
+		{"yield 1; require('fs'); yield 3", "3"},
+	} {
+		reader := JSReader{ReadFile: readFiles(map[string]string{
+			"/p/tailwind.config.js": "function* g() { " + c.generator + " }\nconst it = g()\ntry { it.next() } catch {}\nexport default { x: it.next().value }",
+		})}
+		got := ""
+		if config, err := reader.Config("/p/tailwind.config.js"); err != nil {
+			got = err.Error()
+		} else {
+			got = jsToString(config.lookup("x"))
+		}
+		if got != c.want && !strings.HasSuffix(got, ": "+c.want+" can't be read without a JavaScript engine") {
+			t.Errorf("%s\ngot  %s\nwant %s", c.generator, got, c.want)
+		}
+	}
+}
+
 // TestManyFiles: Node can't run any of these files, because of what the last one has. So
 // Tailwind's loader lets Node try each of them, and then runs it itself. What came of a try
 // must hold for the next file that imports the same one. If not, each file more takes twice as

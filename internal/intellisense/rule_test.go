@@ -51,6 +51,23 @@ func TestRule(t *testing.T) {
 	}
 }
 
+func TestEndOfName(t *testing.T) {
+	for selector, want := range map[string]string{
+		`btn:hover`:        `btn`,
+		`w-1\/2>a`:         `w-1\/2`,
+		`a\40 b.c`:         `a\40 b`,
+		`\00003a x y`:      `\00003a x`,
+		`\0000e9 b c`:      `\0000e9 b`,
+		`größe-1 b`:        `größe-1`,
+		`p-\[1px\]::after`: `p-\[1px\]`,
+		`a\`:               `a\`,
+	} {
+		if got := selector[:endOfName(selector, 0)]; got != want {
+			t.Errorf("%s: got %s, want %s", selector, got, want)
+		}
+	}
+}
+
 // TestOwnRule: the same for a class in a stylesheet that Tailwind does not build.
 func TestOwnRule(t *testing.T) {
 	_, s := systems(t)

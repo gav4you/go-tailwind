@@ -35,6 +35,17 @@ func TestPositions(t *testing.T) {
 	}
 }
 
+func TestFirstAndLastLine(t *testing.T) {
+	for _, inBytes := range []bool{false, true} {
+		for content, last := range map[string]Position{"": {0, 0}, "\n": {1, 0}, "\nb\r": {2, 0}, "\nb\nc": {2, 1}} {
+			text := NewText(content, inBytes)
+			if p, offset := text.Position(len(content)), text.Offset(last); p != last || offset != len(content) {
+				t.Errorf("in bytes %v: %q ends at %v and %d, want %v and %d", inBytes, content, p, offset, last, len(content))
+			}
+		}
+	}
+}
+
 func TestOffsetOutside(t *testing.T) {
 	text := NewText("a😀b\nc", false)
 	for p, want := range map[Position]int{
@@ -50,8 +61,10 @@ func TestOffsetOutside(t *testing.T) {
 			t.Errorf("%v is %d, want %d", p, got, want)
 		}
 	}
-	if got := NewText("a😀b", true).Offset(Position{0, 3}); got != 1 {
-		t.Errorf("the middle of a character is %d, want its start 1", got)
+	for content, want := range map[string]int{"a😀b": 1, "😀": 0, "\x80\x80\x80\x80": 0} {
+		if got := NewText(content, true).Offset(Position{0, 3}); got != want {
+			t.Errorf("the middle of a character in %q is %d, want its start %d", content, got, want)
+		}
 	}
 	for _, inBytes := range []bool{false, true} { // what some editors send for the end of a line
 		if got := NewText("one\ntwo\n", inBytes).Offset(Position{1, math.MaxInt}); got != 7 {

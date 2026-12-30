@@ -1,0 +1,69 @@
+# Random searches on three systems, and small mistakes planted in the code to see whether a test notices them now. This file is only ever on a branch without a pull request, and goes away again.
+name: trial
+
+on:
+  push:
+    branches: [claude/project-thread-pan8oi]
+
+permissions:
+  contents: read
+
+jobs:
+  again:
+    name: mistakes again, ${{ matrix.part }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      max-parallel: 9
+      matrix:
+        part: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+          cache: false
+      - run: python3 -I trial/replay.py . trial/rows.jsonl "$PART" 12 2
+        env:
+          PART: ${{ matrix.part }}
+
+  search:
+    name: ${{ matrix.what }}, ${{ matrix.os }}, ${{ matrix.seed }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 70
+    defaults:
+      run:
+        shell: bash # on Windows too
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, seed: 3100, what: bun }
+          - { os: windows-latest, seed: 3200, what: bun }
+          - { os: windows-latest, seed: 5500, what: commands }
+          - { os: macos-latest, seed: 3300, what: bun }
+          - { os: ubuntu-latest, seed: 5600, what: "plugin3,plugins4,edits" }
+          - { os: ubuntu-latest, seed: 5700, what: "loading3,loading,configs" }
+          - { os: ubuntu-latest, seed: 5800, what: "editor,assistant" }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+          cache: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: for folder in reference reference/tailwind4 reference/vite reference/webpack reference/bun; do npm ci --prefix "$folder" --ignore-scripts --no-audit --no-fund; done
+      - run: node reference/fuzz/hunt.mjs "$WHAT" 25 "$SEED" results
+        env:
+          WHAT: ${{ matrix.what }}
+          SEED: ${{ matrix.seed }}
+      # The log has to say it all, because not everybody can load the files of a run
+      - run: node -e 'for (const r of JSON.parse(fs.readFileSync("results/result.json"))) for (const d of r.differences ?? []) console.log(`${d.repeat}\n${d.output}\n`)'
+        if: ${{ !cancelled() }}

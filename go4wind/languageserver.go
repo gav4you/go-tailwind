@@ -876,11 +876,12 @@ func (s *editorServer) resolve(item map[string]json.RawMessage) (any, error) {
 	if detail != "" {
 		item["detail"], _ = lsp.Raw(detail)
 	}
+	about := "```css\n" + css + "\n```"
 	if css == "" {
-		css = s.aboutOwn(s.suggesting, class)
+		about = s.aboutOwn(s.suggesting, class)
 	}
-	if css != "" && len(item["documentation"]) == 0 {
-		item["documentation"], _ = lsp.Raw(s.markup(css, s.client.TextDocument.Completion.CompletionItem.DocumentationFormat))
+	if about != "" && len(item["documentation"]) == 0 {
+		item["documentation"], _ = lsp.Raw(s.markup(about, s.client.TextDocument.Completion.CompletionItem.DocumentationFormat))
 	}
 	return item, nil
 }

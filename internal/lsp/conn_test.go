@@ -19,6 +19,7 @@ func TestRead(t *testing.T) {
 			"Content-Type: application/vscode-jsonrpc; charset=utf-8\r\ncontent-length:  12\r\n\r\n"+`{"id":"two"}`+
 			"Content-Length: 14\n\n"+`{"method":"b"}`+
 			framed(`{"method":`)+
+			framed("")+
 			framed(`{"id":3,"error":{"code":-32601,"message":"no"}}`)), nil)
 	var got []string
 	for {
@@ -26,7 +27,7 @@ func TestRead(t *testing.T) {
 		var wrong *Error
 		switch {
 		case err == io.EOF:
-			want := `1 a {"x":"ä"} <nil>|"two"   <nil>| b  <nil>|error -32700|3   no`
+			want := `1 a {"x":"ä"} <nil>|"two"   <nil>| b  <nil>|error -32700|error -32700|3   no`
 			if all := strings.Join(got, "|"); all != want {
 				t.Errorf("got  %s\nwant %s", all, want)
 			}

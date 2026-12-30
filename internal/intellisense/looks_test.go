@@ -113,4 +113,24 @@ func TestFindWithPattern(t *testing.T) {
 	if want := []string{"p-4", "[--x:a\u00a0b]", "m-2", "flex", "grid"}; !slices.Equal(got, want) {
 		t.Errorf("got  %q\nwant %q", got, want)
 	}
+
+	// The lists that it finds without the setting stay, also one with as many names as pieces of names
+	lists := settings.Find("a.gohtml", `<p class="p-4 bg-{{ .Color }}">Class(m-2)</p><p class="{{ .Class }}">`)
+	if len(lists) != 2 || len(lists[0].Words) != 1 || lists[0].Words[0].Text != "p-4" || lists[1].Words[0].Text != "m-2" {
+		t.Errorf("got %+v", lists)
+	}
+}
+
+// TestBlanked: what is not in a stylesheet doesn't count, and its lines stay.
+func TestBlanked(t *testing.T) {
+	const text = "<p>\r\n<style>\n.a { top: 0 } /* one\ntwo */ // three\n.b { content: \"//\" }\n</style>\n<p>"
+	start, end := strings.Index(text, "<style>")+len("<style>"), strings.Index(text, "</style>")
+	for slashes, want := range map[bool]string{
+		false: "   \r\n       \n.a { top: 0 }       \n       // three\n.b { content: \"//\" }\n        \n   ",
+		true:  "   \r\n       \n.a { top: 0 }       \n               \n.b { content: \"//\" }\n        \n   ",
+	} {
+		if got := blanked(text, start, end, slashes); got != want {
+			t.Errorf("got  %q\nwant %q", got, want)
+		}
+	}
 }

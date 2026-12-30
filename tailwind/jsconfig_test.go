@@ -278,6 +278,25 @@ func TestPortConfig(t *testing.T) {
 	}
 }
 
+// TestConfigFileName: a message has the path as it is from the working folder, also for a file
+// whose whole path was given.
+func TestConfigFileName(t *testing.T) {
+	for name, src := range map[string]string{"tailwind.config.js": "module.exports = 1", "tailwind.config.json": "1"} {
+		path, err := filepath.Abs(filepath.Join("config", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		read := func(string) ([]byte, error) { return []byte(src), nil }
+		want := filepath.Join("config", name) + ": the config is not an object"
+		if _, err := ReadConfigFile(path, read); err == nil || err.Error() != want {
+			t.Errorf("ReadConfigFile says %v, want %s", err, want)
+		}
+		if _, err := LoadConfigFile(path, read); err == nil || err.Error() != want {
+			t.Errorf("LoadConfigFile says %v, want %s", err, want)
+		}
+	}
+}
+
 // TestAskedFunction: a function of a plugin that is written in Go is called to find out if it is
 // one of a config file. It has a theme to call then, see noTheme.
 func TestAskedFunction(t *testing.T) {

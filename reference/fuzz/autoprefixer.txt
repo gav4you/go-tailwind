@@ -362,6 +362,8 @@ a:any-link { color: red; }
 @supports (transform: none) and (not (user-select: none)) { .a { color: red; } }
 @supports ((position: -webkit-sticky) or (position: sticky)) { .a { color: red; } }
 @supports not ((mask: none) or (-webkit-mask: none)) { .a { color: red; } }
+@supports not (-webkit-mask: none) or (mask: none) { .a { color: red; } }
+@supports (-webkit-mask: none) or (mask: none) or (color: red) { .a { color: red; } }
 @supports selector(::placeholder) or (appearance: none) { .a { color: red; } }
 @supports (display: grid) and (grid-template-columns: subgrid) { .a { color: red; } }
 @supports (background: linear-gradient(red, blue)) { .a { color: red; } }

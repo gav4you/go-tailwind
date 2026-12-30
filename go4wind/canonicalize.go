@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -187,6 +188,7 @@ type shortener struct {
 	own      *ownClasses
 	tailwind *classcheck.Checker
 	looks    []*lookup
+	defined  []*regexp.Regexp // what matches the names that the project has a @utility for
 }
 
 // lookup is a selector that goes by a part of the class attribute, such as [class*="size-"].
@@ -228,9 +230,15 @@ func (b *Builder) newShortener(co CanonicalizeOptions, files []string) (*shorten
 				s.looks = append(s.looks, &l)
 			}
 		}
+		if filekind.IsStylesheet(file) {
+			s.defined = append(s.defined, definedIn(string(text))...)
+		}
 	}
 	return s, nil
 }
+
+// isDefined reports whether a class comes from a @utility of the project, also with variants.
+func (s *shortener) isDefined(class string) bool { return isOneOf(s.defined, class) }
 
 func (l *lookup) finds(class string) bool {
 	switch l.operator {

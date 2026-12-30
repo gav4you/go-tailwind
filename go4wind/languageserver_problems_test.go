@@ -322,6 +322,40 @@ func TestEditorProblemsInStylesheets(t *testing.T) {
 `)
 }
 
+// TestEditorShorterInUtilities: what a class is made of is all that it does, so it could be
+// written as the class itself, and then nothing builds.
+func TestEditorShorterInUtilities(t *testing.T) {
+	t.Parallel()
+	c := editor(t, `
+-- package.json --
+{}
+-- more.css --
+@utility box { @apply p-2 flex; }
+@utility pad { padding: 5px; }
+@utility tab-* { tab-size: --value(integer); }
+-- app.css --
+`, `{}`)
+	c.save("app.css", `@import "tailwindcss";
+@import "./more.css";
+.a { @apply flex p-2; }
+.b { @apply hover:p-[5px] [tab-size:4]; }
+@utility c { @apply p-2 flex; }
+@utility d { &:focus { @apply hover:p-[5px] md:[tab-size:4]!; } }
+@utility e { @apply w-[1rem] flex; }
+.f { /* @utility */ @apply p-[5px]; }
+`, false)
+	c.openFile("app.css")
+	c.shows("app.css", `
+3:13-17 suggestFewerClasses: "flex p-2" can be written as "box"
+4:13-26 suggestCanonicalClasses: "hover:p-[5px]" can be written as "hover:pad"
+4:27-39 suggestCanonicalClasses: "[tab-size:4]" can be written as "tab-4"
+7:21-29 suggestCanonicalClasses: "w-[1rem]" can be written as "w-4"
+8:28-35 suggestCanonicalClasses: "p-[5px]" can be written as "pad"
+`)
+	c.openFile("more.css")
+	c.shows("more.css", "")
+}
+
 func TestEditorProblemsWithTailwind3(t *testing.T) {
 	t.Parallel()
 	c := editor(t, `
@@ -538,6 +572,13 @@ refactor.rewrite.sortClasses: Sort the class names
 <p class="flx h-[1rem] w-[16px] p-4 p-6 md:h-[4px]"></p>
 <p class="flex p-2"></p>
 `)
+	for _, part := range []string{"1:19-19", "1:22-22"} { // right before the word, and right behind it
+		want(c.repairs("page.html", text, part, "quickfix"), `
+quickfix: Replace with 'flex'
+<p class="p-4 p-6 flex w-[16px] h-[1rem] md:h-[4px]"></p>
+<p class="flex p-2"></p>
+`)
+	}
 	want(c.repairs("page.html", text, "1:12-12", "quickfix"), `
 quickfix: Delete 'p-4'
 <p class="p-6 flx w-[16px] h-[1rem] md:h-[4px]"></p>

@@ -383,7 +383,13 @@ func (u *unlayered) losses(sheet *tailwind4.Tree) (all []*loss) {
 	// A class has no effect when the rules set all that it is for, and go4windmerge
 	// knows what that is. So each declaration of the rules is a class that comes later.
 	var css strings.Builder
-	css.WriteString("@layer utilities{")
+	css.WriteString(":root{")
+	for name := range v.theme {
+		if strings.HasPrefix(name, "--tw-") { // with the prefix tw. go4windmerge takes others for Tailwind's own
+			css.WriteString(name + ":0;")
+		}
+	}
+	css.WriteString("}@layer utilities{")
 	write := func(name string, sets ...*tailwind4.TreeNode) {
 		css.WriteString("." + name + "{")
 		for _, d := range sets {
@@ -392,7 +398,7 @@ func (u *unlayered) losses(sheet *tailwind4.Tree) (all []*loss) {
 		css.WriteString("}")
 	}
 	for _, class := range v.classes {
-		if class.settle(); !class.isImportant {
+		if class.settle(v.theme); !class.isImportant {
 			write(class.number, class.sets...)
 		}
 	}

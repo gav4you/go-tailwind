@@ -133,17 +133,18 @@ func classesIn(texts []string) (classes, pieces []string) {
 	}
 	var names []string
 	for _, text := range texts {
-		if strings.Contains(text, "class") && strings.ContainsAny(text, "=<") {
-			if !strings.Contains(text, "<") {
-				text = "<p " + text + ">"
+		if isPage(text) {
+			page := text
+			if !strings.Contains(page, "<") {
+				page = "<p " + page + ">"
 			}
-			if lists := classfind.Find(asPage, text); len(lists) > 0 {
+			if lists := classfind.Find(asPage, page); len(lists) > 0 {
 				for _, list := range lists {
 					for _, w := range list.Words {
 						add(&classes, w.Text)
 					}
 				}
-				pieces = append(pieces, text)
+				pieces = append(pieces, page)
 				continue
 			}
 		}
@@ -162,6 +163,25 @@ func classesIn(texts []string) (classes, pieces []string) {
 		pieces = append(pieces, "<p class="+quote+list+quote+">")
 	}
 	return classes, pieces
+}
+
+// isPage reports whether a text is a piece of a page or an attribute. In class names = and < are
+// in brackets, as in data-[state=open]:flex.
+func isPage(text string) bool {
+	depth := 0
+	for _, c := range text {
+		switch c {
+		case '[', '(':
+			depth++
+		case ']', ')':
+			depth--
+		case '=', '<':
+			if depth <= 0 {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // explainOne says what a class does.

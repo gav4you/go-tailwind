@@ -189,6 +189,9 @@ func (s *System) Find(words string, most int) Findings {
 			word = strings.TrimSuffix(name, ")")
 		}
 		if strings.HasPrefix(word, "--") {
+			if !slices.ContainsFunc(all, func(k entry) bool { return k.isWith(word) }) { // --tw-shadow can also be Tailwind's own
+				word = s.themeName(word)
+			}
 			asked[i] = s.askedFor(word)
 		} else {
 			asked[i] = strings.TrimPrefix(strings.TrimPrefix(word, "."), strings.ToLower(s.Prefix))

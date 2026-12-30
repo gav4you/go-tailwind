@@ -937,6 +937,11 @@
    "minified": "a{background:url(file:///a/c) url(file:///a) url(file:///C:/b) url(FILE:a/b) url(file://host/a) url(http://x.com/http://y.com/a) url(http://x.com/a:) url(http://x.com) url(http://x.com/?a=b) url(http://x.com/#a) url(http://a\\ b/c) url(http://x.com/%C3%A9:/a) url(http://x.com/1:/a) url(http://x.com/1a:/b)}"
   },
   {
+   "css": "a { background: url(\"a\\\\\") url('a b\\\\') url(b\\\\) url(\"\\\\\") url(c\\\nd) }",
+   "browsers": "defaults",
+   "minified": "a{background:url(a\\\\) url(a\\ b\\\\) url(b\\\\) url(\\\\) url(cd)}"
+  },
+  {
    "css": "a { background: url(a.png) repeat no-repeat, url(b.png) no-repeat repeat, no-repeat no-repeat } b { background-repeat: repeat repeat; background-repeat: space space; background-repeat: round space }",
    "browsers": "defaults",
    "minified": "a{background:url(a.png) repeat-x,url(b.png) repeat-y,no-repeat}b{background-repeat:repeat;background-repeat:space;background-repeat:round space}"

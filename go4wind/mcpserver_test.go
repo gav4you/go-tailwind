@@ -263,6 +263,113 @@ func TestMCPServerSlowLooks(t *testing.T) {
 	says("explain_classes", `{"classes": ["text-own"]}`, "text-own { color: #555555; }")
 }
 
+// TestMCPServerKeeps: while no file changes, a question doesn't load the project again, which
+// can take long.
+func TestMCPServerKeeps(t *testing.T) {
+	t.Parallel()
+	dir := writeProject(t, "\n-- app.css --\n@import \"tailwindcss\";\n-- a.html --\n<p class=\"flexx\">").Dir
+	old := time.Now().Add(-time.Hour)
+	for _, name := range []string{"app.css", "a.html", "."} {
+		if err := os.Chtimes(filepath.Join(dir, name), old, old); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s := newMCPServer(Options{Dir: dir}, CheckOptions{})
+	loaded := func(want string) time.Time {
+		t.Helper()
+		if answer, err := askServer(t, s, "check_files", `{"files": ["a.html"]}`); err != nil || !strings.Contains(answer, want) {
+			t.Fatalf("no %q in %s %v", want, answer, err)
+		}
+		return s.checked[s.projects[0]].loaded
+	}
+	first := loaded("flexx")
+	if !loaded("flexx").Equal(first) {
+		t.Error("loads everything again although no file has changed")
+	}
+	addFiles(t, dir, "\n-- a.html --\n<p class=\"blokc\">")
+	if loaded("blokc").Equal(first) {
+		t.Error("does not load a page that has changed")
+	}
+}
+
+// TestMCPServerNotes: an answer also says what the server could not look at. The next one does
+// not say it again.
+func TestMCPServerNotes(t *testing.T) {
+	t.Parallel()
+	s := newMCPServer(Options{Dir: writeProject(t, "\n-- app.css --\n@import \"tailwindcss\";\n-- later/b.css --\n@import \"tailwindcss\";").Dir}, CheckOptions{})
+	s.longest = -1
+	const note = "\nNote: go4wind has not looked for projects in all of "
+	for _, want := range []bool{true, false} {
+		answer, err := askServer(t, s, "explain_classes", `{"classes": ["flex"]}`)
+		if err != nil || !strings.Contains(answer, "flex { display: flex; }\n") || strings.Contains(answer, note) != want {
+			t.Errorf("got %s %v, with a note: %v", answer, err, want)
+		}
+		s.longest, s.searched = time.Hour, time.Time{}
+	}
+}
+
+// TestMCPServerSaid: a message names a file as an assistant does.
+func TestMCPServerSaid(t *testing.T) {
+	t.Parallel()
+	dir := writeProject(t, "").Dir
+	in := func(name string) string { return filepath.Join(dir, filepath.FromSlash(name)) }
+	s := newMCPServer(Options{Dir: dir}, CheckOptions{})
+	for message, want := range map[string]string{
+		"there is no " + in("a/b.css"):                          "there is no a/b.css",
+		in("a/b.css") + ":1:2: wrong, and so is " + in("c.css"): "a/b.css:1:2: wrong, and so is c.css",
+		"nothing to do with a file":                             "nothing to do with a file",
+	} {
+		if got := s.said(message); got != want {
+			t.Errorf("%s: got %s, want %s", message, got, want)
+		}
+	}
+}
+
+// TestMistakesWrite: a list of mistakes says how much it leaves out.
+func TestMistakesWrite(t *testing.T) {
+	const line = "a mistake\n" // of 10 bytes
+	list := func(n int) (m mistakes) {
+		for range n {
+			m = append(m, mistakes{{places: []saidAt{{}}, text: "a mistake"}}...)
+		}
+		return m
+	}
+	for _, x := range []struct {
+		n, longest int
+		want       string
+	}{
+		{3, 1000, line + line + line},
+		{3, 15, line + line + "… and 1 more\n"}, // it stops after what is too long
+		{mostProblems, 100_000, strings.Repeat(line, mostProblems)},
+		{mostProblems + 2, 100_000, strings.Repeat(line, mostProblems) + "… and 2 more\n"},
+	} {
+		for _, before := range []string{"", strings.Repeat("What it says before does not count.\n", 5)} {
+			var b strings.Builder
+			b.WriteString(before)
+			if list(x.n).write(&b, x.longest); b.String() != before+x.want {
+				t.Errorf("%d with %d bytes: got %q", x.n, x.longest, b.String())
+			}
+		}
+	}
+
+	// The places of one mistake
+	for n, want := range map[int]string{
+		1:  "a.html:1: a mistake\n",
+		2:  "a.html:1: a mistake (also at 2)\n",
+		11: "a.html:1: a mistake (also at 2 3 4 5 6 7 8 9 10 11)\n",
+		12: "a.html:1: a mistake (also at 2 3 4 5 6 7 8 9 10 11 and 1 more)\n",
+	} {
+		var m mistakes
+		for i := range n {
+			m.add(saidAt{file: "a.html", at: fmt.Sprintf(":%d", i+1)}, "a mistake")
+		}
+		var b strings.Builder
+		if m.write(&b, 1000); b.String() != want {
+			t.Errorf("%d places: got %q", n, b.String())
+		}
+	}
+}
+
 // TestMCPServerSameTime: two files that are saved one right after the other can have the same
 // time and size.
 func TestMCPServerSameTime(t *testing.T) {
@@ -440,6 +547,17 @@ classes from its stylesheets and plugins: tw:content-auto
 The folder has 2 projects with Tailwind CSS. Name a file to ask about its project. This is the first one: Tailwind CSS 4.3.5 with a/app.css.
 colors: brand
 `},
+		{"a config that nothing names", `
+-- package.json --
+{}
+-- tailwind.config.js --
+module.exports = { content: ['*.html'], theme: { extend: { colors: { brand: 'red' } } } }
+-- app.css --
+@tailwind utilities;
+`, false, `
+The project has Tailwind CSS 3.4.19 with app.css and tailwind.config.js.
+colors: brand
+`},
 		{"a mistake", "\n-- app.css --\n@import \"tailwindcss\";\n@theme { color: red; }", false, `
 This is wrong now: app.css:2:10: '@theme' blocks must only contain custom properties or '@keyframes'.
 `},
@@ -476,6 +594,27 @@ This is wrong now: app.css:2:10: '@theme' blocks must only contain custom proper
 	}
 	if answer, err := askServer(t, s, "show_theme", `{"about": "colors"}`); err != nil || !strings.Contains(answer, "brand: red") || strings.Contains(answer, "Note:") {
 		t.Errorf("many files, then a question: %s %v", answer, err)
+	}
+}
+
+// TestMCPServerManyProjects: an answer names some of the others, and says how many more there are.
+func TestMCPServerManyProjects(t *testing.T) {
+	t.Parallel()
+	for n, want := range map[int]string{
+		1:  "",
+		2:  "For a/app.css. There is also b/app.css: name",
+		11: "f/app.css, g/app.css, h/app.css, i/app.css, j/app.css, k/app.css: name",
+		12: "i/app.css, j/app.css, k/app.css and 1 more: name",
+		13: "i/app.css, j/app.css, k/app.css and 2 more: name",
+	} {
+		files := ""
+		for i := range n {
+			files += fmt.Sprintf("\n-- %c/app.css --\n@import \"tailwindcss\";", 'a'+i)
+		}
+		answer, err := askServer(t, newMCPServer(Options{Dir: writeProject(t, files).Dir}, CheckOptions{}), "explain_classes", `{"classes": ["flex"]}`)
+		if err != nil || !strings.Contains(answer, want) || want == "" && strings.HasPrefix(answer, "For ") {
+			t.Errorf("%d projects: got %s %v", n, answer, err)
+		}
 	}
 }
 

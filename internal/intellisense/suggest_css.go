@@ -64,6 +64,9 @@ func (p place) isIn(rule string) bool {
 	return slices.ContainsFunc(p.around, func(around string) bool { return strings.HasPrefix(around, rule) })
 }
 
+// IsIn reports whether a rule such as @utility is around an offset.
+func (s Sheet) IsIn(rule string, offset int) bool { return placeIn(s, offset).isIn(rule) }
+
 var (
 	ruleNameRe     = lazyregexp.New(`^@[a-zA-Z-]*$`)
 	optionRe       = lazyregexp.New(`^@(?:(theme)\s+|(?:import|reference)\b.*\btheme\(\s*)((?:[^\s{;()]+\s+)*)([a-z]*)$`)

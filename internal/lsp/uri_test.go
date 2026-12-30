@@ -32,6 +32,7 @@ func TestWindowsFiles(t *testing.T) {
 		{"", "/c:/Users/me/a b.css", `C:\Users\me\a b.css`},
 		{"", "/D:/a.css", `D:\a.css`},
 		{"localhost", "/c:/a.css", `C:\a.css`},
+		{"", "/c", `\c`},
 		{"server", "/share/a.css", `\\server\share\a.css`},
 	} {
 		if got := pathOf(c.host, c.path, true); got != c.want {

@@ -95,6 +95,21 @@ func wait(t *testing.T, longest time.Duration) {
 	t.Cleanup(func() { longestWait = before })
 }
 
+// TestArgumentsThatNobodyKnows: the answer says which ones there are.
+func TestArgumentsThatNobodyKnows(t *testing.T) {
+	takes := []Argument{{Name: "one"}, {Name: "two"}, {Name: "three"}}
+	for n, want := range []string{1: "only one", 2: "only one and two", 3: "only one, two and three"} {
+		if n == 0 {
+			continue
+		}
+		tool := Tool{Name: "ask", Takes: takes[:n]}
+		_, err := tool.call([]byte(`{"four": 4}`))
+		if want = `ask takes no argument "four", ` + want; err == nil || err.Error() != want {
+			t.Errorf("got %v, want %s", err, want)
+		}
+	}
+}
+
 func TestFoldersOfOlderClient(t *testing.T) {
 	wait(t, time.Hour)
 	c := start(t, testServer())
@@ -109,6 +124,11 @@ func TestFoldersOfOlderClient(t *testing.T) {
 	c.say(`{"jsonrpc":"2.0","id":"folders-2","result":{"roots":[{"uri":"file:///b"},{"uri":"file:///c"}]}}`)
 	c.say(callOlder, 2)
 	c.expect(fmt.Sprintf(answer, 2, "file:///b file:///c"))
+	c.say(`{"jsonrpc":"2.0","method":"notifications/roots/list_changed"}`)
+	c.expect(`{"jsonrpc":"2.0","id":"folders-3","method":"roots/list"}`)
+	c.say(`{"jsonrpc":"2.0","id":"folders-3","result":{"roots":[]}}`) // so it stays with those from before
+	c.say(callOlder, 3)
+	c.expect(fmt.Sprintf(answer, 3, "file:///b file:///c"))
 	if rest := c.end(); rest != nil {
 		t.Errorf("more lines: %q", rest)
 	}
@@ -207,6 +227,16 @@ func TestInstructions(t *testing.T) {
 	}
 }
 
+// TestDiscover: a client of the newest version hears what the server can do. It may not keep
+// that, because the instructions can change with the project.
+func TestDiscover(t *testing.T) {
+	c := start(t, testServer())
+	c.say(`{"jsonrpc":"2.0","id":1,"method":"server/discover","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}}}`)
+	c.expect(`{"jsonrpc":"2.0","id":1,"result":{"supportedVersions":["2026-07-28"],"capabilities":{"tools":{}},"instructions":"Ask.",` +
+		`"ttlMs":0,"cacheScope":"private","resultType":"complete","_meta":{"io.modelcontextprotocol/serverInfo":{"name":"test","version":"1.2.3"}}}}`)
+	c.end()
+}
+
 // TestLine: an answer is one line, and CSS in it has its > and & as they are.
 func TestLine(t *testing.T) {
 	s := testServer()
@@ -259,6 +289,7 @@ func TestArguments(t *testing.T) {
 		{`{"names":"[\"a\", \"b\"]"}`, "map[names:[a b]]", ""},
 		{`{"names":"[a-z] b"}`, "map[names:[[a-z] b]]", ""},
 		{`{"names":[],"limit":3}`, "map[limit:3 names:[]]", ""},
+		{`{"names":[],"limit":1}`, "map[limit:1 names:[]]", ""},
 		{`{"names":[],"limit":"3"}`, "map[limit:3 names:[]]", ""},
 		{`{"names":[],"limit":1e300}`, "map[limit:1073741824 names:[]]", ""},
 		{`{"names":[],"limit":null}`, "map[names:[]]", ""},
@@ -279,6 +310,7 @@ func TestArguments(t *testing.T) {
 		{`{"names":[],"all":"yes"}`, "", "the argument all of tool is true or false"},
 		{`{"names":[],"more":1}`, "", `tool takes no argument "more", only names, text, limit, kind and all`},
 		{`["a"]`, "", `the arguments of tool are an object, such as {"names": ["…"]}`},
+		{`1`, "", `the arguments of tool are an object, such as {"names": ["…"]}`},
 	} {
 		got = nil
 		_, err := tool.call(json.RawMessage(test.given))
@@ -293,8 +325,14 @@ func TestArguments(t *testing.T) {
 			t.Errorf("%s: got %s, %v, want %s, %s", test.given, result, err, test.want, test.wrong)
 		}
 	}
-	if _, err := (&Tool{Name: "tool", Takes: []Argument{{Name: "text", IsNeeded: true, Description: "What."}}}).call(json.RawMessage(`{"text":" "}`)); err == nil {
-		t.Error("an empty text is not enough")
+	small := &Tool{Name: "small", Takes: []Argument{{Name: "text", IsNeeded: true, Description: "What."}}}
+	for given, want := range map[string]string{
+		`{"text":" "}`: "small needs the argument text: What.",
+		`{"txt":"a"}`:  `small takes no argument "txt", only text`,
+	} {
+		if _, err := small.call(json.RawMessage(given)); err == nil || err.Error() != want {
+			t.Errorf("%s: got %v, want %s", given, err, want)
+		}
 	}
 }
 

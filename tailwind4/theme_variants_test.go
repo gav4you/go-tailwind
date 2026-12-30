@@ -243,6 +243,19 @@ p {
   border-color: var(--color-edge);
 }
 `},
+		// Under the shadow is a color that is a little transparent, so the class says it again for the
+		// night, and only for what the variant is for
+		{"for all but one part of the page", "@custom-variant night { @media (prefers-color-scheme: dark) { &:where(:not([data-theme=light], [data-theme=light] *)) { @slot; } } }" +
+			"@theme { --text-shadow-sm: 0 1px 1px #0002; } @theme night { --text-shadow-sm: 0 1px 1px #000; }", "text-shadow-sm", `
+.text-shadow-sm {
+  text-shadow: 0 1px 1px var(--tw-text-shadow-color, #0002);
+  @media (prefers-color-scheme: dark) {
+    &:where(:not([data-theme=light], [data-theme=light] *)) {
+      text-shadow: 0 1px 1px var(--tw-text-shadow-color, #000);
+    }
+  }
+}
+`},
 		{"before the theme that it is for", "@theme dark { --color-surface: black; }" + light, "bg-surface", `
 :root, :host {
   --color-surface: white;

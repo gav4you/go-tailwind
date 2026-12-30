@@ -22,6 +22,10 @@ func TestLimits(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	cfg.Plugins = append(cfg.Plugins, func(api *PluginAPI) {
+		api.AddVariant("long", "&"+strings.Repeat(".a", 300_000))
+		api.AddVariant("too-long", "&"+strings.Repeat(".a", 600_000))
+	})
 	for name, classes := range map[string][]class{
 		"stacked":         {{flex("hover:", 64), true}, {flex("hover:", 65), false}, {flex("hover:", 100_000), false}},
 		"two parents":     {{flex("[&_&]:", 5), true}, {flex("[&_&]:", 20), false}, {flex("[&_&]:", 64), false}},
@@ -30,6 +34,7 @@ func TestLimits(t *testing.T) {
 		"two rules":       {{flex("marker:", 5), true}, {flex("marker:", 20), false}, {flex("marker:", 64), false}},
 		"rules of others": {{flex("max-md:", 64), true}, {strings.Repeat("max-md:", 3) + "marker:flex", true}, {strings.Repeat("max-md:", 10) + "marker:flex", false}},
 		"many rules":      {{"max-md:prose", true}, {"max-md:marker:prose", true}, {"max-md:max-lg:prose", false}},
+		"a plugin's":      {{"long:flex", true}, {"too-long:flex", false}, {"long:long:flex", false}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

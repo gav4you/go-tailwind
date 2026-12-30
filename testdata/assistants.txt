@@ -79,6 +79,10 @@ On the same element:
 - "mt-[1rem]" can be written as "mt-4"
 - "w-4 h-4" can be written as "size-4"
 
+>> explain_classes {"classes": ["mt-[1rem]"]}
+mt-[1rem] { margin-top: 1rem /* 16px */; }
+  "mt-[1rem]" can be written as "mt-4"
+
 >> explain_classes {"classes": ["class=\"flex items-center\""]}
 flex { display: flex; }
 items-center { align-items: center; }
@@ -102,6 +106,23 @@ On the same element:
 px-4 { padding-inline: 1rem /* 16px */; }
 px-6 { padding-inline: 1.5rem /* 24px */; }
 flex { display: flex; }
+
+>> explain_classes {"classes": ["<li [ngClass]=\"{'px-4 flex': isOpen}\">"]}
+px-4 { padding-inline: 1rem /* 16px */; }
+flex { display: flex; }
+
+>> explain_classes {"classes": ["data-[state=open]:flex", "[&_svg:not([class*='size-'])]:size-4", "[@media(width<40rem)]:hidden"]}
+data-[state=open]:flex { &[data-state="open"] { display: flex; } }
+[&_svg:not([class*='size-'])]:size-4 { & svg:not([class*='size-']) { width: 1rem /* 16px */; height: 1rem /* 16px */; } }
+[@media(width<40rem)]:hidden { @media (width<40rem /* 640px */) { display: none; } }
+
+On the same element:
+- "[@media(width<40rem)]:hidden" can be written as "max-sm:hidden"
+
+>> explain_classes {"classes": ["[ngClass]=\"{'px-4 flex': isOpen}\"", "[class.p-1]=\"isOpen\""]}
+px-4 { padding-inline: 1rem /* 16px */; }
+flex { display: flex; }
+[class.p-1]="isOpen: there is no such class
 
 >> explain_classes {"classes": ["content-[\"a\"]", "content-[\"b\"]"]}
 content-["a"] { --tw-content: "a"; content: var(--tw-content); }
@@ -812,6 +833,90 @@ views/about.templ:4:12: unknown class "text-brandd"; did you mean "text-brand"?
 views/home.templ:7:15: "px-2" has no effect on the <button> of Button, because its own "px-4" in views/ui/button.templ:4 comes later in Tailwind's CSS; write "px-2!"
 input.css:3:1: ".card" is in no layer, so "p-8" in views/home.templ:6 has no effect. To let it win, put the rule into @layer components
 
+== A theme with one value of a kind ==
+-- app.css --
+@import "tailwindcss";
+@theme {
+  --spacing: 5px;
+  --radius-*: initial;
+  --radius: 12px;
+  --shadow-*: initial;
+  --shadow-card: 0 1px 2px #123456;
+}
+@utility box { @apply p-2 flex; }
+-- a.html --
+<p class="rounded shadow-card p-2">Text</p>
+>> check_files {"files": ["a.html"]}
+No mistakes in 1 file with 3 class names.
+
+>> check_files {"files": ["app.css"]}
+No mistakes in 1 file with 2 class names.
+
+>> check_files {"files": ["a.html", "app.css"]}
+No mistakes in 2 files with 5 class names.
+
+>> show_theme {}
+The project has Tailwind CSS 4.3.5 with app.css.
+
+spacing, as in p-1, gap-1 and w-1:
+  one step, as in p-1: 5px
+
+rounded corners, as in rounded:
+  rounded: 12px
+
+Of Tailwind's own rounded corners only these are there: the one without a name
+
+shadows, as in shadow-card:
+  card: 0 1px 2px #123456
+
+Tailwind's own shadows are not there.
+
+classes from its stylesheets and plugins, which work with variants:
+  box
+
+>> show_theme {"about": "spacing"}
+The project has Tailwind CSS 4.3.5 with app.css.
+
+spacing, as in p-1, gap-1 and w-1:
+  one step, as in p-1: 5px
+
+>> show_theme {"about": "radius"}
+The project has Tailwind CSS 4.3.5 with app.css.
+
+rounded corners, as in rounded:
+  rounded: 12px
+
+Of Tailwind's own rounded corners only these are there: the one without a name
+
+>> find_classes {"query": "border-radius: 13px"}
+rounded-[13px]
+
+rounded-[13px] { border-radius: 13px; }
+  near to it: rounded-full { border-radius: calc(infinity * 1px); }
+
+== Stylesheets that import each other ==
+-- main.css --
+@import "./base/tailwind.css";
+@utility box { top: 0 }
+-- base/tailwind.css --
+@import "tailwindcss";
+@import "../theme.css";
+-- theme.css --
+@theme { --color-brand: #123456; }
+-- one.css --
+@import "tailwindcss/utilities";
+@import "./two.css";
+-- two.css --
+@import "tailwindcss/theme";
+@import "./one.css";
+-- a.html --
+<p class="box text-brand">Text</p>
+>> explain_classes {"classes": ["box", "text-brand"]}
+For main.css. There are also one.css, two.css: name a file to ask about its project.
+
+box { top: 0; }
+text-brand { color: #123456; }
+
 == Several projects ==
 -- site/app.css --
 @import "tailwindcss" prefix(tw);
@@ -853,10 +958,10 @@ error: go4wind can't load docs/app.css: docs/app.css:2:10: `@theme` blocks must 
 >> find_classes {"query": "display: flex; padding: 3px"}
 For site/app.css. There are also admin/old/in.css, docs/app.css (which go4wind can't load): name a file to ask about its project.
 
-tw:flex tw:p-[3px]
+tw:flex tw:p-0.75
 
 tw:flex { display: flex; }
-tw:p-[3px] { padding: 3px; }
+tw:p-0.75 { padding: 0.1875rem /* 3px */; }
 
 >> check_files {"files": ["site/index.html", "admin/old/index.html", "docs/index.html"]}
 site/index.html:1:25: unknown class "tw:flexx"; did you mean "tw:flex"?
@@ -869,6 +974,30 @@ docs/app.css:2:10: `@theme` blocks must only contain custom properties or `@keyf
 The class names in docs/index.html can only be checked once that is corrected.
 
 >> check_files {}
+Of admin/old/in.css:
+admin/old/index.html:1:16: unknown class "text-brandd"; did you mean "text-brand"?
+
+Of docs/app.css:
+docs/app.css:2:10: `@theme` blocks must only contain custom properties or `@keyframes`.
+
+  @theme {
+>   color: red;
+  }
+The class names can only be checked once that is corrected.
+
+Of site/app.css:
+site/index.html:1:25: unknown class "tw:flexx"; did you mean "tw:flex"?
+
+>> check_files {"files": ["admin"]}
+admin/old/index.html:1:16: unknown class "text-brandd"; did you mean "text-brand"?
+docs/app.css:2:10: `@theme` blocks must only contain custom properties or `@keyframes`.
+
+  @theme {
+>   color: red;
+  }
+The class names in admin can only be checked once that is corrected.
+
+>> check_files {"files": ["."]}
 Of admin/old/in.css:
 admin/old/index.html:1:16: unknown class "text-brandd"; did you mean "text-brand"?
 
@@ -995,24 +1124,23 @@ one/app.css:2:10: `@theme` blocks must only contain custom properties or `@keyfr
 The class names can only be checked once that is corrected.
 
 Of two/app.css:
-Failed to find './none.css'
+two/app.css:1:1: Failed to find './none.css'
   in [
     two
   ]
 The class names can only be checked once that is corrected.
 
 >> check_files {"files": ["one/index.html", "two/app.css"]}
+two/app.css:1:1: Failed to find './none.css'
+  in [
+    two
+  ]
 one/app.css:2:10: `@theme` blocks must only contain custom properties or `@keyframes`.
 
   @theme {
 >   color: red;
   }
-Failed to find './none.css'
-  in [
-    two
-  ]
 The class names in one/index.html can only be checked once that is corrected.
-The class names in two/app.css can only be checked once that is corrected.
 
 == A config that needs an engine for JavaScript ==
 -- tailwind.config.js --
@@ -1027,6 +1155,25 @@ error: go4wind can't load app.css: tailwind.config.js:1:76: new Date() can't be 
 >> check_files {}
 tailwind.config.js:1:76: new Date() can't be read without a JavaScript engine. The command go4windjs has one, in Go too: https://github.com/gav4you/go4wind#configs-that-run-code
 The class names can only be checked once that is corrected.
+
+== A config in another folder ==
+-- package.json --
+{}
+-- web/app.css --
+@import "tailwindcss";
+@config "../shared/tailwind.config.js";
+-- shared/tailwind.config.js --
+module.exports = { theme: { extend: { colors: { brand: "#123456" } } } }
+-- web/index.html --
+<p class="text-brand w-[16px]">Text</p>
+>> explain_classes {"classes": ["text-brand"]}
+text-brand { color: #123456; }
+
+>> check_files {"files": ["web/index.html"]}
+No mistakes in 1 file with 2 class names.
+
+These are no mistakes, but there is a shorter form:
+web/index.html:1:22: "w-[16px]" can be written as "w-4"
 
 == Nothing with Tailwind ==
 -- index.html --

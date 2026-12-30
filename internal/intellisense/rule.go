@@ -22,7 +22,8 @@ func (s *System) Rule(class string) string {
 // nested returns what a class does in the way of Tailwind 4: its declarations, and the rules for
 // its variants with & for the class. What is only there for older browsers is left out.
 func (s *System) nested(class string) []*tailwind4.TreeNode {
-	return s.inside(class, s.Rules(s.CSS(class)), false)
+	css := s.CSS(class)
+	return s.inside(class, s.unprefixed(s.Rules(css), css), false)
 }
 
 // OwnRule is Rule for a class that the project has without Tailwind. It is about the stylesheet that
@@ -36,7 +37,61 @@ func (s *System) OwnRule(class string, others func() []*tailwind4.TreeNode) stri
 	if len(rules) == 0 {
 		return ""
 	}
-	return s.shown().oneLine(s.inside(class, rules, false))
+	return s.shown().oneLine(s.inside(class, s.unprefixed(rules, s.built()), false))
+}
+
+// unprefixed returns rules with the names that the variables of the theme have there, --spacing for
+// --tw-spacing. With the prefix tw these look like the ones that Tailwind's classes set for each
+// other, such as --tw-shadow. Those are registered in the sheet that the rules are from.
+func (s *System) unprefixed(rules, sheet []*tailwind4.TreeNode) []*tailwind4.TreeNode {
+	if !s.isApart() {
+		return rules
+	}
+	registered := map[string]bool{}
+	for _, n := range sheet {
+		if n.Type == "atrule" && n.Name == "property" {
+			registered[n.Params] = true
+		}
+	}
+	var in func(nodes []*tailwind4.TreeNode) []*tailwind4.TreeNode
+	in = func(nodes []*tailwind4.TreeNode) []*tailwind4.TreeNode {
+		out := make([]*tailwind4.TreeNode, len(nodes))
+		for i, n := range nodes {
+			changed := *n
+			changed.Nodes = in(n.Nodes)
+			changed.Value = variableRe.ReplaceAllStringFunc(n.Value, func(name string) string {
+				if name = strings.TrimPrefix(name, "var("); !registered[name] {
+					name = s.themeName(name)
+				}
+				return "var(" + name
+			})
+			out[i] = &changed
+		}
+		return out
+	}
+	return in(rules)
+}
+
+// variableRe finds the name of the variable that a value uses.
+var variableRe = lazyregexp.New(`var\(--(?:[\w-]|\\.|[^\x00-\x7f])+`)
+
+// themeName returns the name that a variable has in the theme, or the name as it is if it isn't one
+// of the theme.
+func (s *System) themeName(variable string) string {
+	rest, ok := strings.CutPrefix(variable, "--"+strings.TrimSuffix(s.Prefix, ":")+"-")
+	if !ok || !s.isApart() {
+		return variable
+	}
+	if s.inTheme == nil {
+		s.inTheme = map[string]bool{}
+		for _, v := range s.four.Variables() {
+			s.inTheme[strings.ToLower(v.Name)] = true
+		}
+	}
+	if name := "--" + rest; s.inTheme[strings.ToLower(strings.ReplaceAll(name, `\.`, "."))] || s.inTheme[strings.ToLower(name)] {
+		return name
+	}
+	return variable
 }
 
 // built returns the project's stylesheet without the classes that pages use.

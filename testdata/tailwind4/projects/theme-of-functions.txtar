@@ -1,0 +1,84 @@
+A config that changes its own theme once a plugin has begun to read it. The sections are functions
+that give objects of the config, so each theme() has what was changed since.
+
+input: app.css
+-- app.css --
+@layer theme, base, utilities;
+@layer base {
+  p {
+    color: theme(colors.ink.500);
+  }
+}
+@import "tailwindcss/utilities" layer(utilities) source(none);
+@source inline("ink-500 text-ink-500 text-new text-ink-late p-b kept-list kept-n");
+@config "./tailwind.config.js";
+-- tailwind.config.js --
+const kept = { a: '1px', deep: { b: '2px' }, list: ['x', 'y'] }
+const colors = { ink: { 500: 'red' } }
+
+const read = (theme) =>
+  [theme('kept.a'), theme('kept.deep.b'), theme('kept.list').join('+'), theme('kept.n', 'none'), theme('colors.ink.500'), theme('colors.new', 'none'), theme('spacing.b')].join()
+
+module.exports = {
+  theme: {
+    kept: () => kept,
+    colors: () => colors,
+    extend: { spacing: () => kept.deep },
+  },
+  plugins: [
+    ({ theme, addBase, matchUtilities }) => {
+      const before = read(theme)
+      kept.a = '3px'
+      kept.deep.b = '4px'
+      kept.list.push('z')
+      kept.n = '5px'
+      colors.ink[500] = 'blue'
+      colors.new = 'green'
+      addBase({ a: { '--before': before, '--after': read(theme) } })
+      matchUtilities({ ink: (value) => ({ color: value }) }, { values: theme('colors.ink') })
+      matchUtilities({ kept: (value) => ({ '--kept': String(value) }) }, { values: theme('kept') })
+      colors.ink.late = 'teal'
+    },
+    ({ theme, addBase }) => addBase({ b: { '--later': read(theme) } }),
+  ],
+}
+-- want.css --
+/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */
+@layer theme, base, utilities;
+@layer base {
+  p {
+    color: blue;
+  }
+}
+@layer utilities {
+  .p-b {
+    padding: 2px;
+  }
+  .ink-500 {
+    color: blue;
+  }
+  .text-ink-500 {
+    color: blue;
+  }
+  .text-ink-late {
+    color: teal;
+  }
+  .text-new {
+    color: green;
+  }
+  .kept-list {
+    --kept: x,y,z;
+  }
+  .kept-n {
+    --kept: 5px;
+  }
+}
+@layer base {
+  a {
+    --before: 1px,2px,x+y,none,red,none,2px;
+    --after: 3px,4px,x+y+z,5px,blue,green,2px;
+  }
+  b {
+    --later: 3px,4px,x+y+z,5px,blue,green,2px;
+  }
+}

@@ -9,6 +9,30 @@ import (
 )
 
 // TestThemeForDark: a color that a `@theme dark` has another value for is shown with both.
+// TestFromCSSInParts: a class with other values in a part of the page is enough there too, unless a
+// class for something else would win over it.
+func TestFromCSSInParts(t *testing.T) {
+	const theme = `@import "tailwindcss"; @custom-variant dark (&:is(.dark *)); @theme inline { --color-card: var(--card); --color-line: var(--line) }
+:root { --card: #ffffff; --line: #dddddd }`
+	s := system4(t, theme+` .dark { --card: #111111 } .dark .panel { --card: #222222 }`)
+	only := system4(t, theme+` .dark .panel { --card: #222222 }`) // which isn't all of the dark page
+	for _, x := range []struct {
+		s         *System
+		css, want string
+	}{
+		{s, ".btn { background: #ffffff } .dark .btn { background: #111111 }", ".btn: bg-card"},
+		{s, ".btn { background: #ffffff } .btn:hover { background: #dddddd } .dark .btn { background: #111111 }", ".btn: bg-card hover:bg-line dark:bg-card"},
+		{s, ".btn { background: #ffffff } .btn:hover { color: #dddddd } .dark .btn { background: #111111 }", ".btn: bg-card hover:text-line"},
+		{s, ".btn { background: #ffffff } .dark .panel .btn { background: #222222 }", ".btn: bg-card\n.panel .btn: dark:bg-[#222222]"},
+		{s, ".btn { color: #123456 } .dark .btn { color: #654321 }", ".btn: text-[#123456] dark:text-[#654321]"},
+		{only, ".btn { background: #ffffff } .dark .btn { background: #222222 }", ".btn: bg-card dark:bg-[#222222]"},
+	} {
+		if got := strings.TrimSpace(strings.ReplaceAll(answerOf(x.s, x.css), "\t", "")); got != x.want {
+			t.Errorf("%s: got\n%s\nwant\n%s", x.css, got, x.want)
+		}
+	}
+}
+
 func TestThemeForDark(t *testing.T) {
 	const theme = `
 @theme { --color-surface: #ffffff; --color-ink: oklch(25% 0 0); --color-line: var(--color-ink); --spacing: 0.25rem; --shadow-card: 0 1px 2px #0001; }

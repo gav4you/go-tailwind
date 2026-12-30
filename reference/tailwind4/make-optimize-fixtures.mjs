@@ -77,6 +77,8 @@ const EXAMPLES = [
   '.a { container-type: color(display-p3 1 0 .5) }',
   '.a { width: calc(infinity * (0.5 - 0px)) }',
   '.a { color: color-mix(in srgb, oklch(0.3 128 128), rebeccapurple) }',
+  '.a { -webkit-border-top-left-radius: 1px; border-top-left-radius: 2px } .b { -webkit-border-top-left-radius: 1px; border-radius: 2px; border-top-left-radius: 3px }',
+  '.a { align-content: self-start; justify-content: center } .b { align-content: flex-start; justify-content: self-end } .c { place-content: self-start center }',
   '.a { mask-size: rem(5vw, 3px) } .b { mask: url(a.png) 0 0 / round(5vw, 3px) } .c { mask-size: 1rcap auto; mask-size: contain }',
 ]
 

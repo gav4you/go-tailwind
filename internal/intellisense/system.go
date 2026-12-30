@@ -49,6 +49,7 @@ type System struct {
 	sheet         []*tailwind4.TreeNode // see built
 	outside       map[string][]themed   // see setOutside
 	inThemes      map[string][]themed   // see themes
+	inTheme       map[string]bool       // see themeName
 	entries       []entry               // see everyName
 	meanings      map[string]*meaning   // of Tailwind's classes, which SetOwn does not change
 	inlined       map[string]string     // see expand; only while withSets asks about all classes

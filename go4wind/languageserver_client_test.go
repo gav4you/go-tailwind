@@ -416,7 +416,7 @@ func TestEditorSettings(t *testing.T) {
 <p class="p-4" look="flx"></p>
 `, `{
 	"classAttributes": ["(", "look"], "classFunctions": 3, "rootFontSize": 10,
-	"experimental": {"classRegex": ["no group", ["(a)", "b"], ["(a)", "(b)", "(c)"], "Class\\((.*?)\\)"], "configFile": ["app.css"]},
+	"experimental": {"classRegex": ["no group", ["(a)", "b"], ["(a)", "(b)", "(c)"], "Class\\((.*?)\\)"], "configFile": ["app.css", "*.html"]},
 	"files": {"exclude": ["{1..3}"]}
 }`)
 	c.openFile("a.html")
@@ -434,7 +434,7 @@ func TestEditorSettings(t *testing.T) {
 		`can't use \"no group\" in the setting tailwindCSS.experimental.classRegex: it needs a group`,
 		`can't use [\"(a)\",\"b\"] in the setting tailwindCSS.experimental.classRegex: it needs a group`,
 		`can't use [\"(a)\",\"(b)\",\"(c)\"] in the setting tailwindCSS.experimental.classRegex: it is a regular expression, or a list of two`,
-		`can't use [\"app.css\"] in the setting tailwindCSS.experimental.configFile: it is the path`,
+		`can't use [\"app.css\",\"*.html\"] in the setting tailwindCSS.experimental.configFile: it is the path`,
 	} {
 		if !strings.Contains(logged, want) {
 			t.Errorf("no %q in the log:\n%s", want, logged)
@@ -700,23 +700,27 @@ func TestEditorMistakes(t *testing.T) {
 // TestEditorCancels: a request that the editor does not want any more before its turn comes.
 func TestEditorCancels(t *testing.T) {
 	c := connectEditor(t, Options{}, writeProject(t, "\n-- app.css --\n@import \"tailwindcss\";\n-- a.html --\n<p class=\"flex\"></p>\n").Dir, nil)
-	c.request("initialize", fmt.Sprintf(`{"rootUri": %q, "capabilities": {}}`, lsp.URIOf(c.dir)))
+	c.hold = make(chan struct{})
+	c.request("initialize", fmt.Sprintf(`{"rootUri": %q, "capabilities": {"workspace": {"configuration": true}}}`, lsp.URIOf(c.dir)))
 	c.tell("initialized", `{}`)
 	c.openFile("a.html")
-	// The first question takes some time, because the project isn't known yet
+	// The server answers once it has the settings
 	first, second := c.send("textDocument/hover", c.at("a.html", 0, 12)), c.send("textDocument/hover", c.at("a.html", 0, 12))
 	c.tell("$/cancelRequest", fmt.Sprintf(`{"id": %d}`, c.next))
-	c.tell("$/cancelRequest", `{"id": "none"}`)
-	if m := <-first; m.Error != nil || string(m.Result) == "null" {
-		t.Errorf("got %s %v", m.Result, m.Error)
-	}
-	select {
-	case m := <-second: // it can have come too late
-		if m.Error != nil && m.Error.Code != lsp.RequestCancelled {
-			t.Error(m.Error)
+	c.tell("$/cancelRequest", `{"id": "none"}`) // is only read after the line before it
+	close(c.hold)
+	for i, answer := range []chan *lsp.Message{first, second} {
+		select {
+		case m := <-answer:
+			switch {
+			case i == 0 && (m.Error != nil || string(m.Result) == "null"):
+				t.Errorf("got %s %v", m.Result, m.Error)
+			case i == 1 && (m.Error == nil || m.Error.Code != lsp.RequestCancelled):
+				t.Errorf("the one that nobody waits for: got %s %v", m.Result, m.Error)
+			}
+		case <-time.After(2 * time.Minute):
+			t.Fatal("no answer")
 		}
-	case <-time.After(2 * time.Minute):
-		t.Error("no answer")
 	}
 	c.stop()
 }

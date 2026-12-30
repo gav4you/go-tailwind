@@ -133,11 +133,12 @@ func TestMemory(t *testing.T) {
 	maxMemory = 1 << 20
 	defer debug.SetGCPercent(debug.SetGCPercent(10)) // what the tests before this one left counts too
 	runtime.GC()
-	for _, src := range []string{"let a\nwhile (true) a = { a }", "const a = []\nwhile (true) a.push(() => a)"} {
+	for _, src := range []string{"let a\nwhile (true) a = { a }", "const a = []\nwhile (true) a.push(() => a)", "const a = []\nwhile (true) { const b = []; b.length = 1e4; a.push(b) }"} {
 		if _, err := readIn("/p", src); err == nil || !strings.HasSuffix(err.Error(), "a config that needs so much memory can't be read without a JavaScript engine") {
 			t.Errorf("%s: got %v", src, err)
 		}
 	}
+	// One that keeps nothing can go on, although it uses some 75 MB on the way
 	src := "let n = 0\nfor (let i = 0; i < 3e5; i++) n += [i, { i }].length\nmodule.exports = { x: n }"
 	if got, err := readIn("/p", src); err != nil || got.lookup("x") != 6e5 {
 		t.Errorf("%s: got %v, %v", src, got, err)

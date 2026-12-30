@@ -17,6 +17,7 @@ import (
 
 type values struct {
 	page        map[string]string // the variables for all elements: the theme, and what Tailwind's own start with
+	theme       map[string]bool   // those of the theme. With the prefix tw they start with --tw- too
 	classes     map[string]*classRule
 	words       []string // one of these is in each rule for the classes, or nil when there are many
 	isComponent bool     // what it reads now is in the layer for components, see hasComponents
@@ -31,7 +32,7 @@ func hasComponents(sheet []*tailwind4.TreeNode) bool {
 
 // newValues returns the values for these classes, before read.
 func newValues(names []string) *values {
-	v := &values{page: map[string]string{}, classes: map[string]*classRule{}}
+	v := &values{page: map[string]string{}, theme: map[string]bool{}, classes: map[string]*classRule{}}
 	for i, name := range names {
 		if v.classes[name] == nil {
 			v.classes[name] = &classRule{number: "c" + strconv.Itoa(i), isPlain: true}
@@ -104,7 +105,7 @@ func (v *values) read(nodes []*tailwind4.TreeNode, depth int, isPlain bool) {
 		case strings.HasPrefix(n.Selector, ":root"):
 			for _, d := range n.Nodes {
 				if strings.HasPrefix(d.Prop, "--") {
-					v.page[d.Prop] = d.Value
+					v.page[d.Prop], v.theme[d.Prop] = d.Value, true
 				}
 			}
 		case depth > 0 && v.canHave(n.Selector):
@@ -152,12 +153,13 @@ func (c *classRule) findVariables() {
 }
 
 // settle leaves out what a class only sets for others to change it, as border-2 has
-// border-style: var(--tw-border-style) and text-lg has a line height.
-func (c *classRule) settle() {
+// border-style: var(--tw-border-style) and text-lg has a line height. theme has the variables that
+// no class sets.
+func (c *classRule) settle(theme map[string]bool) {
 	c.findVariables()
 	c.sets = slices.DeleteFunc(c.sets, func(d *tailwind4.TreeNode) bool {
 		m := slotRe.FindStringSubmatch(d.Value)
-		return m != nil && c.variables[m[1]] == "" && len(splitOutside(d.Value, " ,")) == 1
+		return m != nil && !theme[m[1]] && c.variables[m[1]] == "" && len(splitOutside(d.Value, " ,")) == 1
 	})
 }
 

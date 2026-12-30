@@ -36,7 +36,7 @@ func (b *Builder) explain3(err error) error {
 	why := ""
 	if m := unknown3Re.FindStringSubmatch(e.Msg); m != nil {
 		why = whyUnknown(3, classcheck.Tailwind3(b.cfg, b.shared().Context(), noOther).Judge(m[1]))
-	} else if strings.HasPrefix(e.Msg, "Failed to find 'go4wind/") {
+	} else if strings.Contains(e.Msg, "Failed to find 'go4wind/") {
 		why = "The stylesheets of go4wind itself are only for Tailwind 4."
 	}
 	if why == "" {

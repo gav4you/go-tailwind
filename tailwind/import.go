@@ -358,7 +358,7 @@ func (im *importer) resolveImport(s *importStmt) {
 	if !ok {
 		file = strings.TrimSuffix(s.uri, ".css")
 		if css, ok = tailwindSheets[file]; !ok {
-			fail("Failed to find '%s'\n  in [\n    %s\n  ]", s.uri, base)
+			s.node.fail("Failed to find '%s'\n  in [\n    %s\n  ]", s.uri, base) // postcss-import doesn't say where
 		}
 	}
 	s.children, _ = im.load(s, file, css)
@@ -405,7 +405,7 @@ func (im *importer) load(s *importStmt, file, css string) ([]*importStmt, bool) 
 		}
 	}
 	if around > 4 {
-		fail("Circular `@import` of %s: it comes back under more media queries or layers each time.", file)
+		s.node.fail("Circular `@import` of %s: it comes back under more media queries or layers each time.", file)
 	}
 	im.chain = append(im.chain, file)
 	defer func() { im.chain = im.chain[:len(im.chain)-1] }()

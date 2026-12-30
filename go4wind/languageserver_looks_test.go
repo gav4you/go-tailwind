@@ -125,6 +125,9 @@ func (c *editorClient) colored(name, text string) string {
 	doc, end := lsp.NewText(text, false), -1
 	var at lsp.Position
 	for data := range slices.Chunk(tokens.Data, 5) {
+		if data[4] != 0 {
+			c.t.Errorf("%s: modifiers that nobody named: %d", name, data[4])
+		}
 		if data[0] > 0 {
 			at = lsp.Position{Line: at.Line + data[0]}
 		}
@@ -234,26 +237,6 @@ keyword=group-hover/x: property=tw-flex`},
 		c.shows("a.html", "")
 		if again := len(c.recolored) > 0; again != x.again {
 			t.Errorf("%+v: %t", x, again)
-		}
-	}
-}
-
-// TestEditorLooksAreOff: an editor that hears of folds or colors doesn't use its own any more.
-func TestEditorLooksAreOff(t *testing.T) {
-	dir := writeProject(t, "\n-- app.css --\n@import \"tailwindcss\";\n").Dir
-	for _, x := range []struct {
-		eo            EditorOptions
-		folds, colors bool
-	}{{}, {eo: EditorOptions{Fold: 1}, folds: true}, {eo: EditorOptions{Colors: true}, colors: true}} {
-		c := connectEditor(t, Options{}, dir, nil, x.eo)
-		var answer struct{ Capabilities map[string]any }
-		if err := json.Unmarshal(c.request("initialize", fmt.Sprintf(`{"rootUri": %q, "capabilities": {}}`, lsp.URIOf(dir))), &answer); err != nil {
-			t.Fatal(err)
-		}
-		c.stop()
-		folds, colors := answer.Capabilities["foldingRangeProvider"], answer.Capabilities["semanticTokensProvider"]
-		if (folds == true) != x.folds || (colors != nil) != x.colors {
-			t.Errorf("%+v: folds %v, colors %v", x.eo, folds, colors)
 		}
 	}
 }

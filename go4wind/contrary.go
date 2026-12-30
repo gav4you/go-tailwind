@@ -429,7 +429,7 @@ func (t *contrary) losses(c *checker, isAll bool) (map[string][]lost, error) {
 
 // values returns what the classes set.
 func (c *checker) values(css string, names []string) (*values, error) {
-	v := &values{page: map[string]string{}, classes: map[string]*classRule{}}
+	v := &values{page: map[string]string{}, theme: map[string]bool{}, classes: map[string]*classRule{}}
 	for _, name := range names {
 		v.classes[name] = &classRule{isPlain: true}
 	}

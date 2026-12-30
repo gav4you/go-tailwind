@@ -226,10 +226,10 @@ func TestChains(t *testing.T) {
 		}
 		return b.String() + strings.ReplaceAll(end, "N", fmt.Sprint(times))
 	}
-	const inARow = "1000 others in a row"
+	const usedInARow, inARow = "is used by more than 1000 others in a row", "uses itself, or more than 1000 others in a row"
 	for _, c := range []struct{ name, part, end, class, want string }{
 		{"utilities", "@utility uM { @apply uN; }", "@utility uN { color: red }", "u0", "More than 1000 utilities"},
-		{"variants", "@custom-variant vM { @variant vN { @slot; } }", "@custom-variant vN (&:hover);", "v0:flex", inARow},
+		{"variants", "@custom-variant vM { @variant vN { @slot; } }", "@custom-variant vN (&:hover);", "v0:flex", usedInARow},
 		{"variants in a stack", "@custom-variant vM { @variant dark:vN { @slot; } }", "@custom-variant vN (&:hover);", "v0:flex", inARow},
 		{"theme", "@theme inline { --aM: --theme(--aN); }", "@theme { --aN: red; } .a { b: --theme(--a0) }", "", "refers to itself"},
 	} {

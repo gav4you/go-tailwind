@@ -5,8 +5,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"iter"
+	"math/rand/v2"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -143,6 +145,37 @@ func TestJSRegexLeast(t *testing.T) {
 	found := mustJSRegex(`((?:(?:\w?)*|\w?)+?\s?)+([ab]c+){2}\s+c`).MatchAll("acacabbbb")
 	if took := time.Since(start); len(found) > 0 || took > 5*time.Second {
 		t.Errorf("found %q after %v", found, took)
+	}
+}
+
+// TestJSRegexLongRuns: a repeat that takes 32 units or more has code of its own, see repeatLong.
+// Go's regexp finds the same with these expressions.
+func TestJSRegexLongRuns(t *testing.T) {
+	rnd := rand.New(rand.NewPCG(1, 2))
+	pick := func(of ...string) string { return of[rnd.IntN(len(of))] }
+	some := 0
+	for range 3000 {
+		source, input := "", ""
+		for range 1 + rnd.IntN(3) {
+			source += pick("a", "[ab]", "[^b]", `\w`, `\S`) + pick("*", "+", "*?", "+?", "{3,}", "{40,}", "{35,}?")
+		}
+		source += pick("b", "c", "ab", "a", "$")
+		for range 1 + rnd.IntN(4) {
+			input += strings.Repeat(pick("a", "a", "ab"), rnd.IntN(60)) + pick("", "b", "c", " ")
+		}
+		if want := regexp.MustCompile(source).FindString(input); want != "" {
+			some++
+			if got := mustJSRegex(source).MatchAll(input); got[0] != want {
+				t.Errorf("/%s/ on %q: got %q, want %q", source, input, got[0], want)
+			}
+		} else if strings.HasSuffix(source, "$") {
+			continue // it can match nothing at the end
+		} else if got := mustJSRegex(source).MatchAll(input); len(got) > 0 {
+			t.Errorf("/%s/ on %q: got %q, want nothing", source, input, got[0])
+		}
+	}
+	if some < 1000 {
+		t.Errorf("only %d of them match", some)
 	}
 }
 

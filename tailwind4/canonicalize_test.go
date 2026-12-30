@@ -154,6 +154,55 @@ func TestCanonicalizeBetter(t *testing.T) {
 	}
 }
 
+// TestCanonicalizeChildren has variants for what is in an element. The answers are those of
+// Tailwind 4.3.5.
+func TestCanonicalizeChildren(t *testing.T) {
+	compiler, err := Compile(`@import "tailwindcss";`, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	z := compiler.Canonicalizer(CanonicalizeOptions{})
+	for class, want := range map[string]string{
+		"[&>:first-child]:flex":       "*:first:flex",
+		"[&_:first-child]:flex":       "**:first:flex",
+		"[&>:disabled]:flex":          "*:disabled:flex",
+		"[&_:disabled]:flex":          "**:disabled:flex",
+		"[&>:hover]:flex":             "*:[:hover]:flex",
+		"[&>:nth-child(2)]:flex":      "[&>:nth-child(2)]:flex",
+		"[&>:not(:first-child)]:flex": "[&>:not(:first-child)]:flex",
+	} {
+		if got := z.Canonical(class); got != want {
+			t.Errorf("%s: got %s, want %s", class, got, want)
+		}
+	}
+}
+
+// TestSmallTexts: the steps for the parts of a class name, with what is too short, not
+// closed or closed too often.
+func TestSmallTexts(t *testing.T) {
+	for in, want := range map[string]string{
+		`[\61)`: "[a)", `[)\61`: "[)a", `[)\61_`: "[)a", `[)\61 b`: "[)ab", `bg-[\61)]`: "bg-[a)]", `[a(b)\61_c]`: `[a(b)\61_c]`, `[)a\_b]`: `[)a\_b]`, `[)\_\61]`: `[)\_a]`,
+	} {
+		if got := normalizeEscapes(in); got != want {
+			t.Errorf("escapes of %q: %q, want %q", in, got, want)
+		}
+	}
+	for in, want := range map[string]string{
+		`'' `: `''`, `'' (`: `''(`, `'' )`: `'')`, `' ' `: `' '`, `"a"  "b"`: `"a" "b"`, `"a b"  and (c)`: `"a b" and(c)`, `( "a" )`: `("a")`,
+	} {
+		for _, canHaveSelectors := range []bool{false, true} {
+			if got := trimParams(in, canHaveSelectors); got != want {
+				t.Errorf("params %q: %q, want %q", in, got, want)
+			}
+		}
+	}
+	for in, want := range map[string]string{`"`: `"`, `""`: "", `"a"`: "a", `'a'`: "a", `'a"`: `'a"`, `sp\69n`: "spin"} {
+		if got := keyframesName(in); got != want {
+			t.Errorf("animation %q: %q, want %q", in, got, want)
+		}
+	}
+}
+
 // With many class names for the same properties it can't try all combinations of them.
 func TestCanonicalizeMany(t *testing.T) {
 	css, names := `@import "tailwindcss";`, []string{"mt-1", "mb-1", "p-1"}

@@ -56,7 +56,7 @@ func (s *editorServer) look(d *editorDoc) {
 		d.timer.Stop()
 	}
 	d.sheets = nil
-	j := &toLook{doc: d, project: s.projectOf(d), text: d.text.Content, settings: s.settings.forDocs, severities: s.settings.Tailwind.Lint, root: cmp.Or(s.settings.Tailwind.RootFontSize, 16)}
+	j := &toLook{doc: d, project: s.projectOf(d), text: d.text.Content, settings: s.settings.forDocs, severities: s.settings.Tailwind.Lint, root: cmp.Or(s.settings.Tailwind.RootFontSize, 16), inEditor: true}
 	if j.project == nil {
 		s.finder.drop(d)
 		s.found(j, nil)
@@ -246,10 +246,7 @@ func (s *editorServer) wasBuilt(p *editorProject, own map[string]string, err err
 	was := p.wrong
 	p.wrong = ""
 	if err != nil {
-		m := mistakeIn(err, p.o)
-		if m.file == "" {
-			m.file, m.line, m.column = cmp.Or(p.o.Input, p.o.ConfigPath), 1, 1
-		}
+		m := mistakeIn(err, p.o).shownIn(p.o)
 		if uri := lsp.URIOf(m.file); m.file == "" {
 			s.reportOnce(err)
 		} else if s.docs[uri] == nil && s.severity(buildError) != 0 {

@@ -83,6 +83,9 @@ func TestSuggestOrder(t *testing.T) {
 			if got := strings.Join(labels, " "); ok != (v.want != "") || got != v.want {
 				t.Errorf("Tailwind %d, %q: got %s, want %s", v.system.Version, c.written, got, v.want)
 			}
+			if c.written == "" && !found.IsPart {
+				t.Errorf("Tailwind %d: an editor has to ask again after the first letter", v.system.Version)
+			}
 		}
 	}
 }
@@ -134,6 +137,7 @@ func TestBlockOf(t *testing.T) {
 		{"bg-brand-500", "bg-brand-#", ""},
 		{"items-center", "items-center", ""},
 		{"-mt-4", "-mt-#", ""},
+		{"-4", "-4", ""}, // is no class, but somebody can write it
 	} {
 		if block, color := BlockOf(c[0]); block.String() != c[1] || color != c[2] {
 			t.Errorf("%s: %s %q, want %s %q", c[0], block, color, c[1], c[2])

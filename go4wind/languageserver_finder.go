@@ -67,7 +67,8 @@ type toLook struct {
 	sure, inGo []intellisense.Problem
 	// unsaved are the stylesheets that are open, by their real paths. It is nil for a
 	// document that the project's stylesheet does not import.
-	unsaved map[string]string
+	unsaved  map[string]string
+	inEditor bool // which shows a mistake somewhere, also when nobody knows where it is
 }
 
 // lookInside finds the problems that show in the document alone, by what a system has.
@@ -375,7 +376,10 @@ func (p *checkedProject) look(j *toLook, tell func([]intellisense.Problem)) (all
 	err := p.err                  // of the files as they were saved
 	var typed *tailwind4.Compiler // of the stylesheets as the editor has them
 	if j.unsaved != nil {
-		if typed, err = p.tryBuild(j); typed != nil { // what the document defines counts in it before it is saved
+		if typed, err = p.tryBuild(j); err == nil && p.err != nil && mistakeIn(p.err, p.o).file == "" {
+			err = p.err // such as one in a plugin, which only shows with classes
+		}
+		if typed != nil { // what the document defines counts in it before it is saved
 			j.lookInside(intellisense.NewDocument(j.name, "", j.text, j.settings), intellisense.For4(typed))
 		}
 	}
@@ -591,6 +595,20 @@ func offsetOf(src string, line, column int) int {
 
 var utilityNameRe = lazyregexp.New(`@utility\s+([^\s{]+)`)
 
+// definedIn returns what matches the names that a stylesheet has a @utility for.
+func definedIn(css string) (names []*regexp.Regexp) {
+	for _, m := range utilityNameRe.FindAllStringSubmatch(css, -1) {
+		names = append(names, matching(m[1]))
+	}
+	return names
+}
+
+// isOneOf reports whether one of the names is that of a class, without its variants.
+func isOneOf(names []*regexp.Regexp, class string) bool {
+	parts := splitOutside(class, ":")
+	return slices.ContainsFunc(names, func(re *regexp.Regexp) bool { return re.MatchString(strings.Trim(parts[len(parts)-1], "!")) })
+}
+
 // applied returns the problems with the classes in the @apply rules of a document. typed is what
 // has the classes if stylesheets are not saved yet, or nil.
 func (p *checkedProject) applied(j *toLook, d *doc, typed *tailwind4.Compiler) (all []intellisense.Problem, err error) {
@@ -608,14 +626,8 @@ func (p *checkedProject) applied(j *toLook, d *doc, typed *tailwind4.Compiler) (
 		own.add(classfind.Styled(d.file, d.src))
 		isOwn = func(class string) bool { return own.has(class) || c.missing.own.has(class) }
 	} else {
-		var own []*regexp.Regexp
-		for _, m := range utilityNameRe.FindAllStringSubmatch(d.src, -1) {
-			own = append(own, matching(m[1]))
-		}
-		isOwn = func(class string) bool {
-			parts := splitOutside(class, ":")
-			return slices.ContainsFunc(own, func(re *regexp.Regexp) bool { return re.MatchString(strings.Trim(parts[len(parts)-1], "!")) })
-		}
+		own := definedIn(d.src)
+		isOwn = func(class string) bool { return isOneOf(own, class) }
 	}
 	if !j.isOff(unknownApplied) {
 		known := c.Checker
@@ -679,7 +691,16 @@ func (p *checkedProject) shorter(j *toLook, d *doc) (all []intellisense.Problem,
 	for _, words := range classfind.Applied(d.file, d.src) {
 		applied = append(applied, classfind.List{Kind: classfind.Attr, Words: words})
 	}
-	names = append(names, p.shorten.shorterNames(d.src, applied, true)...)
+	sheets := intellisense.NewDocument(j.name, "", d.src, nil)
+	for _, name := range p.shorten.shorterNames(d.src, applied, true) {
+		// What makes a class of the project can be all that the class does, and it can't have itself in it
+		if p.shorten.isDefined(name.now) {
+			if sheet, _ := sheets.SheetAt(name.words[0].Pos); sheet.IsIn("@utility", name.words[0].Pos) {
+				continue
+			}
+		}
+		names = append(names, name)
+	}
 	for _, name := range names {
 		all = append(all, name.problem(d.src))
 	}
@@ -728,6 +749,9 @@ func (j *toLook) mistake(err error) (wrong intellisense.Problem, ok bool) {
 		return wrong, false
 	}
 	m := mistakeIn(err, j.o)
+	if j.inEditor {
+		m = m.shownIn(j.o)
+	}
 	if m.file == "" || realFile(m.file) != realFile(j.file) {
 		return wrong, false
 	}
@@ -743,6 +767,15 @@ type mistake struct {
 	what         string
 }
 
+// shownIn returns the mistake with a place: at the start of the project's stylesheet, if nobody
+// knows a better one.
+func (m mistake) shownIn(o Options) mistake {
+	if m.file == "" {
+		m.file = cmp.Or(o.Input, o.ConfigPath)
+	}
+	return m
+}
+
 // placeIn returns where in the text of its file the mistake is.
 func (m mistake) placeIn(text string) (start, end int) {
 	start = offsetOf(text, m.line, m.column)
@@ -752,7 +785,7 @@ func (m mistake) placeIn(text string) (start, end int) {
 		if i := strings.IndexAny(rest, "{\n"); i > 0 {
 			rest = rest[:i] // not all of the block
 		}
-	} else if i := strings.IndexAny(rest, ";{}\n"); i > 0 {
+	} else if i := strings.IndexAny(rest, ";{}\n"); i >= 0 {
 		rest = rest[:i] // the rest of the rule or the declaration
 	}
 	return start, max(start+len(strings.TrimRight(rest, " \t\r")), min(start+1, len(text)))
@@ -763,9 +796,13 @@ var errorPlaceRe = lazyregexp.New(`(?s)^(?:go4wind: )?(.+?):(\d+):(\d+): (.*)$`)
 // mistakeIn returns what an error of a build is about.
 func mistakeIn(err error, o Options) (m mistake) {
 	m = mistake{line: 1, column: 1, what: strings.TrimPrefix(err.Error(), "go4wind: ")}
-	for e := (*tailwind4.Error)(nil); errors.As(err, &e) && e.Err != nil; err = e.Err { // that of the file that it is in
-	}
 	var e *tailwind4.Error
+	for errors.As(err, &e) && e.Err != nil { // that of the file that it is in
+		if _, isLost := e.Err.(*jsmodule.Tried); isLost {
+			break // the name of a file that isn't there
+		}
+		err = e.Err
+	}
 	if errors.As(err, &e) && e.Place != nil && !e.Place.File.IsBuiltIn() {
 		m.line, m.column = e.Place.Position()
 		m.length, m.what = e.Place.End-e.Place.Start, e.Message
@@ -780,6 +817,10 @@ func mistakeIn(err error, o Options) (m mistake) {
 			m.file, m.what = file, found[4]
 			m.line, _ = strconv.Atoi(found[2])
 			m.column, _ = strconv.Atoi(found[3])
+		}
+	} else if name, what, ok := strings.Cut(m.what, ": "); ok && filepath.Ext(name) != "" { // the config as a whole
+		if file := pathOf(name, o); file != "" {
+			m.file, m.what = file, what
 		}
 	}
 	return m

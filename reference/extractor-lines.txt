@@ -15,4 +15,5 @@ text-[#336699]/[.35] bg-[url('/img/hero.png')] font-['Open_Sans'] shadow-[0_35px
 foo:bar:baz:hover:focus:text-sm min-[320px]:text-center max-[600px]:bg-sky-300
 <span class="bg-gradient-to-r from-[#ff0000] via-50% to-blue-500/[0.5]">ü émoji 😀 text-😀</span>
 w-[10px]] h-[20px]]] p-[3px]x m-[1px]'
+p-['a'](] p-["a"]{] p-[`a`][] p-['](] p-[']{] p-["a"](b]
 .a. a.. ...b 1.5.2 x.y.z

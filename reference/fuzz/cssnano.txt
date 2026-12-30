@@ -400,6 +400,9 @@ b) url("C:\\a\\b.png") url(a/b/) url(a//b) url(/) url(http:x.com/a) url(http://x
 
 a { background: url(file:///a//b/../c) url(file://localhost/a) url(file:///C:/a/../../b) url(FILE:a/b) url(file://host/a) url(http://x.com/http://y.com//a) url(http://x.com/a:) url(http://x.com./) url(http://x.com?a=b) url(http://x.com/#a) url("http://a b/c") url(http://x.com/é://a) url(http://x.com/1://a) url(http://x.com/1a://b) }
 
+a { background: url("a\\") url('a b\\') url(b\\) url("\\") url(c\
+d) }
+
 # postcss-normalize-repeat-style
 
 a { background: url(a.png) repeat no-repeat, url(b.png) no-repeat repeat, no-repeat no-repeat } b { background-repeat: repeat repeat; background-repeat: space space; background-repeat: round space }

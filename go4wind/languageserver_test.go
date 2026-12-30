@@ -41,6 +41,7 @@ type editorClient struct {
 	close     func()                                  // ends the connection
 	isClosed  bool
 	recolored chan struct{} // gets one each time the server wants to be asked for the colors again
+	hold      chan struct{} // the settings are only sent once this is closed, if it is there
 }
 
 func init() {
@@ -146,7 +147,12 @@ func (c *editorClient) read() {
 				c.mu.Unlock()
 				result, _ = json.Marshal(sections)
 			}
-			c.conn.Write(&lsp.Message{ID: m.ID, Result: result})
+			answer := &lsp.Message{ID: m.ID, Result: result}
+			if m.Method == "workspace/configuration" && c.hold != nil {
+				go func() { <-c.hold; c.conn.Write(answer) }()
+				continue
+			}
+			c.conn.Write(answer)
 			if m.Method == "workspace/semanticTokens/refresh" {
 				c.recolored <- struct{}{}
 			}

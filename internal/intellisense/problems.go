@@ -319,6 +319,9 @@ func (s *System) pathProblem(r Reference) (p Problem, ok bool) {
 		if object == r.Path {
 			p.Message, such = strconv.Quote(r.Path)+" has several values", ", such as "
 		}
+		if len(keys) == 0 {
+			p.Message = strconv.Quote(r.Path) + " has no values"
+		}
 		if best != "" {
 			p.Message += such + strconv.Quote(best)
 			p.Repairs = []Repair{ReplaceWith(p.Start, p.End, best)}

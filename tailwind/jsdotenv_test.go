@@ -48,4 +48,15 @@ func TestDotenv(t *testing.T) {
 			}
 		}
 	}
+	for _, path := range []string{"'~/.env'", "['.env', '~/.env']", "5", "new URL('.env', import.meta.url)"} {
+		_, err := ReadConfigFile("tailwind.config.mjs", func(name string) ([]byte, error) {
+			if filepath.Base(name) == "tailwind.config.mjs" {
+				return []byte("import dotenv from 'dotenv'\ndotenv.config({ path: " + path + " })\nexport default {}"), nil
+			}
+			return nil, fs.ErrNotExist
+		})
+		if err == nil || !strings.Contains(err.Error(), ": dotenv with this path can't be read without") {
+			t.Errorf("path: %s: %v", path, err)
+		}
+	}
 }

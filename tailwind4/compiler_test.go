@@ -149,21 +149,50 @@ func TestBeforeModules(t *testing.T) {
 	}
 }
 
+// banner is the first line of a stylesheet that has something of Tailwind.
+const banner = "/*! tailwindcss v" + Version + " | MIT License | https://tailwindcss.com */\n"
+
 func TestOddStylesheets(t *testing.T) {
+	// The answers are those of Tailwind 4.3.5
 	for css, want := range map[string]string{
 		// Without anything of Tailwind a stylesheet stays as it is
 		`a{b:c}`: `a{b:c}`,
 		``:       ``,
 		// A rule without a selector
 		`{ &:hover { @apply flex } } @utility flex2 { a: b }`: "",
+		// A variable without a name
+		`@tailwind utilities; a { --: 1px; top: 0 } b { --:1 }`: ".flex {\n  display: flex;\n}\na {\n  --: 1px;\n  top: 0;\n}\nb {\n  --: 1;\n}\n",
+		// One that is registered in the middle of other rules stays there
+		`@tailwind utilities; a { @media print { @property --x { syntax: '*'; inherits: false; initial-value: 1 } } }`: ".flex {\n  display: flex;\n}\n" +
+			"@media print {\n  a {\n    @property --x {\n      syntax: '*';\n      inherits: false;\n      initial-value: 1;\n    }\n  }\n}\n",
 	} {
 		c, err := Compile(css, Options{})
 		if err != nil {
 			t.Errorf("%s: %v", css, err)
 			continue
 		}
-		if got, err := c.Build([]string{"flex"}); err != nil || want != "" && got != want {
+		if got, err := c.Build([]string{"flex"}); err != nil || want != "" && strings.TrimPrefix(got, banner) != want {
 			t.Errorf("%s: %q, %v", css, got, err)
+		}
+	}
+}
+
+// TestVariablesLater: a stylesheet that is built again has the variables that were named
+// since, in the order of the theme, and keeps all that were ever named.
+func TestVariablesLater(t *testing.T) {
+	c, err := Compile("@theme { --color-red: red; --color-blue: blue; } @tailwind utilities;", Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	const flex, both = ".flex {\n  display: flex;\n}\n", ":root, :host {\n  --color-red: red;\n  --color-blue: blue;\n}\n"
+	for _, step := range []struct{ classes, want string }{
+		{"flex", flex},
+		{"flex --color-red", ":root, :host {\n  --color-red: red;\n}\n" + flex},
+		{"flex --color-red --color-blue", both + flex},
+		{"--color-blue", both + flex},
+	} {
+		if got, err := c.Build(strings.Fields(step.classes)); err != nil || strings.TrimPrefix(got, banner) != step.want {
+			t.Errorf("%s: %v\n%s", step.classes, err, got)
 		}
 	}
 }

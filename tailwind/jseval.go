@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"runtime"
 	"runtime/metrics"
 	"slices"
 	"strconv"
@@ -491,7 +492,16 @@ func (r *jsRun) check(m *jsModule, at jsread.Stmt) {
 	metrics.Read(heap)
 	if r.heap == 0 { // what is there already, together with what is not needed any more
 		r.heap = heap[0].Value.Uint64()
-	} else if heap[1].Value.Uint64() > r.heap+maxMemory {
+		return
+	}
+	isTooMuch := func() bool { return heap[1].Value.Uint64() > r.heap+maxMemory }
+	if !isTooMuch() {
+		return
+	}
+	// What was made while Go looked for what nobody needs any more counts as needed. Where the program
+	// itself uses much memory that can be a lot, so it looks once more while nothing new comes.
+	runtime.GC()
+	if metrics.Read(heap); isTooMuch() {
 		m.unsupported(at, "a config that needs so much memory")
 	}
 }

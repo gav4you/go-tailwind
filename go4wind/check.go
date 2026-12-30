@@ -520,7 +520,7 @@ func (b *Builder) buildInput(classes []string) (css string, err error) {
 	return css, err
 }
 
-var notFoundRe = lazyregexp.New(`^Failed to find '[^.]`)
+var notFoundRe = lazyregexp.New(`^(?:.+:\d+:\d+: )?Failed to find '[^.]`)
 
 // goOn tries something again that has found a mistake in a stylesheet for Tailwind 3: without the
 // declarations, the classes in an @apply and the conditions around rules that can't be built. What
