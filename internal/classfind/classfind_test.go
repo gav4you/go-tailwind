@@ -58,7 +58,9 @@ func TestFind(t *testing.T) {
 		{"variables called cls", "a.go", "cls := \"flex\"\nrowCls += \" p-2\"\nrow_cls = on + \" m-2\"\nacls := \"w-2\"", "code: flex | code: p-2 | code: m-2"},
 		{"map values", "a.go", "var sizes = map[string]string{\n\t\"sm\": \"text-sm\",\n\t\"md\": \"text-md\",\n\t\"lg\": \"text-lg\",\n}", "loose: text-sm text-md text-lg"},
 		{"switch", "a.go", "switch s {\ncase \"ok\":\n\treturn \"bg-green-500\"\ncase \"bad\":\n\treturn \"bg-red-500\"\ncase \"\":\n\treturn \"bg-white\"\n}\nreturn \"bg-\" + s + \"-500\"", "loose: bg-green-500 bg-red-500 bg-white"},
-		{"far apart", "a.go", "x := \"a-b\"\ny := \"c-d\"\n\n\n\nz := \"e-f\"\n", ""},
+		{"far apart", "a.go", "x := \"a-b\"\ny := \"c-d\"\n\n\nz := \"e-f\"\n", ""},
+		{"a block after a value", "a.go", "switch class := x.(type) {\ncase string:\n\treturn \"a-b c\"\n}", "text: a-b c"},
+		{"text joined by a space", "a.go", `x := "flex p-2" + " m-2 w-2"`, "text: flex p-2 | text: m-2 w-2"},
 		{"concatenated text", "a.go", `x := "flex p-2 bg-" + color + " m-2 h-" + n + " w-2 b-1"`, "text: flex p-2 | text: m-2 | text: w-2 b-1"},
 		{"markup in strings", "a.go", `w.WriteString("<p class=\"flex gap-2\">" + "<b class=\"" + cls + " p-2\">")`, "attr: flex gap-2 | attr: p-2"},
 		{"markup in parts", "a.go", "w.WriteString(\"<p class=\\\"flex p-2 btn-\")\nif err != nil {\n}\nw.WriteString(\"<p class=\\\"\")\nw.WriteString(\"\\\">\")", "attr: flex p-2"},
@@ -93,6 +95,7 @@ func TestFind(t *testing.T) {
 		{"no typed values", "a.js", "x = {aClass: b == \"p-1\" ? \"p-2\" : \"p-3\"}\nswitch (y) {\ncase aClass:\n\tz = \"p-4\"\n}", "code: p-2 | code: p-3"},
 		{"string over lines", "a.js", "x.innerHTML = '<p class=\"flex ' +\n\t'p-2 m-' + '2 ' + \"w-[\" + n + ']\">'", "attr: flex p-2"},
 		{"tagged", "a.jsx", "const A = tw`flex p-2`", "code: flex p-2"},
+		{"no comment", "a.js", `x.replace( /a/, "a-b c") /* d */`, "text: a-b c"},
 
 		// Vue, Alpine, Angular, Svelte, Astro
 		{"bound attribute", "a.vue", `<p :class="{ 'flex p-2': on, 'm-2': !on }" x-bind:class="on ? 'a' : 'b'" v-bind:class="cls">`, "attr: flex p-2 | attr: m-2 | attr: a | attr: b"},
@@ -119,10 +122,13 @@ func TestFind(t *testing.T) {
 			if got := show(lists); got != tt.want {
 				t.Errorf("Find(%s)\n got %s\nwant %s", tt.src, got, tt.want)
 			}
-			for _, l := range lists {
-				for _, w := range l.Words {
-					if !strings.HasPrefix(tt.src[w.Pos:], w.Text) {
-						t.Errorf("%q is not at offset %d", w.Text, w.Pos)
+			// An editor has a file that is not finished yet
+			for n := range len(tt.src) + 1 {
+				for _, l := range Find(tt.file, tt.src[:n]) {
+					for _, w := range l.Words {
+						if !strings.HasPrefix(tt.src[w.Pos:n], w.Text) {
+							t.Errorf("%q is not at offset %d in the first %d bytes", w.Text, w.Pos, n)
+						}
 					}
 				}
 			}
@@ -153,6 +159,7 @@ func TestWhen(t *testing.T) {
 		{"map of classes", "a.templ", `<p class={ "flex", map[string]string{"sm": "p-2"}[size] }>`, "flex + p-2~"},
 		{"functions", "a.templ", `<p class={ "flex", templ.Classes("p-2"), templ.SafeClass("m-2"), twmerge.Merge("w-2", "w-3"), buttonClass("h-2") }>`, "flex + p-2 + m-2 + w-2~ + w-3~ + h-2~"},
 		{"function literal", "a.templ", `<p class={ "flex", func() string { if on { return "p-2" }; return "p-3" }() }>`, "flex + p-2~ + p-3~"},
+		{"function literal without spaces", "a.templ", `<p class={ "flex", func() string {return "p-2"}() }>`, "flex + p-2~"},
 		{"template", "a.html", `<p class="flex {{ if .On }}p-2 {{ if .Big }}m-2{{ end }}{{ else }}p-3{{ end }} w-2 {{ .Class }}">`, "flex p-2? m-2? p-3? w-2"},
 		{"alpine", "a.html", `<p class="flex" :class="{ 'p-2 m-2': on, 'w-2': !on }" x-bind:class="on ? 'h-2' : 'h-3'">`, "flex | p-2? m-2? + w-2? | h-2? + h-3?"},
 		{"vue", "a.vue", `<p :class="['flex', on ? 'p-2' : '', { 'm-2': on }]">`, "flex + p-2? + m-2?"},
@@ -195,6 +202,7 @@ func TestBuilt(t *testing.T) {
 		{"a.templ", `<p class={ "p-2 bg-" + colors["a b"] + "-500 m-2 w-" + strconv.Itoa(n) }>`, `bg-<colors["a b"]>-500 | w-<strconv.Itoa(n)>`},
 		{"a.templ", `<p class={ "bg-" + a + b, prefix + "-500", "text-" + (pick("sm-2", "lg-2")) }>`, `bg-<> | <>-500 | text-<(pick("sm-2", "lg-2"))>`},
 		{"a.templ", `<p class={ fmt.Sprintf("flex w-[%d%%] h-%[2]s p-2 %s-1 m-%02d", n, f(a, b), x) }>`, "w-[<n>%] | h-<f(a, b)> | <x>-1 | m-<>"},
+		{"a.templ", `<p class={fmt.Sprintf("w-%d h-%s",n,"a")}>`, `w-<n> | h-<"a">`},
 		{"a.go", `w.WriteString("<p class=\"flex text-" + size + "\">")`, "text-<size>"},
 		{"a.go", "w.WriteString(\"<p class=\\\"flex btn-\")", "btn-<>"},
 		{"a.go", `x := "flex p-2 bg-" + color + " m-2"`, ""},
@@ -207,6 +215,10 @@ func TestBuilt(t *testing.T) {
 		{"a.html", `<p class="btn-{{ if .On }}primary{{ else }}plain{{ end }} text-{{ if .L }}left{{ end }} p-2">`, "btn-primary btn-plain | text-left"},
 		{"a.html", `<p class="{{ if .On }}bg{{ else }}text{{ end }}-red-500 p-2">`, "bg-red-500 | text-red-500"},
 		{"a.html", `<p class="{{ if .On }}hover:{{ end }}flex">`, "hover:flex"},
+		{"a.html", `<p class="bg-{{ if .On }}dark-{{ end }}{{ .C }} text-{{ if .On }}red{{ else }}blue{{ end }}-500">`, "bg-dark-<.C> bg-<.C> | text-red-500 text-blue-500"},
+		{"a.html", `<p class="a{{ if .On }} {{ end }}bg-{{ .C }}">`, "abg-<.C> | bg-<.C>"},
+		{"a.html", `<p class="a{{ if .On }} {{ else }}b{{ end }}bg-{{ .C }}">`, "abbg-<.C> | bg-<.C>"},
+		{"a.html", `<p class="a{{ if .On }}b{{ end }}bg-{{ .C }}">`, "abbg-<.C> abg-<.C>"},
 		{"a.html", `<p class="bg-{{ if eq .C "a" }}red{{ else if .C }}{{ .C }}{{ else }}blue{{ end }}-500">`, "bg-red-500 bg-<.C>-500 bg-blue-500"},
 		{"a.html", `<p class="{{ range .Cs }}bg-{{ . }}-500 {{ end }}{{ .X }}{{ .Y }}">`, "bg-<.>-500"},
 		{"a.html", `<p class="flex{{/* row */}} p-2 nav-link{{ if .On }} active{{ end }}">`, ""},
@@ -305,6 +317,17 @@ func TestFindLong(t *testing.T) {
 		if lists := Find("a.js", src); len(lists) == 0 {
 			t.Errorf("no list in %.30s", src)
 		}
+	}
+	// 1.5 MB with brackets that are too far apart, which must not use up what may be read
+	src := strings.Repeat("aClasses = ['"+strings.Repeat("a ", 2_500)+"', 'p-2']\n", 300)
+	n := 0
+	for _, l := range Find("a.js", src) {
+		if l.Words[0].Text == "p-2" {
+			n++
+		}
+	}
+	if n != 300 {
+		t.Errorf("found the end of %d lists of 300", n)
 	}
 }
 

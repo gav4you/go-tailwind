@@ -123,6 +123,7 @@ func TestSortText(t *testing.T) {
 		{"HTML in Go", "a.go", "a := `<p class=\"p-4 flex ` + b + `\"><p class=\" p-4 flex \">`", "a := `<p class=\"flex p-4 ` + b + `\"><p class=\"flex p-4\">`"},
 		{"a format", "a.go", `fmt.Sprintf("p-4 flex w-%d p-4 flex %s", w, b)`, `fmt.Sprintf("flex p-4 w-%d flex p-4 %s", w, b)`},
 		{"a message", "a.go", `errors.New("p-4 or flex is missing")`, `errors.New("p-4 or flex is missing")`},
+		{"a name and another word", "a.go", `flexClass := "flex card"`, `flexClass := "flex card"`},
 		{"words of a text", "a.go", `a := "table flex"; b := "p-4 / flex"`, `a := "table flex"; b := "p-4 / flex"`},
 		{"a template", "a.html", `<p class="p-4 flex {{if .On}}sm:p-2 p-1{{else}} p-4 flex {{end}} p-4 w-{{.W}} flex">`, `<p class="flex p-4 {{if .On}}p-1 sm:p-2{{else}} flex p-4 {{end}} p-4 w-{{.W}} flex">`},
 		{"another one", "a.tmpl", `<p class="{{template "a"}} p-4 flex"><p class="p-4{{.A}} flex">`, `<p class="{{template "a"}} flex p-4"><p class="p-4{{.A}} flex">`},
@@ -201,6 +202,29 @@ func TestSortKeeps(t *testing.T) {
 	}
 }
 
+// TestSortKeepsOwn has a class of the project that is for the same as one of Tailwind's. Prettier's
+// plugin doesn't know it with Tailwind 3 and puts it first, and with Tailwind 4 it comes last.
+func TestSortKeepsOwn(t *testing.T) {
+	const page = `<Card className="tall h-4 flex" /><Card className="h-4 tall flex" />`
+	for version, c := range map[int]struct{ css, want string }{
+		3: {"@layer utilities { .tall { height: 9rem } }", `1:52: h-4 tall flex stays as it is, because "h-4" and "tall" are for the same, and the last one can win here`},
+		4: {"@utility tall { height: 9rem; }", `1:18: tall h-4 flex stays as it is, because "tall" and "h-4" are for the same, and the last one can win here`},
+	} {
+		dir := folderWith(t, map[string]string{"app.css": loads[version] + "\n" + c.css, "a.jsx": page})
+		res, err := Sort(Options{Dir: dir, Version: version, Input: filepath.Join(dir, "app.css"), Content: map[int][]string{3: {"*.jsx"}}[version]}, SortOptions{Files: []string{filepath.Join(dir, "a.jsx")}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, k := range res.Kept {
+			got = append(got, strings.TrimPrefix(k.String(), k.File+":"))
+		}
+		if strings.Join(got, "\n") != c.want {
+			t.Errorf("Tailwind %d:\ngot  %s\nwant %s", version, strings.Join(got, "\n"), c.want)
+		}
+	}
+}
+
 // TestSortApplied has lists in @apply. With Tailwind 3 the last one wins of those that Tailwind
 // has from one plugin.
 func TestSortApplied(t *testing.T) {
@@ -211,7 +235,10 @@ func TestSortApplied(t *testing.T) {
 		{"rounded-t-lg rounded-r-sm", "rounded-t-lg rounded-r-sm", ""},
 		{"rounded-tl-lg rounded-br-sm", "rounded-br-sm rounded-tl-lg", "rounded-tl-lg rounded-br-sm"},
 		{"ml-1 me-2", "ml-1 me-2", "me-2 ml-1"},
+		{"mr-1 me-2", "mr-1 me-2", "me-2 mr-1"},
+		{"mt-1 ms-2", "ms-2 mt-1", ""},
 		{"ml-1 mt-2 a", "a ml-1 mt-2", "a mt-2 ml-1"},
+		{"ps-1 ml-2", "ml-2 ps-1", ""}, // two properties
 		{"border-s-2 border-b-2 border-l", "border-s-2 border-b-2 border-l", "border-s-2 border-b-2 border-l"},
 		{"border-b-2 border-s-2 border-l-2", "border-b-2 border-s-2 border-l-2", "border-s-2 border-b-2 border-l-2"},
 		{"text-red-500 underline text-blue-500", "text-red-500 underline text-blue-500", "text-blue-500 text-red-500 underline"},
@@ -234,16 +261,19 @@ func TestSortApplied(t *testing.T) {
 // TestSortNotApplied has a class that no @apply can have. The other lists get sorted.
 func TestSortNotApplied(t *testing.T) {
 	dir := folderWith(t, map[string]string{
-		"tailwind.config.js": "module.exports = { content: [], plugins: [({ addComponents }) => addComponents({ '.a': { '@apply b': {} }, '.b': { '@apply a': {} } })] }",
-		"app.css":            loads[3],
-		"a.css":              ".x { @apply p-4 a; }\n.x { @apply p-4 none flex; }",
+		"tailwind.config.js": `module.exports = { content: [], plugins: [({ addComponents, matchUtilities }) => {
+			addComponents({ '.a': { '@apply b': {} }, '.b': { '@apply a': {} } })
+			matchUtilities({ c: (v) => (v === '1' ? { paddingLeft: v } : { marginInlineStart: v }) }, { values: { 1: '1', 2: '2' } })
+		}] }`,
+		"app.css": loads[3],
+		"a.css":   ".x { @apply p-4 a; }\n.x { @apply p-4 none flex; }\n.x { @apply c-2 c-1; }",
 	})
 	t.Chdir(dir)
 	res, err := Sort(Options{Input: "app.css", ConfigPath: "tailwind.config.js"}, SortOptions{Files: []string{"a.css"}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(res.Changes) != 1 || res.Changes[0].New != "none flex p-4" {
+	if len(res.Changes) != 2 || res.Changes[0].New != "none flex p-4" || res.Changes[1].New != "c-1 c-2" {
 		t.Errorf("changes %v", res.Changes)
 	}
 	if len(res.Kept) != 1 || res.Kept[0].Names != "p-4 a" || !strings.Contains(res.Kept[0].Why, "circular") {
@@ -312,6 +342,23 @@ func TestSort(t *testing.T) {
 	}
 }
 
+// TestSortStylesheets has stylesheets where Tailwind doesn't look for class names.
+func TestSortStylesheets(t *testing.T) {
+	for version, load := range map[int]string{3: loads[3], 4: `@import "tailwindcss" source(none);`} {
+		dir := folderWith(t, map[string]string{
+			"app.css": load, "theme/c.css": ".c { @apply p-4 flex; }", "b.css": ".b { color: red }", "vendor/x/d.css": ".d { @apply p-4 flex; }",
+			"a.html": `<p class="p-4 flex">`,
+		})
+		res, err := Sort(Options{Dir: dir, Version: version, Input: filepath.Join(dir, "app.css"), Content: map[int][]string{3: {"none/*"}}[version]}, SortOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(res.Changes) != 1 || !strings.HasSuffix(filepath.ToSlash(res.Changes[0].File), "/theme/c.css") {
+			t.Errorf("Tailwind %d: sorts %v", version, res.Changes)
+		}
+	}
+}
+
 // TestSortLinked has files that are found under two names.
 func TestSortLinked(t *testing.T) {
 	dir := folderWith(t, map[string]string{"real/app.css": loads[3] + " .a { @apply p-4 flex }", "real/tailwind.config.js": "module.exports = { content: ['./*.{css,html}'] }", "real/a.html": `<p class="p-4 flex">`})
@@ -335,6 +382,7 @@ func TestSorterNames(t *testing.T) {
 	for _, o := range []Options{
 		{Version: 4, Dir: folderWith(t, map[string]string{"app.css": `@import "tailwindcss"; @utility tall { height: 9rem; } @layer components { .card { margin: 0 } }`})},
 		{Version: 3, Dir: folderWith(t, map[string]string{"tailwind.config.js": `module.exports = { plugins: [({ addUtilities }) => addUtilities({ '.tall': { height: '9rem' } })] }`, "app.css": loads[3]})},
+		{Version: 3, Dir: folderWith(t, map[string]string{"tailwind.config.js": `module.exports = { plugins: [({ addUtilities }) => addUtilities({ '.tall': { height: '9rem' } })] }`})},
 	} {
 		s, err := NewSorter(o)
 		if err != nil {
@@ -344,7 +392,7 @@ func TestSorterNames(t *testing.T) {
 			"":                                   "",
 			"p-4":                                "p-4",
 			" p-4\n\tflex  p-4 ":                 "flex p-4",
-			"sm:p-1 hover:p-2 p-4 own card tall": map[int]string{3: "own card p-4 tall hover:p-2 sm:p-1", 4: "own card tall p-4 hover:p-2 sm:p-1"}[o.Version],
+			"sm:p-1 hover:p-2 p-4 own tall card": map[int]string{3: "own card p-4 tall hover:p-2 sm:p-1", 4: "own card tall p-4 hover:p-2 sm:p-1"}[o.Version],
 			"p-4 ... b a b":                      "b a b p-4 ...",
 			"p-4 {{ .Class }} flex":              "p-4 {{ .Class }} flex",
 			"[color:red] flex [color:blue]":      "flex [color:blue] [color:red]",

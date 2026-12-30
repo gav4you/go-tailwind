@@ -46,8 +46,11 @@ func TestCanonicalizeFiles(t *testing.T) {
 		{"Go", "a.go", `var buttonClass = "w-4 h-4 flex-grow"`, `var buttonClass = "w-4 h-4 grow"`},
 		{"a text that has only class names", "a.go", `f("flex-grow p-1")`, `f("grow p-1")`},
 		{"a text that has others too", "a.go", `f("flex-grow or not")`, `f("flex-grow or not")`},
+		{"a text that has one name", "a.go", `f("flex-grow")`, `f("flex-grow")`},
+		{"texts before it", "a.go", `f("some words", "flex-grow or not"); var buttonClass = "flex-grow p-1"`, `f("some words", "flex-grow or not"); var buttonClass = "grow p-1"`},
 
 		{"a condition in between", "a.html", `<p class="mt-2 {{ if .A }}mb-2{{ end }}">`, `<p class="mt-2 {{ if .A }}mb-2{{ end }}">`},
+		{"a condition after a name that stays", "a.html", `<p class="mt-2 {{ if .A }}flex-grow{{ end }}">`, `<p class="mt-2 {{ if .A }}grow{{ end }}">`},
 		{"a condition around both", "a.html", `<p class="{{ if .A }}flex-grow flex-shrink{{ end }}">`, `<p class="{{ if .A }}grow shrink{{ end }}">`},
 		{"a name that is known at run time", "a.html", `<p class="w-4 h-4 bg-{{ .Color }}">`, `<p class="w-4 h-4 bg-{{ .Color }}">`},
 
@@ -112,6 +115,7 @@ func TestCanonicalizeKeeps(t *testing.T) {
 		{"one for a whole name", `[class~=flex-shrink] { color: red }`, `<p class="flex-shrink flex-grow">`, "flex-grow grow"},
 		{"one that finds both", `[class*="shrink"] { color: red }`, `<p class="flex-shrink">`, "flex-shrink shrink"},
 		{"a rule for the shorter name", `p .shrink { color: red }`, `<p class="flex-shrink flex-grow">`, "flex-grow grow"},
+		{"a rule for one after a name that stays", `p .shrink { color: red }`, `<p class="flex flex-shrink">`, ""},
 		{"a character that needs an escape", ``, `<p class="[&>*]:flex-grow [&amp;>*]:flex">`, "[&>*]:flex-grow *:grow"},
 		{"a utility of the project", `@utility tall { height: 1rem; } @utility tall-* { height: --value([length]); }`, `<p class="[height:1rem] tall-[1rem]">`, "[height:1rem] "},
 	} {
