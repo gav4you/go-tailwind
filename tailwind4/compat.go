@@ -123,6 +123,11 @@ func (s *stylesheet) loadModules(load loaders) {
 			}
 		}
 	}
+	if s.on.typography && slices.ContainsFunc(plugins, func(r moduleRule) bool {
+		return r.id == "@tailwindcss/typography" && !r.options.Has("className")
+	}) {
+		s.warnings = append(s.warnings, "`@plugin \"@tailwindcss/typography\"` and `@import \"go4wind/typography.css\"` have the same classes, so each of them is there twice. Remove the plugin")
+	}
 	var files []configFile
 	for _, rule := range slices.Concat(plugins, configs) {
 		files = append(files, rule.configFile())

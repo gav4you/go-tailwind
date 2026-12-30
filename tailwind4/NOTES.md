@@ -82,6 +82,7 @@ The Go tests compare the output with recorded output of the npm packages, byte f
 | `TestPackageStylesheets` | every class of `tw-animate-css` and of shadcn's stylesheet, and 22 more stylesheets that import them: with a prefix, variants, other values, a theme of shadcn/ui or in another order |
 | `TestFixesRecorded` | what `@import "go4wind/fixes.css"` gives, next to a Tailwind with [the same corrections](#corrected-mistakes): the 2,387 stylesheets in the tests of Tailwind and of the corrections, 645 more, all classes that Tailwind suggests, and the lists of `TestClassList`, `TestThemePaths` and of the shorter class names. `TestConfigs` has 192 projects with configs for it |
 | `TestExtra` | every class of `go4wind/extra.css`, and 18 more stylesheets that import it: with other values, variants, a prefix, other themes, next to Tailwind's own classes or in the wrong place |
+| `TestTypography` | the same for the classes and variants of `go4wind/typography.css`, in 46 stylesheets, and with what a project adds to them |
 | `TestClasses` | the 23,286 utilities that Tailwind suggests in editors, alone and with every modifier (336,085 class names); the 398 suggested variants with 12 utilities each; 52,000 unusual class names, most of them not valid |
 | `TestClassList` | the class names and the variants that Tailwind suggests in editors, with the default stylesheet and nine unusual ones, and which of them have no CSS. One of the nine has a plugin, and one a config. |
 | `TestHasClass` | which of the 52,000 unusual class names have CSS |
@@ -250,6 +251,23 @@ Tailwind 4 has nothing for some things that people ask of a theme ([the scorecar
 - **How it is checked:** `TestScopedBaseInBrowser` writes the base styles into a `@scope` of Chrome, with `:scope` added, and compares every property of all elements and of `::before`, `::after`, `::placeholder`, `::file-selector-button` and `::backdrop`. All is the same on 330 random pages, in 11 forms with parts in each other, and with `-minify` too. So it is on 60 more with the base styles that `go4wind/fixes.css` corrects. `TestScopedBaseChangesNothingElse` shows with all of Tailwind's classes that the rest of the CSS stays as it is.
 - **Its size:** 5.6 KB in place of 4.2 for the smallest page after `-minify`, and 10.8 with an end such as `.text`. After gzip these are 80 and 150 bytes more.
 
+## Long texts
+
+`css/go4wind/typography.css` has the classes, the variants and the look of Tailwind's [typography plugin](https://github.com/tailwindlabs/tailwindcss-typography) in Tailwind's own CSS, for `@import "go4wind/typography.css"`. [Its page](../docs/typography.md) says how to use it. The plugin is there as before.
+
+- **Who needs it:** of 1,258 Go projects with Tailwind 178 have the plugin ([data](../research/data/setup-2026-12-24.md)), and of 82 Hugo themes 41. In [issue 329](https://github.com/tailwindlabs/tailwindcss-typography/issues/329) (37 votes) people want styles for code in a line that code blocks don't get. In [discussion 15305](https://github.com/tailwindlabs/tailwindcss/discussions/15305) (23 votes) they want a plugin that is made for version 4: the color of links is hard to change, and classes in the text do nothing. Adam Wathan thinks of CSS there that people copy and edit.
+- **No selector counts.** All are in `:where()`, so a class on an element wins, wherever Tailwind puts it. The plugin's count as much as a class, so what comes last wins, and `my-3` comes before `prose`.
+- **The first line of each class, `--tw-sort: container-type`,** puts it in front of all others, because no property comes earlier in Tailwind's order (4.0 to 4.3). So what a project adds in a `@utility prose` comes after it, whatever it is. One rule has to be further down: next to `container` a text keeps its own width, as with the plugin.
+- **`prose-invert` is in nine pieces** with two lines each. Tailwind puts what has more lines first, so with all 18 in one it would come before a color that a project adds for light and for dark, and that would stay light in the dark.
+- **Colors** are `--theme(--color-gray-700, #364153)`: the theme's, with its prefix, or Tailwind's own if the theme has none.
+- **All sizes have the same selectors with the same properties,** so that `go4windmerge` and `go4wind check` see that `prose-lg` leaves nothing of `prose-sm`. For that, write `padding: 1em 2em` in all of them, and not `padding-block` in some.
+- **How it is checked:** `TestTypographyLook` makes random texts, and works out each property of each element, and of `::before`, `::after` and `::marker`, once with the plugin and once with the stylesheet. That is the same for each of the 29 classes, alone and next to `prose`. `TestTypographyVariants` does it for the 33 variants. We took out each of the 804 declarations once. `TestTypographyLook` notices it for all but the 28 lines with `--tw-sort`, which `TestTypographyOrder` is for, two that say what an earlier one says, and the forms such as `[type="A"]` that others repeat. `TestTypographyInBrowser` compares 300 random texts in Chrome, and there classes on the elements count as if they were important:
+
+      CHROME=google-chrome go test -count=1 -run TestTypographyInBrowser ./go4wind
+
+- **When the plugin gets a new version,** export its styles again, and `TestTypographyLook` names what looks different. Then edit the stylesheet by hand.
+- **In editors:** Tailwind's language server 0.16.0 goes on without the file, as with `extra.css`. With a copy next to the stylesheet it offers all classes and variants. We didn't choose `@plugin "go4wind/typography"`, because the server offers no classes at all if a `@plugin` with options isn't there.
+
 ## Next to another stylesheet
 
 People ask Tailwind for CSS without layers, because an older stylesheet in no layer wins against all classes ([discussion 13188](https://github.com/tailwindlabs/tailwindcss/discussions/13188)). Its own options are enough, so go4wind has none for it, and [the documentation](../docs/config.md#next-to-another-stylesheet) says which to take.
@@ -301,7 +319,7 @@ Compared in Chrome 159: two classes of each kind, 762 in all, on a paragraph, a 
 - A rule without a selector that has nested rules is compiled. Tailwind crashes.
 - Tailwind's own stylesheets are built in, so `LoadStylesheet` is not asked for them.
 - `LoadFile` finds `tw-animate-css` and `shadcn/tailwind.css`, which themes of shadcn/ui import, also when they are not installed. `css/` has the files of versions 1.5.0 and 4.24.1, unchanged (`node export-packages.mjs` in `reference/tailwind4`). A source map names them `tw-animate-css/tw-animate.css` and `shadcn/tailwind.css`. A mistake that has to do with them is at the `@import`, as with Tailwind's own.
-- `LoadFile` also finds `go4wind/extra.css`, with classes for CSS that Tailwind has none for, see "More classes" in the main `NOTES.md`. Without that import nothing is different (`TestExtraIsOff`). npm's Tailwind reads the file too, from a copy in the project.
+- `LoadFile` also finds `go4wind/extra.css`, with classes for CSS that Tailwind has none for, see "More classes" in the main `NOTES.md`. Without that import nothing is different (`TestExtraIsOff`). npm's Tailwind reads the file too, from a copy in the project. The same goes for `go4wind/typography.css`, see [below](#long-texts).
 - Tailwind prints a warning about a `@utility` with a type in `--value(…)` that does not exist. Here that value is left out without one.
 - The command also scans the templ component libraries that the project imports, see "Component libraries" in the main `NOTES.md`. `-no-libraries` leaves them out.
 - Watch mode always has what a new build gives. Tailwind's command keeps classes that are no longer in any file, and does not see that `.gitignore` changed, until a stylesheet is saved.

@@ -127,8 +127,9 @@ var engines = []engine{
 			{{file: "plugins.mjs"}},
 			{{file: "daisyui.mjs"}},
 			{{file: "packages.mjs"}},
-			// Stops when Tailwind has got one of the classes itself
+			// These stop when Tailwind has got one of the classes itself
 			{{file: "extra.mjs"}},
+			{{file: "typography.mjs"}},
 			{{file: "switched-off.mjs"}},
 		},
 		names:    []string{"reference/tailwind4/package.json", "reference/tailwind4/lib.mjs", "tailwind4/*.go"},

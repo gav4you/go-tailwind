@@ -290,6 +290,27 @@ func TestTailwind4(t *testing.T) {
 	})
 }
 
+// Tailwind's plugin for long texts, and go4wind/typography.css in place of it.
+func TestTypographyClasses(t *testing.T) {
+	for _, from := range []string{`@plugin "@tailwindcss/typography";`, `@import "go4wind/typography.css";`} {
+		checkLists(t, tailwind4+from, []list{
+			{"prose prose-lg dark:prose-invert"},
+			{"prose-lg prose"},
+			{"prose-sm prose-lg", "prose-lg"},
+			{"prose-lg prose-sm", "prose-sm"},
+			{"prose-xl prose-base prose-2xl", "prose-2xl"},
+			{"prose md:prose-lg lg:prose-xl md:prose-sm", "prose lg:prose-xl md:prose-sm"},
+			{"prose prose-lg text-xl max-w-none text-red-500"},
+			{"prose-red prose-blue", "prose-blue"},
+			{"prose-slate prose-blue"},
+			{"prose-blue prose-slate", "prose-slate"},
+			{"prose-slate prose-invert"},
+			{"[--tw-prose-links:red] prose-blue", "prose-blue"},
+			{"prose-a:underline prose-headings:mt-0 prose-a:no-underline", "prose-headings:mt-0 prose-a:no-underline"},
+		})
+	}
+}
+
 // The classes of go4wind/extra.css, next to Tailwind's.
 func TestExtraClasses(t *testing.T) {
 	checkLists(t, tailwind4+`@import "go4wind/extra.css";`, []list{

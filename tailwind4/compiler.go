@@ -379,18 +379,23 @@ func (r *Root) clone() *Root {
 type switches struct {
 	shadowRoot bool // "go4wind/shadow-root": it goes into a shadow root, see forShadowRoot
 	theme      bool // "go4wind/theme": a theme can do more, see readTheme
+	typography bool // "go4wind/typography", which is a file, and has the classes of a plugin
 
 	scopedBase bool           // "go4wind/preflight" in a `@scope`, see fixes.scopedImport
 	bases      []*foundImport // of Tailwind's base styles for the whole page
 }
 
-// turn turns on what an import is for. It returns false if it is for none of them.
+// turn turns on what an import is for. It returns false if there is a file for it, or if it is
+// for something else.
 func (s *switches) turn(id string) bool {
 	switch strings.TrimSuffix(id, ".css") {
 	case "go4wind/shadow-root":
 		s.shadowRoot = true
 	case "go4wind/theme":
 		s.theme = true
+	case "go4wind/typography":
+		s.typography = true
+		return false
 	case scopedBase:
 		throw("`%s` has to be in a `@scope` that says for which part of the page it is, as in `@scope (.app) { @import \"go4wind/preflight.css\"; }`", id)
 	default:
@@ -416,14 +421,16 @@ func (f fixes) builtIn(id string) (css, name string, ok bool) {
 	return f.baseStyles(string(text)), "tailwindcss/" + file + ".css", err == nil
 }
 
-// otherPackages are the stylesheets of other npm packages that are built in, and the one
+// otherPackages are the stylesheets of other npm packages that are built in, and those
 // that go4wind has itself, by their names in an `@import`. The files are in css/.
 var otherPackages = map[string]string{
-	"go4wind/extra":         "go4wind/extra.css",
-	"go4wind/extra.css":     "go4wind/extra.css",
-	"shadcn/tailwind.css":   "shadcn/tailwind.css",
-	"tw-animate-css":        "tw-animate-css/tw-animate.css",
-	"tw-animate-css/prefix": "tw-animate-css/tw-animate-prefix.css",
+	"go4wind/extra":          "go4wind/extra.css",
+	"go4wind/extra.css":      "go4wind/extra.css",
+	"go4wind/typography":     "go4wind/typography.css",
+	"go4wind/typography.css": "go4wind/typography.css",
+	"shadcn/tailwind.css":    "shadcn/tailwind.css",
+	"tw-animate-css":         "tw-animate-css/tw-animate.css",
+	"tw-animate-css/prefix":  "tw-animate-css/tw-animate-prefix.css",
 }
 
 // ownStylesheets lists what can be imported from go4wind itself.
@@ -453,7 +460,8 @@ func PackageNames() []string {
 
 // PackageStylesheet returns the stylesheet that is built in for an `@import` of an npm
 // package other than tailwindcss, or of "go4wind/extra.css", which has more classes than
-// Tailwind. LoadFile has it for projects without the package. ok is false for all others.
+// Tailwind, or "go4wind/typography.css", which has styles for long texts. LoadFile has it for
+// projects without the package. ok is false for all others.
 func PackageStylesheet(id string) (sheet Stylesheet, ok bool) {
 	file, ok := otherPackages[id]
 	if !ok {

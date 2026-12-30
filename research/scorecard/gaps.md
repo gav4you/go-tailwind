@@ -335,7 +335,7 @@ What people need and Tailwind doesn't give them, and whether go4wind does. Made 
 
 ## Themes and design
 
-**13.8%.** What a project needs around colors, sizes and themes.
+**47.2%.** What a project needs around colors, sizes and themes.
 
 ### Themes: 50%
 
@@ -355,12 +355,12 @@ What people need and Tailwind doesn't give them, and whether go4wind does. Made 
 | Colors that are certain to be readable on each other | No | no | Shades that are made for a contrast | 2 | medium | [leonardo](https://github.com/adobe/leonardo), [colors](https://github.com/radix-ui/colors), 2,230 stars |
 | Values of the theme in a program, for charts and mails | Version 3 has a function for it, version 4 has none | yes | go4wind theme -o theme.go or theme.json writes them, and go4wind.Theme returns them, with the values for dark. Colors as #3f3cbb, as Chrome draws them | 2 |  | [Q18](../questions/018-do-go-programs-need-values-of-the-theme-such-as.md), 58 of 950 projects |
 
-### Long texts (typography): 0%
+### Long texts (typography): 100%
 
 | What people need | Tailwind | go4wind | How | Counts | Work | Source |
 |---|---|---|---|---:|---|---|
-| Styles for code inside a line that leave code blocks alone | One class for both | no | Same as Tailwind | 2 | small, switch | [typography 329](https://github.com/tailwindlabs/tailwindcss-typography/issues/329), 37 votes |
-| A typography plugin that is made for version 4 | Works, as a plugin in JavaScript | no | Same as Tailwind | 2 | medium, switch | [discussion 15305](https://github.com/tailwindlabs/tailwindcss/discussions/15305), 23 votes |
+| Styles for code inside a line that leave code blocks alone | One class for both | yes | With `@import "go4wind/typography.css"` in the stylesheet, `prose-inline-code:` is for code in a line alone, and `prose-code:` is still for all code | 2 |  | [typography 329](https://github.com/tailwindlabs/tailwindcss-typography/issues/329), 37 votes |
+| A typography plugin that is made for version 4 | Works, as a plugin in JavaScript | yes | With `@import "go4wind/typography.css"` in the stylesheet, its classes, variants and look are there as CSS for version 4. A class on an element in the text always counts, the colors are those of the theme, and a few lines change the look | 2 |  | [discussion 15305](https://github.com/tailwindlabs/tailwindcss/discussions/15305), 23 votes |
 
 ## Where the CSS is used
 
