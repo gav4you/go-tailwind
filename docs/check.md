@@ -270,51 +270,9 @@ This also works for sizes of text, corners, shadows and fonts. In `@theme` they 
 
 ## In an editor
 
-**Class names, their CSS and colours while you type** come from Tailwind's own language server. For Visual Studio Code that is the extension [Tailwind CSS IntelliSense](https://marketplace.visualstudio.com/items?itemName=bradlc.vscode-tailwindcss). It works for Tailwind 3 and 4 and without npm packages in your project. It needs these lines in `.vscode/settings.json`:
+**While you type:** from version 1.2 on, [`go4wind lsp`](editors.md) shows these problems in Neovim, Emacs, Helix, Zed, GoLand and other editors, many with a repair. It also suggests class names, shows their CSS and colors, and sorts them. For Visual Studio Code there is [Tailwind's extension](editors.md#tailwinds-own-language-server), which knows less about Go projects.
 
-```json
-{
-	"tailwindCSS.includeLanguages": { "templ": "html", "gotmpl": "html", "go": "javascript" },
-	"tailwindCSS.classFunctions": ["(\\w+\\.)?Class"],
-	"files.associations": { "*.gohtml": "html" }
-}
-```
-
-`templ` is for templ files, and `gotmpl` for templates whose names end in `.tmpl` or `.gotmpl`. `go` and `classFunctions` are for Go code with [gomponents](https://www.gomponents.com), such as `Class("px-4 flex")`.
-
-With Tailwind 3 it also needs a `tailwind.config.js`, `.cjs`, `.mjs` or `.ts`. `go4wind` builds without one, and with a `tailwind.config.json`, but then the editor shows nothing.
-
-The extension also warns when two classes set the same property. It doesn't look into other Go strings and doesn't report names that don't exist. `go4wind check` does both.
-
-Other editors use the same server. It needs Node there: `npm install -g @tailwindcss/language-server`.
-
-- **GoLand** comes with the server, and [wants](https://www.jetbrains.com/help/go/tailwind-css.html) Node and the npm package `tailwindcss` in the project, only for the editor. The settings are under Languages & Frameworks > Style Sheets > Tailwind CSS: add `"templ": "html"` to `includeLanguages`. For Go code with gomponents, its [starter kit](https://github.com/maragudk/gomponents-starter-kit#readme) has the lines.
-- **Neovim:** `nvim-lspconfig` has the line for templ already. Its newest version starts the server only next to a `tailwind.config.js` or npm's `tailwindcss`, so a Go project with Tailwind 4 needs these lines:
-
-  ```lua
-  vim.lsp.config("tailwindcss", {
-    root_dir = function(buffer, start)
-      start(vim.fs.root(buffer, ".git"))
-    end,
-  })
-  ```
-
-  For Go code with gomponents, put these in too:
-
-  ```lua
-    filetypes = { "go", "templ", "html", "css" },
-    settings = { tailwindCSS = { includeLanguages = { go = "javascript" }, classFunctions = { "(\\w+\\.)?Class" } } },
-  ```
-
-- **Zed:** its [page on Go](https://zed.dev/docs/languages/go) has the settings for templ.
-- **Helix** starts only templ's own server for templ files. `tailwindcss-ls` and the line for templ have to be added in `languages.toml`.
-
-The server has Tailwind's own plugins, such as `@tailwindcss/typography`. Any other must be in your project for it, even if [`go4wind` has it in Go](config.md#plugins):
-
-- **With Tailwind 4** the classes of a missing plugin are unknown in the editor. For daisyUI, put the file [`daisyui.mjs`](https://daisyui.com/docs/install/standalone/) next to the stylesheet and write `@plugin "./daisyui.mjs";` and `@source not "./daisyui.mjs";`. Then the editor and `go4wind` both know them, without Node. The second line keeps `go4wind` from taking every class name in the file for one that you use. The same goes for the stylesheets [`tw-animate-css`](https://github.com/Wombosvideo/tw-animate-css) and `shadcn/tailwind.css`: import a copy, such as `@import "./tw-animate.css";`.
-- **With Tailwind 3** a missing plugin makes the server leave out your whole config, with your own colours, and it doesn't say so. Install the plugins that the config names, only for the editor.
-
-**The problems that `go4wind check` finds** can be listed in the editor too. For Visual Studio Code, put this in `.vscode/tasks.json`. The task "Check class names" then shows them in the Problems panel.
+**When you ask for it,** an editor can run `go4wind check` and list what it finds. For Visual Studio Code, put this in `.vscode/tasks.json`. The task "Check class names" then shows the problems of all files in the Problems panel.
 
 ```json
 {
@@ -335,27 +293,6 @@ In Vim and Neovim, `:make` lists them with this setting, and `:cnext` goes to th
 
     :set makeprg=go4wind\ check\ -i\ input.css
 
-**Class names in order,** as with Tailwind's plugin for Prettier: from version 1.2 on, [`go4wind sort`](sort.md) does that without Node, in templ and Go files too, and [an editor can call it](sort.md#in-an-editor) at each save.
-
 ## For AI assistants
 
-An AI assistant reads a file such as `AGENTS.md` or `CLAUDE.md` before it changes a project. This text tells it how the stylesheet is made, and how to find its own mistakes:
-
-```md
-## Stylesheet
-
-`go tool go4wind` makes `static/app.css` from `input.css` and the class names in the pages. After a change of any of these, run:
-
-    go tool go4wind -i input.css -o static/app.css -optimize
-    go tool go4wind check -i input.css
-
-The second command names classes that have no CSS, such as misspelled ones. `go4wind` is in `go.mod`, so there is nothing to install, and it needs no Node.
-
-- Write class names in full. `"text-" + color` gives no CSS.
-- Never edit `static/app.css`, and commit it together with the pages. If it has a conflict in git, solve those in the pages, then run the first command again.
-- `go tool go4wind -i input.css -o static/app.css -optimize -diff` writes nothing, and says whether the file is out of date.
-```
-
-It is for a project that has `go4wind` [in `go.mod`](../README.md#install). The names of the files are those that [`go4wind init`](../README.md#start-a-project) uses, so change them if yours are others. With Tailwind 3, leave out `-optimize`. If the stylesheet is [not in git](go.md#publish-the-stylesheet-or-not), leave out the last two lines.
-
-Tailwind 4 looks for class names in these files too. This text adds nothing to your stylesheet, but others can, such as the one that daisyUI has for assistants. `go4wind check` [says so](#check-class-names).
+An assistant that changes your pages can find its own mistakes. There is a [text for `AGENTS.md`](assistants.md#a-text-for-agentsmd) that tells it how, and from version 1.2 on [a server](assistants.md#a-server-that-it-can-ask) that it can ask.

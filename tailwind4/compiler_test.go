@@ -169,6 +169,35 @@ func TestOddStylesheets(t *testing.T) {
 }
 
 // TestParallel compiles in several goroutines, for the race detector.
+// TestForget: after it, a compiler builds the rules that a new one would.
+func TestForget(t *testing.T) {
+	const css = `@import "tailwindcss/utilities"; @source inline("p-1"); @source not inline("p-2"); @utility own { color: red }`
+	compile := func() *Compiler {
+		c, err := Compile(css, Options{LoadStylesheet: LoadFile, Base: t.TempDir()})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return c
+	}
+	build := func(c *Compiler, classes string) string {
+		out, err := c.Build(strings.Fields(classes))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	c := compile()
+	for _, classes := range []string{"flex own hover:grid no-class", "grid", "", "p-2 own", "own flex p-1"} {
+		if got, want := build(c, classes), build(compile(), classes); got != want {
+			t.Errorf("%q: %s", classes, difference(got, want))
+		}
+		if got := build(c, "block"); !strings.Contains(got, ".block") || strings.Contains(classes, "own") != strings.Contains(got, ".own") {
+			t.Errorf("block after %q: %s", classes, got)
+		}
+		c.Forget()
+	}
+}
+
 func TestParallel(t *testing.T) {
 	var all sync.WaitGroup
 	results := make([]string, 8)

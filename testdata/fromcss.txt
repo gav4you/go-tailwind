@@ -1,0 +1,822 @@
+display: flex; align-items: center; justify-content: space-between; gap: 1rem
+	3 and 4: flex items-center justify-between gap-4
+display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px
+	3 and 4: grid grid-cols-3 gap-6
+display: grid; grid-template-columns: repeat(3, 1fr)
+	3 and 4: grid grid-cols-3
+	3 and 4: (Tailwind has repeat(3, minmax(0, 1fr)) for repeat(3, 1fr), where nothing in a column makes it wider than the others)
+grid-template-columns: 200px 1fr
+	3 and 4: grid-cols-[200px_1fr]
+grid-column: span 2 / span 2
+	3 and 4: col-span-2
+grid-column: 1 / -1
+	3 and 4: col-span-full
+flex: 1
+	3 and 4: flex-1
+flex: 1 1 0%
+	3 and 4: flex-1
+flex-grow: 1
+	3 and 4: grow
+flex-shrink: 0
+	3 and 4: shrink-0
+box-shadow: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1)
+	3: shadow
+	4: shadow-sm
+box-shadow: 0px 4px 6px -1px rgba(0, 0, 0, 0.1), 0px 2px 4px -2px rgba(0, 0, 0, 0.1)
+	3 and 4: shadow-md
+box-shadow: 0 2px 8px rgba(0,0,0,0.15)
+	3 and 4: shadow-[0_2px_8px_rgba(0,0,0,0.15)]
+box-shadow: none
+	3 and 4: shadow-none
+box-shadow: inset 0 2px 4px 0 rgb(0 0 0 / 0.05)
+	3: shadow-inner
+	4: inset-shadow-sm
+transition: all 0.2s ease
+	3 and 4: duration-200 transition-all
+transition: background-color 0.2s ease-in-out
+	3 and 4: ease-in-out duration-200 transition-colors
+	3 and 4: (ease-in-out is cubic-bezier(0.4, 0, 0.2, 1) in Tailwind, which is not quite the same as in CSS)
+transition: opacity 300ms
+	3 and 4: duration-300 transition-opacity
+transition: color 0.15s, background-color 0.15s
+	3 and 4: transition-colors
+transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1)
+	3 and 4: duration-300 transition-transform
+transform: translateY(-2px)
+	3 and 4: -translate-y-0.5
+transform: translate(-50%, -50%)
+	3: -translate-y-1/2 -translate-x-1/2
+	4: -translate-1/2
+transform: scale(1.05)
+	3 and 4: scale-105
+transform: rotate(45deg)
+	3 and 4: rotate-45
+transform: none
+	3 and 4: transform-none
+translate: 0 -2px
+	3 and 4: -translate-y-0.5
+animation: spin 1s linear infinite
+	3 and 4: animate-spin
+animation: fade-in 0.3s ease-out
+	3 and 4: animate-[fade-in_0.3s_ease-out]
+opacity: 0.5
+	3 and 4: opacity-50
+cursor: pointer
+	3 and 4: cursor-pointer
+text-align: center; text-transform: uppercase; letter-spacing: 0.05em
+	3 and 4: text-center uppercase tracking-wider
+text-decoration: none
+	3 and 4: no-underline
+text-decoration: underline
+	3 and 4: underline
+overflow: hidden; text-overflow: ellipsis; white-space: nowrap
+	3 and 4: truncate
+display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden
+	3 and 4: line-clamp-3
+position: absolute; top: 0; right: 0; bottom: 0; left: 0
+	3 and 4: absolute inset-0
+position: absolute; inset: 0
+	3 and 4: absolute inset-0
+position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%)
+	3: absolute top-1/2 left-1/2 -translate-y-1/2 -translate-x-1/2
+	4: absolute top-1/2 left-1/2 -translate-1/2
+position: sticky; top: 0; z-index: 50
+	3 and 4: sticky top-0 z-50
+width: 100%; max-width: 1200px; margin: 0 auto
+	3: w-full max-w-[1200px] my-0 mx-auto
+	4: w-full max-w-300 my-0 mx-auto
+width: 100%; height: 100vh
+	3 and 4: w-full h-screen
+min-height: 100vh
+	3 and 4: min-h-screen
+width: 50%
+	3 and 4: w-1/2
+width: calc(100% - 2rem)
+	3 and 4: w-[calc(100%-2rem)]
+height: 40px; width: 40px
+	3 and 4: size-10
+padding: 12px 24px
+	3 and 4: py-3 px-6
+margin: 0 0 1rem
+	3 and 4: m-0 mb-4
+margin-top: -8px
+	3 and 4: -mt-2
+border: none
+	3 and 4: border-none
+border: 1px solid #d1d5db
+	3: border border-gray-300
+	4: border border-gray-300
+	4: (gray-300 is #d1d5db in Tailwind 3 and #d1d5dc in this project)
+border: 2px dashed rgb(59, 130, 246)
+	3: border-2 border-dashed border-blue-500
+	4: border-2 border-dashed border-blue-500
+	4: (blue-500 is #3b82f6 in Tailwind 3 and #2b7fff in this project)
+border-bottom: 1px solid #e5e7eb
+	3 and 4: border-b border-gray-200
+border-radius: 50%
+	3 and 4: rounded-full
+	3 and 4: (rounded-full is round at its ends, and 50% is an ellipse. They are the same for an element that is as wide as high)
+border-radius: 9999px
+	3 and 4: rounded-full
+border-radius: 4px 4px 0 0
+	3: rounded-t rounded-b-none
+	4: rounded-t-sm rounded-b-none
+background: linear-gradient(to right, #6366f1, #ec4899)
+	3: to-pink-500 from-indigo-500 bg-gradient-to-r
+	4: to-pink-500 from-indigo-500 bg-linear-to-r/srgb
+	4: (indigo-500 is #6366f1 in Tailwind 3 and #615fff in this project)
+	4: (pink-500 is #ec4899 in Tailwind 3 and #f6339a in this project)
+background: linear-gradient(135deg, #667eea 0%, #764ba2 100%)
+	3: bg-[linear-gradient(135deg,#667eea_0%,#764ba2_100%)]
+	4: to-[#764ba2] from-[#667eea] bg-linear-135/srgb
+background: url(/img/hero.jpg) no-repeat center / cover
+	3 and 4: bg-cover bg-center bg-no-repeat bg-[url(/img/hero.jpg)]
+background-image: url('/img/hero.jpg'); background-size: cover; background-position: center
+	3 and 4: bg-[url('/img/hero.jpg')] bg-cover bg-center
+background-color: rgba(0, 0, 0, 0.5)
+	3 and 4: bg-black/50
+background-color: transparent
+	3 and 4: bg-transparent
+color: rgb(107 114 128)
+	3: text-gray-500
+	4: text-gray-500
+	4: (gray-500 is #6b7280 in Tailwind 3 and #6a7282 in this project)
+color: #333
+	3 and 4: text-[#333]
+color: inherit
+	3 and 4: text-inherit
+font-family: 'Inter', sans-serif
+	3 and 4: font-['Inter',sans-serif]
+font: 600 14px/20px Inter, sans-serif
+	3 and 4: text-sm font-semibold font-[Inter,sans-serif]
+font-size: 13px
+	3 and 4: text-[13px]
+font-size: 1.125rem; font-weight: bold
+	3 and 4: text-[1.125rem] font-bold
+line-height: 1.5
+	3 and 4: leading-normal
+line-height: 24px
+	3 and 4: leading-6
+list-style: none; padding: 0; margin: 0
+	3 and 4: list-none p-0 m-0
+outline: none
+	3 and 4: outline-none
+outline: 2px solid #3b82f6; outline-offset: 2px
+	3: outline outline-2 outline-blue-500 outline-offset-2
+	4: outline-2 outline-blue-500 outline-offset-2
+	4: (blue-500 is #3b82f6 in Tailwind 3 and #2b7fff in this project)
+user-select: none
+	3 and 4: select-none
+-webkit-user-select: none; user-select: none
+	3 and 4: select-none
+pointer-events: none
+	3 and 4: pointer-events-none
+object-fit: cover
+	3 and 4: object-cover
+aspect-ratio: 16 / 9
+	3 and 4: aspect-video
+filter: blur(4px)
+	3: blur-sm
+	4: blur-xs
+backdrop-filter: blur(8px)
+	3: backdrop-blur
+	4: backdrop-blur-sm
+filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.1))
+	3 and 4: drop-shadow-[0_1px_2px_rgb(0_0_0_/_0.1)]
+-webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale
+	3 and 4: antialiased
+visibility: hidden
+	3 and 4: invisible
+white-space: pre-wrap; word-break: break-word
+	3: whitespace-pre-wrap [word-break:break-word]
+	4: whitespace-pre-wrap wrap-anywhere
+overflow-wrap: break-word
+	3: break-words
+	4: wrap-break-word
+resize: vertical
+	3 and 4: resize-y
+fill: currentColor
+	3 and 4: fill-current
+stroke-width: 2
+	3 and 4: stroke-2
+scroll-behavior: smooth
+	3 and 4: scroll-smooth
+will-change: transform
+	3 and 4: will-change-transform
+content: ""
+	3 and 4: content-['']
+vertical-align: middle
+	3 and 4: align-middle
+float: left
+	3 and 4: float-left
+clip-path: polygon(0 0, 100% 0, 100% 80%, 0 100%)
+	3 and 4: [clip-path:polygon(0_0,100%_0,100%_80%,0_100%)]
+column-count: 2
+	3 and 4: columns-2
+accent-color: #3b82f6
+	3: accent-blue-500
+	4: accent-blue-500
+	4: (blue-500 is #3b82f6 in Tailwind 3 and #2b7fff in this project)
+color-scheme: dark
+	3: [color-scheme:dark]
+	4: scheme-dark
+mix-blend-mode: multiply
+	3 and 4: mix-blend-multiply
+font-variant-numeric: tabular-nums
+	3 and 4: tabular-nums
+scroll-snap-type: x mandatory
+	3 and 4: snap-x snap-mandatory
+touch-action: pan-x
+	3 and 4: touch-pan-x
+border-spacing: 4px
+	3 and 4: border-spacing-1
+text-shadow: 0 1px 2px rgba(0,0,0,0.2)
+	3: [text-shadow:0_1px_2px_rgba(0,0,0,0.2)]
+	4: text-shadow-[0_1px_2px_rgba(0,0,0,0.2)]
+box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.5)
+	3: ring ring-blue-500/50
+	4: ring-3 ring-blue-500/50
+	4: (blue-500 is #3b82f6 in Tailwind 3 and #2b7fff in this project)
+box-shadow: 0 0 0 2px #fff, 0 0 0 4px #3b82f6
+	3 and 4: shadow-[0_0_0_2px_#fff,0_0_0_4px_#3b82f6]
+transform: translate(0, -4px) scale(1.02)
+	3: scale-[1.02] -translate-y-1
+	4: scale-102 -translate-y-1
+transform: rotate(3deg) translateX(10px)
+	3: [transform:rotate(3deg)_translateX(10px)]
+	4: transform-[rotate(3deg)_translateX(10px)]
+transform: scale(1.1) rotate(5deg)
+	3: [transform:scale(1.1)_rotate(5deg)]
+	4: transform-[scale(1.1)_rotate(5deg)]
+transform: translateX(100%)
+	3 and 4: translate-x-full
+transform: translateX(-100%)
+	3 and 4: -translate-x-full
+transform: skewX(-12deg)
+	3 and 4: -skew-x-12
+transform: scaleX(0)
+	3 and 4: scale-x-0
+transform: translate3d(0, 0, 0)
+	3: [transform:translate3d(0,0,0)]
+	4: transform-[translate3d(0,0,0)]
+filter: grayscale(100%) brightness(1.1)
+	3 and 4: grayscale brightness-110
+filter: none
+	3 and 4: filter-none
+backdrop-filter: blur(10px) saturate(180%)
+	3: backdrop-blur-[10px] backdrop-saturate-[180%]
+	4: backdrop-blur-[10px] backdrop-saturate-180
+-webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px)
+	3 and 4: backdrop-blur-[10px]
+background: linear-gradient(to bottom right, #000 10%, #3b82f6 50%, transparent)
+	3: from-10% from-black via-blue-500 to-transparent bg-gradient-to-br
+	4: from-10% from-black via-blue-500 to-transparent bg-linear-to-br/srgb
+	4: (blue-500 is #3b82f6 in Tailwind 3 and #2b7fff in this project)
+background: linear-gradient(rgba(0,0,0,.5), rgba(0,0,0,.5)), url(/a.jpg)
+	3 and 4: bg-[linear-gradient(rgba(0,0,0,.5),rgba(0,0,0,.5)),url(/a.jpg)]
+background: radial-gradient(circle, #fff, #000)
+	3 and 4: bg-[radial-gradient(circle,#fff,#000)]
+background: none
+	3 and 4: bg-none
+background: #fff url('/a.png') repeat-x left top
+	3: bg-white bg-left-top bg-repeat-x bg-[url('/a.png')]
+	4: bg-white bg-top-left bg-repeat-x bg-[url('/a.png')]
+background: var(--surface)
+	3: bg-[var(--surface)]
+	4: bg-(--surface)
+border-color: rgba(255, 255, 255, 0.1)
+	3 and 4: border-white/10
+border: solid 1px var(--line)
+	3: border border-[var(--line)]
+	4: border border-(--line)
+border-width: 1px 0
+	3 and 4: border-y border-x-0
+border-left: 4px solid #f59e0b
+	3: border-l-4 border-amber-500
+	4: border-l-4 border-amber-500
+	4: (amber-500 is #f59e0b in Tailwind 3 and #fe9a00 in this project)
+border: 0
+	3 and 4: border-0
+border-style: solid
+	3 and 4: border-solid
+border-radius: 12px 0 0 12px
+	3 and 4: rounded-l-xl rounded-r-none
+margin: 0 auto 2rem
+	3 and 4: mb-8 mt-0 mx-auto
+margin: 10px 20px 30px 40px
+	3: mr-5 ml-10 mt-2.5 mb-[30px]
+	4: mr-5 ml-10 mt-2.5 mb-7.5
+padding-inline: 1rem; padding-block: 0.5rem
+	3 and 4: px-4 py-2
+margin-inline: auto
+	3 and 4: mx-auto
+inset-inline-start: 0
+	3: start-0
+	4: inset-s-0
+width: 33.333333%
+	3 and 4: w-1/3
+width: 100vw; height: 100dvh
+	3 and 4: w-screen h-dvh
+width: min(100%, 800px)
+	3 and 4: w-[min(100%,800px)]
+width: clamp(200px, 50%, 600px)
+	3 and 4: w-[clamp(200px,50%,600px)]
+height: 1px
+	3 and 4: h-px
+height: 3.5rem
+	3 and 4: h-14
+max-width: 65ch
+	3 and 4: max-w-prose
+max-width: 80rem
+	3 and 4: max-w-7xl
+max-height: calc(100vh - 4rem)
+	3 and 4: max-h-[calc(100vh-4rem)]
+min-width: 0
+	3 and 4: min-w-0
+flex: 0 0 auto
+	3 and 4: flex-none
+flex: 2
+	3: flex-[2]
+	4: flex-2
+flex: 1 1 200px
+	3 and 4: flex-[1_1_200px]
+flex-flow: row wrap
+	3 and 4: flex-row flex-wrap
+flex-basis: 33.3333%
+	3 and 4: basis-1/3
+order: -1
+	3 and 4: -order-1
+align-self: flex-end
+	3 and 4: self-end
+place-items: center
+	3 and 4: place-items-center
+justify-items: center; align-content: start
+	3 and 4: justify-items-center [align-content:start]
+grid-template-columns: repeat(auto-fit, minmax(250px, 1fr))
+	3 and 4: grid-cols-[repeat(auto-fit,minmax(250px,1fr))]
+grid-template-columns: 1fr 2fr
+	3 and 4: grid-cols-[1fr_2fr]
+grid-template-areas: "a b" "c d"
+	3 and 4: [grid-template-areas:'a_b'_'c_d']
+grid-area: 1 / 1 / 2 / 3
+	3 and 4: [grid-area:1_/_1_/_2_/_3]
+grid-row: span 2
+	3 and 4: row-span-2
+font-family: ui-monospace, Menlo, monospace
+	3 and 4: font-[ui-monospace,Menlo,monospace]
+font-style: italic
+	3 and 4: italic
+font: italic bold 1rem/1.5 serif
+	3 and 4: italic text-base font-bold font-[serif]
+font-size: clamp(1rem, 2vw, 2rem)
+	3 and 4: text-[clamp(1rem,2vw,2rem)]
+font-size: 0.875rem; line-height: 1.25rem
+	3 and 4: text-sm
+font-size: 16px; line-height: 1.5
+	3 and 4: text-base
+font-size: 16px; line-height: 1.6
+	3 and 4: text-base/[1.6]
+font-size: 14px; line-height: 1
+	3 and 4: text-sm/none
+font-weight: 550
+	3 and 4: font-[550]
+letter-spacing: -0.02em
+	3 and 4: tracking-[-0.02em]
+letter-spacing: 1px
+	3 and 4: tracking-[1px]
+text-align: start
+	3 and 4: text-start
+text-indent: 2em
+	3 and 4: indent-[2em]
+text-decoration: line-through
+	3 and 4: line-through
+text-decoration: underline dotted #f00
+	3 and 4: underline decoration-dotted decoration-[#f00]
+text-underline-offset: 4px
+	3 and 4: underline-offset-4
+text-decoration-thickness: 2px
+	3 and 4: decoration-2
+text-overflow: ellipsis
+	3 and 4: text-ellipsis
+text-wrap: balance
+	3 and 4: text-balance
+word-break: break-all
+	3 and 4: break-all
+hyphens: auto
+	3 and 4: hyphens-auto
+color: hsl(220 14% 46%)
+	3 and 4: text-[#657086]
+color: hsl(var(--primary))
+	3 and 4: text-[hsl(var(--primary))]
+color: rgba(255,255,255,.87)
+	3: text-[rgba(255,255,255,.87)]
+	4: text-white/87
+color: var(--color-brand)
+	3: text-[var(--color-brand)]
+	4: text-brand
+color: oklch(62.3% 0.214 259.815)
+	3: text-[#2b7fff]
+	4: text-blue-500
+color: transparent; background-clip: text; -webkit-background-clip: text
+	3 and 4: text-transparent bg-clip-text
+opacity: 0
+	3 and 4: opacity-0
+opacity: .33
+	3: opacity-[.33]
+	4: opacity-33
+z-index: 9999
+	3: z-[9999]
+	4: z-9999
+z-index: -1
+	3: z-[-1]
+	4: -z-1
+z-index: auto
+	3 and 4: z-auto
+cursor: grab
+	3 and 4: cursor-grab
+overflow: auto
+	3 and 4: overflow-auto
+overflow-x: auto; overflow-y: hidden
+	3 and 4: overflow-x-auto overflow-y-hidden
+overflow: visible
+	3 and 4: overflow-visible
+overscroll-behavior: contain
+	3 and 4: overscroll-contain
+white-space: nowrap
+	3 and 4: whitespace-nowrap
+display: none
+	3 and 4: hidden
+display: inline-flex
+	3 and 4: inline-flex
+display: contents
+	3 and 4: contents
+position: relative; top: -2px; left: 0.5rem
+	3 and 4: relative -top-0.5 left-2
+top: 100%
+	3 and 4: top-full
+inset: auto 0 0 auto
+	3: right-0 bottom-0 top-auto left-auto
+	4: right-0 top-auto bottom-0 left-auto
+isolation: isolate
+	3 and 4: isolate
+appearance: none
+	3 and 4: appearance-none
+-webkit-appearance: none
+	3 and 4: appearance-none
+box-sizing: border-box
+	3 and 4: box-border
+table-layout: fixed; border-collapse: collapse
+	3 and 4: table-fixed border-collapse
+stroke: currentColor; fill: none
+	3 and 4: stroke-current fill-none
+stroke: #3f3cbb
+	3 and 4: stroke-brand
+caret-color: #3f3cbb
+	3 and 4: caret-brand
+scrollbar-width: none
+	3: [scrollbar-width:none]
+	4: scrollbar-none
+transition: none
+	3 and 4: transition-none
+transition: width 0.3s
+	3 and 4: duration-300 transition-[width]
+transition: opacity 0.3s ease, transform 0.3s ease
+	3 and 4: transition duration-300
+transition: opacity 0.3s ease, transform 0.5s ease
+	3 and 4: [transition:opacity_0.3s_ease,transform_0.5s_ease]
+transition: all 0.15s cubic-bezier(0.4, 0, 0.2, 1)
+	3 and 4: transition-all
+transition: all 200ms ease-out 50ms
+	3: ease-out duration-200 delay-[50ms] transition-all
+	3: (ease-out is cubic-bezier(0, 0, 0.2, 1) in Tailwind, which is not quite the same as in CSS)
+	4: ease-out delay-50 duration-200 transition-all
+	4: (ease-out is cubic-bezier(0, 0, 0.2, 1) in Tailwind, which is not quite the same as in CSS)
+transition-property: opacity; transition-duration: 75ms
+	3 and 4: transition-opacity duration-75
+transition-duration: 220ms
+	3: duration-[220ms]
+	4: duration-220
+transition-delay: 100ms
+	3 and 4: delay-100
+transform-origin: top left
+	3 and 4: origin-top-left
+animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite
+	3 and 4: animate-pulse
+perspective: 1000px
+	3: [perspective:1000px]
+	4: perspective-[1000px]
+backface-visibility: hidden
+	3: [backface-visibility:hidden]
+	4: backface-hidden
+object-position: top
+	3 and 4: object-top
+counter-reset: a
+	3 and 4: [counter-reset:a]
+content: "→"
+	3 and 4: content-['→']
+content: attr(data-x)
+	3 and 4: content-[attr(data-x)]
+quotes: none
+	3 and 4: [quotes:none]
+zoom: 1.5
+	3: [zoom:1.5]
+	4: zoom-[1.5]
+padding: 5px !important
+	3: !p-[5px]
+	4: p-1.25!
+display: flex !important; gap: 3px !important
+	3: !flex !gap-[3px]
+	4: flex! gap-0.75!
+.btn { padding: 8px 16px; background: #3f3cbb; color: white; border-radius: 8px; transition: background-color 0.2s; }
+.btn:hover { background: #2a2880; }
+.btn:focus-visible { outline: 2px solid #3f3cbb; outline-offset: 2px; }
+.btn:disabled { opacity: 0.5; cursor: not-allowed; }
+@media (min-width: 768px) { .btn { padding: 12px 24px; } }
+	3: .btn: py-2 px-4 bg-brand text-white rounded-lg duration-200 transition-colors hover:bg-[#2a2880] focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand focus-visible:outline-offset-2 disabled:opacity-50 disabled:cursor-not-allowed md:py-3 md:px-6
+	4: .btn: py-2 px-4 bg-brand text-white rounded-lg duration-200 transition-colors hover:bg-[#2a2880] focus-visible:outline-2 focus-visible:outline-brand focus-visible:outline-offset-2 disabled:opacity-50 disabled:cursor-not-allowed md:py-3 md:px-6
+.card { display: flex; flex-direction: column; box-shadow: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1); }
+.card:hover { box-shadow: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1); transform: translateY(-2px); }
+.card:hover .title { color: #3f3cbb; text-decoration: underline; }
+.card .title { font-size: 20px; line-height: 28px; font-weight: 600; }
+.card > img { width: 100%; height: auto; }
+.card::before { content: ""; position: absolute; inset: 0; }
+	3: .card: group flex flex-col shadow hover:shadow-lg hover:-translate-y-0.5 before:absolute before:inset-0
+	3: .card .title: text-xl font-semibold group-hover:text-brand group-hover:underline
+	3: .card > img: w-full h-auto
+	4: .card: group flex flex-col shadow-sm hover:shadow-lg hover:-translate-y-0.5 before:absolute before:inset-0
+	4: .card .title: text-xl font-semibold group-hover:text-brand group-hover:underline
+	4: .card > img: w-full h-auto
+.nav { display: none; }
+@media (max-width: 767px) { .nav { display: block; } }
+@media (min-width: 640px) and (max-width: 1023px) { .nav { display: flex; } }
+@media (max-width: 768px) { .nav a { color: red; } }
+@media (max-width: 600px) { .nav a:first-child { color: blue; } }
+@media (min-width: 900px) { .nav a { padding: 4px; } }
+	3: .nav: hidden max-md:block sm:max-lg:flex
+	3: .nav a: max-md:text-[red] max-[600px]:first:text-[blue] min-[900px]:p-1
+	3: (max-md: is for less than 768px, and not for 768px itself)
+	3: (max-[…]: is for less than the size, and not for the size itself)
+	4: .nav: hidden max-md:block sm:max-lg:flex
+	4: .nav a: max-md:text-[red] max-[37.5rem]:first:text-[blue] min-[56.25rem]:p-1
+	4: (max-md: is for less than 768px, and not for 768px itself)
+	4: (max-[…]: is for less than the size, and not for the size itself)
+body { background: #fff; color: #111827; }
+.dark body { background: #111827; }
+.dark .btn { background: #000; }
+[data-theme="dark"] .btn:hover { background: #333; }
+@media (prefers-color-scheme: dark) { .btn { color: #eee; } }
+	3: body: bg-white text-gray-900 dark:bg-gray-900
+	3: .btn: dark:bg-black dark:text-[#eee] dark:hover:bg-[#333]
+	3: (dark: is for @media (prefers-color-scheme: dark) in this project, and not for .dark)
+	3: (dark: is for @media (prefers-color-scheme: dark) in this project, and not for [data-theme="dark"])
+	4: body: bg-white text-gray-900 dark:bg-gray-900
+	4: .btn: dark:bg-black dark:text-[#eee] dark:hover:bg-[#333]
+	4: (dark: is for @media (prefers-color-scheme: dark) in this project, and not for .dark)
+	4: (dark: is for @media (prefers-color-scheme: dark) in this project, and not for [data-theme="dark"])
+	4: (gray-900 is #111827 in Tailwind 3 and #101828 in this project)
+.toggle:checked + .slider { background: #22c55e; }
+.toggle:checked ~ .label { color: #22c55e; }
+.menu[data-state="open"] { display: block; }
+.menu[aria-expanded="true"] .icon { transform: rotate(180deg); }
+[data-state="open"] > .chevron { rotate: 180deg; }
+	3: .toggle: peer
+	3: .toggle + .slider: peer-checked:bg-green-500
+	3: .toggle ~ .label: peer-checked:text-green-500
+	3: .menu: group data-[state=open]:block
+	3: .menu .icon: group-aria-expanded:rotate-180
+	3: [data-state="open"] > .chevron: rotate-180
+	3: (peer-checked: is also for the elements after the next one)
+	4: .toggle: peer
+	4: .toggle + .slider: peer-checked:bg-green-500
+	4: .toggle ~ .label: peer-checked:text-green-500
+	4: .menu: group data-[state=open]:block
+	4: .menu .icon: group-aria-expanded:rotate-180
+	4: [data-state="open"] > .chevron: rotate-180
+	4: (peer-checked: is also for the elements after the next one)
+	4: (green-500 is #22c55e in Tailwind 3 and #00c950 in this project)
+.list > * { margin: 4px; }
+.list > *:hover { color: red; }
+.list li:nth-child(odd) { background: #f3f4f6; }
+.list li:nth-child(3) { background: #f3f4f6; }
+.list li:not(:last-child) { border-bottom: 1px solid #e5e7eb; }
+.list li:not(.active) { opacity: 0.6; }
+.list:has(input:checked) { border-color: red; }
+	3: .list: *:m-1 hover:*:text-[red] has-[input:checked]:border-[red]
+	3: .list li: odd:bg-gray-100 [&:nth-child(3)]:bg-gray-100 [&:not(:last-child)]:border-b [&:not(:last-child)]:border-gray-200 [&:not(.active)]:opacity-60
+	4: .list: *:m-1 *:hover:text-[red] has-[input:checked]:border-[red]
+	4: .list li: odd:bg-gray-100 nth-3:bg-gray-100 not-last:border-b not-last:border-gray-200 [&:not(.active)]:opacity-60
+.input::placeholder { color: #9ca3af; }
+.input::-webkit-input-placeholder { color: #9ca3af; }
+::selection { background: #3f3cbb; color: #fff; }
+.scroll::-webkit-scrollbar { width: 8px; }
+	3: .input: placeholder:text-gray-400
+	3: *: selection:bg-brand selection:text-white
+	3: .scroll: [&::-webkit-scrollbar]:w-2
+	4: .input: placeholder:text-gray-400
+	4: *: selection:bg-brand selection:text-white
+	4: .scroll: [&::-webkit-scrollbar]:w-2
+	4: (gray-400 is #9ca3af in Tailwind 3 and #99a1af in this project)
+.card {
+  padding: 1rem;
+  &:hover { background: #f9fafb; }
+  .title { font-weight: 700; }
+  &.active { border: 2px solid #3f3cbb; }
+  @media (width >= 48rem) { padding: 2rem; }
+}
+	3 and 4: .card: p-4 hover:bg-gray-50 md:p-8
+	3 and 4: .card .title: font-bold
+	3 and 4: .card.active: border-2 border-brand
+@supports (display: grid) { .grid { display: grid; } }
+@container (min-width: 448px) { .card { display: flex; } }
+@container sidebar (min-width: 400px) { .card { display: grid; } }
+@media print { .no-print { display: none !important; } }
+@media (prefers-reduced-motion: reduce) { .anim { animation: none; } }
+@media (orientation: landscape) and (min-width: 1024px) { .x { display: none; } }
+@media (hover: hover) { .y:hover { color: red; } }
+@media not print { .z { color: red; } }
+	3: .grid: supports-[display:grid]:grid
+	3: .card: [@container(min-width:448px)]:flex [@container_sidebar_(min-width:400px)]:grid
+	3: .no-print: print:!hidden
+	3: .anim: motion-reduce:animate-none
+	3: .x: landscape:lg:hidden
+	3: .y: [@media(hover:hover)]:hover:text-[red]
+	3: .z: [@media_not_print]:text-[red]
+	4: .grid: supports-[display:grid]:grid
+	4: .card: @md:flex @min-[25rem]/sidebar:grid
+	4: .no-print: print:hidden!
+	4: .anim: motion-reduce:animate-none
+	4: .x: landscape:lg:hidden
+	4: .y: hover:text-[red]
+	4: .z: not-print:text-[red]
+:root { --brand: #3f3cbb; --radius: 4px; }
+@font-face { font-family: X; src: url(x.woff2); }
+@keyframes spin { to { transform: rotate(360deg); } }
+.a { --size: 4px; padding: var(--size); color: var(--brand); animation: spin 1s linear infinite; }
+.b { @apply px-4 py-2 font-bold; }
+.b:hover { @apply bg-red-500; }
+	3: .a: [--size:4px] p-[var(--size)] text-[var(--brand)] animate-spin
+	3: .b: px-4 py-2 font-bold hover:bg-red-500
+	3: (left out, because variables for the whole page belong into a stylesheet: :root { --brand })
+	3: (left out, because variables for the whole page belong into a stylesheet: :root { --radius })
+	3: (left out, because it belongs into a stylesheet: @font-face)
+	3: (left out, because it belongs into a stylesheet: @keyframes spin)
+	4: .a: [--size:4px] p-(--size) text-(--brand) animate-spin
+	4: .b: px-4 py-2 font-bold hover:bg-red-500
+	4: (left out, because variables for the whole page belong into a stylesheet: :root { --brand })
+	4: (left out, because variables for the whole page belong into a stylesheet: :root { --radius })
+	4: (left out, because it belongs into a stylesheet: @font-face)
+	4: (left out, because it belongs into a stylesheet: @keyframes spin)
+h1, h2 { font-weight: 700; }
+a:hover, a:focus { text-decoration: underline; }
+.a:hover .b:focus .c { color: red; }
+.a:hover ~ .d .e { color: red; }
+	3 and 4: h1: font-bold
+	3 and 4: h2: font-bold
+	3 and 4: a: hover:underline focus:underline
+	3 and 4: .a .b .c: [.a:hover_.b:focus_&]:text-[red]
+	3 and 4: .a ~ .d .e: [.a:hover~.d_&]:text-[red]
+padding: 4px; &:hover { color: red }
+	3 and 4: p-1 hover:text-[red]
+display: flex; @media (min-width: 640px) { display: none }
+	3 and 4: flex sm:hidden
+hover:bg-brand
+	3 and 4: no CSS
+md:
+	3 and 4: no CSS
+@layer components { .badge { display: inline-flex; border-radius: 9999px; } }
+@import "x.css";
+.q:focus-within:not(:hover) { color: red; }
+.r:is(:hover, :focus) { color: red; }
+.s:where(.dark, .dark *) { color: red; }
+	3: .badge: inline-flex rounded-full
+	3: .q: focus-within:[&:not(:hover)]:text-[red]
+	3: .r: hover:text-[red] focus:text-[red]
+	3: .s: [&:where(.dark,.dark_*)]:text-[red]
+	3: (left out, because it belongs into a stylesheet: @import "x.css")
+	4: .badge: inline-flex rounded-full
+	4: .q: focus-within:not-[&:hover]:text-[red]
+	4: .r: hover:text-[red] focus:text-[red]
+	4: .s: [&:where(.dark,.dark_*)]:text-[red]
+	4: (left out, because it belongs into a stylesheet: @import "x.css")
+.list > * + * { margin-top: 1rem; }
+	3 and 4: .list: space-y-4
+.list > :not(:last-child) { margin-bottom: 0.5rem; }
+	3 and 4: .list: space-y-2
+.list > * + * { border-top: 1px solid #e5e7eb; }
+	3 and 4: .list: divide-y divide-gray-200
+ul.menu li + li { margin-left: 8px }
+	3 and 4: ul.menu: space-x-2
+.stack > :not([hidden]) ~ :not([hidden]) { margin-top: 12px }
+	3 and 4: .stack: space-y-3
+.row > *:not(:first-child) { margin-left: 1.5rem }
+	3 and 4: .row: space-x-6
+.grid { font-variant-numeric: tabular-nums slashed-zero; contain: strict; }
+	3 and 4: .grid: [font-variant-numeric:tabular-nums_slashed-zero] contain-strict
+.x { contain: content; touch-action: manipulation; will-change: transform; }
+	3 and 4: .x: contain-content touch-manipulation will-change-transform
+.x { overflow-wrap: anywhere; mix-blend-mode: multiply; mask-image: url(a.svg); aspect-ratio: 16 / 9; }
+	3: .x: [overflow-wrap:anywhere] mix-blend-multiply [mask-image:url(a.svg)] aspect-video
+	4: .x: wrap-anywhere mix-blend-multiply mask-[url(a.svg)] aspect-video
+.x { outline: 2px dashed currentColor; outline-offset: -2px; accent-color: #3f3cbb; resize: vertical; user-select: none; pointer-events: none }
+	3 and 4: .x: outline-2 outline-dashed outline-current -outline-offset-2 accent-brand resize-y select-none pointer-events-none
+.sr { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border-width: 0; }
+	3 and 4: .sr: sr-only
+.clamp { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+	3 and 4: .clamp: line-clamp-3
+.t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+	3 and 4: .t: truncate
+.c { width: 100%; margin-left: auto; margin-right: auto; max-width: 1280px; padding: 0 1rem }
+	3 and 4: .c: w-full mx-auto max-w-7xl px-4 py-0
+.i { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
+	3 and 4: .i: antialiased
+.list > * + * { border-top: 1px dashed #123456; padding-top: 4px }
+	3 and 4: .list > * + *: border-t border-dashed border-[#123456] pt-1
+.list > * + * { border-top: 1px dashed #123456; }
+	3 and 4: .list: divide-y divide-dashed divide-[#123456]
+.row { > * + * { margin-left: 13px } }
+	3: .row: space-x-[13px]
+	4: .row: space-x-3.25
+@media (min-width: 768px) { .list > * + * { margin-top: 2rem; } }
+	3 and 4: .list: md:space-y-8
+.list > * + * { margin-top: -0.5rem; }
+	3 and 4: .list: -space-y-2
+.quote { border-left: 4px solid #f59e0b; padding-left: 1rem }
+	3: .quote: border-l-4 border-amber-500 pl-4
+	4: .quote: border-l-4 border-amber-500 pl-4
+	4: (amber-500 is #f59e0b in Tailwind 3 and #fe9a00 in this project)
+.tab { border-bottom: 2px solid transparent } .tab:hover { border-bottom-color: #3f3cbb }
+	3 and 4: .tab: border-b-2 border-transparent hover:border-brand
+.a { border-top: 1px solid red; border-bottom: 1px dashed red }
+	3 and 4: .a: border-y border-[red] [border-bottom:1px_dashed_red]
+.a { border-top: 1px solid red } .a:hover { border-bottom: 1px solid blue }
+	3 and 4: .a: border-t border-t-[red] hover:border-b hover:border-b-[blue]
+.a { border: 1px solid #eee; border-left: 4px solid blue }
+	3 and 4: .a: border border-[#eee] border-l-4 border-l-[blue]
+.a { border-left: 4px dashed red }
+	3 and 4: .a: border-l-4 border-[red] border-dashed
+.a { border-bottom-color: red }
+	3 and 4: .a: border-b-[red]
+.a { padding: 1rem; padding-left: 2rem }
+	3 and 4: .a: p-4 pl-8
+.a { padding: 1rem 2rem; padding-left: 0 }
+	3 and 4: .a: py-4 pr-8 pl-0
+.a { padding: 1rem; padding-left: 2rem; padding-right: 2rem }
+	3 and 4: .a: py-4 px-8
+.a { margin: 0; margin-top: 1rem }
+	3 and 4: .a: m-0 mt-4
+.a { border-radius: 8px; border-top-left-radius: 0 }
+	3 and 4: .a: rounded-lg rounded-tl-none
+.a { inset: 0; top: 4rem }
+	3 and 4: .a: inset-0 top-16
+.a { gap: 1rem; row-gap: 2rem }
+	3 and 4: .a: gap-x-4 gap-y-8
+.a { overflow: hidden; overflow-y: auto }
+	3 and 4: .a: overflow-x-hidden overflow-y-auto
+.a { border: 1px solid #ddd; border-bottom: 0 }
+	3 and 4: .a: border border-[#ddd] border-b-0
+.a { border-width: 1px; border-style: dashed; border-color: red; border-top-color: blue }
+	3 and 4: .a: border border-dashed border-[red] border-t-[blue]
+.a { padding: 4px; padding: 8px }
+	3 and 4: .a: p-2
+.a { display: flex; display: grid }
+	3 and 4: .a: grid
+.a { background: red; background-color: blue }
+	3 and 4: .a: bg-[blue]
+.a { background: url(a.png) no-repeat; background-color: blue }
+	3 and 4: .a: bg-no-repeat bg-[url(a.png)] bg-[blue]
+.a { border: 1px solid #eee; border-color: red }
+	3 and 4: .a: border border-[red]
+.a { font-size: 14px; line-height: 20px; line-height: 24px }
+	3 and 4: .a: text-sm/6
+.a { border: 2px solid red; border-radius: 4px; border-top-left-radius: 0; border-top-right-radius: 0 }
+	3: .a: border-2 border-[red] rounded-b rounded-t-none
+	4: .a: border-2 border-[red] rounded-b-sm rounded-t-none
+ul > li:not(:last-child) { margin-bottom: 8px }
+	3 and 4: ul: space-y-2
+.nav ul li:not(:last-child) { border-bottom: 1px solid #eee }
+	3 and 4: .nav ul: divide-y divide-[#eee]
+.a > :hover ~ b { color: red }
+	3 and 4: .a > * ~ b: [.a>:hover~&]:text-[red]
+.a { top: 0; right: 0; bottom: 0; left: 0; }
+	3 and 4: .a: inset-0
+.a { width: 100%; height: 100%; height: 50px }
+	3: .a: w-full h-[50px]
+	4: .a: w-full h-12.5
+.a { border-bottom: 1px solid #eee; border-top: none }
+	3 and 4: .a: border-b border-[#eee] border-t-0
+.a { border: none; border-bottom: 1px solid #eee }
+	3 and 4: .a: border-0 border-b border-[#eee]
+.a { border: 0 solid #e5e7eb; border-top-width: 1px }
+	3 and 4: .a: border-0 border-gray-200 border-t
+.a { border: 1px solid red }
+	3 and 4: .a: border border-[red]
+.a { border-style: solid }
+	3 and 4: .a: border-solid
+.a { border: solid }
+	3 and 4: .a: border-solid
+.a { border: none }
+	3 and 4: .a: border-none
+.a { border-width: 1px; border-style: solid; border-color: red }
+	3 and 4: .a: border border-[red]
+.a { border-left: 2px dashed red; border-right: 2px solid red }
+	3 and 4: .a: border-x-2 border-[red] [border-left:2px_dashed_red]

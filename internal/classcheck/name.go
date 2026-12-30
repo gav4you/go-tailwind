@@ -21,6 +21,9 @@ func (c *Checker) judgeName(name string, likely bool) Finding {
 		}
 		return Finding{Likely: likely}
 	}
+	if prefixed && sign == "" && c.known(bare) { // tw-btn: the project's own classes have none
+		return Finding{Likely: true, Suggestions: []string{bare}}
+	}
 	return c.judgeBare(sign, bare, likely || prefixed)
 }
 

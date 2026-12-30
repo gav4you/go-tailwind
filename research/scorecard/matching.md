@@ -117,20 +117,20 @@ How much of what Tailwind has go4wind has too. [How the scores are made](README.
 | Shorten class names | 100% | 1,909 of 1,909 Tailwind's tests for it |  |  |
 | Upgrade from version 3 to 4 | 0% | 0 of 347 Tailwind's tests for it | The whole tool. In work, on top of the one that shortens | large |
 | Sort class names | 100% | 6 of 6 abilities |  |  |
-| Editors | 6.2% | 0.5 of 8 abilities of its language server | `go4wind check` finds problems, but not while somebody types | large |
+| Editors | 6.2% | 0.5 of 8 abilities of its language server | `go4wind check` finds problems, but not while somebody types. `go4wind lsp` has the rest, but for the highlighting, which is a part of Tailwind's extension for Visual Studio Code and not of its server. 87.5% with [#273](https://github.com/gav4you/go-tailwind/pull/273), not merged yet | medium |
 | In the browser | 0% | 0 of 2 scripts that build in the page | It runs in a browser already, with 3 MB to load. Tailwind has 270 KB for version 4 | medium |
-| For other programs | 28.5% | 4 of 14 functions of the design system | CSS of one class, its parts, and values of the theme | small |
+| For other programs | 28.5% | 4 of 14 functions of the design system | CSS of one class, its parts, and values of the theme. `tailwind4.Editor` has the CSS and the values. 42.8% with [#273](https://github.com/gav4you/go-tailwind/pull/273), not merged yet | small |
 
 - **Shorten class names** is at 100% when: all of its tests pass. Measured on 2026-12-29. How: Count of `canonicalize-candidates.test.ts` and `canonicalize.test.ts`.
 - **Upgrade from version 3 to 4** is at 100% when: all of its tests pass, and every project that its tool can move moves here too. Measured on 2026-12-28. How: Count of the tests in `@tailwindcss-upgrade`.
 - **Sort class names** is at 100% when: order of the class names; in HTML and templ; in Go and JavaScript; in functions; in `@apply`; spaces and duplicates removed. Measured on 2026-12-29. How: The list below, against its code.
   - There: the order of the class names, in HTML and templ, in Go and JavaScript, in functions such as `cn()`, in `@apply`, without spaces and duplicates
-- **Editors** is at 100% when: suggestions; the CSS of a class; colors; problems; repairs; links to files; sorting; the CSS above a list. Measured on 2026-12-28. How: The list below, against its code.
+- **Editors** is at 100% when: suggestions; the CSS of a class; colors; problems; repairs; links to files; sorting; the CSS above a list. Measured on 2026-12-30. How: The list below, against its code.
   - In part: problems while typing
   - Missing: suggestions, the CSS of a class under the mouse, colors next to class names, repairs for problems, links to files, sorting, highlighting of `@theme` and the like
 - **In the browser** is at 100% when: a page can load go4wind in place of either script. Measured on 2026-12-28. How: The list below, against its code.
   - Missing: the script for version 4, the script for version 3
-- **For other programs** is at 100% when: each has its counterpart in Go. Measured on 2026-12-29. How: Count of the functions in `design-system.ts`.
+- **For other programs** is at 100% when: each has its counterpart in Go. Measured on 2026-12-30. How: Count of the functions in `design-system.ts`.
   - There: `getClassList`, `getVariants`, `getClassOrder`, `canonicalizeCandidates`
   - Missing: `parseCandidate`, `parseVariant`, `compileAstNodes`, `printCandidate`, `printVariant`, `getVariantOrder`, `resolveThemeValue`, `trackUsedVariables`, `candidatesToCss`, `candidatesToAst`
 

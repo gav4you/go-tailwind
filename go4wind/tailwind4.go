@@ -127,6 +127,11 @@ func (b *Builder) compile() error {
 			b.loaded = append(b.loaded, sheet.Path)
 		}
 		err = b.input.readStylesheet(&sheet, id, base)
+		if b.unsaved != nil && !sheet.IsBuiltIn() {
+			if text, ok := b.unsaved(sheet.Path); ok {
+				sheet.Content, err = text, nil
+			}
+		}
 		if b.sheet != nil && b.sheet.tree != nil {
 			sheet.Content = strings.TrimPrefix(sheet.Content, "\ufeff") // PostCSS counts from after it
 		}
@@ -454,7 +459,7 @@ func (b *Builder) stylesheet() (compile func(tailwind4.Options) (*tailwind4.Comp
 	css := `@import "tailwindcss";`
 	options.Base, options.From = b.o.inputDir(), "stdin.css"
 	if b.o.hasInput() {
-		if css, err = b.o.readInput(b.input.read); err != nil {
+		if css, err = b.o.readInput(b.readSheet); err != nil {
 			return nil, options, err
 		}
 		b.css, options.From = css, b.o.inputName()

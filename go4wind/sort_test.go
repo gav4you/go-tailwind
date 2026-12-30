@@ -315,10 +315,14 @@ func TestSort(t *testing.T) {
 // TestSortLinked has files that are found under two names.
 func TestSortLinked(t *testing.T) {
 	dir := folderWith(t, map[string]string{"real/app.css": loads[3] + " .a { @apply p-4 flex }", "real/tailwind.config.js": "module.exports = { content: ['./*.{css,html}'] }", "real/a.html": `<p class="p-4 flex">`})
-	if err := os.Symlink(filepath.Join(dir, "real"), filepath.Join(dir, "link")); err != nil {
+	link := filepath.Join(dir, "link")
+	if err := os.Symlink(filepath.Join(dir, "real"), link); err != nil {
 		t.Skip(err)
 	}
-	t.Chdir(filepath.Join(dir, "link"))
+	if _, err := os.Stat(link); err != nil { // Wine makes links that it can't follow
+		t.Skip(err)
+	}
+	t.Chdir(link)
 	for _, files := range [][]string{nil, {"app.css", "a.html", "app.css", filepath.Join(dir, "real", "a.html")}} {
 		res, err := Sort(Options{Input: "app.css"}, SortOptions{Files: files})
 		if err != nil || len(res.Changes) != 2 || len(res.Files) != 2 {
