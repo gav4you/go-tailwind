@@ -1,6 +1,6 @@
 # Real Node projects, built with Tailwind and with go4wind
 
-Measured on 30 December 2026 for Q133, with the branch `node-with-264`, on Linux with 4 processors and 13 GB of memory. The owner agreed to install and build these eight projects on that day.
+Measured on 30 December 2026 for Q133, with the branch `node-package`, on Linux with 4 processors and 13 GB of memory. The owner agreed to install and build these eight projects on that day.
 
 **All eight get the same CSS from go4wind's packages as from Tailwind's:** 18 apps and websites with 202 CSS files, 12.6 MB together. Their builds take about as long as before, because Tailwind is a small part of them. Tailwind's own part takes about half the time in a first build and a fifth less after an edit, in the middle of 12 stylesheets.
 
@@ -90,7 +90,7 @@ The small apps had found none of these. All are corrected, or written down where
 
 ## Tailwind's own test builds
 
-The repository of Tailwind has 207 tests that build small projects with its command and its plugins, besides two that it skips. With go4wind's packages from npm all 207 pass. The last one looks for a line that a plugin writes with `console.log()`, which go4wind shows since that day. With Tailwind's own packages one of them fails here, because its plugin for Vite gives a warning about source maps. The script for this is `reference/tailwind4/whole-builds.mjs` in #256 and in the branch `node-with-264`.
+The repository of Tailwind has 207 tests that build small projects with its command and its plugins, besides two that it skips. With go4wind's packages from npm all 207 pass. The last one looks for a line that a plugin writes with `console.log()`, which go4wind shows since that day. With Tailwind's own packages one of them fails here, because its plugin for Vite gives a warning about source maps. The script for this is [`reference/tailwind4/whole-builds.mjs`](../../reference/tailwind4/whole-builds.mjs).
 
 ## Not measured
 
