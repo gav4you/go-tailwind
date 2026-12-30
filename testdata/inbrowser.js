@@ -237,6 +237,42 @@ function lookAtThemes(html) {
   return ''
 }
 
+/**
+ * Says of whole pages where the base styles for a part of the page only do something else than
+ * those that the browser itself keeps there. A group has the stylesheet with these, and then the
+ * pages. That has `--is-in` for all that is in the part, and [data-first] stands for the page.
+ */
+function lookAtParts([other, ...pages]) {
+  const frame = newPage(), { document: page2 } = frame.contentWindow
+  page2.head.append(Object.assign(page2.createElement('style'), { textContent: other }))
+  const styleOf = (e, pseudo) => e.ownerDocument.defaultView.getComputedStyle(e, pseudo)
+  const isIn = (e) => !!e && styleOf(e).getPropertyValue('--is-in') !== ''
+  // What goes by the size of others comes last, because the cause is somewhere else then
+  const bySize = (name) => /size$|^(width|height|top|left|bottom|right)$|^inset|origin$/.test(name)
+  const some = [...properties.filter((name) => !bySize(name)), ...properties.filter(bySize)]
+  return ['', ...pages.map((html) => {
+    const { body } = new DOMParser().parseFromString(html, 'application/xhtml+xml') // which moves nothing
+    const [all, all2] = [page, page2].map((one) => {
+      one.body.replaceChildren(...[...body.childNodes].map((node) => one.importNode(node, true)))
+      return [one.documentElement, one.body, ...one.body.querySelectorAll('*')]
+    })
+    for (const e of all2) e.toggleAttribute('data-first', isIn(e) && !isIn(e.parentElement))
+    let answer = '', at = some.length
+    const compare = (i, pseudo, names) => {
+      const [style, style2] = [all[i], all2[i]].map((one) => styleOf(one, pseudo || null))
+      const n = names.findIndex((name) => style.getPropertyValue(name) !== style2.getPropertyValue(name)), name = names[n]
+      if (n >= 0 && n < at) [at, answer] = [n, `the ${i}. element, <${all[i].localName} class="${all[i].className}">${pseudo}: ${name} is ${style.getPropertyValue(name)}, and ${style2.getPropertyValue(name)} there`]
+    }
+    for (const [i, e] of all.entries()) {
+      compare(i, '', some)
+      for (const pseudo of ['::before', '::after', '::backdrop']) compare(i, pseudo, ['box-sizing', 'margin-top', 'padding-top', 'border-top-style'])
+      if (e.placeholder) compare(i, '::placeholder', some)
+      if (e.type === 'file') compare(i, '::file-selector-button', some)
+    }
+    return answer
+  })]
+}
+
 /** Says what a color looks like on black, and how much one can see through it: 63,60,187,255. */
 function lookAtColor(color) {
   const context = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d', { willReadFrequently: true })
@@ -381,6 +417,7 @@ function answer() {
   if (look === 'sticky') return groups.map((group) => group.map(lookAtSticky))
   if (look === 'themes') return groups.map((group) => group.map(lookAtThemes))
   if (look === 'colors') return groups.map((group) => group.map(lookAtColor))
+  if (look === 'parts') return groups.map(lookAtParts)
   const answers = []
   for (let i = 0; i < groups.length; i += 50) answers.push(...lookAt(groups.slice(i, i + 50)))
   return answers

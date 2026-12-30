@@ -50,6 +50,7 @@ A stylesheet for Tailwind 4 has its config in it:
 - From version 1.2 on, `@import "go4wind/extra.css";` below Tailwind's import switches on [more classes](extra-classes.md), for CSS that Tailwind has no class for: `rounded-inherit`, `pb-safe` for the bar of a phone, `spin-button-none` for a number field without arrows.
 - From version 1.2 on, `@import "go4wind/theme.css";` lets [the theme](themes.md) do more than Tailwind's, such as leave out classes that nobody should use.
 - From version 1.2 on, `@import "go4wind/fixes.css";` [corrects 43 mistakes of Tailwind](fixes.md) that people have reported and that its newest release still has.
+- From version 1.2 on, `@scope (.app) { @import "go4wind/preflight.css"; }` keeps Tailwind's base styles to [a part of the page](#base-styles-for-a-part-of-the-page).
 - For production, `-minify` makes the file small. It also rewrites nesting and other new CSS for all browsers that Tailwind supports, with vendor prefixes. `-optimize` only does the rewriting, for a stylesheet that is [in git](go.md#publish-the-stylesheet-or-not). Both match the same options of Tailwind's own command.
 
 ## Config for Tailwind 3
@@ -162,7 +163,32 @@ Let a plugin for icons draw only those that your pages have. `addDynamicIconSele
 
 ### Base styles for a part of the page
 
-Tailwind's base styles are for the whole page. Next to other styles, or in a page that isn't yours, they should often stay in one part of it. From version 1.2 on, `go4wind` builds with [tailwindcss-scoped-preflight](https://github.com/Roman86/tailwindcss-scoped-preflight), a plugin for that, with Tailwind 3 and 4. With Tailwind 3 a plugin in the config can do it as well. The file with the base styles is a part of go4wind, so nothing has to be installed:
+Tailwind's base styles are for the whole page. Next to other styles, or in a page that isn't yours, they should often stay in one part of it. From version 1.2 on, a stylesheet for Tailwind 4 can say which part that is:
+
+```css
+@import "tailwindcss";
+@scope (.app) {
+  @import "go4wind/preflight.css";
+}
+```
+
+An element with the class `app` and all that is in it gets the base styles. The rest of the page stays as it was, because `@import "tailwindcss"` leaves them out then. Tailwind's classes work everywhere, inside and outside.
+
+| The base styles are for | What to write |
+|---|---|
+| One part of the page, or several | `@scope (.app)`, `@scope (.app, #menu)` |
+| That, but not for a text from an editor in it | `@scope (.app) to (.text)` |
+| All of the page but one part | `@scope to (.old)` |
+| The same, and for something new in the old part | `@scope (:root, .app) to (.old)` |
+
+- **All browsers that Tailwind is for** understand it. `go4wind` writes plain selectors, such as `h1:where(.app, .app *)`, which are no stronger than Tailwind's own. So a class still wins against them.
+- **The font and the line height** of the page are on the element with the class `app` now. What is in it gets them from there, also the text in `.text`.
+- **What a script puts at the end of the `<body>`,** such as a dialog or a menu, isn't in that part. Give it the class too.
+- **With [the corrections of Tailwind's mistakes](fixes.md)** that part gets the corrected base styles.
+- **`@tailwindcss/forms`** has base styles of its own. With `@plugin "@tailwindcss/forms" { strategy: "class"; }` only fields with a class such as `form-input` get them.
+- **Other tools:** npm's Tailwind stops at the import, and so does its plugin for Prettier. Tailwind's extension for Visual Studio Code goes on offering all classes.
+
+`go4wind` also builds with [tailwindcss-scoped-preflight](https://github.com/Roman86/tailwindcss-scoped-preflight), a plugin for this, with Tailwind 3 and 4. And with Tailwind 3, a plugin in the config can do it. The file with the base styles is a part of go4wind, so nothing has to be installed:
 
 ```js
 const fs = require('fs')
@@ -258,7 +284,7 @@ Tailwind 4's classes are all in a layer, and every rule in no layer wins against
 Then Tailwind's classes win, except against `!important`. `properties` has to be the first layer, or shadows, rings and gradients are lost in older browsers.
 
 - **If you can't change the page,** as in a theme or an extension for a browser, write `@import "tailwindcss" important;` in place of `@import "tailwindcss";`. Then the classes win against all other rules, and against `style="display: none"` on an element with `flex` too. So a script that hides an element in this way needs `!important`, such as `x-show.important` in Alpine.
-- **Tailwind's base styles** change what the other stylesheet leaves to the browser. Next to Bootstrap and Pico, lists lose their points. These lines in place of `@import "tailwindcss";` leave the base styles out, and [a plugin](#base-styles-for-a-part-of-the-page) keeps them to a part of the page:
+- **Tailwind's base styles** change what the other stylesheet leaves to the browser. Next to Bootstrap and Pico, lists lose their points. They can be [for a part of the page only](#base-styles-for-a-part-of-the-page). These lines in place of `@import "tailwindcss";` leave them out:
 
   ```css
   @layer theme, base, components, utilities;

@@ -379,6 +379,9 @@ func (r *Root) clone() *Root {
 type switches struct {
 	shadowRoot bool // "go4wind/shadow-root": it goes into a shadow root, see forShadowRoot
 	theme      bool // "go4wind/theme": a theme can do more, see readTheme
+
+	scopedBase bool           // "go4wind/preflight" in a `@scope`, see fixes.scopedImport
+	bases      []*foundImport // of Tailwind's base styles for the whole page
 }
 
 // turn turns on what an import is for. It returns false if it is for none of them.
@@ -388,6 +391,8 @@ func (s *switches) turn(id string) bool {
 		s.shadowRoot = true
 	case "go4wind/theme":
 		s.theme = true
+	case scopedBase:
+		throw("`%s` has to be in a `@scope` that says for which part of the page it is, as in `@scope (.app) { @import \"go4wind/preflight.css\"; }`", id)
 	default:
 		return false
 	}
@@ -423,7 +428,7 @@ var otherPackages = map[string]string{
 
 // ownStylesheets lists what can be imported from go4wind itself.
 func ownStylesheets() string {
-	names := []string{"`" + corrections + ".css`", "`go4wind/shadow-root.css`", "`go4wind/theme.css`"}
+	names := []string{"`" + corrections + ".css`", "`" + scopedBase + ".css`", "`go4wind/shadow-root.css`", "`go4wind/theme.css`"}
 	for name := range otherPackages {
 		if strings.HasPrefix(name, "go4wind/") && strings.HasSuffix(name, ".css") {
 			names = append(names, "`"+name+"`")
