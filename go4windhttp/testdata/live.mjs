@@ -193,6 +193,8 @@ const tests = {
     assert.match(tap({}, small), /because its text has 14 pixels and not 16:\n\n<input class="border text-sm">\n\nWith "text-base md:text-sm" in place of "text-sm"/)
     assert.match(tap({}, field(13.3333, 'border')), /has 13\.3 pixels .*\n\n<input class="border">\n\nWith "text-base" it stays/)
     assert.equal(tap({}, field(16, 'border')), '')
+    assert.equal(tap({}, field(15.9, 'border')), '')
+    assert.equal(tap({}, { ...small, type: 'datetime-local' }), '')
     assert.equal(tap(undefined, small), '')
     assert.equal(tap({ line: 'width=device-width, initial-scale=1, maximum-scale=1.0' }, small), '')
     assert.notEqual(tap({ line: 'width=device-width, initial-scale=1, maximum-scale=1.5' }, small), '')

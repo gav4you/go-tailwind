@@ -297,14 +297,15 @@
     tell();
   }
 
-  // An iPhone makes the whole page larger when someone taps a field with smaller text than 16 pixels,
-  // and leaves it so. Other phones don't, and neither does a browser that acts as a phone.
+  // An iPhone makes the whole page larger when someone taps a field to write in with smaller text than
+  // 16 pixels, and leaves it so. For 15.9 it doesn't, nor for a list or a date. Other phones don't at
+  // all, and neither does a browser that acts as a phone.
   let field; // the last of these that someone tapped
   const sizeOf = (e) => parseFloat(getComputedStyle(e).fontSize);
   function isZoomedTo(e) {
-    if (/^(button|checkbox|color|file|image|radio|range|reset|submit)$/.test(e.type)) return false;
+    if (/^(button|checkbox|color|date.*|file|image|month|radio|range|reset|submit|time|week)$/.test(e.type)) return false;
     const { content = '' } = document.querySelector('meta[name="viewport" i]') ?? {};
-    return sizeOf(e) < 16 && !/user-scalable\s*=\s*(no|0)|maximum-scale\s*=\s*(0|1(\.0*)?\s*(,|;|$))/i.test(content) &&
+    return sizeOf(e) < 15.5 && !/user-scalable\s*=\s*(no|0)|maximum-scale\s*=\s*(0|1(\.0*)?\s*(,|;|$))/i.test(content) &&
       (CSS.supports('-webkit-touch-callout', 'none') || ![...document.styleSheets].some((s) => isLargerThere(e, s)));
   }
   // The CSS can have a size only for iPhones, for the field or for what is around it, as that of daisyUI
@@ -325,8 +326,7 @@
   }
   document.addEventListener('focusin', ({ target }) => {
     if (window !== top || !(document.scrollingElement?.clientWidth < 640) || !matchMedia('(pointer: coarse)').matches) return;
-    // Chrome can give the focus to an option.
-    const e = target.isContentEditable ? target : target.closest('input, textarea, select');
+    const e = target.isContentEditable ? target : target.closest('input, textarea');
     if (!e || !isZoomedTo(e)) return;
     field = e;
     tell();

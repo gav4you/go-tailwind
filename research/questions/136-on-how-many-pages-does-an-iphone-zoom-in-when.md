@@ -11,7 +11,7 @@ distinct: Q112 is about fields without a border, and Q126 about pages that are t
 closed: 2026-12-30
 because: answered
 decision: build
-outcome: On 1,663 of 3,186 pages with a field, in 225 of 492 public projects. The live preview says so when somebody taps such a field, with the class to write, such as text-base md:text-sm in place of text-sm (#296). go4wind check does not, because it would be its most frequent message by far.
+outcome: On 1,430 of 3,007 pages with a field to write in, in 194 of 482 public projects. The live preview says so when somebody taps such a field, with the class to write, such as text-base md:text-sm in place of text-sm (#296). go4wind check does not, because it would be its most frequent message by far.
 reopen: An iPhone zooms in at a field about which the page says nothing, or doesn't at one that the page names.
 ---
 
@@ -19,9 +19,9 @@ reopen: An iPhone zooms in at a field about which the page says nothing, or does
 
 [Fields at which an iPhone zooms in](../data/iphonezoom-2026-12-30.md) (S441):
 
-- **225 of 492 projects with a field have such a one,** 7,497 fields in all. In 99 projects it is each field. The usual size is 14 pixels.
-- **59 projects keep fields at 16 pixels,** mostly with a component of templUI or shadcn/ui, and 28 of these have others that are smaller.
-- **Not tried on an iPhone yet,** because no Mac was free. What it does is from the source of WebKit.
+- **194 of 482 projects with a field to write in have such a one,** 5,444 fields in all. In 95 projects it is each field. The usual size is 14 pixels.
+- **59 projects keep fields at 16 pixels,** mostly with a component of templUI or shadcn/ui, and 20 of these have others that are smaller.
+- **In the simulators of two iPhones with iOS 26.2** the page gets larger by as much as the text lacks, at each kind of field to write in, and stays so. At a list, a date and a time it doesn't.
 
 ## Reported
 
@@ -34,4 +34,4 @@ reopen: An iPhone zooms in at a field about which the page says nothing, or does
 
 **Build it,** in the live preview. Whoever develops on a computer can't see it, not even in Chrome while it acts as a phone, and whoever sees it on an iPhone doesn't know why. The page can say so at the very moment, because it knows the size that the text has in the end, whatever it comes from.
 
-Not in `go4wind check`: a message for more than a quarter of all projects would be turned off, and with it the others. For the projects that keep other fields at 16 pixels it may be worth it. That is a question of its own.
+Not in `go4wind check`: a message for a quarter of all projects would be turned off, and with it the others. For the projects that keep other fields at 16 pixels it may be worth it. That is a question of its own.

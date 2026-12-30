@@ -107,8 +107,9 @@ func testHint(t *testing.T, b *driver, css string) {
 		"/login": `<body><p>Some text</p>` +
 			`<input name="email" class="border text-sm"><textarea name="note" class="border text-base md:text-sm"></textarea>` +
 			`<input name="code" class="for-iphones"><input name="again" class="border text-sm"></body>`,
-		"/plain": `<body><select name="kind" class="small"><option>One</option></select><p>Some text</p>` +
-			`<div contenteditable name="text" class="small">Some text</div></body>`,
+		"/plain": `<body><input name="kind" type="search" class="small"><p>Some text</p>` +
+			`<div contenteditable name="text" class="small">Some text</div>` +
+			`<input name="day" type="date" class="small"><select name="list" class="small"><option>One</option></select></body>`,
 	}
 	mux := http.NewServeMux()
 	mux.Handle("/styles/", styles)
@@ -296,7 +297,10 @@ func testHint(t *testing.T, b *driver, css string) {
 	says("its text is larger now", "", "")
 	open("/phone/plain")
 	tap("kind")
-	says("a field without a class for its size", `<select name="kind" class="small">`+"\n\n"+`With "text-base" it stays as it is.`, "status")
+	says("a field without a class for its size", `<input name="kind" class="small">`+"\n\n"+`With "text-base" it stays as it is.`, "status")
+	open("/phone/plain?again")
+	tapFor("a date", "day")
+	tapFor("a list", "list")
 	tap("text")
 	says("a text that can be changed", `<div name="text" class="small">`, "status")
 	open("/fixed/plain")
