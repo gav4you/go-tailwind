@@ -1,6 +1,8 @@
 package go4wind
 
 import (
+	"cmp"
+	"encoding/json"
 	"fmt"
 	"os"
 	"slices"
@@ -68,12 +70,14 @@ leading-[-1px] line-height can't be less than 0
 p-[-4px] padding can't be less than 0
 `
 	refusedIn3 = `
+transition-[--x_1s] transition-property only takes the names of properties
 mx-[23.25] 23.25 has no unit; did you mean "mx-[23.25px]"?
 font-[var(--fonts)] Tailwind takes it for a weight, and the variable holds the names of fonts; did you mean "font-[family-name:var(--fonts)]"?
 text-[var(--font-size)] Tailwind takes it for a color, and the variable holds a size; did you mean "text-[length:var(--font-size)]"?
 bg-[url(/a.png),#fff] background-image takes no color; did you mean "[background:url(/a.png),#fff]"?
 `
 	refusedIn4 = `
+transition-[--x_1s] transition-property only takes the names of properties; did you mean "[transition:--x_1s]"?
 mx-[23.25] 23.25 has no unit; did you mean "mx-[23.25px]" or "mx-23.25"?
 w-[20]! 20 has no unit; did you mean "w-[20px]!" or "w-20!"?
 rotate-[0] 0 has no unit; did you mean "rotate-[0deg]"?
@@ -83,17 +87,18 @@ font-(--fonts) Tailwind takes it for a weight, and the variable holds the names 
 text-(--font-size) Tailwind takes it for a color, and the variable holds a size; did you mean "text-(length:--font-size)"?
 bg-[url(/a.png),#fff] background-color takes no image; did you mean "[background:url(/a.png),#fff]"?
 bg-black/150 an opacity can't be more than 100
+bg-[#123456]/150 an opacity can't be more than 100
 hover:text-black/[50] an opacity in brackets is a part of 1; did you mean "hover:text-black/50"?
 col-span-0 a span can't be 0
 row-start-0 the lines of a grid are counted from 1
 `
-	// Browsers take these.
+	// Browsers take these, but for rotate-[0_0_1_45deg] with Tailwind 3.
 	taken = `w-[20px] w-[0] m-[0] w-[calc(100%-20px)] w-[calc(100vh-var(--x))] h-[calc(var(--x,0)+3.5rem)] w-[calc(100%/3-2*4px)] w-[calc((100%-(2-1)*2rem)/2)] w-[min(100%,20rem)] grid-cols-[repeat(2,minmax(0,1fr))] opacity-[calc(1-0.5)] w-[calc(100%*(1-0.25))]
 		bg-[rgb(0_0_0/calc(1-0.5))] h-[100dvh] w-[fit-content] w-[.5rem] w-[1e3px] p-[10px_20px] m-[100%-20px]
 		z-[4] leading-[1.2] scale-[1.2] flex-[2] opacity-[0.5] aspect-[16/9] font-[450] stroke-[2] line-clamp-[3] columns-[3] order-[13] col-[1/3] tracking-[0]
 		[zoom:1.5] [tab-size:4] [order:3] [flex:2] [line-height:1.2] [font-weight:450] [grid-area:1/2/3/4] [animation-iteration-count:3] [mask-image:linear-gradient(#000,transparent)]
 		bg-[url('/70xp.png')] bg-[url(/2swh.png)] content-['500'] [--x:500] [--x:70xp] grid-cols-[1fr_auto] grid-cols-[repeat(2,1fr)] grid-cols-[subgrid] text-[#abc] bg-[#abcd]
-		shadow-[0_0_#000] shadow-[0_2px_4px_#000] duration-[0.3s] rotate-[1turn] translate-x-[50%] blur-[0] text-[14px]/[20] text-[var(--color)] font-[var(--weight)] bg-[linear-gradient(red,blue),url(/a.png)]
+		shadow-[0_0_#000] shadow-[0_2px_4px_#000] duration-[0.3s] rotate-[1turn] rotate-[0_0_1_45deg] translate-x-[50%] blur-[0] text-[14px]/[20] text-[var(--color)] font-[var(--weight)] bg-[linear-gradient(red,blue),url(/a.png)]
 		transition-[width] transition-[width,height] will-change-[transform] [transition:opacity_1s_ease,color_1s] [background-repeat:no-repeat,repeat-x] [background-repeat:repeat_no-repeat]
 		-mx-[4px] mt-[-4px] tracking-[-0.02em] bg-black/100 bg-black/50 bg-black/[0.5] bg-black/[1] bg-black/[50%] w-1/2 inset-[1px_2px] grow-0 col-start-1`
 )
@@ -129,6 +134,65 @@ func TestCheckValues(t *testing.T) {
 	}
 }
 
+// TestCheckRightValues: there is no message about what a real stylesheet has, but for its own
+// mistakes, and for a variable that is right as [font-size:…].
+func TestCheckRightValues(t *testing.T) {
+	t.Parallel()
+	const mistakes = "[transition-duration:0] duration-[0] [transition-delay:0] delay-[0] text-[var(--microtip-font-size,_13px)]"
+	names := map[string]string{} // of Tailwind's classes, by property
+	for name := range strings.FieldsSeq(`w:width h:height min-w:min-width max-w:max-width min-h:min-height max-h:max-height m:margin mt:margin-top ml:margin-left p:padding pt:padding-top pl:padding-left gap:gap
+		inset:inset top:top left:left text:font-size text:color leading:line-height tracking:letter-spacing bg:background-color bg:background-image bg:background-position bg:background-size border:border-color
+		border:border-width rounded:border-radius shadow:box-shadow transition:transition-property duration:transition-duration delay:transition-delay animate:animation grid-cols:grid-template-columns
+		grid-rows:grid-template-rows font:font-weight font:font-family basis:flex-basis flex:flex opacity:opacity z:z-index origin:transform-origin fill:fill stroke:stroke stroke:stroke-width aspect:aspect-ratio`) {
+		name, property, _ := strings.Cut(name, ":")
+		names[property] = name
+	}
+	b, err := os.ReadFile("../testdata/lightningcss/decls.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var all [][]string
+	if err := json.Unmarshal(b, &all); err != nil {
+		t.Fatal(err)
+	}
+	var page strings.Builder
+	for _, d := range all {
+		property, value, _ := strings.Cut(d[0], ":")
+		if strings.ContainsAny(value, "\"\\") {
+			continue
+		}
+		value = strings.ReplaceAll(strings.ReplaceAll(value, "_", `\_`), " ", "_")
+		fmt.Fprintf(&page, "<p class=\"[%s:%s]\">\n", property, value)
+		if name := names[property]; name != "" {
+			fmt.Fprintf(&page, "<p class=\"%s-[%s]\">\n", name, value)
+		}
+	}
+	for version, css := range map[int]string{3: "@tailwind utilities;", 4: `@import "tailwindcss";`} {
+		t.Run(fmt.Sprint("Tailwind ", version), func(t *testing.T) {
+			t.Parallel()
+			p := newProject(t, map[string]string{"in.css": css, "tailwind.config.json": `{"content": ["*.html"]}`, "a.html": page.String()})
+			o := Options{Dir: p.dir, Input: p.path("in.css")}
+			if version == 3 {
+				o.ConfigPath = p.path("tailwind.config.json")
+			}
+			res, err := Check(o, CheckOptions{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			var found []string
+			for _, p := range res.Problems {
+				if strings.Contains(p.Message, " has a value that browsers ignore") {
+					found = append(found, p.Class)
+				}
+			}
+			want(t, strings.Join(found, " "), mistakes)
+		})
+	}
+	if n := strings.Count(page.String(), "\n"); n < 3000 {
+		t.Errorf("only %d classes", n)
+	}
+}
+
 // TestCheckValuesInFiles: what is around a class with a wrong value.
 func TestCheckValuesInFiles(t *testing.T) {
 	t.Parallel()
@@ -151,11 +215,21 @@ func TestCheckValuesInFiles(t *testing.T) {
 			files: map[string]string{"a.jsx": "import { View } from 'react-native'\nexport default () => <View className=\"w-[500] text-[##fff]\" />\n"},
 			want:  "a.jsx:2:47: " + color + "\n",
 		},
+		// The browser puts the color in when it has chosen the declaration with the opacity
+		"a color from a variable": {
+			files: map[string]string{"a.html": `<p class="text-brand/150">`, "in.css": "@import \"tailwindcss\";\n@theme inline { --color-brand: var(--brand); }\n:root { --brand: #123; }"},
+			want:  "a.html:1:11: \"text-brand/150\" has a value that browsers ignore, because an opacity can't be more than 100\n",
+		},
+		// It works, although Tailwind adds width: 500
+		"a class of the project": {
+			files: map[string]string{"a.html": page, "in.css": "@import \"tailwindcss\";\n@utility w-* { width: calc(--value([number]) * 1px); }"},
+			want:  "a.html:1:23: " + color + "\n",
+		},
 		"classes to ignore": {files: map[string]string{"a.html": page}, ignore: []string{"w-[*"}, want: "a.html:1:23: " + color + "\n"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			test.files["in.css"] = `@import "tailwindcss";`
+			test.files["in.css"] = cmp.Or(test.files["in.css"], `@import "tailwindcss";`)
 			p := newProject(t, test.files)
 			want(t, problems(t, Options{Dir: p.dir, Input: p.path("in.css")}, CheckOptions{Ignore: test.ignore}), test.want)
 		})

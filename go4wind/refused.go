@@ -92,22 +92,22 @@ func (c *checker) findMistake(class string) *mistake {
 // isRead reports whether a browser knows what to do with all that a class sets, as far as that
 // is known here. There can be a second mistake in it.
 func (c *checker) isRead(class string) bool {
-	return !slices.ContainsFunc(c.setBy(class), func(d *tailwind4.TreeNode) bool {
-		parts := splitOutside(d.Value, " ,")
+	return !slices.ContainsFunc(c.setBy(class), func(d declaration) bool {
+		parts := splitOutside(d.value, " ,")
 		has := func(is func(string) bool) bool { return slices.ContainsFunc(parts, is) }
-		isWrong := oneLengthRe.MatchString(d.Prop) && (len(parts) > 1 || sumStartRe.MatchString(d.Value)) ||
-			lengthRe.MatchString(d.Prop) && has(func(s string) bool { return isBare(s) && !isZeroNumber(s) }) ||
-			lengthRe.MatchString(d.Prop) && !strings.HasPrefix(d.Prop, "grid-") && noLengthRe.MatchString(d.Value) ||
-			noPercentRe.MatchString(d.Prop) && strings.Contains(d.Value, "%") ||
-			lengthRe.MatchString(d.Prop) && has(sumPartRe.MatchString) ||
-			positiveRe.MatchString(d.Prop) && has(isBelowZero) || strings.Contains(d.Value, "blur(-") ||
-			strings.HasSuffix(d.Prop, "duration") && strings.HasPrefix(d.Value, "-") ||
-			d.Prop == "will-change" && slices.Contains(parts, "all") ||
-			bareInSum(d.Value) != ""
-		if isWrong || strings.HasPrefix(d.Prop, "-") || strings.Contains(d.Value, unknownVariable) {
+		isWrong := oneLengthRe.MatchString(d.property) && (len(parts) > 1 || sumStartRe.MatchString(d.value)) ||
+			lengthRe.MatchString(d.property) && has(func(s string) bool { return isBare(s) && !isZeroNumber(s) }) ||
+			lengthRe.MatchString(d.property) && !strings.HasPrefix(d.property, "grid-") && noLengthRe.MatchString(d.value) ||
+			noPercentRe.MatchString(d.property) && strings.Contains(d.value, "%") ||
+			lengthRe.MatchString(d.property) && has(sumPartRe.MatchString) ||
+			positiveRe.MatchString(d.property) && has(isBelowZero) || strings.Contains(d.value, "blur(-") ||
+			durationRe.MatchString(d.property) && belowZeroTimeRe.MatchString(d.value) ||
+			d.property == "will-change" && slices.Contains(parts, "all") ||
+			bareInSum(d.value) != ""
+		if isWrong || strings.HasPrefix(d.property, "-") || strings.Contains(d.value, unknownVariable) {
 			return isWrong // of some, nobody can say
 		}
-		return !lightningcss.Reads(d.Prop, d.Value)
+		return !lightningcss.Reads(d.property, d.value)
 	})
 }
 
@@ -120,12 +120,13 @@ type valued struct {
 	kind           string // length: of text-[length:14px], which is mostly not there
 	inBrackets     string // the value as it is in the class
 	value          string // with spaces for _
-	sets           []*tailwind4.TreeNode
+	sets           []declaration
 	isBuilt        bool
 }
 
-// is reports whether the class sets one of these properties to something like that. It asks
-// for the CSS, which takes a while, so this comes last, for a class that already looks wrong.
+// is reports whether the class sets one of these properties to something like that, and a
+// browser has nothing else for it. It asks for the CSS, which takes a while, so this comes last,
+// for a class that already looks wrong.
 func (v *valued) is(property *lazyregexp.Regexp, value func(string) bool) bool {
 	if !v.isBuilt {
 		v.isBuilt = true
@@ -133,7 +134,22 @@ func (v *valued) is(property *lazyregexp.Regexp, value func(string) bool) bool {
 			v.sets = v.setBy(v.class)
 		}
 	}
-	return slices.ContainsFunc(v.sets, func(d *tailwind4.TreeNode) bool { return property.MatchString(d.Prop) && value(d.Value) })
+	isWrong := map[string]bool{} // by property
+	for _, d := range v.sets {
+		if !property.MatchString(d.property) {
+			continue
+		}
+		_, hasOther := isWrong[d.property]
+		if is := value(d.value); !is || !hasOther || d.hasVariables {
+			isWrong[d.property] = is
+		}
+	}
+	for _, is := range isWrong {
+		if is {
+			return true
+		}
+	}
+	return false
 }
 
 // isAsWritten is for those that have the value of the class as it is.
@@ -160,7 +176,7 @@ func (v *valued) look() (why string, meant []string) {
 		return "", nil // a script can read it
 	}
 	for _, find := range []func() (string, []string){
-		v.tailwindsName, v.sumWithoutCalc, v.numberWithoutUnit, v.unknownUnit, v.wrongColor, v.wrongList, v.ofAnotherKind, v.belowZero,
+		v.tailwindsName, v.sumWithoutCalc, v.numberWithoutUnit, v.unknownUnit, v.wrongColor, v.wrongList, v.ofAnotherKind, v.belowZero, v.lookAtName,
 	} {
 		if why, meant = find(); why != "" {
 			return why, meant
@@ -199,6 +215,7 @@ var (
 	noPercentRe = lazyregexp.New(`^(?:` + borderWidth + `|border-spacing|outline-(?:width|offset)|column-width|perspective|scroll-margin(?:-` + sides + `)?|(?:box|text)-shadow)$`)
 
 	timeRe       = lazyregexp.New(`^(?:transition|animation)-(?:duration|delay)$`)
+	durationRe   = lazyregexp.New(`^(?:transition|animation)(?:-duration)?$`)
 	angleRe      = lazyregexp.New(`^rotate$`)
 	colorRe      = lazyregexp.New(`^(?:(?:background-|border-(?:` + sides + `-)?|outline-|text-decoration-|caret-|accent-)?color|fill|stroke)$`)
 	hasColorsRe  = lazyregexp.New(`color$|^(?:background|(?:box|text)-shadow|border(?:-` + side + `)?|outline|fill|stroke|filter)$`)
@@ -278,11 +295,21 @@ func isBare(value string) bool {
 	return hasBare(value) || strings.HasPrefix(value, "calc(") && !hasUnitRe.MatchString(value)
 }
 
-// hasBareIn returns whether one of these functions gets a number other than 0.
-func hasBareIn(functions *lazyregexp.Regexp) func(value string) bool {
+// isBareAngle is isBare for rotate. The first three of 0 0 1 45deg are a direction.
+func isBareAngle(value string) bool {
+	parts := splitOutside(value, " ")
+	return len(parts) < 3 && isBare(parts[len(parts)-1]) && !hasUnitRe.MatchString(parts[0])
+}
+
+// hasBareIn returns whether one of these functions gets a number other than 0. The things that
+// it gets have one of the characters in at between them.
+func hasBareIn(functions *lazyregexp.Regexp, at string) func(value string) bool {
 	return func(value string) bool {
 		return slices.ContainsFunc(functions.FindAllStringSubmatch(value, -1), func(m []string) bool {
-			return slices.ContainsFunc(splitOutside(m[1], " ,"), func(s string) bool { return bareRe.MatchString(s) && !isZeroNumber(s) })
+			return slices.ContainsFunc(splitOutside(m[1], at), func(s string) bool {
+				s = strings.TrimSpace(s)
+				return bareRe.MatchString(s) && !isZeroNumber(s)
+			})
 		})
 	}
 }
@@ -306,11 +333,11 @@ func (v *valued) numberWithoutUnit() (why string, meant []string) {
 		return "", nil
 	case v.is(timeRe, isBare):
 		meant = v.withUnit("ms", isZero)
-	case v.is(angleRe, isBare) || !isZero && v.is(functionsRe, hasBareIn(angleInRe)):
+	case v.is(angleRe, isBareAngle) || !isZero && v.is(functionsRe, hasBareIn(angleInRe, ",")):
 		meant = v.withUnit("deg", isZero)
 	case isZero:
 		return "", nil
-	case v.is(lengthRe, isBare) || v.is(functionsRe, hasBareIn(lengthInRe)):
+	case v.is(lengthRe, isBare) || v.is(functionsRe, hasBareIn(lengthInRe, " ,")):
 		n, _ := strconv.ParseFloat(first, 64)
 		switch about := v.root + v.property; {
 		case strings.Contains(about, "grid") && n <= 12:
@@ -403,7 +430,11 @@ func (v *valued) withUnit(unit string, isForZero bool) []string {
 // bareInCalc finds the likes of w-[calc(100%-20)] and h-[max(0,50vh-1rem)].
 func (v *valued) bareInCalc() (why string, meant []string) {
 	bare := ""
-	hasBare := func(value string) bool { bare = bareInSum(value); return bare != "" }
+	hasBare := func(value string) bool {
+		found := bareInSum(value)
+		bare = cmp.Or(found, bare)
+		return found != ""
+	}
 	unit := "px"
 	switch p := v.property; {
 	case p != "" && !lengthRe.MatchString(p) && !functionsRe.MatchString(p) && !timeRe.MatchString(p) && !angleRe.MatchString(p):
@@ -440,7 +471,11 @@ func noUnitIn(value string) string {
 // unknownUnit finds the likes of h-[70xp].
 func (v *valued) unknownUnit() (why string, meant []string) {
 	typed := ""
-	hasNoUnit := func(value string) bool { typed = noUnitIn(value); return typed != "" }
+	hasNoUnit := func(value string) bool {
+		found := noUnitIn(value)
+		typed = cmp.Or(found, typed)
+		return found != ""
+	}
 	// In calc(100%-8xp), Tailwind puts spaces around the minus
 	if !hasNoUnit(strings.ReplaceAll(v.value, "-", " ")) || strings.Contains(v.value, "theme(") || !v.is(anyRe, hasNoUnit) {
 		return "", nil
@@ -556,7 +591,10 @@ func (v *valued) wrongList() (why string, meant []string) {
 		case areNames:
 			return "the names need a comma between them", []string{v.withValue(strings.Join(words, ","))}
 		case v.root+v.property != "will-change":
-			return "transition-property only takes the names of properties", []string{v.with("[transition:" + v.inBrackets + "]")}
+			if !strings.HasPrefix(v.value, "--") || v.missing.version == 4 { // Tailwind 3 would put a var() around it
+				meant = []string{v.with("[transition:" + v.inBrackets + "]")}
+			}
+			return "transition-property only takes the names of properties", meant
 		}
 	case "background-repeat":
 		if i := slices.IndexFunc(words, func(s string) bool { return aNameRe.MatchString(s) && !repeats[s] }); i >= 0 {
@@ -568,12 +606,14 @@ func (v *valued) wrongList() (why string, meant []string) {
 }
 
 var (
-	aVariableRe  = lazyregexp.New(`^(?:var\((--[\w-]+)\)|(--[\w-]+))$`)
-	sizeRe       = lazyregexp.New(`(?i)^` + amount + `(?:px|r?em)$`)
-	sizeNameRe   = lazyregexp.New(`--(?:text|font)-|size|--fs`)
-	someFontsRe  = lazyregexp.New(`["']|\b(?:serif|monospace|system-ui)\b`)
-	belowZeroRe  = lazyregexp.New(`(?i)^-` + amount + unit + `$`)
-	notANumberRe = lazyregexp.New(`[1-9]`)
+	aVariableRe = lazyregexp.New(`^(?:var\((--[\w-]+)\)|(--[\w-]+))$`)
+	sizeRe      = lazyregexp.New(`(?i)^` + amount + `(?:px|r?em)$`)
+	sizeNameRe  = lazyregexp.New(`--(?:text|font)-|size|--fs`)
+	someFontsRe = lazyregexp.New(`["']|(?:^|[\s,])(?:(?:sans-|ui-(?:sans-)?)?serif|(?:ui-)?monospace|system-ui)\b`)
+	belowZeroRe = lazyregexp.New(`(?i)^-` + amount + unit + `$`)
+	// belowZeroTimeRe is for a duration, the first time of each transition.
+	belowZeroTimeRe = lazyregexp.New(`(?i)(?:^|,)(?:[^,\d]*\s)?-` + amount + `m?s\b`)
+	notANumberRe    = lazyregexp.New(`[1-9]`)
 	// positiveRootRe matches Tailwind's names for positiveRe.
 	positiveRootRe = lazyregexp.New(`^(?:(?:min-|max-)?[wh]|size|(?:scroll-)?p[trblxyse]?|gap(?:-[xy])?|basis|(?:border|rounded|divide)(?:-[a-z-]+)?|text|leading|outline|columns|perspective|bg|(?:grid|auto)-(?:cols|rows))$`)
 )
@@ -606,8 +646,8 @@ func isBelowZero(s string) bool { return belowZeroRe.MatchString(s) && notANumbe
 func (v *valued) belowZero() (why string, meant []string) {
 	if slices.ContainsFunc(splitOutside(v.value, " "), isBelowZero) && (positiveRe.MatchString(v.property) || positiveRootRe.MatchString(v.root)) && v.is(positiveRe, v.isAsWritten) {
 		for _, d := range v.sets {
-			if positiveRe.MatchString(d.Prop) {
-				return d.Prop + " can't be less than 0", nil
+			if positiveRe.MatchString(d.property) {
+				return d.property + " can't be less than 0", nil
 			}
 		}
 	}
@@ -621,8 +661,15 @@ func quote(text string) string { return `"` + text + `"` }
 // tailwindsRe matches the variables of filters and the like that other classes can set.
 var tailwindsRe = lazyregexp.New(`var\((--tw-[\w-]+)(, ?)?\)`)
 
-// setBy returns what a class sets on its element, with the values of variables put in.
-func (c *checker) setBy(class string) (sets []*tailwind4.TreeNode) {
+type declaration struct {
+	property, value string // with the values of variables put in
+	// A browser puts them in only when it has chosen this one. If it can't read it then, it
+	// takes no other.
+	hasVariables bool
+}
+
+// setBy returns what a class sets on its element.
+func (c *checker) setBy(class string) (sets []declaration) {
 	css, err := c.buildOnly([]string{class})
 	if err != nil {
 		return nil
@@ -641,7 +688,7 @@ func (c *checker) setBy(class string) (sets []*tailwind4.TreeNode) {
 			case n.Type == "decl" && isIn && strings.HasPrefix(n.Prop, "--"):
 				own[n.Prop] = n.Value
 			case n.Type == "decl" && isIn:
-				sets = append(sets, n)
+				sets = append(sets, declaration{n.Prop, n.Value, strings.Contains(n.Value, "var(")})
 			case n.Type == "atrule" && n.Name != "property":
 				add(n.Nodes, isIn)
 			case n.Type == "rule":
@@ -651,7 +698,7 @@ func (c *checker) setBy(class string) (sets []*tailwind4.TreeNode) {
 	}
 	add(nodes, false)
 	for i, d := range sets {
-		value := tailwindsRe.ReplaceAllStringFunc(d.Value, func(s string) string {
+		value := tailwindsRe.ReplaceAllStringFunc(d.value, func(s string) string {
 			m := tailwindsRe.FindStringSubmatch(s)
 			start, isKnown := c.known()[m[1]]
 			if own[m[1]] == "" && (m[2] != "" || isKnown && strings.TrimSpace(start) == "") {
@@ -659,7 +706,7 @@ func (c *checker) setBy(class string) (sets []*tailwind4.TreeNode) {
 			}
 			return s
 		})
-		sets[i] = &tailwind4.TreeNode{Type: d.Type, Prop: d.Prop, Value: strings.TrimSpace(resolve(value, own, v.page, c.known()))}
+		sets[i].value = strings.TrimSpace(resolve(value, own, v.page, c.known()))
 	}
 	return sets
 }
