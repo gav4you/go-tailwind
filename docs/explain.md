@@ -114,7 +114,7 @@ This is what the project has besides Tailwind's own, and it says what of that is
 
 The parts are `colors`, `fonts`, `text`, `spacing`, `breakpoints`, `containers`, `radius`, `shadows`, `animations`, `variants`, `classes` and `other`.
 
-With `-o theme.go` or `-o theme.json` it writes the values into a file, [for mails, images and charts](themes.md#the-theme-in-a-program). And `-switch` has nothing to do with your values: it writes the script for [a button for light and dark](themes.md#a-switch-for-the-theme).
+With `-o theme.go` or `-o theme.json` it writes the values into a file, [for mails, images and charts](themes.md#the-theme-in-a-program). With `-shades brand=#3f3cbb` it makes [the shades of a color](themes.md#shades-of-a-color), and with `-switch` it writes the script for [a button for light and dark](themes.md#a-switch-for-the-theme).
 
 ## Which project it is about
 
@@ -129,6 +129,7 @@ The commands look for the stylesheet that loads Tailwind, or for the config of T
 | `-limit` | For `find` with words: how many classes to show with their CSS. |
 | `-o`, `-output` | For `theme`: a file for the values, [`theme.go` or `theme.json`](themes.md#the-theme-in-a-program). |
 | `-json` | For `theme`: print the values as they are in `theme.json`. |
+| `-shades` | For `theme`: print [the shades of a color](themes.md#shades-of-a-color), or write them into the file of `-o`, `brand.css` for Tailwind 4 and `brand.json` for Tailwind 3. |
 | `-switch` | For `theme`: print the script for [a button for light and dark](themes.md#a-switch-for-the-theme), or write it into the file of `-o`. |
 | `-css`, `-plugins` | As [for `go4wind check`](check.md). |
 | `-cwd` | The folder to work in, if it is not the current one. The paths in the other options start there. |

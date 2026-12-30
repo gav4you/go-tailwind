@@ -212,7 +212,7 @@ func sideOf(value string, side int) string {
 
 // plain returns a value without variables for what is no browser.
 func (s *System) plain(value string) string {
-	if hex := plainColor(value); hex != "" {
+	if hex := PlainColor(value); hex != "" {
 		return hex
 	}
 	value = s.Values.inPixels(withPlainColors(value))
@@ -222,9 +222,9 @@ func (s *System) plain(value string) string {
 	return value
 }
 
-// plainColor returns a color as #3f3cbb, or as #3f3cbb80 if one can see through it. It returns ""
+// PlainColor returns a color as #3f3cbb, or as #3f3cbb80 if one can see through it. It returns ""
 // for what is no color.
-func plainColor(value string) string {
+func PlainColor(value string) string {
 	if value == "transparent" { // which mails know, and #00000000 not
 		return value
 	}
@@ -255,7 +255,7 @@ func withPlainColors(value string) string {
 			if end == len(value) {
 				return value
 			}
-			if hex := plainColor(value[i : end+1]); hex != "" {
+			if hex := PlainColor(value[i : end+1]); hex != "" {
 				b.WriteString(value[from:i] + hex)
 				from, i = end+1, end+1
 			} else {

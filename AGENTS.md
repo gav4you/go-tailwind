@@ -42,7 +42,7 @@ The code:
 | `internal/lightningcss` | The minifier |
 | `internal/jsread`, `internal/jsmodule` | Read configs and plugins in JavaScript, without running them |
 | `internal/classcheck`, `internal/templpages` | What `go4wind check` knows, and templ components put together to pages |
-| `go4windhttp`, `go4windmerge` | Serving a stylesheet, and merging classes |
+| `go4windhttp`, `go4windmerge`, `go4windcolor` | Serving a stylesheet, merging classes, and shades of a color while an app runs |
 | `go4windjs` | The add-on with an engine for JavaScript. A module of its own, because it has dependencies and the rest has none |
 | `testdata` | What the real tools wrote. Recorded by the scripts in `reference/`, never edited by hand |
 | `tools` | Small programs for releases, speed and licences |

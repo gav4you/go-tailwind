@@ -136,6 +136,7 @@ Good to know:
 - The stylesheet is under `/styles/`, so write addresses in `url()` in full: `url(/images/logo.svg)`.
 - If your app sends a `Content-Security-Policy`, it has to allow `'self'` in `script-src`, `style-src` and `connect-src` for `go4winddev`. With nonces alone, the browser blocks the script that follows your edits. In production `style-src 'self'` is enough.
 - From version 1.2 on, `styles.ThemeSwitch = true` puts [a script for a light and a dark page](themes.md#a-switch-for-the-theme) into `styles.Tags()`. It remembers what somebody chose, and sets it before the page shows. A policy then needs `script-src 'self'` in production too.
+- If each customer of your app has a color, one stylesheet is enough. From version 1.2 on, [`go4windcolor.Shades`](themes.md#a-color-for-each-customer) makes the shades of a color while the app runs.
 
 ## Component libraries
 

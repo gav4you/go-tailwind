@@ -335,7 +335,7 @@ What people need and Tailwind doesn't give them, and whether go4wind does. Made 
 
 ## Themes and design
 
-**51.3%.** What a project needs around colors, sizes and themes.
+**73.6%.** What a project needs around colors, sizes and themes.
 
 ### Themes: 75%
 
@@ -347,13 +347,13 @@ What people need and Tailwind doesn't give them, and whether go4wind does. Made 
 | Base styles in one part of the page only | By hand, or with a package | yes | `@scope (.app) { @import "go4wind/preflight.css"; }` keeps them to a part of the page, and `to (.text)` leaves something in there out. [How](../../docs/config.md#base-styles-for-a-part-of-the-page) | 2 |  | [discussion 7050](https://github.com/tailwindlabs/tailwindcss/discussions/7050), [discussion 7436](https://github.com/tailwindlabs/tailwindcss/discussions/7436), [tailwindcss-scoped-preflight](https://github.com/Roman86/tailwindcss-scoped-preflight), 46 votes, 203 stars |
 | Leave out utilities that nobody should use | Version 3 could, version 4 can not | yes | With `@import "go4wind/theme.css"` in the stylesheet, `--utility-float-*: initial` in the theme leaves them out. The check and the language server know it | 2 |  | [discussion 16132](https://github.com/tailwindlabs/tailwindcss/discussions/16132), 29 votes |
 
-### Colors and tokens: 33.3%
+### Colors and tokens: 66.6%
 
 | What people need | Tailwind | go4wind | How | Counts | Work | Source |
 |---|---|---|---|---:|---|---|
 | Colors from a design program (design tokens) | No | no | Reads the common JSON format into a theme | 2 | medium | [style-dictionary](https://github.com/style-dictionary/style-dictionary), [figma-plugin](https://github.com/tokens-studio/figma-plugin), 4,965 stars |
-| Colors that are certain to be readable on each other | No | no | Shades that are made for a contrast | 2 | medium | [leonardo](https://github.com/adobe/leonardo), [colors](https://github.com/radix-ui/colors), 2,230 stars |
 | Values of the theme in a program, for charts and mails | Version 3 has a function for it, version 4 has none | yes | go4wind theme -o theme.go or theme.json writes them, and go4wind.Theme returns them, with the values for dark. Colors as #3f3cbb, as Chrome draws them | 2 |  | [Q18](../questions/018-do-go-programs-need-values-of-the-theme-such-as.md), 58 of 950 projects |
+| Colors that are certain to be readable on each other | No | yes | `go4wind theme -shades brand=#3f3cbb` makes the shades 50 to 950 of a color. Text can be read on each one that is 500 away, for all 16.7 million colors, and between two of them as well. `go4windcolor.Shades` makes them while an app runs, for the color of a customer. [How](../../docs/themes.md#shades-of-a-color) | 2 |  | [leonardo](https://github.com/adobe/leonardo), [colors](https://github.com/radix-ui/colors), 2,230 stars |
 
 ### Long texts (typography): 100%
 

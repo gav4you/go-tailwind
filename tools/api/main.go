@@ -35,7 +35,7 @@ const header = `# What version 1 of go4wind keeps in every release. "go run ./to
 
 // packages are those that version 1 keeps. Of one with a section "Compatibility" in
 // its documentation it keeps what that names.
-var packages = []string{"go4wind", "go4windhttp", "go4windhttp/go4winddev", "go4windjs", "go4windmerge", "tailwind", "tailwind4"}
+var packages = []string{"go4wind", "go4windcolor", "go4windhttp", "go4windhttp/go4winddev", "go4windjs", "go4windmerge", "tailwind", "tailwind4"}
 
 // commands are the functions that read the options of a command, without a name for one
 // that has none. go4windjs has those of go4wind too.

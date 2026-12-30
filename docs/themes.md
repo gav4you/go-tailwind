@@ -6,10 +6,11 @@ With Tailwind 4 the colors, sizes and fonts of a project are in its stylesheet, 
 
 - [Give a color one value for light and one for dark](#light-dark-and-other-themes), and more for other themes
 - [Leave out classes that nobody should use](#leave-out-classes)
+- [Make the shades of a color](#shades-of-a-color), and know which of them can be read on which
 - [Put a button for light and dark on the page](#a-switch-for-the-theme) that remembers what somebody chose
 - [Take the values of the theme into a program](#the-theme-in-a-program), for mails, images and charts
 
-Tailwind has nothing for this. The last two work for Tailwind 3 as well. The first two are off until your stylesheet asks for them:
+Tailwind has nothing for this. The last three work for Tailwind 3 as well. The first two are off until your stylesheet asks for them:
 
 ```css
 @import "tailwindcss";
@@ -87,6 +88,58 @@ These classes then have no CSS, also not with `md:` or `!`. `@apply` stops at th
 - **There is a warning** when a line leaves nothing out, because the name is misspelled.
 - **Your editor** doesn't suggest them, if it has [`go4wind lsp`](editors.md), which is there from version 1.2 on.
 - **A property in brackets** such as `[color:red]` always works. To find these in your pages, use [`go4wind check -forbid`](check.md#rules-of-your-own).
+
+## Shades of a color
+
+You have the color of your project, and need it lighter and darker too: for the background of a message, for a border, for a button under the mouse. From version 1.2 on, this command makes these shades:
+
+    go4wind theme -shades brand=#3f3cbb -o brand.css
+
+It writes a plain `@theme { … }`, which npm's Tailwind and every editor know as well. Import it into your stylesheet:
+
+```css
+@import "tailwindcss";
+@import "./brand.css";
+```
+
+Now there are `bg-brand-50`, `text-brand-700` and all others up to 950, as with Tailwind's own colors. `bg-brand` is the color itself.
+
+**The numbers say what can be read on what.** A shade is as light in one color as in all others, so you only have to count:
+
+| Apart | Contrast | Good for | Such as |
+|---|---|---|---|
+| 500 or more | 4.5 : 1 or more | Text | `bg-brand-100 text-brand-600` |
+| 400 or more | 3 : 1 or more | Large text, icons, the border of a field | `bg-brand-50 text-brand-500 text-3xl` |
+| 700 or more | 7 : 1 or more | Text by the strictest rule | `bg-brand-50 text-brand-800` |
+
+White counts as 0, and black as 1000. So a button with `bg-brand-500` or a darker one takes white text. The contrasts are those that [the rules for the web](https://www.w3.org/WAI/WCAG22/quickref/#contrast-minimum) ask for. With Tailwind's own colors you have to look up each pair: white text has 4.6 : 1 on `bg-indigo-500`, but 2.2 : 1 on `bg-green-500`, and on 17 of its 26 colors too little.
+
+- **In the dark** count from the other end: `bg-brand-100 text-brand-700 dark:bg-brand-900 dark:text-brand-300`.
+- **More than one color:** `go4wind theme -shades brand=#3f3cbb accent=#f59e0b gray=#64748b -o colors.css`. What goes for one goes between them too, as in `bg-gray-100 text-accent-600`. With a name of Tailwind's, such as `green=#00a63e`, you get your own shades in place of Tailwind's.
+- **The color itself** has a number as well. The file says that this brand `counts as 746`, so white text is good on `bg-brand`, and `text-brand` is good on `bg-brand-200`.
+- **They look like Tailwind's.** Each shade is as strong as in those of its colors that are next to yours, and a yellow gets brown in the dark ones and not green.
+- **A color that you can see through,** such as `text-brand-600/70`, has less contrast.
+- **From your theme:** if the color is there already, its name is enough, as in `go4wind theme -shades brand -o shades.css`. In a line for [`go generate`](#the-theme-in-a-program) it makes the shades again when you change the color.
+- **For Tailwind 3** write `-o brand.json`, and take the file into the config: `theme: { extend: { colors: require("./brand.json") } }`.
+
+### A color for each customer
+
+If each customer of your app has a color, the app can make the shades while it runs, from version 1.2 on. One stylesheet is enough for all of them, because with Tailwind 4 the classes read their colors from variables:
+
+```go
+shades, err := go4windcolor.Shades("brand", customer.Color) // such as #1db954, from <input type="color">
+```
+
+```html
+<html style="{{.Shades}}">
+```
+
+- **What can be read with your color can be read with each of theirs,** because a shade is as light in all of them.
+- **In templ** it is `<html style={ templ.SafeCSS(shades) }>`.
+- **The color in the stylesheet** is for pages without one of their own, such as the one for the login.
+- **With a Content-Security-Policy** that allows no styles in a page, give a `<style nonce="…">:root { {{.Shades}} }</style>` the nonce of the page.
+
+From version 1.2 on, [`go4windcolor`](https://pkg.go.dev/github.com/gav4you/go4wind/go4windcolor) is a small package of its own. It has nothing of the engine for CSS in it.
 
 ## A switch for the theme
 
