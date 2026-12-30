@@ -61,6 +61,7 @@ func TestImports(t *testing.T) {
 // TestGoSource: in all of Go's own source, the imports are those that go/parser
 // finds, and the files for this computer those that go/build takes.
 func TestGoSource(t *testing.T) {
+	t.Parallel()
 	out, err := exec.Command("go", "env", "GOROOT").Output()
 	if err != nil {
 		t.Skip(err)

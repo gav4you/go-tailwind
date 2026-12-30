@@ -2184,3 +2184,166 @@ log(is.length); all.forEach((x) => log(is.filter((name) => { try { return _[name
 const copies = all.filter((x) => !_.isTypedArray(x)).map((x) => { try { return _.cloneDeep(x) } catch (e) { return 'threw' } }); log(copies.map((x, i) => [_.isTypedArray(all[i]), x === all[i], _.isEqual(x, all[i]), Object.prototype.toString.call(x)]))
 log([copies[0].get('a'), copies[0].get('a') === map.get('a'), copies[0].size, [...copies[1]], copies[3].flags, copies[4] + 1, copies[5].length, copies[10], Object.getOwnPropertySymbols(copies[11]).length])
 return [_.size(map), _.size('abc'), _.size({ a: 1 }), _.toArray(map).length, _.toArray('aé😀'), _.map(new Uint8Array([3, 4]), (x) => x * 2), _.toPlainObject(Object.create({ b: 1 })), _.keys('ab'), _.keysIn(Object.create({ b: 1 }))]
+
+# Simple regular expressions and texts, which the reader of configs looks for in a shorter way
+
+const t = 'xabcab abab'
+return [t.replace(/(ab)c?/g, '-'), t.replace(/(ab)c/, '-'), t.match(/(ab)c?/), t.match(/(ab)c?/g), t.search(/(a)(b)c/), t.replace(/(?:ab)c/g, '<>'), t.replace(/(?:(?:ab))/g, '')]
+
+const t = 'a  b \n\t c '
+return [t.replace(/\s+/g, ''), t.replace(/\s+/, ''), t.replace(/\s/g, '.'), t.replace(/\s/, '.'), t.replace(/\s+?/g, '.'), t.replace(/\s*/g, '.'), t.replace(/ {2}/g, '.'), t.replace(/\S+/g, 'x'), t.match(/\s+/g), t.match(/\s+/).index, t.split(/\s+/)]
+
+const t = 'a.b.c'
+return [t.replace(/\./g, '$&$&'), t.replace(/\./g, '$1'), t.replace(/\./g, '$'), t.replace(/\./g, '$$'), t.replace('.', "$`|$'"), t.replaceAll('.', '$&$&'), t.replace(/\./g, (...all) => all.length + all[0] + all[1]), t.replace(/\./, () => '$&')]
+
+const t = 'aAbB'
+return [t.replace(/a/gi, 'x'), t.replace(/a/i, 'x'), t.replace(/a+/gi, 'x'), t.replace(/ab/gi, 'x'), t.replace(/[ab]/g, ''), t.replace(/[^ab]/g, ''), t.replace(/[^ab]+/, ''), /B/.test(t), /c/i.test(t), t.search(/B/), t.search(/z/)]
+
+const t = 'abcabc'
+return [t.replace('bc', ''), t.replaceAll('bc', 'bcbc'), t.replace('', '-'), t.replaceAll('', '-'), t.replace('x', 'y'), t.replaceAll('x', 'y'), t.replace('abc', undefined), t.replaceAll('c', 1), t.replaceAll('abcabc', ''), ''.replace(/a/g, 'b'), ''.replaceAll('', 'b')]
+
+const re = /b+/g, l = []
+for (const start of [0, 1, 2, 3, 6, 7, 100]) {
+  re.lastIndex = start
+  const found = re.exec('abbabb')
+  l.push([found && found.index, found && found[0], re.lastIndex])
+}
+re.lastIndex = 100
+l.push(re.test('abb'), re.lastIndex, re.test('abb'), re.lastIndex, 'abb'.replace(re, '-'), re.lastIndex)
+return l
+
+const re = /ab/g, l = []
+re.lastIndex = 9
+l.push(re.test('ab'), re.lastIndex, re.test('ab'), re.lastIndex, re.test('ab'), re.lastIndex)
+re.lastIndex = 1
+l.push([...'abab'.matchAll(re)].map((m) => [m.index, m[0], m.input]), re.lastIndex, 'abab'.match(re), re.lastIndex)
+return l
+
+const y = /a/y, gy = /a/gy, l = [y.test('ba'), 'aab'.replace(gy, '-'), 'baa'.replace(gy, '-'), 'aab'.replace(y, '-'), y.lastIndex, 'aab'.replace(y, '-'), y.lastIndex]
+return [l, 'baa'.replace(/^a/g, '-'), 'aab'.replace(/^a/g, '-'), 'b\nab'.replace(/^a/gm, '-'), 'baa'.replace(/a$/g, '-'), 'aab'.replace(/\ba/g, '-')]
+
+const t = 'äbc 😀c\u2028é'
+return [/c/.test(t), /x/.test(t), /[^a-z]/.test('abc'), t.replace(/c/g, 'ö'), t.replace(/x/g, 'ö'), t.replace(/[^a-z]/g, '-'), t.replace(/\s+/g, '-'), t.search(/c/), t.search(/ä/), t.replace('c', '😀'), t.replaceAll('é', ''), 'abc'.replace(/é/g, 'x'), 'abc'.replace('é', 'x'), 'abc'.replace(/b/g, 'é😀'), 'aäb\n'.match(/./g).length, 'abc'.replace(/[é😀]/g, 'x')]
+
+const re = /a/g, l = []
+const inner = (x) => { l.push(re.lastIndex); return 'aa'.replace(re, x) }
+return ['aba'.replace(re, () => inner('c')), l, 'a-a'.replace(/-/g, (m, at, all) => at + all.replace(/a/g, m)), 'aXbXc'.split('X').map((x) => x.replace(/a|b/, '!'))]
+
+const t = 'a\0b\0'
+return [t.replace(/\0/g, '-'), t.replace(/\0+/, '-'), t.replace('\0', '-'), t.search(/\0/), 'a]b'.replace(/]/g, ''), 'a{b'.replace(/{/g, ''), 'a\\b'.replace(/\\/g, '/'), 'a/b'.replace(/\//g, '\\'), 'aéb'.replace(/\u00e9/g, 'e'), 'a.b'.replace(/\x2e/g, ',')]
+
+return [/a{1,2}/.exec('caab')[0], 'aaab'.replace(/a{1,2}/, '-'), 'aaab'.replace(/a{1,2}/g, '-'), 'aaab'.replace(/a{1}/g, '-'), 'aaab'.replace(/a{1,}/g, '-'), 'aaab'.replace(/a{2}/g, '-'), 'aaab'.replace(/a+?/g, '-')]
+
+return ['aXbX'.replace('X', ''), 'aXbX'.replaceAll('X', ''), 'aXbX'.replace('', '-'), 'ab'.replaceAll('', '-'), 'äXbX'.replace('X', 'ö'), 'äXbX'.replace(/X/g, 'ö'), 'äb'.replace(/./g, '-'), 'äb'.replace(/[^b]/g, '-'), 'a\u00a0b'.replace(/\s/g, '-'), 'ä  b'.replace(/ +/, ''), 'aXb'.replace(/X/, '€$&'), '€X'.replace(/€/g, 'E'), 'a€'.replace('€', '$$'), 'ab'.replace('b', '$$')]
+
+const f = (x) => { log(x); return x + x }
+return ['aXbX'.replace('X', f), 'aXbX'.replaceAll('X', f), 'aXbX'.replace(/X/, f), 'aXbX'.replace(/X/g, f), 'a  b c'.replace(/\s+/g, f), 'abc'.replace(/x/g, f), 'abc'.replace('x', f)]
+
+# Texts that get longer piece by piece
+
+let a = 'x'.repeat(40), b = 'y'.repeat(40)
+const pieces = [[a], [b]], old = []
+for (let i = 0; i < 300; i++) {
+  const c = String.fromCharCode(97 + i % 26)
+  a += c
+  pieces[0].push(c)
+  b += c
+  pieces[1].push(c)
+  if (i % 7 === 0) { old.push([a, a + '1', a + '2']); a = old.at(-1)[1]; pieces[0].push('1') }
+  if (i % 11 === 0) b = 'z' + b.slice(1)
+}
+return [a === pieces[0].join(''), b.slice(1) === pieces[1].join('').slice(1), a.length, b.length, old.every(([one, two, three]) => two === one + '1' && three === one + '2'), a.slice(-30), b.slice(0, 50)]
+
+const one = 'x'.repeat(50), two = one.slice(0, 49) + 'y'
+let a = one, b = two, c = one
+for (let i = 0; i < 20; i++) { a += i; b += i; c = c + i + '' }
+return [a, b, c, a === c, one + '', '' + two, one.length, two.length]
+
+const t = 'ab'.repeat(30), all = []
+let s = t
+for (const c of 'äö😀e') { s += c; all.push(s) }
+return [all, all.map((x) => x.length), t.length, s + s === s.repeat(2)]
+
+# Objects without a prototype of their own
+
+const o = Object.freeze({ b: 1, 2: 'two', a: 2, 1: 'one' })
+const c = { z: 0, ...o, b: 3, y: 1 }
+c.a = 5
+return [c, Object.keys(c), Object.isFrozen(c), Object.isFrozen(o), { ...o, ...c }, { ...c, z: undefined }]
+
+const o = Object.defineProperties({ a: 1 }, { b: { value: 2 }, c: { value: 3, enumerable: true }, [Y]: { value: 4, enumerable: true } })
+const c = { ...o }
+c.c = 5
+const l = []
+for (const k in o) l.push(k)
+return [c, c[Y], Object.getOwnPropertyDescriptor(c, 'c').writable, 'b' in o, 'b' in c, Y in c, l, Object.keys(o), o.b, c.b]
+
+const l = [], o = { a: 1, get b() { l.push('b'); this.c = 9; return 2 }, c: 3, d: 4 }
+const c = { a: 0, ...o, d: 5 }
+return [c, l, Object.getOwnPropertyDescriptor(c, 'b').value, { ...o }.c, Object.keys({ ...o })]
+
+const o = { a: 1, get b() { delete this.c; return 2 }, c: 3 }
+return [{ ...o }, { ...o }, Object.assign({}, { get x() { return 1 } }, { y: 2 })]
+
+const many = {}
+for (let i = 0; i < 20; i++) many['k' + (19 - i)] = i
+const c = { first: 0, ...many, k3: 'x', 7: 'seven' }, l = []
+for (const k in c) l.push(k)
+return [l, c.k3, c.k19, 'k0' in c, 'k20' in c, c.k20, { ...many, ...c }.k3, Object.keys({ ...many }).length]
+
+return [[1, 2, 3, 4, 5, 8, 9, 12, 13, 14].map((n) => {
+  const o = Object.fromEntries(Array.from({ length: n }, (_, i) => ['n' + i, i])), c = { ...o, more: 1 }, d = { ...o, a: 1, b: 2, c: 3, d: 4, e: 5 }
+  c.last = n
+  delete c.n0
+  d.n0 = 'x'
+  return [Object.keys(c).join(), Object.values(c).join(), Object.values(d).join(), Object.values(o).join(), 'n0' in c, c.n0]
+})]
+
+class A { constructor() { this.x = 1 } get y() { return 2 } }
+const a = new A(), e = new Error('no'), g = (function* () { yield 1 })()
+e.code = 5
+return [{ ...a }, { ...e }, { ...g }, { ...[1, 2] }, { ...'ab' }, { ...null, ...undefined, ...1 }, { ...() => 1 }, 'y' in a, 'message' in e, 'code' in e, 'next' in g, a.y, a.z, e.message, g.next().value, g.nothing]
+
+const o = { a: undefined, toString: 1 }
+return ['toString' in {}, 'constructor' in {}, '__proto__' in {}, 'valueOf' in o, 'a' in o, 'b' in o, 'default' in o, '__esModule' in o, Symbol.iterator in o, 0 in o, ({}).constructor === Object, ({}).toString(), o.toString, ({}).x, ({}).hasOwnProperty('x'), ({}).__proto__ === Object.prototype, typeof ({}).__defineGetter__, ({}).default, ({}).__esModule, ({})[Symbol.iterator], ({})[Symbol.toStringTag], typeof ({}).isPrototypeOf]
+
+const bare = Object.create(null), child = Object.create({ up: 1 }, { own: { value: 2, enumerable: true } })
+bare.x = 1
+const l = []
+for (const k in child) l.push(k)
+for (const k in bare) l.push(k)
+return [l, bare.toString, 'toString' in bare, 'up' in child, child.up, child.down, { ...child }, { ...bare }, 'down' in child]
+
+const o = { a: 1, b: 2, c: 3 }, l = []
+for (const k in o) { l.push(k); delete o.b; o.d = 4 }
+for (const k in { 2: 0, x: 0, 1: 0 }) l.push(k, typeof k)
+for (const k in Object.assign(() => 1, { f: 1 })) l.push(k)
+for (const k in 'ab') l.push(k)
+for (const k in [7, 8]) l.push(k)
+return l
+
+const o = {}, names = 'q w e r t y u i o p a s d f'.split(' ')
+names.forEach((k, i) => { o[k] = i; if (i === 6) delete o.e })
+o.e = 'again'
+o.q = 'changed'
+return [Object.entries(o), JSON.stringify(o), names.every((k) => k in o), o.z, delete o.z, delete o.q, 'q' in o, Object.keys(o).length]
+
+const o = { a: 1, [Y]: 2, b: 3 }, c = { ...o }
+return [c[Y], Object.keys(c), Y in c, { ...{ [Y]: 5 } }[Y], { x: 1, ...o }[Y], Object.getOwnPropertySymbols({ ...o }).length]
+
+const o = { [Y]: 1, ...{ b: 2, a: 1 }, c: 3 }
+return [Object.getOwnPropertyNames(o), Object.keys(o), JSON.stringify(o), Reflect.ownKeys(o).length, o[Y]]
+
+const o = Object.defineProperty({ a: 1 }, 'b', { value: 2, enumerable: true }), c = { ...o }, f = { ...Object.freeze({ a: 1 }) }
+c.b = 3
+f.a = 2
+return [c, f, o, Object.getOwnPropertyDescriptor({ ...o }, 'b'), Object.getOwnPropertyDescriptor(o, 'b')]
+
+const o = { get a() { log('a'); return 1 }, b: 2, set c(v) {} }, c = { ...o }
+c.a = 5
+c.c = 6
+return [c, { d: 3, ...o }, Object.getOwnPropertyDescriptor(c, 'a').get, 'c' in { ...o }]
+
+const e = new TypeError('no')
+class Own extends Error { get name() { return 'Own' } }
+return [e.name, 'name' in e, e.other, 'other' in e, { ...e }.name, new Own('x').name, String(new Own('x'))]

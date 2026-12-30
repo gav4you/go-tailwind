@@ -295,15 +295,17 @@ func (s *editorServer) actions(p lsp.CodeActionParams) (any, error) {
 		return s.actionsIn(d, p), nil
 	}
 	return later(func(answer func(any, error)) {
+		var timer *time.Timer
 		isDone := false
 		finish := func() {
 			if !isDone {
 				isDone = true
+				timer.Stop()
 				answer(s.actionsIn(d, p), nil)
 			}
 		}
+		timer = time.AfterFunc(longestWait, func() { s.do(finish) })
 		d.waiting = append(d.waiting, finish)
-		time.AfterFunc(longestWait, func() { s.do(finish) })
 	}), nil
 }
 

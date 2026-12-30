@@ -233,7 +233,7 @@ func (s *Sorter) checkMerged(all []*sorting) (err error) {
 // "" if it doesn't.
 func (m *merging) otherwise(old, now []string) string {
 	left := func(names []string) []string {
-		names = strings.Fields(m.Merge(names...))
+		names = strings.FieldsFunc(m.Merge(names...), isSpaceRune)
 		slices.Sort(names)
 		return slices.Compact(names)
 	}

@@ -169,6 +169,21 @@ With Tailwind 3 a tap on the list item did what the mouse does. Tailwind 4 has `
 @custom-variant hover (&:hover);
 ```
 
+This page is tiny on a phone, although it has classes for small screens:
+
+```html
+<html>
+<head>
+	<title>Orders</title>
+	<link rel="stylesheet" href="/app.css">
+</head>
+<body class="p-4 md:flex">
+```
+
+    views/orders.html:2:1: a phone shows this page 980 pixels wide and very small, because its <head> lacks <meta name="viewport" content="width=device-width, initial-scale=1">
+
+Without this line a phone takes the page for one that was made before there were phones. It lays the page out as if the screen were 980 pixels wide and then makes all of it smaller, so `md:flex` is on and the text has less than half of its size. On a computer you see nothing of this, not even in a narrow window. The check reports a page that has classes for some screens. It also reports one without any, such as a page for signing in, if it has a stylesheet and other pages of the project have such classes. It leaves out mails, and it says nothing when it can't tell what a component or a template puts into the `<head>`. If your app is only for computers, use `-ignore viewport`.
+
 The check can't say which element makes a page wider than a phone, because that depends on how wide the texts are. From version 1.2 on, [the live preview](go.md#serve-it-from-a-go-web-app) says so in the page.
 
 Who works with the keyboard has to see where on the page it is. Browsers draw an outline for that, and `focus:outline-none` takes it away:
@@ -301,6 +316,8 @@ This also works for sizes of text, corners, shadows and fonts. In `@theme` they 
     views/home.templ:4:15: "text-[11px]" is forbidden by "*[*"
 
 `*` stands for any text. A pattern also finds the class with a variant or a `!`, such as `md:text-[11px]`. `-forbid "text-[*"` is only for sizes and colors of text, and `-forbid "dark:*"` for all classes with that variant.
+
+**Classes that nobody should use,** such as `float-left`. `-forbid "float-*"` finds them, and the build still writes their CSS. From version 1.2 on, a theme for Tailwind 4 can [leave them out](themes.md#leave-out-classes) of the build too.
 
 ## In an editor
 

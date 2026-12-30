@@ -293,6 +293,7 @@ func TestCheckTruncateShared(t *testing.T) {
 // TestCheckTruncateOwn has CSS of the project's own, which can lay the elements out in
 // another way.
 func TestCheckTruncateOwn(t *testing.T) {
+	t.Parallel()
 	const page = `<div class="row flex" id="top"><section class="cell" data-cell="1"><p class="name truncate">{{.Name}}</p></section></div>`
 	for name, tt := range map[string]struct {
 		css, files string

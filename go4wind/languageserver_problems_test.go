@@ -84,7 +84,7 @@ func (c *editorClient) shows(name, want string) {
 	c.mu.Lock()
 	problems := c.problemsOf(c.uri(name))
 	c.mu.Unlock()
-	got, timeout := "nothing", time.After(30*time.Second)
+	got, timeout := "nothing", time.After(2*time.Minute)
 	for {
 		select {
 		case p := <-problems:
@@ -140,6 +140,7 @@ func (c *editorClient) repairs(name, text, part string, only ...string) string {
 }
 
 func TestEditorProblems(t *testing.T) {
+	t.Parallel()
 	c := editor(t, `
 -- go.mod --
 module example.com/app
@@ -261,6 +262,7 @@ func TestEditorProblemsInPages(t *testing.T) {
 }
 
 func TestEditorProblemsInStylesheets(t *testing.T) {
+	t.Parallel()
 	c := editor(t, `
 -- package.json --
 {}
@@ -319,6 +321,7 @@ func TestEditorProblemsInStylesheets(t *testing.T) {
 }
 
 func TestEditorProblemsWithTailwind3(t *testing.T) {
+	t.Parallel()
 	c := editor(t, `
 -- package.json --
 {}
@@ -375,6 +378,7 @@ func TestFinderKeepsProjects(t *testing.T) {
 
 // A project that has only a stylesheet yet
 func TestEditorProblemsWithoutPages(t *testing.T) {
+	t.Parallel()
 	for name, files := range map[string]string{
 		"Tailwind 4": `
 -- package.json --
@@ -407,6 +411,7 @@ module.exports = {content: ['./*.html']}
 }
 
 func TestEditorRepairs(t *testing.T) {
+	t.Parallel()
 	c := editor(t, `
 -- package.json --
 {}
@@ -511,6 +516,7 @@ templ A() {
 }
 
 func TestEditorLevels(t *testing.T) {
+	t.Parallel()
 	c := editor(t, `
 -- package.json --
 {}

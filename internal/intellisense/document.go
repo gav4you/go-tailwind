@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/gav4you/go4wind/internal/classfind"
 	"github.com/gav4you/go4wind/internal/filekind"
@@ -217,7 +218,7 @@ func (s *Settings) Find(name, text string) (lists []classfind.List) {
 	for _, at := range s.matches(text) {
 		start := at[0]
 		found := classfind.List{Kind: classfind.Code, Value: at[0]}
-		for _, word := range strings.Fields(text[at[0]:at[1]]) {
+		for _, word := range strings.FieldsFunc(text[at[0]:at[1]], func(r rune) bool { return r < utf8.RuneSelf && isSpace(byte(r)) }) {
 			start += strings.Index(text[start:], word)
 			found.Words = append(found.Words, classfind.Word{Text: word, Pos: start})
 			start += len(word)

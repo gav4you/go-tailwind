@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
 	"slices"
 	"testing"
 
@@ -70,7 +71,7 @@ func TestStylesheets(t *testing.T) {
 				used[p.Name]++
 				o := options{
 					from3: r.V3 == nil || *r.V3, prefix: p.NewPrefix, config: p.ConfigFilePath, asTheTool: true,
-					exists: func(path string) bool { return path == "/project/fixtures/test.css" },
+					exists: func(path string) bool { return filepath.ToSlash(path) == "/project/fixtures/test.css" },
 				}
 				if p.Design != nil {
 					uo := tailwind4.UpgradeOptions{From3: o.from3}

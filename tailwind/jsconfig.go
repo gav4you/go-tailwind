@@ -215,6 +215,7 @@ type jsRun struct {
 	level    int                  // of the code that runs, see enter
 	base     int                  // the level at which somebody asked the generator that runs for a value
 	depth    int                  // of function calls and imports, 0 when nothing runs
+	sum      jsSum                // the last text that got longer
 	calls    []*jsModule          // where the functions that run are from, nil for one that a config did not make
 	steps    int                  // expressions worked out since something runs
 	checkAt  int                  // at how many steps check looks again

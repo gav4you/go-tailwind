@@ -59,10 +59,18 @@ func TestMCPServer(t *testing.T) {
 	}
 	want := strings.ReplaceAll(string(raw), "\r\n", "\n")
 	projects := strings.Split(want, "\n== ")
-	got := projects[:1:1]
-	for _, project := range projects[1:] {
+	got := slices.Clone(projects)
+	if *updateEditors {
+		t.Cleanup(func() {
+			if err := os.WriteFile(file, []byte(strings.Join(got, "\n== ")), 0o666); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+	for i, project := range projects[1:] {
 		name, _, _ := strings.Cut(project, " ==\n")
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			parts := strings.Split(project, "\n>> ")
 			s := newMCPServer(Options{Dir: writeProject(t, parts[0]).Dir}, CheckOptions{})
 			var b strings.Builder
@@ -81,18 +89,14 @@ func TestMCPServer(t *testing.T) {
 					t.Errorf("got\n%s\nwant\n%s", answer, part)
 				}
 			}
-			got = append(got, b.String())
+			got[i+1] = b.String()
 		})
-	}
-	if *updateEditors {
-		if err := os.WriteFile(file, []byte(strings.Join(got, "\n== ")), 0o666); err != nil {
-			t.Fatal(err)
-		}
 	}
 }
 
 // TestMCPServerAfterChanges: an assistant changes the files that it asks about.
 func TestMCPServerAfterChanges(t *testing.T) {
+	t.Parallel()
 	const sheet = "@import \"tailwindcss\";\n@theme { --color-brand: #112233; --color-main: #112233; }\n"
 	dir := writeProject(t, `
 -- app.css --
@@ -202,6 +206,7 @@ module.exports = { theme: { colors: { other: 'red' } } }
 // TestMCPServerSlowLooks: where a look at the files takes long, there isn't one for each
 // question. But an assistant that has changed something can always ask about that.
 func TestMCPServerSlowLooks(t *testing.T) {
+	t.Parallel()
 	dir := writeProject(t, `
 -- one/app.css --
 @import "tailwindcss";
@@ -469,6 +474,7 @@ This is wrong now: app.css:2:10: '@theme' blocks must only contain custom proper
 
 // TestMCPServerLongAnswers: an assistant pays for each word of an answer.
 func TestMCPServerLongAnswers(t *testing.T) {
+	t.Parallel()
 	var page strings.Builder
 	for i := range 80 {
 		fmt.Fprintf(&page, "<p class=\"flex p-4 flex%d\"></p>\n<p class=\"flex p-4 blokc\"></p>\n", i)
@@ -526,6 +532,9 @@ func TestMCPServerDocs(t *testing.T) {
 	b, err := os.ReadFile(page)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if !*updateEditors {
+		t.Parallel()
 	}
 	text := strings.ReplaceAll(string(b), "\r\n", "\n")
 	code := func(language, part string) string {

@@ -739,6 +739,7 @@ func (w *walk) isWrong(s shown, waited time.Duration) string {
 type driver struct {
 	url        string
 	isChromium bool
+	vendor     string        // goog or ms, in the addresses of what only Chrome and Edge can
 	limit      time.Duration // for an answer
 	hangs      bool          // it gave none
 	close      func()
@@ -797,6 +798,7 @@ func openBrowser(t *testing.T, program string) *driver {
 			browser["binary"] = name
 		}
 		want[options] = browser
+		d.vendor, _, _ = strings.Cut(options, ":")
 	}
 	var session struct{ SessionID string }
 	start := func() error {
@@ -862,6 +864,14 @@ func (d *driver) do(method, path string, in, out any) error {
 // eval runs a script in the page.
 func (d *driver) eval(script string, out any, args ...any) error {
 	return d.do("POST", "/execute/sync", map[string]any{"script": script, "args": append([]any{}, args...)}, out)
+}
+
+// devTools calls one of the functions that the developer tools of Chrome and Edge have.
+func (d *driver) devTools(name string, params map[string]any) error {
+	if params == nil {
+		params = map[string]any{}
+	}
+	return d.do("POST", "/"+d.vendor+"/cdp/execute", map[string]any{"cmd": name, "params": params}, nil)
 }
 
 // click clicks on an element.

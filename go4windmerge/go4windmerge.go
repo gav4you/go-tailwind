@@ -125,7 +125,7 @@ func (m *Merger) merge(classes []string) *scratch {
 		s = &scratch{set: make([]uint32, m.numbers), names: map[string]bool{}}
 	}
 	for _, list := range classes {
-		for name := range strings.FieldsSeq(list) {
+		for name := range strings.FieldsFuncSeq(list, isSpace) {
 			s.words = append(s.words, word{name: name, class: m.classes[name]})
 		}
 	}
@@ -149,6 +149,10 @@ func (m *Merger) merge(classes []string) *scratch {
 	}
 	return s
 }
+
+// isSpace reports whether r separates two names. In a browser only these do. Others are a part
+// of a name, such as the no-break space in content-['\u00a0'].
+func isSpace(r rune) bool { return r == ' ' || r == '\t' || r == '\n' || r == '\r' || r == '\f' }
 
 func (m *Merger) done(s *scratch) {
 	if m != nil && len(s.words) <= 1000 { // the room for more isn't worth keeping
