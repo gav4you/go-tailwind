@@ -75,6 +75,10 @@ The projects in `testdata/config/` were written for this project. Their `expecte
 
 `editors.json.gz` holds small projects written for this project, with what npm `@tailwindcss/language-server` 0.16.0 (MIT, Tailwind Labs, Inc.) tells an editor about their files (`reference/make-editor-fixtures.mjs`). So it has styles of Tailwind CSS and of the plugins that the projects use. `calc.json.gz` holds calculations written for this project, with what npm `@csstools/css-calc` 2.1.2 (MIT, Romain Menke and Antonio Laguna) makes of them (`reference/make-calc-fixtures.mjs`). Neither has code of these packages.
 
+## testdata/mcp.json.gz
+
+Dialogues written for this project, with what npm `@modelcontextprotocol/server` 2.6.0 answers, and what npm `@modelcontextprotocol/client` 2.6.0 (both Apache-2.0, Anthropic, PBC) asks (`reference/make-mcp-fixtures.mjs`). It has none of their code.
+
 ## tailwind4/css/ (58 KB)
 
 `index.css`, `theme.css`, `preflight.css` and `utilities.css` of npm `tailwindcss` 4.3.5, unchanged; MIT (Tailwind Labs, Inc.). They are what `@import "tailwindcss"` loads, so the package embeds them.
