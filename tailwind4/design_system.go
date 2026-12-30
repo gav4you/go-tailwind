@@ -64,13 +64,37 @@ func newDesignSystem(t *theme, b *budget) *designSystem {
 func (ds *designSystem) parse(class string) []*candidate {
 	candidates, ok := ds.parsed[class]
 	if !ok {
-		candidates = ds.parseCandidate(class)
+		candidates = ds.longestOwn(ds.parseCandidate(class))
 		if len(candidates) > 0 {
 			ds.budget.allow(class)
 		}
 		ds.parsed[class] = candidates
 	} else if ds.oldVariants != nil && strings.Contains(class, ":") {
 		ds.readVariants(class) // variantOrder has to know them
+	}
+	return candidates
+}
+
+// longestOwn leaves out what a class name also means when a utility of the project or of a
+// plugin has more of it as its name: with `@utility text-stroke-*` and `--text-stroke-red`,
+// `text-stroke-red` is a font size too, called `stroke-red`. Issue 18102. The candidates come
+// with the longest name first.
+func (ds *designSystem) longestOwn(candidates []*candidate) []*candidate {
+	if !ds.corrected || len(candidates) < 2 {
+		return candidates
+	}
+	for i, c := range candidates {
+		if c.kind != functionalCandidate {
+			continue
+		}
+		for _, u := range ds.utilities.byName[functionalUtility][c.root] {
+			if !u.isOwn {
+				continue
+			}
+			if nodes := u.compile(c); nodes != nil && !slices.Equal(nodes, nothing) {
+				return candidates[:i+1]
+			}
+		}
 	}
 	return candidates
 }

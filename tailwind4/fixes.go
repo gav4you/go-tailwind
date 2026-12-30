@@ -388,6 +388,15 @@ func (f fixes) hasVariable(value string) bool {
 	return strings.Contains(value, "var(") || f.corrected && strings.Contains(asciiLower(value), "var(")
 }
 
+// usedVariable returns the variable of the theme that a name from a file of the project uses.
+// `VAR(--x)` is in the names that package scanner finds, but Tailwind doesn't see it: #20887.
+func (f fixes) usedVariable(name string) (variable string, ok bool) {
+	if f.corrected && len(name) > len("var()") && strings.EqualFold(name[:len("var(")], "var(") && name[len(name)-1] == ')' {
+		name = name[len("var(") : len(name)-1]
+	}
+	return name, strings.HasPrefix(name, "--")
+}
+
 // percentage is what stands for an opacity such as 0.07. Multiplied by 100 that is
 // 7.000000000000001, of which nobody needs the last digit: #20788.
 func (f fixes) percentage(opacity float64) string {

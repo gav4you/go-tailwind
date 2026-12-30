@@ -45,10 +45,12 @@ func (a *pluginAPI) functions() *tailwind.Obj {
 		return nil
 	})
 	for _, name := range []string{"addUtilities", "addComponents"} {
-		add(name, func(args arguments) any { a.addUtilities(args.at(0)); return nil })
+		isComponent := name == "addComponents" && a.ds.corrected
+		add(name, func(args arguments) any { a.addUtilities(args.at(0), isComponent); return nil })
 	}
 	for _, name := range []string{"matchUtilities", "matchComponents"} {
-		add(name, func(args arguments) any { a.matchUtilities(args.at(0), args.at(1)); return nil })
+		isComponent := name == "matchComponents" && a.ds.corrected
+		add(name, func(args arguments) any { a.matchUtilities(args.at(0), args.at(1), isComponent); return nil })
 	}
 	add("theme", func(args arguments) any { return a.ds.legacy.get(jsString(args.at(0)), args.at(1)) })
 	add("prefix", func(args arguments) any { return args.at(0) })
@@ -102,7 +104,7 @@ func (a *pluginAPI) addRule(n *node) {
 
 var validUtilityName = lazyregexp.New(`^[a-z@][a-zA-Z0-9/%._-]*$`)
 
-func (a *pluginAPI) addUtilities(utilities any) {
+func (a *pluginAPI) addUtilities(utilities any, isComponent bool) {
 	list, ok := utilities.([]any)
 	if !ok {
 		list = []any{utilities}
@@ -141,7 +143,7 @@ func (a *pluginAPI) addUtilities(utilities any) {
 		if prefix := a.ds.theme.prefix; prefix != "" {
 			a.ds.replaceClasses(nodes, func(class string) string { return "." + prefix + `\:` + class[1:] })
 		}
-		a.ds.utilities.add(class, staticUtility, utility{compile: func(c *candidate) []*node {
+		a.ds.utilities.add(class, staticUtility, utility{isComponent: isComponent, compile: func(c *candidate) []*node {
 			return a.finish(cloneNodes(nodes), class, c)
 		}})
 	}
@@ -238,7 +240,7 @@ func (o *pluginOptions) values(key string) any {
 	return o.letters[s]
 }
 
-func (a *pluginAPI) matchUtilities(utilities, from any) {
+func (a *pluginAPI) matchUtilities(utilities, from any, isComponent bool) {
 	options := a.options(from)
 	types := []string{"any"}
 	switch t := options.get("type").(type) {
@@ -262,7 +264,7 @@ func (a *pluginAPI) matchUtilities(utilities, from any) {
 		}
 		m := matchedUtility{types, options, a.ds.fixes}
 		add := func(prefix string) {
-			a.ds.utilities.add(prefix+name, functionalUtility, utility{types: types, compile: func(c *candidate) []*node {
+			a.ds.utilities.add(prefix+name, functionalUtility, utility{types: types, isOwn: true, isComponent: isComponent, compile: func(c *candidate) []*node {
 				value, modifier, ok := m.resolve(c)
 				switch {
 				case !ok && c.value != nil && c.value.arbitrary && value != nil && len(types) > 0:

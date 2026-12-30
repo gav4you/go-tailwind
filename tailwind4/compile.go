@@ -15,6 +15,9 @@ type compiledRule struct {
 	properties []int // the order of its properties, the first one first
 	count      int   // the number of its declarations
 	class      string
+
+	isComponent bool // see components
+	isImportant bool // the class name ends in `!`
 }
 
 // compileCandidates makes the rules for class names, in the order they belong
@@ -69,6 +72,12 @@ func (ds *designSystem) compileCandidates(classes []string, respectImportant boo
 }
 
 func compareRules(a, z compiledRule) int {
+	if a.isComponent != z.isComponent {
+		if a.isComponent {
+			return -1
+		}
+		return 1
+	}
 	if order := slices.Compare(a.variants, z.variants); order != 0 {
 		return order
 	}
@@ -106,11 +115,12 @@ func (ds *designSystem) compile(c *candidate, respectImportant bool) []compiledR
 
 func (ds *designSystem) compileCandidate(c *candidate, respectImportant bool) (rules []compiledRule) {
 	selector := "." + escape(c.raw)
-	for _, nodes := range ds.utilities.compile(c) {
+	for _, contents := range ds.utilities.compile(c) {
+		nodes := contents.nodes
 		size := treeSize(nodes, math.MaxInt64)
 		ds.budget.spend(max(size-maxUtilitySize, 0))
 		properties, count := ds.propertySort(nodes)
-		if c.important || ds.important && respectImportant {
+		if c.important || ds.important && respectImportant && !contents.isComponent {
 			applyImportant(nodes)
 		}
 		n := styleRule(selector, nodes...)
@@ -133,7 +143,7 @@ func (ds *designSystem) compileCandidate(c *candidate, respectImportant bool) (r
 		if isLimited && !n.checkSelectors(len(c.raw)) {
 			return nil
 		}
-		rules = append(rules, compiledRule{node: n, properties: properties, count: count})
+		rules = append(rules, compiledRule{node: n, properties: properties, count: count, isComponent: contents.isComponent, isImportant: c.important})
 	}
 
 	// The class name can call functions with arguments that are not valid, such

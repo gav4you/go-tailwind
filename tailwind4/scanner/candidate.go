@@ -52,6 +52,26 @@ func usedVariables(css string) iter.Seq[string] {
 	}
 }
 
+// usedInAnyCase is usedVariables, and what reads one with capital letters, such as
+// `VAR(--x)`. Tailwind doesn't see that: #20887.
+func usedInAnyCase(css string) iter.Seq[string] {
+	return func(yield func(string) bool) {
+		for s := range variables(css) {
+			name := css[s.start : s.end+1]
+			before := css[max(s.start-len("var("), 0):s.start]
+			if !strings.EqualFold(before, "var(") {
+				continue
+			}
+			if before != "var(" {
+				name = before + name + ")"
+			}
+			if !yield(name) {
+				return
+			}
+		}
+	}
+}
+
 // variables goes through the CSS variables in a text.
 func variables(text string) iter.Seq[span] {
 	return func(yield func(span) bool) {

@@ -29,6 +29,15 @@ var nothing = []*node{nil}
 type utility struct {
 	compile compileFunc
 	types   []string // the types of arbitrary values that a plugin's utility takes
+
+	isOwn       bool // it takes values and is not Tailwind's, but the project's or a plugin's
+	isComponent bool // a plugin adds it as a component, see components
+}
+
+// contents are what is in the rule of a class name.
+type contents struct {
+	nodes       []*node
+	isComponent bool
 }
 
 // isFallback reports whether a utility only gets the values that no other one
@@ -108,22 +117,22 @@ func (u *utilities) functionalNames() []string {
 
 // compile makes the contents of the rules of a candidate: one for each utility
 // of that name that knows the value.
-func (u *utilities) compile(c *candidate) [][]*node {
+func (u *utilities) compile(c *candidate) []contents {
 	if c.kind == arbitraryCandidate {
 		// The modifier of an arbitrary property is an opacity
 		value, ok := u.theme.asColor(c.arbitrary, c.modifier)
 		if !ok {
 			return nil
 		}
-		return [][]*node{{decl(c.property, value)}}
+		return []contents{{nodes: []*node{decl(c.property, value)}}}
 	}
 
 	kind := functionalUtility
-	var rules [][]*node
+	var rules []contents
 	if c.kind == staticCandidate {
 		kind = staticUtility
 		if nodes, ok := fixedUtilities()[c.root]; ok {
-			rules = append(rules, cloneNodes(nodes))
+			rules = append(rules, contents{nodes: cloneNodes(nodes)})
 		}
 	}
 	for _, fallback := range []bool{false, true} {
@@ -136,7 +145,7 @@ func (u *utilities) compile(c *candidate) [][]*node {
 				return rules
 			}
 			if nodes != nil {
-				rules = append(rules, nodes)
+				rules = append(rules, contents{nodes, u.isComponent})
 			}
 		}
 		if len(rules) > 0 {

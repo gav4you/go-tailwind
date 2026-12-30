@@ -47,6 +47,8 @@ type stylesheet struct {
 	features  features
 	polyfills polyfills
 
+	components components
+
 	root    *Root // nil when the stylesheet does not say where to look
 	sources []Source
 	inline  []string // class names of `@source inline("…")`
@@ -55,6 +57,7 @@ type stylesheet struct {
 	themeRule       *node    // the rule with the theme's variables
 	excluded        []string // class names of `@source not inline("…")`
 	important       bool
+	scope           string // the selector of `important: '#app'` in a config
 	customUtilities []*node
 	customVariants  orderedMap[string, *customVariant]
 	warnings        []string
@@ -104,6 +107,7 @@ func readStylesheet(ast []*node, base string, load loaders, polyfills polyfills)
 	use(usesThemeFunction, s.ds.substituteFunctions(&s.ast))
 	use(usesApply, s.ds.substituteApply(&s.ast))
 
+	s.placeComponents()
 	// The `@tailwind utilities` prints as what is in it from now on
 	if n := s.utilities; n != nil {
 		n.become(context(contextValues{}, n.nodes...))

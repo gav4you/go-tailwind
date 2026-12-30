@@ -469,6 +469,7 @@ func (c *Compiler) BuildOnly(classes []string) (css string, err error) {
 		c.ds.forget(c.start.variants, maps.Clone(c.start.invalid))
 		c.candidates.clear()
 		c.utilities.nodes, c.rules, c.changed, c.built = c.start.rules, 0, false, false
+		c.components.set(nil, nil)
 		c.addInline()
 	}
 	return c.Build(classes)
@@ -482,8 +483,8 @@ func (c *Compiler) update(classes []string) {
 		if c.ds.invalid[class] {
 			continue
 		}
-		if strings.HasPrefix(class, "--") {
-			usesVariables = c.ds.theme.markUsed(class) || usesVariables
+		if variable, ok := c.ds.usedVariable(class); ok {
+			usesVariables = c.ds.theme.markUsed(variable) || usesVariables
 		} else if !c.candidates.has(class) {
 			c.candidates.set(class, struct{}{})
 			changed = true
@@ -499,9 +500,16 @@ func (c *Compiler) update(classes []string) {
 		return
 	}
 	c.rules = len(rules)
-	c.utilities.nodes = make([]*node, len(rules))
-	for i, r := range rules {
-		c.utilities.nodes[i] = r.node
+	var components []*node
+	c.utilities.nodes = make([]*node, 0, len(rules))
+	for _, r := range rules {
+		// Of declarations with `!important` those in the first layer win, so these stay
+		if r.isComponent && !r.isImportant {
+			components = append(components, r.node)
+		} else {
+			c.utilities.nodes = append(c.utilities.nodes, r.node)
+		}
 	}
+	c.components.set(components, c.utilities.src)
 	c.built = false
 }

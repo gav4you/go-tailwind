@@ -32,7 +32,7 @@ func (ds *designSystem) addCSSUtility(n *node) {
 	}
 	ds.normalizeValueFunctions(n)
 	name = strings.TrimSuffix(name, "-*")
-	ds.utilities.typed(name, func(c *candidate) []*node { return ds.compileCSSUtility(n, c) })
+	ds.utilities.add(name, functionalUtility, utility{isOwn: true, compile: func(c *candidate) []*node { return ds.compileCSSUtility(n, c) }})
 	ds.utilities.suggestValues(name, n)
 }
 

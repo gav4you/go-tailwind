@@ -267,6 +267,7 @@ func (s *stylesheet) applyConfigs(files []configFile) {
 	case bool:
 		ds.important = ds.important || important
 	case string:
+		s.scope = important
 		walk(&s.ast, func(n *node, at *visit[*node]) nodeAction {
 			// With `source(…)` in the params it is the same rule: #20826
 			if n.kind != atRuleNode || n.name != "@tailwind" ||
