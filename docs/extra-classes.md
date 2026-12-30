@@ -9,7 +9,7 @@ Tailwind has no class for some CSS. For the rounded corners of the parent you wr
 @import "go4wind/extra.css";
 ```
 
-The second file is part of `go4wind`, so there is nothing to install, also not in [a Node build](front-ends.md#in-a-node-build) or for [a stylesheet that your app makes](go.md#build-it-inside-your-app). The finished stylesheet gets only the classes that your project uses. Without this line everything stays as with Tailwind's own command.
+The second file is part of `go4wind`, so there is nothing to install, also not in [a Node build](front-ends.md#in-a-node-build) or for [a stylesheet that your app makes](go.md#build-it-inside-your-app). The finished stylesheet gets only the classes that your project uses. If Vite runs [the plugin for PostCSS](front-ends.md#in-a-node-build), write `@reference` in place of this `@import`, because Vite looks for the file before the plugin does. Without this line everything stays as with Tailwind's own command.
 
 ## Do you need them?
 

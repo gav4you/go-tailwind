@@ -90,14 +90,8 @@ func canonicalize(o go4wind.Options, args []string, stdin io.Reader, noStdin boo
 	}
 	if !*stream && len(words) == 0 {
 		if !noStdin {
-			lines, err := io.ReadAll(stdin)
-			if err != nil {
+			if words, err = readLists(stdin); err != nil {
 				return fail(err)
-			}
-			for line := range strings.SplitSeq(string(lines), "\n") {
-				if line = strings.TrimSpace(line); line != "" {
-					words = append(words, line)
-				}
 			}
 		}
 		if len(words) == 0 {
@@ -109,20 +103,32 @@ func canonicalize(o go4wind.Options, args []string, stdin io.Reader, noStdin boo
 	if err != nil {
 		return fail(err)
 	}
+	if *stream {
+		return streamLists(stdin, stdout, *format, z.List)
+	}
+	printLists(stdout, words, *format, z.List)
+	return 0
+}
+
+// readLists returns the lists of class names in standard input, one a line.
+func readLists(stdin io.Reader) (lists []string, err error) {
+	lines, err := io.ReadAll(stdin)
+	for line := range strings.SplitSeq(string(lines), "\n") {
+		if line = strings.TrimSpace(line); line != "" {
+			lists = append(lists, line)
+		}
+	}
+	return lists, err
+}
+
+// streamLists prints what change makes of each line of standard input, at once. It returns the
+// exit status.
+func streamLists(stdin io.Reader, stdout io.Writer, format string, change func(list string) string) int {
 	out := bufio.NewWriter(stdout)
 	defer out.Flush()
-	if !*stream {
-		results := make([]result, len(words))
-		for i, list := range words {
-			results[i] = shorten(z, list)
-		}
-		printResults(out, results, *format)
-		return 0
-	}
-
 	lines := bufio.NewReader(stdin)
 	first := true
-	if *format == "json" {
+	if format == "json" {
 		out.WriteString("[")
 	}
 	for {
@@ -130,8 +136,8 @@ func canonicalize(o go4wind.Options, args []string, stdin io.Reader, noStdin boo
 		if line == "" && err != nil {
 			break
 		}
-		r := shorten(z, strings.TrimSuffix(strings.TrimSuffix(line, "\n"), "\r"))
-		switch *format {
+		r := changed(strings.TrimSuffix(strings.TrimSuffix(line, "\n"), "\r"), change)
+		switch format {
 		case "text":
 			out.WriteString(r.Output + "\n")
 		case "jsonl":
@@ -147,7 +153,7 @@ func canonicalize(o go4wind.Options, args []string, stdin io.Reader, noStdin boo
 			return 1 // nobody reads it any more
 		}
 	}
-	if *format == "json" {
+	if format == "json" {
 		if !first {
 			out.WriteString("\n")
 		}
@@ -163,22 +169,29 @@ type result struct {
 	Changed bool   `json:"changed"`
 }
 
-func shorten(z *tailwind4.Canonicalizer, list string) result {
-	short := z.List(list)
-	return result{list, short, short != list}
+func changed(list string, change func(list string) string) result {
+	now := change(list)
+	return result{list, now, now != list}
 }
 
-func printResults(w io.Writer, results []result, format string) {
+// printLists prints what change makes of lists.
+func printLists(stdout io.Writer, lists []string, format string, change func(list string) string) {
+	out := bufio.NewWriter(stdout)
+	defer out.Flush()
+	results := make([]result, len(lists))
+	for i, list := range lists {
+		results[i] = changed(list, change)
+	}
 	switch format {
 	case "json":
-		fmt.Fprintln(w, asJSON(results, "", "  "))
+		fmt.Fprintln(out, asJSON(results, "", "  "))
 	case "jsonl":
 		for _, r := range results {
-			fmt.Fprintln(w, asJSON(r, "", ""))
+			fmt.Fprintln(out, asJSON(r, "", ""))
 		}
 	default:
 		for _, r := range results {
-			fmt.Fprintln(w, r.Output)
+			fmt.Fprintln(out, r.Output)
 		}
 	}
 }
@@ -203,22 +216,7 @@ func shortenFiles(o go4wind.Options, co go4wind.CanonicalizeOptions, format stri
 		fmt.Fprintln(stderr, message(err))
 		return 2
 	}
-	switch format {
-	case "json":
-		changes := res.Changes
-		if changes == nil {
-			changes = []go4wind.Change{}
-		}
-		fmt.Fprintln(stdout, asJSON(changes, "", "  "))
-	case "jsonl":
-		for _, c := range res.Changes {
-			fmt.Fprintln(stdout, asJSON(c, "", ""))
-		}
-	default:
-		for _, c := range res.Changes {
-			fmt.Fprintln(stdout, c)
-		}
-	}
+	printChanges(stdout, res.Changes, format, go4wind.Change.String)
 	found := count(len(res.Changes), "place") + " in " + count(len(res.Files), "file")
 	if len(res.Changes) == 0 {
 		fmt.Fprintf(stderr, "%s: no class names that can be shorter in %s\n", command, count(len(res.Files), "file"))
@@ -239,4 +237,23 @@ func shortenFiles(o go4wind.Options, co go4wind.CanonicalizeOptions, format stri
 	}
 	fmt.Fprintf(stderr, "%s: changed %s\n", command, found)
 	return 0
+}
+
+// printChanges prints what differs in files. text says how to write one.
+func printChanges(stdout io.Writer, changes []go4wind.Change, format string, text func(go4wind.Change) string) {
+	switch format {
+	case "json":
+		if changes == nil {
+			changes = []go4wind.Change{}
+		}
+		fmt.Fprintln(stdout, asJSON(changes, "", "  "))
+	case "jsonl":
+		for _, c := range changes {
+			fmt.Fprintln(stdout, asJSON(c, "", ""))
+		}
+	default:
+		for _, c := range changes {
+			fmt.Fprintln(stdout, text(c))
+		}
+	}
 }

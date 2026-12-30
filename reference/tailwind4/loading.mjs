@@ -220,6 +220,35 @@ export default { theme: { spacing: { a, b } } }
   }),
   config('main.cjs', { 'main.cjs': `module.exports = { theme: { spacing: require('./sizes') } }\n`, 'sizes.json': '{ "alpha": "1px" }' }),
   config('tailwind.config.json', { 'tailwind.config.json': '{ "theme": { "spacing": { "alpha": "1px" } } }' }),
+  // jiti makes it its own default export, unless it has one. The object is Node's, so a file
+  // that Node runs has that too, if it comes later
+  ...[`const m0 = require('./sizes.json')\nconst m1 = require('./two')`, `const m1 = require('./two')\nconst m0 = require('./sizes.json')`].map((lines) => config('main.cjs', {
+    'main.cjs': `${lines}\nmodule.exports = { theme: { spacing: { a: m0.default.alpha, m1 } } }\n`,
+    'two.cjs': `const m0 = require('./sizes.json')\nmodule.exports = { a: m0.default ? m0.default.alpha : '1px', b: m0.default === m0 ? '2px' : '3px', c: Object.keys(m0).length + 'px' }\n`,
+    'sizes.json': '{ "alpha": "4px" }',
+  })),
+  config('main.mjs', {
+    'main.mjs': `import './empty'\nimport m0, { alpha as a } from './sizes.json'\nimport * as m1 from './sizes.json'\nexport default { theme: { spacing: { a, b: m0.zeta ?? '1px', m0: { ...m0 }, m1: { ...m1 } } } }\n`,
+    'empty.mjs': '',
+    'sizes.json': '{ "default": { "alpha": "2px", "zeta": "3px" }, "alpha": "4px" }',
+  }),
+  config('main.cjs', {
+    'main.cjs': `require('./empty')\nconst m0 = require('./sizes.json')\nmodule.exports = { theme: { spacing: { a: m0.alpha, b: m0.default.alpha, m0 } } }\n`,
+    'empty.mjs': '',
+    'sizes.json': '{ "default": { "alpha": "2px" }, "alpha": "4px" }',
+  }),
+  ...['5', '0', '["1px"]', '{ "default": null, "alpha": "1px" }', '{ "alpha": "1px" }'].flatMap((text) => [
+    config('main.cjs', {
+      'main.cjs': `require('./empty')\nconst m0 = require('./sizes.json')\nmodule.exports = { theme: { spacing: { a: m0 && m0.default === m0 ? '1px' : '2px', b: typeof m0, c: String(m0 && m0.__esModule) } } }\n`,
+      'empty.mjs': '',
+      'sizes.json': text,
+    }),
+    config('main.mjs', {
+      'main.mjs': `import './empty'\nimport m0 from './sizes.json'\nexport default { theme: { spacing: { a: m0 && m0.default === m0 ? '1px' : '2px', b: typeof m0 } } }\n`,
+      'empty.mjs': '',
+      'sizes.json': text,
+    }),
+  ]),
 
   // Which file of a package it is
   ...[
@@ -244,6 +273,15 @@ export default { theme: { spacing: { a, b } } }
     'node_modules/ui/common.cjs': `exports.alpha = '3px'\n`,
     'node_modules/ui/index.js': `exports.alpha = '4px'\n`,
   }))),
+  // Node stops at such a package in a file that it runs for another one, also when jiti has
+  // run that file. So jiti runs both
+  ...['one.js', 'one.cjs', 'one.mjs'].map((one) => config('main.js', {
+    'main.js': `const m0 = require('./common.cjs')\nconst m1 = require('./${one}')\nmodule.exports = { theme: { spacing: { m0: { ...m0 }, m1: { ...m1 } } } }\n`,
+    'common.cjs': `const { alpha } = require('ui')\nmodule.exports = { alpha }\n`,
+    [one]: one === 'one.mjs' ? `import m0 from './common.cjs'\nexport const alpha = m0.default ? '1px' : '2px'\n` : `const m0 = require('./common.cjs').default\nmodule.exports = { alpha: m0 ? '1px' : '2px', zeta: m0 }\n`,
+    'node_modules/ui/package.json': '{ "exports": { "import": "./es.mjs" } }',
+    'node_modules/ui/es.mjs': `export const alpha = '3px'\n`,
+  })),
   // Private names of a package, and a package that uses its own name
   config('main.js', {
     'package.json': '{ "name": "me", "type": "module", "imports": { "#sizes": "./sizes.js", "#deep/*": "./deep/*.js" }, "exports": { "./own": "./own.js" } }',

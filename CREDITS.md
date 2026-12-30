@@ -83,11 +83,11 @@ Its tests use three npm packages, unchanged in `go4windjs/testdata/node_modules/
 
 ## tailwind4/ (MIT)
 
-The packages `tailwind4/` and `tailwind4/scanner/` are a Go port of the compiler and the scanner of Tailwind CSS 4, `go4wind/tailwind4.go` is one of its command, and `go4wind/stdio_tailwind4.go` with `go4wind/postcss.cjs`, `go4wind/vite.js` and `go4wind/webpack.cjs` one of its plugins for PostCSS and Vite and its loader for webpack. The licence texts are in `licenses/`.
+The packages `tailwind4/` and `tailwind4/scanner/` are a Go port of the compiler and the scanner of Tailwind CSS 4, `go4wind/tailwind4.go` is one of its command, and `go4wind/stdio_tailwind4.go` with `go4wind/postcss.cjs`, `go4wind/vite.js`, `go4wind/webpack.cjs` and `go4wind/bun.js` one of its plugins for PostCSS, Vite and Bun and its loader for webpack. The licence texts are in `licenses/`.
 
 | Project | Version | Copyright | Ported into |
 |---|---|---|---|
-| [tailwindcss](https://github.com/tailwindlabs/tailwindcss) | 4.3.5 | Tailwind Labs, Inc. | both packages, `go4wind/tailwind4.go`, `go4wind/stdio_tailwind4.go`, `go4wind/postcss.cjs`, `go4wind/vite.js`, `go4wind/webpack.cjs`; `css/` (verbatim), `fixed_utilities.css` and `default_theme.json` (exported data) |
+| [tailwindcss](https://github.com/tailwindlabs/tailwindcss) | 4.3.5 | Tailwind Labs, Inc. | both packages, `go4wind/tailwind4.go`, `go4wind/stdio_tailwind4.go`, `go4wind/postcss.cjs`, `go4wind/vite.js`, `go4wind/webpack.cjs`, `go4wind/bun.js`; `css/` (verbatim), `fixed_utilities.css` and `default_theme.json` (exported data) |
 | [daisyUI](https://github.com/saadeghi/daisyui) | 5.8.3 | Pouya Saadeghi | `daisyui.go`; `daisyui/*.json` (its styles and themes, exported by `reference/tailwind4/export-daisyui.mjs`) |
 | [tw-animate-css](https://github.com/Wombosvideo/tw-animate-css) | 1.5.0 | Wombosvideo (Luca Bosin) | `css/tw-animate-css/` (its stylesheets, unchanged, copied by `reference/tailwind4/export-packages.mjs`) |
 | [shadcn](https://github.com/shadcn-ui/ui) | 4.24.1 | shadcn | `css/shadcn/` (its stylesheet, unchanged, copied by `reference/tailwind4/export-packages.mjs`) |

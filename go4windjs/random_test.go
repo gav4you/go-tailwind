@@ -129,7 +129,9 @@ func TestRandomMigrate(t *testing.T) {
 				// what Migrate writes doesn't
 				isWrong := strings.Contains(p.Config, "modifySelectors(({ className })") || // dark:w-1/2
 					strings.Contains(p.Config, "own = (selector)") && strings.Contains(r.Report(3), `\2c `) // group-hover:[--a:b,c]
-				if !isWrong {
+				// What a function makes with postcss.parse() has the spaces of that text
+				isSpace := strings.Contains(p.Config, "postcss.parse(") && len(r.Missing)+len(r.Extra)+len(r.Changed)+len(r.Misordered) == 0
+				if !isWrong && !isSpace {
 					t.Errorf("%s\n%s\n%s\nmigrated:\n%s", r.Summary(), r.Report(3), config, m.Config)
 				}
 			}

@@ -479,7 +479,7 @@ func (b *Builder) checker4(co CheckOptions) (c *checker, files []string, err err
 		Checker: classcheck.Tailwind4(compiled, own.has), strict: co.Strict, separator: ":", build: compiled.Build, plugins: b.o.Input,
 		missing: b.newMissing(4, own, scanned, b.input),
 	}
-	c.missing.sources = scanner.Sources(compiled, b.o.Dir)
+	c.missing.sources, _ = b.inGo.sources(scanner.Sources(compiled, b.o.Dir))
 	if err := own.addVariants(c); err != nil {
 		return nil, nil, err
 	}

@@ -10,8 +10,9 @@ import (
 	"github.com/gav4you/go4wind/tailwind4"
 )
 
-// TestExtraStylesheet: go4wind/extra.css is there for files and for texts. A project can
-// also have a copy of it, for editors and for npm's Tailwind.
+// TestExtraStylesheet: go4wind/extra.css is there for files and for texts. With @reference it
+// gets through Vite's own postcss-import. A project can also have a copy of it, for editors
+// and for npm's Tailwind.
 func TestExtraStylesheet(t *testing.T) {
 	const page = `<p class="pb-safe-or-4 md:rounded-inherit clear-icon:hidden flex pb-[env(safe-area-inset-bottom)]">`
 	sheet, ok := tailwind4.PackageStylesheet("go4wind/extra.css")
@@ -19,11 +20,11 @@ func TestExtraStylesheet(t *testing.T) {
 		t.Fatal("there is no go4wind/extra.css")
 	}
 	var want string
-	for _, name := range []string{"go4wind/extra.css", "go4wind/extra", "./extra.css"} {
-		css := `@import "tailwindcss"; @import "` + name + `";`
+	for _, name := range []string{`@import "go4wind/extra.css"`, `@import "go4wind/extra"`, `@reference "go4wind/extra.css"`, `@import "./extra.css"`} {
+		css := `@import "tailwindcss"; ` + name + `;`
 		p := newProject(t, map[string]string{"app.css": css, "a.html": page})
 		files := []string{"app.css"}
-		if strings.HasPrefix(name, "./") {
+		if strings.Contains(name, "./") {
 			files = append(files, "extra.css")
 			p.write("extra.css", sheet.Content)
 		}

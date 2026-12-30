@@ -95,7 +95,7 @@ export default (options = {}) => {
         said.set(id, answer.warnings)
         const scans = answer.globs.length > 0 || css.includes('@source') // a source that is not there yet has no glob
         sheets.set(`${name ?? ssr} ${id}`, { ...answer, id, environment: name, scans, build, start })
-        if (scans && watched) this.addWatchFile((signal ??= createSignal(config.root)))
+        if (scans && watched && (signal ??= createSignal(config.root))) this.addWatchFile(signal)
         if (!answer.unchanged) return { code: answer.css, map: answer.map ?? null }
       },
     },
@@ -247,26 +247,6 @@ const isUsed = (module) => Boolean(isBuilt(module) ?? module?.importers.size)
 const isBuilt = (module) => module?.transformResult ?? module?.ssrTransformResult // in Vite 5, the latter is the server's
 
 const fileOf = (id) => path.resolve(id.replace(/\?.*$/, ''))
-
-// createSignal makes a file that a build watches only to be told something. Nobody takes it
-// away when the build is stopped, so it has the same name each time
-function createSignal(root) {
-  let folder = os.tmpdir()
-  try {
-    folder = fs.realpathSync(folder) // on a Mac it is a link, and changes are reported for where it leads
-  } catch {}
-  const file = path.join(folder, 'go4wind-' + Buffer.from(root).toString('base64url').slice(-100))
-  change(file)
-  return file
-}
-
-function change(file) {
-  const { O_WRONLY, O_CREAT, O_NOFOLLOW } = fs.constants // others can put a link there
-  try {
-    // It is as long as before. Emptying the file first could lead to two builds
-    fs.writeFileSync(file, String(Date.now()), { flag: O_WRONLY | O_CREAT | O_NOFOLLOW })
-  } catch {} // without a folder for it, the next save has to do
-}
 
 // TypeScript would compare the plugin with the types of the project's version of
 // Vite.
