@@ -16,6 +16,8 @@
   let failure = ''; // why this page did not load again
   let heard = ''; // the state that this page follows
   let events, retry, silence, notice;
+  let broken = false; // the stylesheet did not build
+  let hint = ''; // what could be better in this page, on a phone
 
   // This tab remembers in sessionStorage:
   //   - by address, what a page leaves for the one that comes after it from
@@ -25,7 +27,8 @@
   //   - by the place in the tab's history, that the page there answers a form,
   //     for when someone goes back to it or loads it again. The browser does not
   //     tell the page;
-  //   - the files that change whenever a page loads.
+  //   - the files that change whenever a page loads;
+  //   - the hints that someone closed.
   const key = (name) => `go4wind ${sheets} ${name}`;
   const recall = (name) => JSON.parse(sessionStorage.getItem(key(name)));
   const remember = (name, value) => sessionStorage.setItem(key(name), JSON.stringify(value));
@@ -33,6 +36,7 @@
   let before = {}; // what the page before left for this one
   let answer = false; // this page answers a form
   let files = [];
+  let closed = [];
   // Before version 4, htmx keeps a copy of a page when it puts the next one into it, and shows
   // that when someone goes back. Once templates have changed, it is old.
   const forgetCopies = () => {
@@ -42,6 +46,7 @@
   // it loads the page again, and does not send the form.
   let isPushed = false;
   try {
+    closed = recall('closed') ?? [];
     const { type, redirectCount } = performance.getEntriesByType('navigation')[0];
     const { key: place, index } = window.navigation?.currentEntry ?? {}; // its id is another one in Safari each time
     before = recall(location.href) ?? {};
@@ -113,11 +118,14 @@
     } else if (state.css) {
       load(at(state.css));
     }
-    if (state.error) {
+    broken = Boolean(state.error);
+    if (broken) {
       // Next to the body, because scripts such as htmx and Turbo put the next page into this one.
       show('The stylesheet did not build, so this page keeps the last good one:\n\n' + state.error, document.documentElement);
-    } else {
+    } else if (failure) {
       show(failure);
+    } else {
+      show(hint, document.documentElement, true);
     }
   }
 
@@ -218,24 +226,206 @@
     }
   }
 
-  function show(text, parent = document.body ?? document.documentElement) {
+  function show(text, parent = document.body ?? document.documentElement, isHint = false) {
     if (notice?.isConnected && notice.firstChild.data === text) return; // someone may be copying it, or closed it
     notice?.remove();
     if (!text) return;
     notice = document.createElement('pre');
-    notice.setAttribute('role', 'alert');
+    notice.setAttribute('role', isHint ? 'status' : 'alert');
     notice.style.cssText = 'all: initial; display: flex; position: fixed; inset: auto 0 0; z-index: 2147483647;' +
       ' max-height: 50vh; overflow: auto; box-sizing: border-box; padding: 16px; white-space: pre-wrap;' +
-      ' overflow-wrap: anywhere; font: 14px/1.5 ui-monospace, monospace; color: #fff; background: #991b1b';
+      ` overflow-wrap: anywhere; font: 14px/1.5 ui-monospace, monospace; color: #fff; background: ${isHint ? '#1e40af' : '#991b1b'}`;
     // It can be in front of a button at the end of the page.
     const close = document.createElement('button');
     close.textContent = '×';
     close.title = 'Close';
     close.style.cssText = 'all: initial; position: sticky; top: 0; align-self: flex-start; margin: -8px -8px 0 auto;' +
       ' padding: 4px 12px; font: 20px/1.2 ui-monospace, monospace; color: #fff; cursor: pointer; outline: revert';
-    close.onclick = () => (notice.style.display = 'none');
+    close.onclick = () => {
+      notice.style.display = 'none';
+      if (!isHint) return;
+      closed.push(about(text));
+      hint = '';
+      remember('closed', closed);
+    };
     notice.append(text, close);
     parent.append(notice);
+  }
+
+  // A hint without its first line, which says how wide the page is: that changes.
+  const about = (text) => text.split('\n').slice(1).join('\n');
+
+  // Whoever opens the page on a phone, or in a window as narrow as one, sees which element makes it
+  // too wide. The widths have to be the same twice, because a page moves while it loads.
+  let last = ''; // what this found when it looked last
+  let known = ''; // what the hint is about
+  function look() {
+    const view = document.scrollingElement;
+    const width = view?.clientWidth, over = view?.scrollWidth - width;
+    const now = over > 1 && width < 640 && window === top ? [location.href, current, width, over].join() : '';
+    const isSame = now === last;
+    last = now;
+    if (now === known || (now && !isSame)) return;
+    known = now;
+    const why = now && document.adoptedStyleSheets ? whyWide(view) : undefined;
+    hint = why === undefined ? '' : `This page is ${over} pixels wider than the window` + (why && `, because of\n\n${why}`);
+    if (closed.includes(about(hint))) hint = '';
+    if (!broken && !failure) show(hint, document.documentElement, true);
+  }
+
+  // Finds the element that makes the page too wide, and a class with which it fits. It tries both in
+  // the page itself, with a stylesheet that is gone again before the browser shows anything.
+  function whyWide(view) {
+    const root = document.documentElement, { body } = document;
+    const css = getComputedStyle;
+    const { overflow, overflowX, direction } = css(root);
+    if (/hidden|clip/.test(overflow === 'visible' ? css(body).overflowX : overflowX)) return; // nobody can move it
+    const width = view.clientWidth;
+    const start = performance.now();
+    const isLate = () => performance.now() - start > 500;
+
+    const places = [[view, view.scrollLeft, view.scrollTop]]; // where someone scrolled to
+    const reach = new Map(); // how far each element reaches to the side, with all that is in it
+    const index = new Map([[body, [...root.children].indexOf(body) + 1]]);
+    const measure = (e) => {
+      const s = css(e), { left, right } = e.getBoundingClientRect();
+      if (e.scrollLeft || e.scrollTop) places.push([e, e.scrollLeft, e.scrollTop]);
+      const edge = direction === 'rtl' ? width - left - scrollX : right + scrollX;
+      let far = edge, i = 0;
+      for (const child of e.children) {
+        index.set(child, ++i);
+        far = Math.max(far, measure(child));
+      }
+      if (s.overflowX !== 'visible') {
+        if (s.position !== 'static') far = edge; // otherwise something absolute can still get out
+      } else if (isBox(s)) {
+        far = Math.max(far, edge - (right - left) + e.clientLeft + e.scrollWidth);
+      }
+      if (s.position === 'fixed' || s.display === 'none') far = 0;
+      reach.set(e, far);
+      return far;
+    };
+    const isBox = (s) => !/inline$|contents/.test(s.display);
+    measure(body);
+
+    const sheets = [...document.adoptedStyleSheets];
+    const still = new CSSStyleSheet(), trial = new CSSStyleSheet();
+    still.replaceSync('*, ::before, ::after { transition: none !important }');
+    document.adoptedStyleSheets = [...sheets, still, trial];
+    const pathTo = (e) => (e === root ? ':root' : `${pathTo(e.parentElement)} > :nth-child(${index.get(e)})`);
+    const rule = (selector, style) => `${selector || '_'} { ${style.replace(/;|$/g, ' !important;')} }`;
+    const tooMuch = (rules) => {
+      trial.replaceSync(rules);
+      return view.scrollWidth - view.clientWidth;
+    };
+    const fits = (rules) => tooMuch(rules) < 2;
+    // Takes parts out of the page, all or all but one. In a long list these are all the others, and
+    // the browser forgets how far their animations are, because everything else takes it seconds.
+    const away = (at, parts, one) => (parts.length > 30
+      ? rule(`${pathTo(at)} > :not(:nth-child(${index.get(one) ?? 0}))`, 'display: none')
+      : rule(parts.filter((c) => c !== one).map(pathTo).join(), 'position: fixed; inset: 0 auto auto 0; width: 0;' +
+        ' min-width: 0; height: 0; min-height: 0; margin: 0; padding: 0; border-width: 0; overflow: hidden;' +
+        ' transform: none; translate: none'));
+    try {
+      // Goes down to the smallest part that is too wide while all beside it is away.
+      const path = [body]; // from the inside outwards
+      let beside = '', inside = '';
+      while (path[0].localName !== 'table' && !isLate()) {
+        const [at] = path;
+        const parts = [...at.children].flatMap((c) => (css(c).display === 'contents' ? [...c.children] : c));
+        const wide = parts.filter((c) => reach.get(c) > width + 1).sort((a, b) => reach.get(b) - reach.get(a));
+        const next = fits(beside + away(at, wide)) && wide.slice(0, 8).find((c) => !fits(beside + away(at, wide, c)));
+        if (!next) { // it is so by itself, or only all of them together are too wide
+          inside = away(at, parts);
+          if (fits(beside + inside)) inside = '';
+          break;
+        }
+        beside += away(at, wide, next);
+        path.unshift(next);
+      }
+      if (isLate()) return '';
+      trial.replaceSync('');
+
+      // Tries what helps, and takes what helps the whole page most. Only if nothing does, words may
+      // break, or this part alone may move to the side.
+      const cures = path.slice(0, 8).flatMap((e, i) => curesFor(e, i, path[0]));
+      const isWhole = (e) => css(e).overflowX !== 'visible' || !isBox(css(e)) || e.scrollWidth < e.clientWidth + 2;
+      const find = (isLast) => {
+        for (const rules of inside ? [beside, beside + inside] : [beside]) {
+          const good = cures.filter((c) => c.isLast === isLast && !isLate() && fits(rules + c.rule) && (!/width/.test(c.rule) || isWhole(c.e)));
+          if (good.length) return good;
+        }
+        return [];
+      };
+      const [best] = [...find(false).map((c) => [c.isBig ? -1 : tooMuch(c.rule) >> 1, c]).sort(([a], [b]) => a - b).map(([, c]) => c), ...find(true)];
+      if (!best) return nameOf(path[0]) + (css(path[0]).position === 'absolute' ? '\n\nNothing makes room for it, because it is absolute.' : '');
+      return `${nameOf(best.e)}\n\n${best.text} ${fits(best.rule) ? 'it fits.' : 'this part fits, but others are too wide as well.'}`;
+    } finally {
+      trial.replaceSync('');
+      void view.scrollWidth; // so that all is back in its place before anything moves slowly again
+      document.adoptedStyleSheets = sheets;
+      for (const [e, left, top] of places) e.scrollTo({ left, top, behavior: 'instant' });
+    }
+
+    // What can make an element narrower: some CSS to try, and the class for it. Without a name, that
+    // is the class that the element has, for wider windows only.
+    function curesFor(e, steps, inner) {
+      const s = css(e), around = css(e.parentElement);
+      const list = [];
+      const add = (style, name, utility, more) => {
+        // Before the last colon that is not in brackets are the variants.
+        const variants = /^(?:(?:[^:[\]]|\[[^\]]*\])*:)*/;
+        const isOne = RegExp(`^!?(?:(?!max|scroll)\\w+-)?(?:${utility})`);
+        const old = !utility ? [] : [...e.classList].filter((c) => {
+          const [before] = c.match(variants);
+          return !/(^|:)(sm|md|lg|\d?xl|min|max|hover|focus|print)\b/.test(before) && isOne.test(c.slice(before.length));
+        });
+        const now = name || old.map((c) => c.replace(variants, '$&md:')).join(' ');
+        const text = `With "${now}"${old.length ? ` in place of "${old.join(' ')}"` : ''}`;
+        if (now) list.push({ e, rule: rule(pathTo(e), style), text, isBig: false, isLast: false, ...more });
+      };
+      const isLast = true;
+      const isCode = /^(pre|code)$/.test(e.localName);
+      if (s.overflowX !== 'visible' && s.position === 'static') add('position: relative', 'relative');
+      if (e.localName === 'table') add('display: block; overflow-x: auto', 'overflow-x-auto', '', { text: 'In a box with "overflow-x-auto"' });
+      if (e.localName === 'pre') add('overflow-x: auto', 'overflow-x-auto');
+      // Such as the room for a sidebar that a phone does not show.
+      for (const [name, utility] of [['margin', 'm[xlrse]?-(?!auto)'], ['padding', 'p[xlrse]?-']]) {
+        const isBig = parseFloat(s[`${name}Left`]) + parseFloat(s[`${name}Right`]) > width / 5;
+        if (isBig) add(`${name}-left: 0; ${name}-right: 0`, '', utility, { isBig });
+      }
+      if (/flex/.test(s.display) && /^row/.test(s.flexDirection) && s.flexWrap === 'nowrap') {
+        add('flex-wrap: wrap', 'flex-wrap', 'flex-nowrap$');
+      }
+      if (/flex|grid/.test(around.display) && s.minWidth === 'auto') add('min-width: 0', 'min-w-0');
+      if (/grid/.test(s.display) && s.gridTemplateColumns.includes(' ')) add('grid-template-columns: none', '', 'grid-cols-');
+      if (isBox(s) && s.position !== 'absolute') {
+        if (s.maxWidth !== '100%') add('max-width: 100%', 'max-w-full', 'max-w-');
+        if (e.offsetWidth > width / 2 && !/^(img|picture|video|canvas|iframe|object|embed)$/.test(e.localName)) {
+          if (!/^(auto|0px)$/.test(s.minWidth)) add('min-width: 0', '', 'min-w-');
+          add('width: auto; min-width: 0', '', '(w|size|min-w)-');
+        }
+      }
+      if (!isCode) {
+        if (/nowrap|pre$/.test(s.whiteSpace)) add('white-space: normal', 'whitespace-normal', '(whitespace-|(text-nowrap|truncate)$)', { isLast });
+        add('overflow-wrap: break-word', 'break-words', '', { isLast });
+        add('overflow-wrap: anywhere', 'wrap-anywhere', '', { isLast, text: 'With "wrap-anywhere", or "[overflow-wrap:anywhere]" in Tailwind 3,' });
+      }
+      if (isBox(s) && css(inner).position !== 'absolute' && (steps < 3 || /^(table|pre|code)$/.test(inner.localName))) {
+        add('overflow-x: auto', 'overflow-x-auto', '', { isLast });
+      }
+      return list;
+    }
+  }
+
+  // An element as it begins in the page, with as many of its classes as it takes to find it.
+  function nameOf(e) {
+    const names = (e.getAttribute('class') ?? '').trim().replace(/\s+/g, ' ');
+    const short = names.length > 100 ? names.slice(0, names.lastIndexOf(' ', 100)) + ' …' : names;
+    const tag = `<${e.localName}${e.id && ` id="${e.id}"`}${names && ` class="${short}"`}>`;
+    if (names || e.id || e === document.body) return tag;
+    const text = e.children.length ? '' : e.textContent.trim().replace(/\s+/g, ' ').slice(0, 40);
+    return `${tag}${text && ` "${text}"`} in ${nameOf(e.parentElement)}`;
   }
 
   function connect() {
@@ -253,6 +443,7 @@
       } else if (current) {
         load(current); // if the page has lost it, or never got it
       }
+      look();
     };
     // The browser reconnects by itself when a connection drops, but gives up on
     // an error page, such as a proxy's while the app restarts. And it takes its
