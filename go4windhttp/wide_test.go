@@ -103,6 +103,12 @@ func testHint(t *testing.T, b *driver, css string) {
 		"/fits":   "<body><p>Some text</p></body>",
 		"/hidden": `<body class="overflow-x-hidden">` + row + "</body>",
 		"/field":  "<body>" + row + `<input></body>`,
+
+		"/login": `<body><p>Some text</p>` +
+			`<input name="email" class="border text-sm"><textarea name="note" class="border text-base md:text-sm"></textarea>` +
+			`<input name="code" class="for-iphones"><input name="again" class="border text-sm"></body>`,
+		"/plain": `<body><select name="kind" class="small"><option>One</option></select><p>Some text</p>` +
+			`<div contenteditable name="text" class="small">Some text</div></body>`,
 	}
 	mux := http.NewServeMux()
 	mux.Handle("/styles/", styles)
@@ -111,6 +117,8 @@ func testHint(t *testing.T, b *driver, css string) {
 		path, line := r.URL.Path, ""
 		if rest, ok := strings.CutPrefix(path, "/phone"); ok {
 			path, line = rest, forPhones
+		} else if rest, ok := strings.CutPrefix(path, "/fixed"); ok {
+			path, line = rest, strings.Replace(forPhones, "=1", "=1, maximum-scale=1", 1)
 		}
 		if bodies[path] == "" {
 			http.NotFound(w, r)
@@ -242,6 +250,57 @@ func testHint(t *testing.T, b *driver, css string) {
 	}
 	open("/fits")
 	saysNothing("someone closed it on another page")
+
+	// An iPhone would make the page larger at a field with small text.
+	if err := b.devTools("Emulation.setTouchEmulationEnabled", map[string]any{"enabled": true}); err != nil {
+		t.Fatal(err)
+	}
+	defer b.devTools("Emulation.setTouchEmulationEnabled", map[string]any{"enabled": false})
+	tap := func(name string) {
+		t.Helper()
+		if err := b.click("[name=" + name + "]"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tapFor := func(what, name string) { // about these it says something at once, or never
+		t.Helper()
+		tap(name)
+		time.Sleep(pulse / 5)
+		if text, _ := look(); text != "" {
+			t.Fatalf("%s: the page says %q", what, text)
+		}
+	}
+	email := `because its text has 14 pixels and not 16:` + "\n\n" + `<input name="email" class="border text-sm">` + "\n\n" +
+		`With "text-base md:text-sm" in place of "text-sm" it stays as it is.`
+	open("/phone/login")
+	saysNothing("nobody tapped a field")
+	tapFor("a field with larger text", "note")
+	tapFor("a field whose text is larger on an iPhone", "code")
+	tap("email")
+	says("a field with small text", email, "status")
+	tap("note")
+	says("the page is still larger", email, "status")
+	src.set(css, errors.New("an error in the styles"), false)
+	says("an error after the field", "an error in the styles", "alert")
+	src.set(css, nil, false)
+	says("no more error after the field", email, "status")
+	if err := b.click("pre[role] button"); err != nil {
+		t.Fatal(err)
+	}
+	tapFor("someone closed it, and it is the same field again", "email")
+	tap("again")
+	says("another field", `<input name="again"`, "status")
+	if err := b.eval("document.querySelector('[name=again]').className = 'border'", nil); err != nil {
+		t.Fatal(err)
+	}
+	says("its text is larger now", "", "")
+	open("/phone/plain")
+	tap("kind")
+	says("a field without a class for its size", `<select name="kind" class="small">`+"\n\n"+`With "text-base" it stays as it is.`, "status")
+	tap("text")
+	says("a text that can be changed", `<div name="text" class="small">`, "status")
+	open("/fixed/plain")
+	tapFor("a page that no phone makes larger", "kind")
 }
 
 // ---- random pages ----
@@ -490,6 +549,17 @@ func wideStyles(t *testing.T) string {
 	for _, c := range wideLater {
 		fmt.Fprintf(&input, "@source inline(\"md:%s\");\n", c)
 	}
+	input.WriteString(`@source inline("border {,md:}text-{sm,base}");
+@layer components {
+	.small { font-size: 0.8rem }
+	.for-iphones {
+		font-size: 0.875rem;
+		@media (pointer: coarse) {
+			@supports (-webkit-touch-callout: none) { &:focus { font-size: 1rem } }
+		}
+	}
+}
+`)
 	file := filepath.Join(dir, "input.css")
 	if err := os.WriteFile(file, []byte(input.String()), 0o644); err != nil {
 		t.Fatal(err)

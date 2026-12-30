@@ -269,8 +269,13 @@
   // while it loads.
   let last = ''; // what this found when it looked last
   let known = ''; // what the hint is about
+  let wide = ''; // the hint itself
   let still, trial; // the stylesheets of whyWide
   function look() {
+    if (field && !(field.isConnected && isZoomedTo(field))) {
+      field = undefined;
+      tell();
+    }
     const view = document.scrollingElement;
     const width = view?.clientWidth, over = view?.scrollWidth - width;
     const isSmall = shrunk() > 1.5 && !document.querySelector('meta[name="viewport" i]');
@@ -282,12 +287,60 @@
     if (now && isSafari && document.activeElement?.matches('input, textarea, select')) return;
     known = now;
     if (now && isSmall) {
-      hint = `A phone shows this page ${width} pixels wide and very small, because its <head> lacks\n\n${line}`;
+      wide = `A phone shows this page ${width} pixels wide and very small, because its <head> lacks\n\n${line}`;
     } else {
       const why = now && document.adoptedStyleSheets ? whyWide(view) : undefined;
-      hint = why === undefined ? '' : `This page is ${over} pixels wider than the window` + (why && `, because of\n\n${why}`);
+      wide = why === undefined ? '' : `This page is ${over} pixels wider than the window` + (why && `, because of\n\n${why}`);
     }
-    if (closed.includes(about(hint))) hint = '';
+    tell();
+  }
+
+  // An iPhone makes the whole page larger when someone taps a field with smaller text than 16 pixels,
+  // and leaves it so. Other phones don't, and neither does a browser that acts as a phone.
+  let field; // the last of these that someone tapped
+  const sizeOf = (e) => parseFloat(getComputedStyle(e).fontSize);
+  function isZoomedTo(e) {
+    if (/^(button|checkbox|color|file|image|radio|range|reset|submit)$/.test(e.type)) return false;
+    const { content = '' } = document.querySelector('meta[name="viewport" i]') ?? {};
+    return sizeOf(e) < 16 && !/user-scalable\s*=\s*(no|0)|maximum-scale\s*=\s*(0|1(\.0*)?\s*(,|;|$))/i.test(content) &&
+      (CSS.supports('-webkit-touch-callout', 'none') || ![...document.styleSheets].some((s) => isLargerThere(e, s)));
+  }
+  // The CSS can have a size only for iPhones, for the field or for what is around it, as that of daisyUI
+  // does. It knows them by a property that no other browser has, and so these pass over it.
+  function isLargerThere(e, from, isForThem = false) {
+    let rules = [];
+    try {
+      rules = [...(from.cssRules ?? [])];
+    } catch {
+      // The stylesheet is from elsewhere, and nobody may read it.
+    }
+    return rules.some((r) => {
+      const { selectorText = '&', conditionText = '', style } = r;
+      if (!selectorText.includes('&') && !e.closest(selectorText)) return false;
+      const isInside = isForThem || conditionText.includes('-webkit-touch-callout');
+      return (isInside && /font/.test(style?.cssText)) || isLargerThere(e, r, isInside);
+    });
+  }
+  document.addEventListener('focusin', ({ target }) => {
+    if (window !== top || !(document.scrollingElement?.clientWidth < 640) || !matchMedia('(pointer: coarse)').matches) return;
+    // Chrome can give the focus to an option.
+    const e = target.isContentEditable ? target : target.closest('input, textarea, select');
+    if (!e || !isZoomedTo(e)) return;
+    field = e;
+    tell();
+  });
+
+  function aboutField(e) {
+    const old = ownClasses(e, 'text-(xs|sm|\\[[\\d.]+(px|r?em)\\])(/.+)?$');
+    const large = sizeOf(document.documentElement) < 16 ? 'text-[16px]' : 'text-base';
+    const now = [large, ...old.map(forWider)].join(' ');
+    return `On an iPhone the page gets larger when someone taps this field, and stays so, because its text has ${+sizeOf(e).toFixed(1)} pixels and not 16:` +
+      `\n\n${nameOf(e)}` + (e.classList.contains(large) ? '' : `\n\nWith "${now}"${old.length ? ` in place of "${old.join(' ')}"` : ''} it stays as it is.`);
+  }
+
+  // Shows the first hint that nobody closed. What went wrong comes before these.
+  function tell() {
+    hint = [wide, field && aboutField(field)].find((h) => h && !closed.includes(about(h))) ?? '';
     if (!broken && !failure) show(hint, document.documentElement, true);
   }
 
@@ -484,14 +537,8 @@
       const s = css(e), around = css(e.parentElement);
       const list = [];
       const add = (style, name, utility, more) => {
-        // Before the last colon that is not in brackets are the variants.
-        const variants = /^(?:(?:[^:[\]]|\[[^\]]*\])*:)*/;
-        const isOne = RegExp(`^!?(?:(?!max|scroll)\\w+-)?(?:${utility})`);
-        const old = !utility ? [] : [...e.classList].filter((c) => {
-          const [before] = c.match(variants);
-          return !/(^|:)(sm|md|lg|\d?xl|min|max|hover|focus|print)\b/.test(before) && isOne.test(c.slice(before.length));
-        });
-        const now = name || old.map((c) => c.replace(variants, '$&md:')).join(' ');
+        const old = utility ? ownClasses(e, utility) : [];
+        const now = name || old.map(forWider).join(' ');
         const text = `With "${now}"${old.length ? ` in place of "${old.join(' ')}"` : ''}`;
         if (now) list.push({ e, rules: [rule(pathTo(e), style)], text, isFirst: false, isLast: false, ...more });
       };
@@ -545,13 +592,25 @@
     }
   }
 
+  // Before the last colon of a class that is not in brackets are its variants.
+  const variants = /^(?:(?:[^:[\]]|\[[^\]]*\])*:)*/;
+  // The classes of an element for something that are for each window. A utility is written as a regular expression.
+  function ownClasses(e, utility) {
+    const isOne = RegExp(`^!?(?:(?!max|scroll)\\w+-)?(?:${utility})`);
+    return [...e.classList].filter((c) => {
+      const [before] = c.match(variants);
+      return !/(^|:)(sm|md|lg|\d?xl|min|max|hover|focus|print)\b/.test(before) && isOne.test(c.slice(before.length));
+    });
+  }
+  const forWider = (name) => name.replace(variants, '$&md:');
+
   // An element as it begins in the page, with as many of its classes as it takes to find it.
   function nameOf(e) {
     const names = (e.getAttribute('class') ?? '').trim().replace(/\s+/g, ' ');
     const short = names.length > 100 ? names.slice(0, names.lastIndexOf(' ', 100)) + ' …' : names;
-    const id = e.getAttribute('id'); // e.id can be a field of a form
-    const tag = `<${e.localName}${id ? ` id="${id}"` : ''}${names && ` class="${short}"`}>`;
-    if (names || id || e === document.body) return tag;
+    const by = ['id', 'name'].find((a) => e.getAttribute(a)); // e.id can be a field of a form
+    const tag = `<${e.localName}${by ? ` ${by}="${e.getAttribute(by)}"` : ''}${names && ` class="${short}"`}>`;
+    if (names || by || e === document.body) return tag;
     const text = e.children.length ? '' : e.textContent.trim().replace(/\s+/g, ' ').slice(0, 40);
     return `${tag}${text && ` "${text}"`} in ${nameOf(e.parentElement)}`;
   }
