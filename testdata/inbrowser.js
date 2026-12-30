@@ -222,6 +222,21 @@ function lookAtSticky(html) {
   return answer
 }
 
+/** Says of a whole page where the colors that go by the theme are not those that classes such as dark:text-black give. */
+function lookAtThemes(html) {
+  const { documentElement, body } = new DOMParser().parseFromString(html, 'text/html')
+  for (const { name } of [...page.documentElement.attributes]) page.documentElement.removeAttribute(name)
+  for (const { name, value } of documentElement.attributes) page.documentElement.setAttribute(name, value)
+  page.body.innerHTML = body.innerHTML
+  const elements = [...page.body.querySelectorAll('*')]
+  for (const [i, e] of elements.entries()) {
+    const style = view.getComputedStyle(e), color = style.color
+    const all = { background: style.backgroundColor, outline: style.outlineColor, shadow: style.textShadow, 'shadow of ::before': view.getComputedStyle(e, '::before').textShadow }
+    for (const [name, value] of Object.entries(all)) if (!value.includes(color)) return `the ${i + 1}. element has the color ${color}, and its ${name} is ${value}`
+  }
+  return ''
+}
+
 /** The same as lookAt for lists of classes, with the rules for them in the order of the list. */
 function lookAtLists() {
   const own = sheetOf('')
@@ -352,6 +367,7 @@ function answer() {
   if (look === 'shadow root') return lookInShadowRoot()
   if (look === 'other stylesheet') return lookWithOther()
   if (look === 'sticky') return groups.map((group) => group.map(lookAtSticky))
+  if (look === 'themes') return groups.map((group) => group.map(lookAtThemes))
   const answers = []
   for (let i = 0; i < groups.length; i += 50) answers.push(...lookAt(groups.slice(i, i + 50)))
   return answers

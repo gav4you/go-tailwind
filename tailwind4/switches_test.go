@@ -49,6 +49,9 @@ func TestThemeSwitchAlone(t *testing.T) {
 		if err != nil {
 			continue // go4windjs reads these
 		}
+		if len(without.passedOver) > 0 {
+			continue // some have words in a `@theme` that mean nothing in Tailwind
+		}
 		with, err := Compile(themeSwitch+strings.TrimPrefix(r.CSS, "\ufeff"), o)
 		if err != nil {
 			t.Errorf("%s\n\n%v", r.CSS, err)

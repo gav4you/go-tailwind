@@ -34,6 +34,11 @@ type themes struct {
 	attribute *choice
 }
 
+// hasDarkTheme reports whether a stylesheet has values for dark: itself, in a `@theme dark`.
+func hasDarkTheme(c *tailwind4.Compiler) bool {
+	return slices.ContainsFunc(c.Editor().ThemeParts(), func(p tailwind4.ThemePart) bool { return p.Variant == "dark" && len(p.Values) > 0 })
+}
+
 // choice is where a page or a script sets the class dark or the attribute data-theme.
 type choice struct {
 	*doc
@@ -181,8 +186,12 @@ func (t *themes) problems(c *checker) (map[string][]Problem, error) {
 	if at == nil {
 		at = t.attribute
 	}
-	if at == nil || !t.isUsed || c.isIgnored(at.name) {
+	if at == nil || !t.isUsed && !c.darkTheme || c.isIgnored(at.name) {
 		return nil, nil
+	}
+	unswitched := "the classes with dark:"
+	if !t.isUsed {
+		unswitched = `the values of "@theme dark"`
 	}
 	if c.missing.version == 3 && (c.separator != ":" || c.Full("") != "") {
 		return nil, nil // the class has the prefix there
@@ -205,6 +214,6 @@ func (t *themes) problems(c *checker) (map[string][]Problem, error) {
 	case !isClass:
 		add = `add "@custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));" to `
 	}
-	p.Message = strconv.Quote(at.name) + " doesn't switch the classes with dark:, because these go by the setting of the system; " + add + where
+	p.Message = strconv.Quote(at.name) + " doesn't switch " + unswitched + ", because these go by the setting of the system; " + add + where
 	return map[string][]Problem{at.file: {p}}, nil
 }

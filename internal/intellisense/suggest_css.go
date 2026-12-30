@@ -105,6 +105,9 @@ func (s *System) suggestInSheet(sheet Sheet, offset int, o SuggestOptions) (foun
 				items = append(items, Suggestion{Label: name, Kind: AValue, Text: themeOptionText(name, m[1] == "")})
 			}
 		}
+		for _, name := range s.four.ThemeVariants() {
+			items = append(items, Suggestion{Label: name, Kind: AVariant, Detail: strings.Join(s.four.Selectors(name), ", ")})
+		}
 		return of(m[3], items)
 	}
 	if m := layerRe.FindStringSubmatch(statement); m != nil {

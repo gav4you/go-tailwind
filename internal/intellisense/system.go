@@ -89,13 +89,28 @@ func For4(c *tailwind4.Compiler) *System {
 	}
 	var z *tailwind4.Canonicalizer
 	return &System{
-		Version: 4, Values: Values{Variable: e.Variable, Pixels: true, Root: 16}, Separator: ":", Prefix: prefix, Indent: "  ", four: e, CSS: e.CSS, excludes: e.Excludes,
+		Version: 4, Values: Values{Variable: e.Variable, Others: othersIn(e.ThemeParts()), Pixels: true, Root: 16}, Separator: ":", Prefix: prefix, Indent: "  ", four: e, CSS: e.CSS, excludes: e.Excludes,
 		shorter: func(variant string) string {
 			if z == nil {
 				z = c.Canonicalizer(tailwind4.CanonicalizeOptions{})
 			}
 			return z.Variant(variant)
 		},
+	}
+}
+
+// othersIn returns the function for Values.Others.
+func othersIn(parts []tailwind4.ThemePart) func(name string) []OtherValue {
+	if len(parts) == 0 {
+		return nil
+	}
+	return func(name string) (others []OtherValue) {
+		for _, part := range parts {
+			if value, ok := part.Values[name]; ok && (len(others) == 0 || others[len(others)-1].Variant != part.Variant) {
+				others = append(others, OtherValue{part.Variant, value})
+			}
+		}
+		return others
 	}
 }
 

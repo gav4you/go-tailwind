@@ -241,6 +241,7 @@ type question struct {
 	Look    string     `json:"look"`  // the function in testdata/inbrowser.js that looks at them
 	Groups  [][]string `json:"groups"`
 	isPhone bool       // without a mouse
+	isDark  bool       // the system has the dark theme
 }
 
 // ask returns an answer for each piece.
@@ -267,6 +268,9 @@ func (q question) ask(t *testing.T) [][]string {
 	pointer := "primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4"
 	if q.isPhone {
 		pointer = "primaryHoverType=1,availableHoverTypes=1,primaryPointerType=2,availablePointerTypes=2"
+	}
+	if q.isDark {
+		pointer += ",preferredColorScheme=0"
 	}
 	args := []string{"--headless", "--dump-dom", "--user-data-dir=" + filepath.Join(dir, "profile"), "--blink-settings=" + pointer, "--hide-scrollbars",
 		"--no-first-run", "--disable-background-networking", "--disable-component-update", "--disable-gpu"}
