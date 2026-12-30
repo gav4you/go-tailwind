@@ -747,6 +747,23 @@ a.html:1:80: unknown variant "xs" in "xs:flex": the theme has no breakpoint "xs"
 `)
 }
 
+// TestCheckProperty has a class at which the check stopped, among others that it still has
+// to report.
+func TestCheckProperty(t *testing.T) {
+	o := writeProject(t, `
+-- a.html --
+<p class="flx [a:0]/0 hover:[color:red]/50 text-[red]/50 [color:red]">
+-- tailwind.config.js --
+module.exports = { content: ["./*.html"] }
+`)
+	const reason = "has no CSS, because Tailwind 3 takes no / after a property in brackets"
+	want(t, problems(t, Options{Dir: o.Dir}, CheckOptions{}), `
+a.html:1:11: unknown class "flx"; did you mean "flex"?
+a.html:1:15: "[a:0]/0" `+reason+`; did you mean "[a:0]"?
+a.html:1:23: "hover:[color:red]/50" `+reason+`; did you mean "hover:[color:red]"?
+`)
+}
+
 // TestCheckTheme has themes with values of their own in place of Tailwind's, and
 // pages that still use some of those.
 func TestCheckTheme(t *testing.T) {

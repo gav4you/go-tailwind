@@ -48,6 +48,7 @@ func TestApplyReasons(t *testing.T) {
 		// It is for something else
 		{4, "bg-blu-500", "", "Did you mean `bg-blue-500`?"},
 		{3, "bg-blu-500", "", "Did you mean `bg-blue-500`?"},
+		{3, "[color:red]/50", "", "It has no CSS, because Tailwind 3 takes no / after a property in brackets. Did you mean `[color:red]`?"},
 		{4, "text-accent-50", "@theme { --color-accent-500: red }", "Did you mean `text-accent-500`?"},
 		{3, "text-accent-50", "", "Did you mean `text-accent-500`?"},
 		{4, "tab-smm", "@utility tab-sm { top: 0 }", "Did you mean `tab-sm`?"},
