@@ -312,15 +312,15 @@
 
     const sheets = [...document.adoptedStyleSheets];
     const still = new CSSStyleSheet(), trial = new CSSStyleSheet();
-    // The scrollbar keeps its room when only a part of the page is there, and nothing comes to stand above
-    // the page, where it would not count, as a text for screen readers does that has a margin of -1px.
-    still.replaceSync('*, ::before, ::after { transition: none !important } :root { border-top: 2px solid !important;' +
-      ` scrollbar-gutter: ${innerWidth > width ? 'stable' : 'auto'} !important }`);
+    still.replaceSync('*, ::before, ::after { transition: none !important }');
     document.adoptedStyleSheets = [...sheets, still, trial];
     const pathTo = (e) => (e === root ? ':root' : `${pathTo(e.parentElement)} > :nth-child(${index.get(e)})`);
     const rule = (selector, style) => `${selector || '_'} { ${style.replace(/;|$/g, ' !important;')} }`;
+    // The scrollbar keeps its room when only a part of the page is there. And nothing comes to stand above
+    // the page, where it would not count, as a text for screen readers could that has a margin of -1px.
+    const frame = rule(':root', `border-top: 2px solid; scrollbar-gutter: ${innerWidth > width ? 'stable' : 'auto'}`);
     const tooMuch = (rules) => {
-      trial.replaceSync(rules);
+      trial.replaceSync(frame + rules);
       return view.scrollWidth - view.clientWidth;
     };
     const fits = (rules) => tooMuch(rules) < 2;
@@ -353,7 +353,7 @@
         path.unshift(next);
       }
       if (isLate()) return '';
-      trial.replaceSync('');
+      tooMuch('');
 
       // Tries what helps, and takes what helps the whole page most. Only if nothing does, words may
       // break, or this part alone may move to the side.
