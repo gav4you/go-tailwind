@@ -209,9 +209,29 @@ const workspace = {
   ],
 };
 
+// Pages with numbers and letters, for ranges
+const numbered = {
+  name: 'numbered',
+  files: ['p1.html', 'p2.html', 'p3.html', 'p10.html', 'p01.html', 'p-1.html', 'pa.html', 'pb.html', 'pc.html', 'qB.html', 'p1..3.html', 'v1/x.html', 'v2/y/z.html'],
+  links: {},
+  cases: [
+    ['.', './p{1..3}.html'],
+    ['.', './p{10..2}.html'],
+    ['.', './p{01..10}.html'],
+    ['.', './p{-1..10..2}.html'],
+    ['.', './p{a..c}.html'],
+    ['.', './q{A..C}.html'], // pB.html would be pb.html on Windows
+    ['.', './p{c..a..2}.html'],
+    ['.', './v{1..3}/**/*.html', './p*.html', '!./p{1..2}.html'],
+    ['.', './p{{1..2},a}.html'],
+    ['.', './p{1..3,a}.html'], // no range with a comma beside it
+    ['.', './p[{1..3}].html'], // nor in brackets
+  ],
+};
+
 module.exports = { record };
 if (require.main === module) {
-  const trees = [project, workspace].map(record);
+  const trees = [project, workspace, numbered].map(record);
   fs.writeFileSync(path.join(__dirname, '..', 'testdata', 'glob.json'), JSON.stringify(trees, null, 1) + '\n');
   const all = trees.flatMap((t) => t.cases);
   console.log(trees.length, 'trees,', all.length, 'cases,', all.filter((c) => c.files.length).length, 'of them find files');

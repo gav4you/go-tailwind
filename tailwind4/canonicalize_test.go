@@ -254,6 +254,47 @@ func TestSortClasses(t *testing.T) {
 	}
 }
 
+// A name that Tailwind suggests needs no table of all the others, and is the same as with it.
+func TestCanonicalOfSuggested(t *testing.T) {
+	compiler, err := Compile(`@import "tailwindcss" prefix(tw); @theme {
+		--spacing-small: 1rem; --spacing-under: -1rem; --spacing-hair: -1px; --color-brand: var(--color-red-500); --radius-lg: 0.25rem;
+	} @utility tab-* { tab-size: --value(integer); } @utility fill { fill: red; }`, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	quick, whole := compiler.Canonicalizer(CanonicalizeOptions{}), compiler.Canonicalizer(CanonicalizeOptions{})
+	whole.Canonical("tw:p-[1px]")
+	if whole.known == nil {
+		t.Fatal("there is no table")
+	}
+	changed := 0
+	for i, class := range compiler.ClassList() {
+		if class[0] == '-' || isDigit(class[len(class)-1]) && i%20 != 0 { // most are numbers and colors
+			continue
+		}
+		class = "tw:hover:" + class
+		got, want := quick.Canonical(class), whole.Canonical(class)
+		if got != want {
+			t.Errorf("%s: got %s, want %s", class, got, want)
+		}
+		if got != class {
+			changed++
+		}
+		if quick.known != nil {
+			t.Fatalf("%s needs the table", class)
+		}
+	}
+	t.Log(changed, "of them have a shorter form")
+	for class, want := range map[string]string{ // which need it
+		"tw:-mt-4": "tw:mt-under", "tw:-mt-px": "tw:mt-hair", "tw:-mt-6": "tw:-mt-6",
+		"tw:bg-left-top": "tw:bg-top-left", "tw:text-sm/6": "tw:text-sm/6", "tw:tab-3": "tw:tab-3",
+	} {
+		if quick.known = nil; quick.Canonical(class) != want || quick.known == nil {
+			t.Errorf("%s: got %s, want %s", class, quick.Canonical(class), want)
+		}
+	}
+}
+
 // What is found out about class names must not change what a stylesheet has.
 func TestCanonicalizerLeavesCompiler(t *testing.T) {
 	const css = `@import "tailwindcss/theme.css" theme(inline); @import "tailwindcss/utilities.css";`

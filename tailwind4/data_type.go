@@ -331,6 +331,9 @@ func isMultipleOfQuarter(value string) bool {
 	if value == "" || !isDigit(value[0]) {
 		return false
 	}
+	if isPositiveInteger(value) { // as most are, and this is much quicker
+		return true
+	}
 	n := toNumber(value)
 	return n >= 0 && math.Mod(n, 0.25) == 0 && numberString(n) == value
 }

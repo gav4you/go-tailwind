@@ -384,6 +384,11 @@ func TestStdioWarnings(t *testing.T) {
 	ask("@tailwind utilities;")
 	p.write("a.html", "p-1")
 	ask("@tailwind utilities;")
+	p.write("tailwind.config.js", "module.exports = { content: ['./*.html'], plugins: [() => console.warn('An old plugin')] }")
+	ask("@tailwind utilities;", "An old plugin")
+	ask("@tailwind utilities; @layer utilities { .own { top: 0 } }")
+	p.write("tailwind.config.js", "module.exports = { content: ['./*.html'] }")
+	ask("@tailwind utilities;")
 }
 
 // TestStdioOptions: a program can give a Node build what it wrote in Go, and a
@@ -519,6 +524,14 @@ func TestStdioLibraries(t *testing.T) {
 	}
 	if got := startStdio(t, Options{NoLibraries: true}).ask(req); got.Error != nil || strings.Contains(got.CSS, ".p-7 {") || !strings.Contains(got.CSS, ".m-1 {") {
 		t.Errorf("without libraries: answered %+v", got)
+	}
+
+	// What is wrong with them is said once
+	p.write("app/views/more.templ", "package views\n\nimport \"example.com/app/db\"\n\ntempl More(u db.User) {}\n")
+	for _, want := range []string{"classes from example.com/app/db may be missing: the project has no Go files there", ""} {
+		if got := b.ask(req); got.Error != nil || !strings.HasPrefix(strings.Join(got.Warnings, "\n"), want) || want == "" && len(got.Warnings) > 0 {
+			t.Errorf("error %+v, warnings %q, want %q", got.Error, got.Warnings, want)
+		}
 	}
 }
 

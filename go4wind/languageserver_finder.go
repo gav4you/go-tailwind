@@ -225,8 +225,8 @@ func (f *problemFinder) next() (job *toLook, project *editorProject, wait time.D
 			delete(f.old, p) // it reads the files anyway once it needs them
 		case left > 0:
 			wait = min(wait, left)
-		case !known.isAsked:
-			known.isAsked = true
+		case !at.Equal(known.asked):
+			known.asked = at
 			return nil, p, 0
 		}
 	}
@@ -248,7 +248,7 @@ func (f *problemFinder) look(j *toLook) {
 	f.mu.Unlock()
 	const longest = 5 * time.Minute // others can change files too, as with git, and not all editors say so
 	if p.b == nil || isOld || j.isFirst && time.Since(p.loaded) > longest {
-		p.load(f.server.co)
+		p.load(f.server.eo.Check, nil) // the server has another goroutine
 		f.hasLoaded = true
 		var own map[string]string
 		if p.c != nil {
@@ -264,7 +264,12 @@ func (f *problemFinder) look(j *toLook) {
 		some = slices.Clone(some)
 		f.server.do(func() { f.server.foundSome(j, some) })
 	})
+	var unnamed deps
+	if p.c != nil {
+		unnamed = maps.Clone(p.c.others.madeFrom)
+	}
 	f.server.do(func() {
+		j.project.unnamed = unnamed
 		for _, err := range errs {
 			f.server.reportOnce(err)
 		}
@@ -288,13 +293,15 @@ type checkedProject struct {
 	names   *tailwind4.Canonicalizer // that it has, which takes long to get to know all names
 	root    float64                  // the font size that they go by
 	unseen  map[string]*Problem      // what unscanned has found out
-	isAsked bool                     // for a new look at all of its documents
+	// asked is the time in problemFinder.old for which all of its documents got a new look. It
+	// can have had none then, so that its files are still to be read.
+	asked time.Time
 }
 
 // load reads the files of the project. What is made of the stylesheet and the config stays if
 // these are as they were.
-func (p *checkedProject) load(co CheckOptions) {
-	p.isAsked, p.loaded = false, time.Now()
+func (p *checkedProject) load(co CheckOptions, from *Builder) {
+	p.asked, p.loaded = time.Time{}, time.Now()
 	b, names := p.b, p.names
 	if b == nil || p.err != nil || b.isOld() {
 		b, names = NewBuilder(p.o), nil
@@ -312,11 +319,7 @@ func (p *checkedProject) load(co CheckOptions) {
 		if err := b.loadVersion(); err != nil {
 			return err
 		}
-		load := b.checker3
-		if b.version == 4 {
-			load = b.checker4
-		}
-		c, files, err := load(co)
+		c, files, err := b.checker(co, from)
 		if err != nil {
 			return err
 		}

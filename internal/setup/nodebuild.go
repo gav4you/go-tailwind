@@ -30,6 +30,10 @@ type NodeBuild struct {
 	// Config is bunfig.toml.
 	Also []*NodeBuild
 
+	// Idle is the config for PostCSS of the same front end, if it names a package of Tailwind
+	// although Vite's config has one. Vite's plugin runs first, so that gets finished CSS.
+	Idle *NodeBuild
+
 	version int      // of Tailwind CSS, 0 for both
 	users   []string // the folders of all front ends that take Config, Folder first
 }
@@ -187,6 +191,20 @@ func (b *NodeBuild) pathFrom(dir string) string {
 	return path
 }
 
+// isForVite reports whether the plugin is the one for Vite.
+func (b *NodeBuild) isForVite() bool {
+	name := filepath.Base(b.Plugin)
+	return b.Option == "-vite-plugin" || b.Package == "" && b.version == 4 && (name == "go4wind" || strings.HasPrefix(name, "go4wind.") && name != "go4wind.cjs")
+}
+
+// isInPostCSS returns 1 if the config is that of PostCSS and 0 if it is that of a tool.
+func (b *NodeBuild) isInPostCSS() int {
+	if postCSSRe.MatchString(filepath.Base(b.Config)) {
+		return 1
+	}
+	return 0
+}
+
 // packageOf returns the folder with the package.json for the files in a folder, or
 // that folder if there is none.
 func packageOf(dir string) string {
@@ -227,7 +245,7 @@ func (p *project) findNodeBuilds() {
 	}
 }
 
-// nodeBuild returns the first build for a version of Tailwind CSS, or nil.
+// nodeBuild returns the first build that can be for a version of Tailwind CSS, or nil.
 func (p *project) nodeBuild(version int) *NodeBuild {
 	for _, b := range p.builds {
 		if b.version == version || b.version == 0 {
@@ -235,6 +253,18 @@ func (p *project) nodeBuild(version int) *NodeBuild {
 		}
 	}
 	return nil
+}
+
+// configFor returns the config of the first build that is for this version of Tailwind CSS
+// and no other, or "". One that has the plugin of this command for PostCSS does not tell the
+// version, because that is for both.
+func (p *project) configFor(version int) string {
+	for _, b := range p.builds {
+		if b.version == version {
+			return b.Config
+		}
+	}
+	return ""
 }
 
 // nodeBuildFor returns the build to speak of when input is the stylesheet of the
@@ -260,6 +290,9 @@ func (p *project) nodeBuildFor(input string, version int) (b *NodeBuild, more []
 	for _, other := range p.builds {
 		if other.Config != b.Config && other.Package == b.Package && other.Plugin == b.Plugin && len(other.Changes) > 0 {
 			b.Also = append(b.Also, other)
+		}
+		if b.isForVite() && other.isInPostCSS() == 1 && other.Folder == b.Folder {
+			b.Idle = other
 		}
 		if !slices.Contains(folders, other.Folder) {
 			folders = append(folders, other.Folder)

@@ -99,6 +99,43 @@ views/home.templ:14:14: "text-rose-400" is put together at run time, so Tailwind
 	want(t, problems(t, o, CheckOptions{}), "")
 }
 
+// TestCheckBuiltOfTwo has names with more than one value in them. Only if each value is always
+// the same is it known what they are.
+func TestCheckBuiltOfTwo(t *testing.T) {
+	o := writeProject(t, `
+-- in.css --
+@import "tailwindcss";
+-- views/tone.go --
+package views
+
+const (
+	side  = "t"
+	color = "rose"
+	shade = "400"
+)
+
+func tone(kind string) string {
+	if kind == "error" {
+		return "teal"
+	}
+	return "sky"
+}
+-- views/home.templ --
+package views
+
+templ Home(kind string) {
+	<p class={ "text-" + color + "-" + shade }>x</p>
+	<p class={ "bg-" + tone(kind) + "-" + shade }>x</p>
+	<p class={ fmt.Sprintf("m%s-%s", side, "3") }>x</p>
+}
+`)
+	want(t, problems(t, Options{Dir: o.Dir, Input: filepath.Join(o.Dir, "in.css")}, CheckOptions{}), `
+views/home.templ:4:14: "text-rose-400" is put together at run time, so Tailwind does not see it; write it out in full
+views/home.templ:5:14: "bg-*-*" is put together at run time, so Tailwind does not see it; write out each class in full
+views/home.templ:6:26: "mt-3" is put together at run time, so Tailwind does not see it; write it out in full
+`)
+}
+
 // TestCheckPages has a page that the app uses and that Tailwind does not see.
 func TestCheckPages(t *testing.T) {
 	const project = `

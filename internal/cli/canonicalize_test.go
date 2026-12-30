@@ -37,6 +37,7 @@ func TestCanonicalizeAsTailwind(t *testing.T) {
 	}{
 		{name: "arguments", args: []string{"--css", css, "py-3 p-1 px-3"}, stdout: "p-3\n"},
 		{name: "without --css", args: []string{"py-3 p-1 px-3"}, stdout: "p-3\n"},
+		{name: "a dash at the start", args: []string{"-mt-2 -mb-2", "-inset-1/2"}, stdout: "-my-2\n-inset-1/2\n"},
 		{
 			name: "lines", stdin: "[display:_flex_] py-3 p-1 px-3\nmt-2 mr-2 mb-2 ml-2 focus:hover:p-3 hover:p-1 py-3\n",
 			args: []string{"--css", css}, stdout: "flex p-3\nm-2 py-3 hover:p-1 focus:hover:p-3\n",
@@ -74,6 +75,7 @@ func TestCanonicalizeAsTailwind(t *testing.T) {
 		{name: "-force alone", args: []string{"-files", "-force"}, status: 2, stderr: "-force needs -write"},
 		{name: "files from a stream", args: []string{"-files", "-stream"}, status: 2, stderr: "can't be together"},
 		{name: "an unknown option", args: []string{"-colapse"}, status: 2, stderr: "there is no option -colapse"},
+		{name: "one that looks like a class", args: []string{"-files", "-dry-run"}, status: 2, stderr: "there is no option -dry-run"},
 		{name: "help", args: []string{"-h"}, stdout: "Usage: go4wind canonicalize"},
 	} {
 		t.Run(c.name, func(t *testing.T) {

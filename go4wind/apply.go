@@ -37,7 +37,7 @@ func (b *Builder) explain3(err error) error {
 	if m == nil {
 		return err
 	}
-	why := whyUnknown(3, classcheck.Tailwind3(b.cfg, noOther).Judge(m[1]))
+	why := whyUnknown(3, classcheck.Tailwind3(b.cfg, b.shared().Context(), noOther).Judge(m[1]))
 	if why == "" {
 		return err
 	}

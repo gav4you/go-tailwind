@@ -24,7 +24,7 @@ func daisyUI4(t *testing.T, options *tailwind.Obj) (*Checker, []string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return Tailwind3(cfg, noOwn), classfind.Styled("", css).Classes
+	return Tailwind3(cfg, tailwind.NewContext(cfg), noOwn), classfind.Styled("", css).Classes
 }
 
 func daisyUI5(t *testing.T, importing string) (*Checker, []string) {

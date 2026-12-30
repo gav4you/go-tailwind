@@ -64,9 +64,11 @@ const isLenient = ({ error }) =>
   /^No "exports" main defined|^Cannot find module '\..*\.js'|^Cannot use 'import\.meta'|which has only a getter$/.test(error) ||
   /^(important|darkMode|extend|color) is not defined$|^Unexpected string$|^missing \) after argument list$/.test(error) ||
   /^Converting circular structure to JSON$|^Maximum call stack size exceeded$|^Cannot .*\bundefined\b/.test(error)
-// Settings that make no sense, and a package with another Tailwind of this version
+// Settings that make no sense, a package with another Tailwind of this version, and a try
+// statement around a file that only jiti can run: Node goes on without it, and go4wind has it
 const isStrange = ({ files }) =>
-  'node_modules/es/node_modules/tailwindcss/package.json' in files || Object.values(files).some((text) => /plugins: (''|0)|presets: .*Object\.assign\(\[\]/.test(text))
+  'node_modules/es/node_modules/tailwindcss/package.json' in files ||
+  Object.values(files).some((text) => /plugins: (''|0)|presets: .*Object\.assign\(\[\]|^try \{ require\('\.\/(json|short|name)\.mjs/m.test(text))
 
 // A file that imports itself as a whole, for example because it asks for its name without the
 // extension. Tailwind has the exports in it that the file has made so far. For go4wind they

@@ -36,24 +36,31 @@ type editorClient struct {
 	ended    chan error
 	versions map[string]int               // of the documents, by name
 	last     lsp.PublishDiagnosticsParams // that shows waited for
+
+	shown     map[string]lsp.PublishDiagnosticsParams // that lastProblems has seen, by name
+	close     func()                                  // ends the connection
+	isClosed  bool
+	recolored chan struct{} // gets one each time the server wants to be asked for the colors again
 }
 
 func init() { longestWait = time.Minute } // for slow computers
 
 // connectEditor starts a language server without saying anything to it.
-func connectEditor(t testing.TB, o Options, dir string, settings map[string]json.RawMessage, wrap ...int) *editorClient {
+func connectEditor(t testing.TB, o Options, dir string, settings map[string]json.RawMessage, eo ...EditorOptions) *editorClient {
+	eo = append(eo, EditorOptions{})
+	return connectEditorTo(t, dir, settings, func(in io.Reader, out io.Writer) error { return LanguageServer(o, eo[0], in, out) })
+}
+
+func connectEditorTo(t testing.TB, dir string, settings map[string]json.RawMessage, serve func(in io.Reader, out io.Writer) error) *editorClient {
 	toServer, fromClient := io.Pipe()
 	toClient, fromServer := io.Pipe()
 	c := &editorClient{
 		t: t, conn: lsp.NewConn(toClient, fromClient), dir: dir, settings: settings, waiting: map[string]chan *lsp.Message{},
 		problems: map[string]chan lsp.PublishDiagnosticsParams{}, ended: make(chan error, 1), versions: map[string]int{},
+		shown: map[string]lsp.PublishDiagnosticsParams{}, recolored: make(chan struct{}, 100), close: func() { fromClient.Close(); toClient.Close() },
 	}
 	go func() {
-		var so SortOptions
-		if len(wrap) > 0 {
-			so.Wrap = wrap[0]
-		}
-		c.ended <- LanguageServer(o, CheckOptions{}, so, toServer, fromServer)
+		c.ended <- serve(toServer, fromServer)
 		fromServer.Close()
 	}()
 	go c.read()
@@ -61,8 +68,8 @@ func connectEditor(t testing.TB, o Options, dir string, settings map[string]json
 }
 
 // startEditor starts a language server for a folder. It ends with the test.
-func startEditor(t testing.TB, o Options, dir string, capabilities string, settings map[string]json.RawMessage, wrap ...int) *editorClient {
-	c := connectEditor(t, o, dir, settings, wrap...)
+func startEditor(t testing.TB, o Options, dir string, capabilities string, settings map[string]json.RawMessage, eo ...EditorOptions) *editorClient {
+	c := connectEditor(t, o, dir, settings, eo...)
 	uri := lsp.URIOf(dir)
 	c.request("initialize", fmt.Sprintf(`{"rootUri": %q, "workspaceFolders": [{"uri": %q, "name": "project"}], "capabilities": %s}`, uri, uri, capabilities))
 	c.tell("initialized", `{}`)
@@ -71,11 +78,16 @@ func startEditor(t testing.TB, o Options, dir string, capabilities string, setti
 }
 
 func (c *editorClient) stop() {
+	if c.isClosed {
+		return
+	}
+	c.isClosed = true
 	c.request("shutdown", `null`)
 	c.tell("exit", `null`)
 	if err := <-c.ended; err != nil {
 		c.t.Error(err)
 	}
+	c.close()
 }
 
 var (
@@ -132,6 +144,9 @@ func (c *editorClient) read() {
 				result, _ = json.Marshal(sections)
 			}
 			c.conn.Write(&lsp.Message{ID: m.ID, Result: result})
+			if m.Method == "workspace/semanticTokens/refresh" {
+				c.recolored <- struct{}{}
+			}
 		}
 	}
 }

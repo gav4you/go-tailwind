@@ -30,9 +30,9 @@ An area is something to work on for a while and then leave behind at 100%, or as
 | [Getting and using it](matching.md#getting-and-using-it) | 32.6% | 32.6% |  | Installing, 0% |
 | [Speed and memory](matching.md#speed-and-memory) | 92.1% | 75% |  | In Node builds and with icon sets, 88.2% |
 
-### Beating Tailwind: 42.2%
+### Beating Tailwind: 45.3%
 
-225 gaps are on the list, made on 2026-12-28. go4wind fills 109 of them. The list can never be complete.
+225 gaps are on the list, made on 2026-12-28. go4wind fills 111 of them. The list can never be complete.
 
 | Area | Score | Before | With what waits | Weakest section |
 |---|---:|---:|---:|---|
@@ -45,7 +45,7 @@ An area is something to work on for a while and then leave behind at 100%, or as
 | [Themes and design](gaps.md#themes-and-design) | 2.7% | 2.7% |  | Colors and tokens, 0% |
 | [Where the CSS is used](gaps.md#where-the-css-is-used) | 33.3% | 16.6% |  | Mails, pictures and terminals, 0% |
 | [Safe and everywhere](gaps.md#safe-and-everywhere) | 38.8% | 38.8% |  | Getting it, 12.5% |
-| [Editors and AI assistants](gaps.md#editors-and-ai-assistants) | 62.5% | 17.3% |  | Editors, 50% |
+| [Editors and AI assistants](gaps.md#editors-and-ai-assistants) | 100% | 17.3% |  | none |
 | [Go apps](gaps.md#go-apps) | 89.2% | 83.9% |  | Serving and working, 85.7% |
 | [From one version to the next](gaps.md#from-one-version-to-the-next) | 25% | 25% |  | The step from 3 to 4, 0% |
 <!-- /scores -->
@@ -98,6 +98,11 @@ A score also goes down: when Tailwind has something new, when a new gap is found
    The test fails when a table is older than its data, when a score has changed and `history.csv` doesn't know it, and when a gap has no source.
 3. The question in [the log](../README.md), if there is one, with the new decision.
 
+Two pull requests that both change a score are in conflict here, in `README.md` and `history.csv`. When you merge `main` into your branch, take its version of both and make them new:
+
+    git checkout --theirs research/scorecard/README.md research/scorecard/history.csv
+    (cd research && go run ./scorecard record)
+
 `go run ./scorecard json` prints everything with its scores, for a page or another tool.
 
 ## Measure it again
@@ -136,7 +141,7 @@ A score also goes down: when Tailwind has something new, when a new gap is found
 
 ## What the scores don't show
 
-- **Rare differences.** The sections about CSS count recorded cases, and all of these are right. The random tests of each night try new ones, and find a difference now and then. [STATUS.md](../../STATUS.md#2-what-the-random-tests-found) and [issue 243](https://github.com/gav4you/go-tailwind/issues/243) have what is open.
+- **Rare differences.** The sections about CSS count recorded cases, and all of these are right. The random tests of each night try new ones, and find a difference now and then. [STATUS.md](../../STATUS.md#2-what-the-random-tests-found) has what is open.
 - **Gaps that nobody has reported.** A gap is on the list when there is a source for it.
 
 ## Decisions

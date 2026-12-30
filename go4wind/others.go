@@ -34,6 +34,8 @@ type others struct {
 	have   []origin
 	isFor  func(file string) bool // for the page that find is at
 	unread []unread
+	// madeFrom are the files of the configs and the plugins that were read for this
+	madeFrom deps
 }
 
 // origin has classes from elsewhere.
@@ -81,7 +83,7 @@ func (ot *others) find() {
 	if ot.looked {
 		return
 	}
-	ot.looked = true
+	ot.looked, ot.madeFrom = true, deps{}
 	var configs []string
 	has3 := ot.version == 3
 	pages := map[string]bool{} // what they load, with its config
@@ -129,7 +131,7 @@ func (ot *others) find() {
 		ot.add(func() (*classcheck.Checker, error) { return ot.checker3("", nil) })
 	}
 	for _, file := range configs {
-		ot.add(func() (*classcheck.Checker, error) { return ot.checker3(file, os.ReadFile) })
+		ot.add(func() (*classcheck.Checker, error) { return ot.checker3(file, ot.madeFrom.read) })
 	}
 }
 
@@ -170,7 +172,7 @@ func (ot *others) checker3(file string, readFile func(string) ([]byte, error), p
 	if err != nil {
 		return nil, err
 	}
-	return classcheck.Tailwind3(cfg, noOwn), nil
+	return classcheck.Tailwind3(cfg, tailwind.NewContext(cfg), noOwn), nil
 }
 
 // checker4 is for a stylesheet of Tailwind 4 in a folder. It does without those
@@ -190,7 +192,10 @@ func (ot *others) checker4(css, dir string) (*classcheck.Checker, error) {
 			}
 			return sheet, nil
 		},
-		LoadModule: load,
+		LoadModule: func(r tailwind4.ModuleRequest) (tailwind4.Module, error) {
+			r.ReadFile = ot.madeFrom.read
+			return load(r)
+		},
 	})
 	if err != nil {
 		return nil, err
@@ -344,10 +349,12 @@ func object(src string) string {
 			} else if strings.HasPrefix(src[i:], "/*") {
 				end = "*/"
 			}
-			if n := strings.Index(src[i:], end); n < 0 {
-				return ""
-			} else if end != "" {
-				i += n
+			if end != "" {
+				n := strings.Index(src[i+2:], end)
+				if n < 0 {
+					return ""
+				}
+				i += 2 + n + len(end) - 1
 			}
 		}
 		if depth == 0 {

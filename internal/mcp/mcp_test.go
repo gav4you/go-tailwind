@@ -251,7 +251,7 @@ func TestCancelled(t *testing.T) {
 func TestArguments(t *testing.T) {
 	var got Arguments
 	tool := Tool{Name: "tool", Call: func(a Arguments) (string, error) { got = a; return "", nil }, Takes: []Argument{
-		{Name: "names", Description: "Some names.", Kind: List, IsNeeded: true}, {Name: "text"}, {Name: "limit", Kind: Number}, {Name: "kind", OneOf: []string{"a", "b"}},
+		{Name: "names", Description: "Some names.", Kind: List, IsNeeded: true}, {Name: "text"}, {Name: "limit", Kind: Number}, {Name: "kind", OneOf: []string{"a", "b"}}, {Name: "all", Kind: Switch},
 	}}
 	for _, test := range []struct{ given, want, wrong string }{
 		{`{"names":["a","b"]}`, "map[names:[a b]]", ""},
@@ -264,6 +264,8 @@ func TestArguments(t *testing.T) {
 		{`{"names":[],"limit":null}`, "map[names:[]]", ""},
 		{`{"names":[],"text":["a","b"]}`, "map[names:[] text:a b]", ""},
 		{`{"names":[],"kind":"b"}`, "map[kind:b names:[]]", ""},
+		{`{"names":[],"all":true}`, "map[all:true names:[]]", ""},
+		{`{"names":[],"all":"False"}`, "map[all:false names:[]]", ""},
 		{``, "", "tool needs the argument names: Some names."},
 		{`{}`, "", "tool needs the argument names: Some names."},
 		{`{"names":null}`, "", "tool needs the argument names: Some names."},
@@ -273,7 +275,9 @@ func TestArguments(t *testing.T) {
 		{`{"names":[],"limit":"many"}`, "", "the argument limit of tool is a whole number from 1"},
 		{`{"names":[],"text":1}`, "", "the argument text of tool is a text"},
 		{`{"names":[],"kind":"c"}`, "", "the argument kind of tool is one of a, b"},
-		{`{"names":[],"more":1}`, "", `tool takes no argument "more", only names, text, limit and kind`},
+		{`{"names":[],"all":2}`, "", "the argument all of tool is true or false"},
+		{`{"names":[],"all":"yes"}`, "", "the argument all of tool is true or false"},
+		{`{"names":[],"more":1}`, "", `tool takes no argument "more", only names, text, limit, kind and all`},
 		{`["a"]`, "", `the arguments of tool are an object, such as {"names": ["…"]}`},
 	} {
 		got = nil

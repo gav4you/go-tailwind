@@ -157,7 +157,7 @@ func (r *recorded) check(t *testing.T) {
 	c, err := r.compile("")
 	var unsupported *tailwind.UnsupportedError
 	if errors.As(err, &unsupported) {
-		t.Skip(err)
+		refuses(t, err)
 	}
 	if err != nil || r.Error != "" {
 		// It says that it was not told how to load a module
@@ -168,7 +168,8 @@ func (r *recorded) check(t *testing.T) {
 		if err != nil && r.Error == "" && strings.Contains(err.Error(), "the file exports no config") {
 			return
 		}
-		if err == nil || place.ReplaceAllString(err.Error(), "") != r.Error {
+		// A quoted string that ends in an emoji instead of the quote loses half of it
+		if err == nil || strings.ToValidUTF8(place.ReplaceAllString(err.Error(), ""), "\ufffd") != r.Error {
 			t.Fatalf("%s\n\nerror: %v\nwant:  %s", r.CSS, err, r.Error)
 		}
 		return
@@ -179,19 +180,22 @@ func (r *recorded) check(t *testing.T) {
 	if sources := c.Sources(); len(sources)+len(r.Sources) > 0 && !reflect.DeepEqual(sources, r.Sources) {
 		t.Errorf("%s\n\nsources: %v\nwant:    %v", r.CSS, sources, r.Sources)
 	}
-	root := "null"
+	var root any
 	if at := c.Root(); at != nil && at.None {
-		root = `"none"`
+		root = "none"
 	} else if at != nil {
-		root = fmt.Sprintf(`{"base":%q,"pattern":%q}`, at.Base, at.Pattern)
+		root = map[string]any{"base": at.Base, "pattern": at.Pattern}
 	}
-	if want := string(r.Root); root != want && want != "" {
-		t.Errorf("%s\n\nroot: %s\nwant: %s", r.CSS, root, want)
+	if len(r.Root) > 0 {
+		var want any
+		if err := json.Unmarshal(r.Root, &want); err != nil || !reflect.DeepEqual(root, want) {
+			t.Errorf("%s\n\nroot: %q\nwant: %s, %v", r.CSS, root, r.Root, err)
+		}
 	}
 	for _, b := range r.Builds {
 		css, err := c.Build(b.Candidates)
 		if errors.As(err, &unsupported) {
-			t.Skip(err)
+			refuses(t, err)
 		}
 		if err != nil || b.Error != "" {
 			if err == nil || err.Error() != b.Error {
@@ -203,6 +207,16 @@ func (r *recorded) check(t *testing.T) {
 			t.Fatalf("%s\n\n%q\n\n%s", r.CSS, b.Candidates, difference(css, b.CSS))
 		}
 	}
+}
+
+// refuses ends the test of a stylesheet with a plugin that LoadModule can't read. New
+// random ones can have such a plugin, those in testdata have none.
+func refuses(t *testing.T, err error) {
+	t.Helper()
+	if os.Getenv("TAILWIND4_STYLESHEETS") == "" {
+		t.Fatal(err)
+	}
+	t.Skip(err)
 }
 
 // difference shows the lines around the first one that is not the same.

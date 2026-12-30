@@ -9,7 +9,7 @@ It gets old. Look at [the open pull requests](https://github.com/gav4you/go-tail
 - **The CSS is Tailwind's.** `main` writes the same bytes as Tailwind 4.3.5 and 3.4.19, the newest releases, for all but a few recorded cases, and every check of `main` passes. The random tests of each night find a rare difference now and then, see [below](#2-what-the-random-tests-found).
 - **Nothing is published yet.** Versions 1.0.0 and 1.1.0 are ready and wait for the owner. What `main` has beyond them is for 1.2.0.
 - **The goal since 27 December 2026** is everything that Tailwind has, and more. [The scorecard](research/scorecard/README.md) measures it, with an area for each kind of thing.
-- **In work:** [Tailwind's other tools](#1-tailwinds-other-tools), the area with the largest hole. `go4wind canonicalize`, `go4wind sort` and `go4wind lsp`, the language server for editors, are finished. The upgrade from version 3 to 4 is being built. Beyond Tailwind's tools there are `go4wind mcp`, a server that AI assistants can ask about class names, `go4wind docs`, which prints the documentation in one text for them, and [a skill](skills/go4wind/SKILL.md) that teaches them to use go4wind.
+- **In work:** [Tailwind's other tools](#1-tailwinds-other-tools), the area with the largest hole. `go4wind canonicalize`, `go4wind sort` and `go4wind lsp`, the language server for editors, are finished. The upgrade from version 3 to 4 is being built. Beyond Tailwind's tools there are `go4wind mcp`, a server that AI assistants can ask about class names, `go4wind explain`, `find` and `theme`, which answer the same questions in a terminal, `go4wind docs`, which prints the documentation in one text for them, and [a skill](skills/go4wind/SKILL.md) that teaches them to use go4wind.
 
 If you start now: look at which pull requests were merged since, and bring [the scorecard](research/scorecard/README.md#how-to-go-on) and this page up to date for each. Then go on with [what comes next](#what-comes-next).
 
@@ -57,18 +57,11 @@ They are ports, so start from Tailwind's repository at the tag of the version th
 
 ### 2. What the random tests found
 
-[Issue 243](https://github.com/gav4you/go-tailwind/issues/243) has what the nights of 26 and 27 December found, each with the command that shows it again. The night of 28 December found nothing. What they found in how configs are read and how their files load is corrected. The most useful of the rest first:
-
-1. **A stylesheet for Tailwind 4 that stops the build** with "Custom media query … is not defined", where Tailwind builds it. It takes a `@custom-media` inside a rule, so it is rare.
-2. **`go4windjs migrate` stops** at some made-up plugins. #246 corrects that.
-3. **Only other bytes, with the same look:** source maps, a comment in an attribute selector, SVG images, a data URL with a letter that doesn't belong there, and rules for very old browsers.
-
-Besides, the script that makes random folders, `reference/tailwind4/trees.mjs`, stops at line 180 with the seed 16407. That ends the part "scanner" of the nightly run, without a difference in go4wind.
+[Issue 243](https://github.com/gav4you/go-tailwind/issues/243) has what the nights from 26 to 29 December found, each with the command that shows it again. With the open pull requests above all of it is corrected, or it was a matter of the comparison. ["Random input, every night"](NOTES.md#random-input-every-night) says what it was. A night that finds something new opens an issue like it.
 
 ### 3. Known and not corrected
 
 - **`go4wind check` can pass on one computer and fail in a fresh copy.** It takes the classes of a stylesheet that git ignores, such as a finished one in `out/`, as proof that a class has CSS. Try it with a class that only such a file has.
-- **A range in a pattern for the content,** such as `{1..3}`, [stops with an error](docs/limits.md) that says what to write.
 - `list.split()` of PostCSS before about 8.4.19 treats escapes outside of quotes in another way.
 
 ### 4. After that

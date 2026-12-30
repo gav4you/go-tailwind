@@ -20,13 +20,16 @@ import (
 
 // main4 runs the file of a plugin or a config and returns what it exports.
 func (e *engine) main4(file string, src []byte) goja.Value {
-	if m := e.tryNode(file, src); m == nil {
+	m := e.tryNode(file, src)
+	switch {
+	case m == nil:
+		// Tailwind loads ES modules under a name of its own ("?id="), so jiti doesn't get the same ones
+		maps.DeleteFunc(e.natives, func(_ string, m *module) bool { return m.compiled })
 		return e.defaultExport(e.interop4(e.load(file, src, jiti).exports()))
-	} else if m.compiled {
+	case m.compiled:
 		return e.defaultExport(m.exports())
-	} else {
-		return m.exports()
 	}
+	return m.exports()
 }
 
 // require4 is require for Tailwind 4. statement says that the file has an import
@@ -52,18 +55,19 @@ func (e *engine) require4(from *module, name string, statement bool) goja.Value 
 	}
 	file, src := e.find(from, name, statement)
 	if src == nil {
+		e.unlinked = from.loader == node && statement
 		e.notFound(from, name)
 	}
 	ext := filepath.Ext(file)
-	if from.loader == node {
-		if ext == ".json" && statement {
+	switch {
+	case from.loader == node && !statement:
+		return e.required(e.linked(file, src))
+	case from.loader == node:
+		if ext == ".json" && !slices.Contains(from.json, name) {
+			e.unlinked = true
 			e.throw("Module %q needs an import attribute of \"type: json\"", name)
 		}
-		if m := e.byNode(file, src); !statement {
-			return e.required(m)
-		} else {
-			return e.imported(from, name, e.namespaceOf(m))
-		}
+		return e.imported(from, name, e.namespaceOf(e.byNode(file, src)))
 	}
 
 	if ext == ".json" { // jiti has the object from Node, so Node's files have the same one
@@ -102,9 +106,28 @@ func (e *engine) tryNode(file string, src []byte) (m *module) {
 	defer func() { e.trying-- }()
 	e.vm.Try(func() {
 		defer e.rethrow()
-		m = e.byNode(file, src)
+		m = e.linked(file, src)
 	})
 	return m
+}
+
+// linked is byNode for a file that is not there because of an import statement. Node first
+// looks for all that these statements name, in the file and in what it imports, and only then
+// runs the files. So if it stops at one of the statements, it has run none of them.
+func (e *engine) linked(file string, src []byte) *module {
+	n := len(e.files)
+	e.unlinked = false
+	defer func() {
+		if e.unlinked {
+			for _, m := range e.files[n:] {
+				if m.loader == node {
+					delete(e.natives, m.file)
+				}
+			}
+		}
+		e.unlinked = false
+	}()
+	return e.byNode(file, src)
 }
 
 // importedNames lists what an ES module imports by name from others, by module.
@@ -132,6 +155,7 @@ func importedNames(src string) map[string][]string {
 
 var (
 	importStatement = regexp.MustCompile(`(?:^|[\s;}])(?:import|export)\b\s*(type\s)?\s*([\pL_$][\pL\pN_$]*)?\s*,?\s*(?:\{([^{}]*)\}|\*\s*as\s[^'"]*?)?\s*from\s*["']([^"'\n]+)["']`)
+	jsonAttribute   = regexp.MustCompile(`[\s}]from\s*["']([^"'\n]+)["']\s*with\s*\{\s*["']?type["']?\s*:\s*["']json["']\s*,?\s*\}`)
 	comment         = regexp.MustCompile(`//.*|/\*(?s:.*?)\*/`)
 	enum            = regexp.MustCompile(`(?m)^[ \t]*(?:export\s+)?(?:const\s+)?enum\s+[\pL_$][\pL\pN_$]*\s*\{`)
 )
@@ -143,6 +167,7 @@ func (e *engine) imported(from *module, name string, exports goja.Value) goja.Va
 	all := e.namespace(exports)
 	for _, k := range from.imports[name] {
 		if all.Get(k) == nil {
+			e.unlinked = true
 			e.throw("The requested module %q does not provide an export named %q", name, k)
 		}
 	}
@@ -232,10 +257,15 @@ func (e *engine) namespace(exports goja.Value) *goja.Object {
 	return all
 }
 
-// namespaceOf is namespace for a file. Of one in CommonJS Node finds the name __esModule
-// only in the text.
+// namespaceOf is namespace for a file. A JSON file has only a default export, and of one in
+// CommonJS Node finds the name __esModule only in the text.
 func (e *engine) namespaceOf(m *module) *goja.Object {
 	exports := m.exports()
+	if filepath.Ext(m.file) == ".json" {
+		all := e.listExports(nil, nil, map[string]goja.Value{"default": exports})
+		e.namespaces[all] = true
+		return all
+	}
 	all := e.namespace(exports)
 	if !m.compiled && !m.saysES && exports != goja.Value(all) {
 		_ = all.Delete("__esModule")

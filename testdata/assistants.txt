@@ -45,13 +45,14 @@ admin:flex { &:where([data-role="admin"] *) { display: flex; } }
 btn { display: inline-flex; padding: 0.5rem /* 8px */ 1rem /* 16px */; &:hover { opacity: 0.9; } }
   It is a class of the project, with rules in web/app.css
 
->> explain_classes {"classes": ["flexx", "text-brannd", "bg-red-5000", "something-else", "group", "group/menu", "h-[17px", "bg-[#f00"]}
+>> explain_classes {"classes": ["flexx", "text-brannd", "bg-red-5000", "something-else", "group", "group/menu", "form-group", "h-[17px", "bg-[#f00"]}
 flexx: there is no such class; did you mean "flex"?
 text-brannd: there is no such class; did you mean "text-brand"?
 bg-red-5000: there is no such class; did you mean "bg-red-950"?
 something-else: there is no such class, neither in Tailwind CSS nor in the project's stylesheets
 group: has no CSS of its own. It marks an element, so that others can have variants such as group-hover:
-group/menu: has no CSS of its own. It marks an element, so that others can have variants such as group-hover:
+group/menu: has no CSS of its own. It marks an element, so that others can have variants such as group-hover/menu:
+form-group: there is no such class, neither in Tailwind CSS nor in the project's stylesheets
 h-[17px: there is no such class; did you mean "h-[17px]"?
 bg-[#f00: there is no such class; did you mean "bg-[#f00]"?
 
@@ -74,7 +75,7 @@ mt-[1rem] { margin-top: 1rem /* 16px */; }
 w-4 { width: 1rem /* 16px */; }
 h-4 { height: 1rem /* 16px */; }
 
-As the classes of one element:
+On the same element:
 - "mt-[1rem]" can be written as "mt-4"
 - "w-4 h-4" can be written as "size-4"
 
@@ -87,6 +88,30 @@ btn { display: inline-flex; padding: 0.5rem /* 8px */ 1rem /* 16px */; &:hover {
   It is a class of the project, with rules in web/app.css
 underline { text-decoration-line: underline; }
 p-1 { padding: 0.25rem /* 4px */; }
+
+>> explain_classes {"classes": ["<a class=\"px-4\"><b class=\"px-6 px-2\"><i class=\"px-6 px-2 flex\">"]}
+px-4 { padding-inline: 1rem /* 16px */; }
+px-6 { padding-inline: 1.5rem /* 24px */; }
+px-2 { padding-inline: 0.5rem /* 8px */; }
+flex { display: flex; }
+
+On the same element:
+- "px-2" has no effect next to "px-6", which comes later in Tailwind's CSS
+
+>> explain_classes {"classes": ["<a class={ \"px-4\", templ.KV(\"px-6\", isBig), \"flex\" }>"]}
+px-4 { padding-inline: 1rem /* 16px */; }
+px-6 { padding-inline: 1.5rem /* 24px */; }
+flex { display: flex; }
+
+>> explain_classes {"classes": ["content-[\"a\"]", "content-[\"b\"]"]}
+content-["a"] { --tw-content: "a"; content: var(--tw-content); }
+content-["b"] { --tw-content: "b"; content: var(--tw-content); }
+
+On the same element:
+- "content-[\"a\"]" has no effect next to "content-[\"b\"]", which comes later in Tailwind's CSS
+
+>> explain_classes {"classes": ["transform"]}
+transform { transform: var(--tw-rotate-x, ) var(--tw-rotate-y, ) var(--tw-rotate-z, ) var(--tw-skew-x, ) var(--tw-skew-y, ); }
 
 >> explain_classes {"classes": []}
 error: there are no class names in that
@@ -142,6 +167,13 @@ bg-brand { background-color: #3f3cbb; }
 text-brand { color: #3f3cbb; }
 
 and 99 more: bg-brand-foreground border-brand border-brand-foreground shadow-brand shadow-brand-foreground outline-brand outline-brand-foreground ring-brand ring-brand-foreground divide-brand divide-brand-foreground fill-brand fill-brand-foreground border-b-brand border-b-brand-foreground stroke-brand stroke-brand-foreground border-l-brand border-l-brand-foreground drop-shadow-brand drop-shadow-brand-foreground border-t-brand border-t-brand-foreground accent-brand accent-brand-foreground border-be-brand border-be-brand-foreground border-bs-brand border-bs-brand-foreground border-e-brand border-e-brand-foreground border-r-brand border-r-brand-foreground border-s-brand border-s-brand-foreground border-x-brand border-x-brand-foreground border-y-brand border-y-brand-foreground caret-brand caret-brand-foreground decoration-brand decoration-brand-foreground from-brand from-brand-foreground inset-ring-brand inset-ring-brand-foreground inset-shadow-brand inset-shadow-brand-foreground mask-b-from-brand mask-b-from-brand-foreground mask-b-to-brand mask-b-to-brand-foreground mask-conic-from-brand mask-conic-from-brand-foreground mask-conic-to-brand mask-conic-to-brand-foreground mask-l-from-brand mask-l-from-brand-foreground mask-l-to-brand …
+
+>> find_classes {"query": "--color-brand", "limit": 3}
+bg-brand { background-color: #3f3cbb; }
+text-brand { color: #3f3cbb; }
+border-brand { border-color: #3f3cbb; }
+
+and 48 more: shadow-brand outline-brand ring-brand divide-brand fill-brand border-b-brand stroke-brand border-l-brand drop-shadow-brand border-t-brand accent-brand border-be-brand border-bs-brand border-e-brand border-r-brand border-s-brand border-x-brand border-y-brand caret-brand decoration-brand from-brand inset-ring-brand inset-shadow-brand mask-b-from-brand mask-b-to-brand mask-conic-from-brand mask-conic-to-brand mask-l-from-brand mask-l-to-brand mask-linear-from-brand mask-linear-to-brand mask-r-from-brand mask-r-to-brand mask-radial-from-brand mask-radial-to-brand mask-t-from-brand mask-t-to-brand mask-x-from-brand mask-x-to-brand mask-y-from-brand mask-y-to-brand placeholder-brand ring-offset-brand scrollbar-thumb-brand scrollbar-track-brand text-shadow-brand to-brand via-brand
 
 >> find_classes {"query": "scroll-snap-type", "limit": 2}
 snap-both { scroll-snap-type: both var(--tw-scroll-snap-strictness); }
@@ -295,14 +327,16 @@ module.exports = {
 <main class="tw-flex tw-p-gutter flex">
   {{ if .User }}<a class="btn tw-bg-brand-light">Home</a>{{ end }}
 </main>
->> explain_classes {"classes": ["tw-flex", "flex", "tw-bg-brand", "md:tw-p-gutter", "tw-btn", "btn", "tw-group"]}
+>> explain_classes {"classes": ["tw-flex", "flex", "tw-bg-brand", "md:tw-p-gutter", "tw-btn", "btn", "tw-group", "tw-peer/name", "group"]}
 tw-flex { display: flex; }
 flex: there is no such class; did you mean "tw-flex"?
 tw-bg-brand { background-color: #3f3cbb; }
 md:tw-p-gutter { @media (min-width: 768px) { padding: 18px; } }
 tw-btn: there is no such class; did you mean "btn"?
 btn { padding-left: 1rem /* 16px */; padding-right: 1rem /* 16px */; padding-top: 0.5rem /* 8px */; padding-bottom: 0.5rem /* 8px */; }
-tw-group: has no CSS of its own. It marks an element, so that others can have variants such as tw-group-hover:
+tw-group: has no CSS of its own. It marks an element, so that others can have variants such as group-hover:
+tw-peer/name: has no CSS of its own. It marks an element, so that others can have variants such as peer-hover/name:
+group: there is no such class; did you mean "tw-group"?
 
 >> find_classes {"query": "padding: 18px; background: #8583e0"}
 tw-bg-brand-light tw-p-gutter
@@ -364,6 +398,18 @@ views/index.gohtml:1:34: unknown class "flex"; did you mean "tw-flex"?
 }
 -- index.html --
 <body class="bg-background text-foreground"><p class="text-muted-foreground">Text</p></body>
+>> find_classes {"query": "--color-card", "limit": 2}
+text-card { color: var(--card) /* #ffffff, #171717 in .dark */; }
+border-card { border-color: var(--card) /* #ffffff, #171717 in .dark */; }
+
+and 49 more: bg-card shadow-card outline-card ring-card divide-card fill-card border-b-card stroke-card accent-card border-be-card border-bs-card border-e-card border-l-card border-r-card border-s-card border-t-card border-x-card border-y-card caret-card decoration-card drop-shadow-card from-card inset-ring-card inset-shadow-card mask-b-from-card mask-b-to-card mask-conic-from-card mask-conic-to-card mask-l-from-card mask-l-to-card mask-linear-from-card mask-linear-to-card mask-r-from-card mask-r-to-card mask-radial-from-card mask-radial-to-card mask-t-from-card mask-t-to-card mask-x-from-card mask-x-to-card mask-y-from-card mask-y-to-card placeholder-card ring-offset-card scrollbar-thumb-card scrollbar-track-card text-shadow-card to-card via-card
+
+>> find_classes {"query": "var(--card)", "limit": 2}
+text-card { color: var(--card) /* #ffffff, #171717 in .dark */; }
+border-card { border-color: var(--card) /* #ffffff, #171717 in .dark */; }
+
+and 49 more: bg-card shadow-card outline-card ring-card divide-card fill-card border-b-card stroke-card accent-card border-be-card border-bs-card border-e-card border-l-card border-r-card border-s-card border-t-card border-x-card border-y-card caret-card decoration-card drop-shadow-card from-card inset-ring-card inset-shadow-card mask-b-from-card mask-b-to-card mask-conic-from-card mask-conic-to-card mask-l-from-card mask-l-to-card mask-linear-from-card mask-linear-to-card mask-r-from-card mask-r-to-card mask-radial-from-card mask-radial-to-card mask-t-from-card mask-t-to-card mask-x-from-card mask-x-to-card mask-y-from-card mask-y-to-card placeholder-card ring-offset-card scrollbar-thumb-card scrollbar-track-card text-shadow-card to-card via-card
+
 >> find_classes {"query": "background: #fff; color: #0a0a0a; border: 1px solid #e5e5e5"}
 border border-border bg-background text-foreground
 
@@ -514,7 +560,7 @@ bg-primary/90 { background-color: hsl(var(--primary) / 0.9) /* #2563ebe6, #3b82f
 rounded-md { border-radius: calc(var(--radius) - 2px) /* calc(0.5rem - 2px) = 6px */; }
 bg-secondary: there is no such class: the theme has no color "secondary"
 
-As the classes of one element:
+On the same element:
 - "bg-primary" has no effect next to "bg-primary/90", which comes later in Tailwind's CSS
 
 >> find_classes {"query": "border-radius: 8px; border: 1px solid hsl(214.3 31.8% 91.4%)"}
@@ -765,11 +811,14 @@ module.exports = { content: ["*.html"], theme: { extend: { colors: { brand: "#12
 @theme { color: red; }
 -- docs/index.html --
 <p class="flex">Text</p>
->> explain_classes {"classes": ["tw:flex", "flex"]}
+>> explain_classes {"classes": ["tw:flex", "flex", "tw:group", "tw:peer/name", "group"]}
 For site/app.css. There are also admin/old/in.css, docs/app.css (which go4wind can't load): name a file to ask about its project.
 
 tw:flex { display: flex; }
 flex: there is no such class; did you mean "tw:flex"?
+tw:group: has no CSS of its own. It marks an element, so that others can have variants such as tw:group-hover:
+tw:peer/name: has no CSS of its own. It marks an element, so that others can have variants such as tw:peer-hover/name:
+group: there is no such class; did you mean "tw:group"?
 
 >> explain_classes {"classes": ["flex", "text-brand"], "file": "admin/old/index.html"}
 For admin/old/in.css.
@@ -823,6 +872,8 @@ site/index.html:1:25: unknown class "tw:flexx"; did you mean "tw:flex"?
 .btn { @apply p-4 flexx; }
 -- index.html --
 <p class="btn p-4">Text</p>
+-- views/list.html --
+<p class="flexx">Text</p>
 >> explain_classes {"classes": ["btn", "p-4"]}
 error: go4wind can't load app.css: app.css:2:19: Cannot apply unknown utility class `flexx`. Did you mean `flex`?
 
@@ -836,6 +887,10 @@ error: go4wind can't load app.css: app.css:2:19: Cannot apply unknown utility cl
 app.css:2:19: Cannot apply unknown utility class `flexx`. Did you mean `flex`?
 The class names in index.html can only be checked once that is corrected.
 
+>> check_files {"files": ["views"]}
+app.css:2:19: Cannot apply unknown utility class `flexx`. Did you mean `flex`?
+The class names in views can only be checked once that is corrected.
+
 >> check_files {"files": ["app.css"]}
 app.css:2:19: Cannot apply unknown utility class `flexx`. Did you mean `flex`?
 
@@ -843,11 +898,25 @@ app.css:2:19: Cannot apply unknown utility class `flexx`. Did you mean `flex`?
 app.css:2:19: Cannot apply unknown utility class `flexx`. Did you mean `flex`?
 The class names can only be checked once that is corrected.
 
+== A config that needs an engine for JavaScript ==
+-- tailwind.config.js --
+module.exports = { content: ["*.html"], theme: { extend: { width: { today: new Date().getDay() + "px" } } } };
+-- app.css --
+@tailwind utilities;
+-- index.html --
+<p class="w-today">Text</p>
+>> show_theme {}
+error: go4wind can't load app.css: tailwind.config.js:1:76: new Date() can't be read without a JavaScript engine. The command go4windjs has one, in Go too: https://github.com/gav4you/go4wind#configs-that-run-code
+
+>> check_files {}
+tailwind.config.js:1:76: new Date() can't be read without a JavaScript engine. The command go4windjs has one, in Go too: https://github.com/gav4you/go4wind#configs-that-run-code
+The class names can only be checked once that is corrected.
+
 == Nothing with Tailwind ==
 -- index.html --
 <p class="flex">Text</p>
 >> explain_classes {"classes": ["flex"]}
-error: there is no project: no stylesheet in FOLDER loads Tailwind CSS, as with @import "tailwindcss", and there is no tailwind.config.js. Start go4wind mcp in the folder of the project, or with the option -cwd and that folder, if it is another one
+error: there is no project: no stylesheet in FOLDER loads Tailwind CSS, as with @import "tailwindcss", and there is no tailwind.config.js. Start go4wind in the folder of the project, or with the option -cwd and that folder, if it is another one
 
 >> check_files {}
-error: there is no project: no stylesheet in FOLDER loads Tailwind CSS, as with @import "tailwindcss", and there is no tailwind.config.js. Start go4wind mcp in the folder of the project, or with the option -cwd and that folder, if it is another one
+error: there is no project: no stylesheet in FOLDER loads Tailwind CSS, as with @import "tailwindcss", and there is no tailwind.config.js. Start go4wind in the folder of the project, or with the option -cwd and that folder, if it is another one

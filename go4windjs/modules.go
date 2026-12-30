@@ -45,6 +45,7 @@ type module struct {
 	loader     loader              // node: then compiled says that it is an ES module
 	forRequire *goja.Object        // what require() gives for an ES module in Node
 	imports    map[string][]string // the names that such a module imports, by module
+	json       []string            // those of the modules with the attribute that Node wants for JSON
 	loaded     bool
 	uses       map[string]string // the files that it has found, by the names that it has for them
 	order      []string          // of its exports, when that matters (exportOrder)
@@ -185,6 +186,7 @@ func (e *engine) load(file string, src []byte, by loader) *module {
 		id := len(e.files)
 		e.files = append(e.files, m)
 		f, _ := goja.AssertFunction(e.compile(m, strconv.Itoa(id), jsmodule.Text(src)))
+		e.unlinked = false
 		dir := filepath.ToSlash(filepath.Dir(file))
 		require, own := goja.Value(e.requireFunc(m)), goja.Undefined()
 		if e.v4 && m.compiled {
@@ -255,7 +257,9 @@ func (e *engine) compile(m *module, id, src string) goja.Value {
 	}
 	switch ext := filepath.Ext(m.file); {
 	case m.loader == node && e.v4:
+		e.unlinked = true // for a mistake in an ES module. Those in CommonJS come up when it runs
 		m.compiled = e.isNodeES(m, src)
+		e.unlinked = m.compiled
 	case m.loader == node:
 		if ext == ".mjs" || ext == ".js" && e.packageType(m.file) == "module" {
 			err := e.newError("require() of ES Module " + m.name + " not supported.")
@@ -395,6 +399,9 @@ func (e *engine) compileES(m *module, id, src string) goja.Value {
 		if m.loader == node {
 			code = strings.Replace(code, `__copyProps(__defProp({}, "__esModule", { value: true }), mod)`, "__copyProps({}, mod)", 1) // see all
 			m.imports, m.own = importedNames(src), ownExports(code)
+			for _, with := range jsonAttribute.FindAllStringSubmatch(src, -1) {
+				m.json = append(m.json, with[1])
+			}
 			if strings.Count(code, "\n__reExport(") > 1 { // of export * from
 				m.order = exportOrder(src)
 			}

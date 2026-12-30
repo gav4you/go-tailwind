@@ -1,6 +1,7 @@
 package classcheck
 
 import (
+	"math"
 	"strings"
 	"testing"
 
@@ -20,7 +21,7 @@ func newChecker(t *testing.T, change func(*tailwind.Config), known ...string) *C
 	for _, name := range known {
 		names[name] = true
 	}
-	return Tailwind3(cfg, func(class string) bool { return names[class] })
+	return Tailwind3(cfg, tailwind.NewContext(cfg), func(class string) bool { return names[class] })
 }
 
 // judgeAll judges the first word of each line, which has to be found to be
@@ -103,6 +104,8 @@ func TestMistakes(t *testing.T) {
 		bg-toolbar
 
 		text-bold font-bold
+		text-underline underline
+		font-italic italic
 		text-md text-base
 		font-600 font-semibold
 		text-centre text-center
@@ -157,6 +160,7 @@ func TestMistakes(t *testing.T) {
 		flex-0 flex-none flex-[0]
 		flex-2 flex-[2]
 		grow-3 grow-[3]
+		stroke-3 stroke-2 stroke-[3]
 		grow-1 grow
 		flex-shrink-1 flex-shrink
 		p-auto m-auto
@@ -214,11 +218,14 @@ func TestConfig(t *testing.T) {
 		}
 		set("screens", "wide", "1800px")
 		set("backgroundColor", "primary", "#123456")
+		set("borderRadius", "1", "2px")
 	})
 	judgeAll(t, c, true, `
 		wdie:flex wide:flex
 		bg-primry bg-primary
 		text-primary
+		border-1 border border-0 border-2
+		border-t-1 border-t border-t-0 border-t-2
 	`)
 	if !c.Exists("wide:bg-primary") {
 		t.Error("wide:bg-primary does not exist")
@@ -270,7 +277,7 @@ func TestDefault(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		return Tailwind3(cfg, func(string) bool { return false })
+		return Tailwind3(cfg, tailwind.NewContext(cfg), func(string) bool { return false })
 	}
 	checkers := map[string]*Checker{
 		"3":             load(""),
@@ -452,7 +459,7 @@ func TestReasons3(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		return Tailwind3(cfg, func(string) bool { return false })
+		return Tailwind3(cfg, tailwind.NewContext(cfg), func(string) bool { return false })
 	}
 	few := tailwind.NewObj("theme", tailwind.NewObj("aspectRatio", tailwind.NewObj("1", "1"), "opacity", tailwind.NewObj("0", "0")))
 	reasons(t, with(few, "tailwindcss-animate", "@tailwindcss/aspect-ratio", "@tailwindcss/container-queries"), `
@@ -523,6 +530,34 @@ func TestVariants(t *testing.T) {
 	}
 }
 
+// TestDistance has an example of each slip. Two dashes too many are as far as a
+// name may be from the shortest classes.
+func TestDistance(t *testing.T) {
+	for _, tt := range []struct {
+		typed, class string
+		want         float64
+	}{
+		{"flex", "flex", 0},
+		{"flexx", "flex", 0.7},        // typed twice
+		{"flx", "flex", 0.8},          // left out
+		{"felx", "flex", 0.8},         // swapped
+		{"flexy", "flex", 0.9},        // one too many
+		{"flrx", "flex", 0.9},         // the key next to it
+		{"qbsolute", "absolute", 0.9}, // the key above it, which is the first one of all
+		{"flax", "flex", 1},           // another letter
+		{"flqx", "flex", 1},           // the same with the first key, which isn't next to e
+		{"flexpcol", "flex-col", 1},   // a letter for a dash, which has no neighbours here
+		{"under-line", "underline", 0.5},
+		{"p--x-4", "px-4", 1},
+		{"maxwsm", "max-w-sm", 1},
+		{"p---x", "px", 2}, // over the limit
+	} {
+		if d := Distance(tt.typed, tt.class, 1); math.Abs(d-tt.want) > 1e-9 {
+			t.Errorf("%s is %v from %s, want %v", tt.typed, d, tt.class, tt.want)
+		}
+	}
+}
+
 // TestOwnNames has names that projects give their own classes, and the names
 // of other frameworks. They may well not be Tailwind's.
 func TestOwnNames(t *testing.T) {
@@ -561,6 +596,8 @@ func TestOwnNames(t *testing.T) {
 		select-one select-none
 		box-order box-border
 		selectall select-all
+		display-container
+		ovrflw-hiden
 		hs-snap-after
 		leading-icon
 		to-top

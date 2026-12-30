@@ -37,18 +37,34 @@ import (
 // The projects are found in the folders that the editor names: one for each stylesheet that
 // loads Tailwind 4, and one for each config for Tailwind 3. With an Input, a ConfigPath or a
 // Version in o there is only that one. The other options of o are for all projects, and so
-// are those of co for the problems and those of so for sorting class names. Both have no Files
-// here.
-func LanguageServer(o Options, co CheckOptions, so SortOptions, in io.Reader, out io.Writer) error {
-	return newEditorServer(o, co, so, in, out).run()
+// are those of eo.
+func LanguageServer(o Options, eo EditorOptions, in io.Reader, out io.Writer) error {
+	return newEditorServer(o, eo, in, out).run()
+}
+
+// EditorOptions are those of [LanguageServer].
+type EditorOptions struct {
+	Check CheckOptions // for the problems, without Files
+	Sort  SortOptions  // for sorting class names, without Files
+
+	// Fold is how many characters a list of class names has at least so that the editor can hide
+	// it. With 0 it can hide none.
+	//
+	// Some editors only hide whole lines, so they need lists on several lines. And some then have
+	// no other folds in a file, if no other server says what they are.
+	Fold int
+
+	// Colors gives the parts of class names colors of their own, as the theme of the editor has
+	// them for other code: the variants, the names, the values in brackets, and the classes that
+	// the project has without Tailwind. A name that doesn't exist keeps the color of the text.
+	Colors bool
 }
 
 // editorServer is a language server. One goroutine does all the work, in the order in which
 // the messages come. Others only read them, wait, or check a project.
 type editorServer struct {
 	projectSearch
-	co   CheckOptions
-	so   SortOptions
+	eo   EditorOptions
 	conn *lsp.Conn
 	work chan func() // for the goroutine that does it
 
@@ -76,9 +92,9 @@ type editorServer struct {
 	stop       chan struct{} // closed at the end
 }
 
-func newEditorServer(o Options, co CheckOptions, so SortOptions, in io.Reader, out io.Writer) *editorServer {
+func newEditorServer(o Options, eo EditorOptions, in io.Reader, out io.Writer) *editorServer {
 	s := &editorServer{
-		projectSearch: newProjectSearch(o), co: co, so: so, conn: lsp.NewConn(in, out), work: make(chan func(), 64), pending: map[string]bool{},
+		projectSearch: newProjectSearch(o), eo: eo, conn: lsp.NewConn(in, out), work: make(chan func(), 64), pending: map[string]bool{},
 		docs: map[string]*editorDoc{}, answers: map[string]func(json.RawMessage){}, stop: make(chan struct{}),
 	}
 	s.finder = newProblemFinder(s)
@@ -246,16 +262,18 @@ var (
 
 func init() {
 	requests = map[string]request{
-		"initialize":                     withParams((*editorServer).initialize),
-		"shutdown":                       func(s *editorServer, _ json.RawMessage) (any, error) { s.isEnding = true; return nil, nil },
-		"textDocument/hover":             withParams((*editorServer).hover),
-		"textDocument/completion":        withParams((*editorServer).complete),
-		"completionItem/resolve":         withParams((*editorServer).resolve),
-		"textDocument/documentColor":     withParams((*editorServer).colors),
-		"textDocument/colorPresentation": func(*editorServer, json.RawMessage) (any, error) { return []lsp.ColorPresentation{}, nil },
-		"textDocument/documentLink":      withParams((*editorServer).links),
-		"textDocument/codeLens":          withParams((*editorServer).lenses),
-		"textDocument/codeAction":        withParams((*editorServer).actions),
+		"initialize":                       withParams((*editorServer).initialize),
+		"shutdown":                         func(s *editorServer, _ json.RawMessage) (any, error) { s.isEnding = true; return nil, nil },
+		"textDocument/hover":               withParams((*editorServer).hover),
+		"textDocument/completion":          withParams((*editorServer).complete),
+		"completionItem/resolve":           withParams((*editorServer).resolve),
+		"textDocument/documentColor":       withParams((*editorServer).colors),
+		"textDocument/colorPresentation":   func(*editorServer, json.RawMessage) (any, error) { return []lsp.ColorPresentation{}, nil },
+		"textDocument/documentLink":        withParams((*editorServer).links),
+		"textDocument/codeLens":            withParams((*editorServer).lenses),
+		"textDocument/codeAction":          withParams((*editorServer).actions),
+		"textDocument/foldingRange":        withParams((*editorServer).folds),
+		"textDocument/semanticTokens/full": withParams((*editorServer).pieces),
 		// Those of Tailwind's own server
 		"@/tailwindCSS/getProject":    withParams((*editorServer).getProject),
 		"@/tailwindCSS/sortSelection": withParams((*editorServer).sortSelection),
@@ -322,6 +340,11 @@ func (s *editorServer) initialize(p lsp.InitializeParams) (any, error) {
 	c.CompletionProvider.ResolveProvider = true
 	c.CompletionProvider.TriggerCharacters = strings.Split("\"'` .[(])!/:-@_", "")
 	c.CodeActionProvider.CodeActionKinds = actionKinds
+	c.FoldingRangeProvider = s.eo.Fold > 0
+	if s.eo.Colors {
+		c.SemanticTokensProvider = &lsp.SemanticTokensOptions{Full: true}
+		c.SemanticTokensProvider.Legend.TokenTypes, c.SemanticTokensProvider.Legend.TokenModifiers = pieceTypes, []string{}
+	}
 	c.Workspace.WorkspaceFolders.Supported, c.Workspace.WorkspaceFolders.ChangeNotifications = true, true
 	return res, nil
 }
@@ -548,12 +571,14 @@ type editorDoc struct {
 	timer    *time.Timer                  // for the next look at its problems
 	problems []intellisense.Problem       // of the last look
 	looked   *lsp.Text                    // that they are in
+	sheets   map[string]string            // the texts that it was built with then, see openSheets, or nil
 	told     lsp.PublishDiagnosticsParams // what the editor knows of them
 	waiting  []func()                     // what is to be done after the next look
 	unsorted outOfOrder
 
 	project  *editorProject // that it belongs to, or nil
-	searched time.Time      // when that was found out: as projectSearch.searched then
+	searches int            // when that was found out: as projectSearch.searches then, or 0
+	isNew    bool           // it had no file then
 }
 
 func (s *editorServer) didOpen(p lsp.DidOpenParams) {
@@ -580,6 +605,9 @@ func (s *editorServer) didChange(p lsp.DidChangeParams) {
 	pause := lookPause
 	if d.isSheet() {
 		pause = lookPauseInSheet
+		if referenceRe.MatchString(old) != referenceRe.MatchString(d.text.Content) {
+			d.searches = 0 // it can have a project of its own now, or none any more
+		}
 	}
 	s.lookSoon(d, pause)
 }
@@ -604,11 +632,15 @@ func (s *editorServer) didClose(p lsp.DocumentParams) {
 		delete(s.docs, d.uri)
 		s.finder.drop(d)
 		s.tell("textDocument/publishDiagnostics", lsp.PublishDiagnosticsParams{URI: d.uri, Diagnostics: []lsp.Diagnostic{}})
+		s.lookAtSheetsWith(d)
 	}
 }
 
 func (s *editorServer) didSave(p lsp.DocumentParams) {
 	if d := s.docs[p.TextDocument.URI]; d != nil && d.file != "" {
+		if d.isNew {
+			d.searches = 0 // a project can name the file, now that it is there
+		}
 		s.filesChanged([]string{d.file})
 	}
 }
