@@ -163,6 +163,7 @@ func TestSortKeeps(t *testing.T) {
 		{"a selector for the start", `[class^="p-"] { color: red }`, "a.html", `<p class="p-4 flex"><p class="sm:p-4 flex">`, `1:11: p-4 flex stays as it is, because of the selector [class^="p-"]`},
 		{"one in the page", ``, "a.html", `<style>[class$=b] {}</style><p class="p-4 b"><p class="p-4 flex">`, `1:39: p-4 b stays as it is, because of the selector [class$=b]`},
 		{"one for a part", `[class*="p-4 f"] {} [class*=flex] {}`, "a.html", `<p class="p-4 flex"><p class="px-4 flex">`, `1:11: p-4 flex stays as it is, because of the selector [class*="p-4 f"]`},
+		{"one for a word and what is behind a dash", `[class|=flex] {}`, "a.html", `<p class="p-4 flex-1"><p class="p-4 inline-flex">`, `1:11: p-4 flex-1 stays as it is, because of the selector [class|=flex]`},
 		{"one for both cases", `[class^="icon-"], [class*=" icon-"] {}`, "a.html", `<p class="p-4 icon-a flex">`, ``},
 		{"one for other elements", `.b[class^="p-"] {}`, "a.html", `<p class="p-4 flex"><p class="p-4 flex b">`, `1:31: p-4 flex b stays as it is, because of the selector [class^="p-"]`},
 		{"one for all but some", `p:not([class$="b"]) {}`, "a.html", `<p class="p-4 flex"><p class="p-4 flex b">`, `1:31: p-4 flex b stays as it is, because of the selector [class$="b"]`},
@@ -253,6 +254,30 @@ func TestSortApplied(t *testing.T) {
 			before, after := css+"\n.x { @apply "+c.before+"; }", css+"\n.x { @apply "+want+"; }"
 			if got := sortedBy(t, version, css, "a.css", before); got != after {
 				t.Errorf("Tailwind %d:\ngot  %s\nwant %s", version, got, after)
+			}
+		}
+	}
+}
+
+// TestOverlap has properties of which one can take back what the other one sets, and others.
+func TestOverlap(t *testing.T) {
+	for _, c := range []struct {
+		pairs string
+		want  bool
+	}{
+		{"color color, --tw-shadow --tw-shadow, padding padding-left, border border-top-width, inset left, inset-inline-start left", true},
+		{"border-width border-left-width, border-inline-width border-inline-start-width, border-left-width border-inline-end-width, border-block-width border-top-width", true},
+		{"margin-inline margin-right, scroll-margin-block-end scroll-margin-bottom, border-start-start-radius border-top-right-radius, border-radius border-end-end-radius", true},
+		{"place-content align-content, justify-items place-items, row-gap gap, border-color border-left-color", true},
+		{"color background-color, --tw-shadow --tw-shadow-color, padding margin-left, border-left-width border-right-width, inset-inline-start top", false},
+		{"border-inline-start-width border-inline-end-width, border-inline-width border-block-end-width, border-top-width border-inline-width", false},
+		{"margin-block margin-left, border-start-start-radius border-end-end-radius, border-top-left-radius border-top-right-radius", false},
+		{"justify-content align-content, justify-items place-content, row-gap column-gap, border-left-color border-left-width", false},
+	} {
+		for _, pair := range strings.Split(c.pairs, ", ") {
+			a, b, _ := strings.Cut(pair, " ")
+			if overlap(a, b) != c.want || overlap(b, a) != c.want {
+				t.Errorf("%s and %s: want %v", a, b, c.want)
 			}
 		}
 	}

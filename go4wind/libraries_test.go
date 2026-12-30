@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"errors"
 	"fmt"
+	"go/build"
 	"io/fs"
 	"maps"
 	"math/rand"
@@ -276,6 +277,22 @@ func TestLibraries(t *testing.T) {
 		{name: "front end beside the Go module", app: "web", content: []string{"./*.html", "../app/**/*.templ"}, setup: besideFrontEnd, want: "m-1 m-2 " + ofUI},
 		{name: "front end beside the Go module, Go files only", app: "web", content: []string{"./**/*.{html,go}", "../app/**/*.go"}, setup: besideFrontEnd, want: "m-1 m-2 " + ofUI},
 		{name: "front end beside the Go module, by its folder", web: []string{"../web"}, setup: besideFrontEnd, want: "m-1 m-2 " + ofUI},
+		{name: "folders that go.mod has under ignore", setup: func(t *testing.T, dir string) {
+			if !slices.Contains(build.Default.ReleaseTags, "go1.25") {
+				t.Skip("it is new in Go 1.25")
+			}
+			const unused = "package old\n\nimport _ \"example.com/ui/unused\"\n"
+			tree(t, dir, "app", app, map[string]string{
+				"go.mod":             app["go.mod"] + "\nignore ./old\n\nignore (\n\tviews/build\n\tgen\n)\n" + replaceUI + replaceTempl,
+				"main.go":            "package main\n\nimport \"example.com/app/views\"\n\nfunc main() { println(views.Home()) }\n",
+				"old/old.go":         unused,
+				"old/a/old.go":       unused,
+				"views/build/a.go":   unused,
+				"a/views/build/a.go": unused,
+				"views/gen/gen.go":   unused,
+				"views/old/old.go":   "package old\n\nimport _ \"example.com/ui/icon\"\n", // ./old is only the one at the top
+			})
+		}},
 		{name: "library open in an editor", setup: func(t *testing.T, dir string) {
 			tree(t, dir, "app", app, map[string]string{"go.mod": app["go.mod"] + replaceUI + replaceTempl})
 			// The lock Emacs makes, a link to nowhere.

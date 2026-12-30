@@ -109,6 +109,7 @@ func TestUnlayeredWarnings(t *testing.T) {
 		{all, "m-0 p-0 flex mt-auto!", ""},
 		{"@layer base { " + all + " }", "p-4", ""},
 		{".card { padding: 0 }", "card p-4", ""}, // whether they are on one element is for Check to say
+		{"*.card, *[hidden] { padding: 0 }", "card p-4", ""},
 	} {
 		res, err := BuildText(TextOptions{CSS: "@import \"tailwindcss\";\n" + tt.css, Content: []string{tt.page}})
 		if err != nil {

@@ -344,10 +344,12 @@ func object(src string) string {
 			} else if strings.HasPrefix(src[i:], "/*") {
 				end = "*/"
 			}
-			if n := strings.Index(src[i:], end); n < 0 {
-				return ""
-			} else if end != "" {
-				i += n
+			if end != "" {
+				n := strings.Index(src[i+2:], end)
+				if n < 0 {
+					return ""
+				}
+				i += 2 + n + len(end) - 1
 			}
 		}
 		if depth == 0 {

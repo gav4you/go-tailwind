@@ -281,8 +281,10 @@ templ A() {
 -- more.css --
 .from-import { color: red }
 -- node_modules/ui/theme.css --
+@import "./more.css";
 .from-package { color: red }
 -- node_modules/ui/more.css --
+@import "./theme.css";
 .from-tilde { color: red }
 -- node_modules/ui/parts/_part.scss --
 .from-partial { color: red }

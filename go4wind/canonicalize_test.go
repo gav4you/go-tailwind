@@ -35,6 +35,7 @@ func TestCanonicalizeFiles(t *testing.T) {
 		{"space around the names", "a.html", "<p class=' mt-2\n\t mb-2 '>", "<p class=' my-2 '>"},
 		{"more than one line", "a.html", "<p class=\"\n  mt-2 a\n  mb-2\n  flex  flex\n  b\n\">", "<p class=\"\n  my-2 a\n  flex\n  b\n\">"},
 		{"the first one goes", "a.html", `<p class="border-1 border a">`, `<p class="border a">`},
+		{"one that is written with an escape", "a.html", `<p class="mt-2 mb-2 [&amp;_p]:flex-grow flex-shrink">`, `<p class="my-2 [&amp;_p]:flex-grow shrink">`},
 		{"with variants", "a.html", `<p class="mt-2 hover:w-4 mb-2 hover:h-4 w-4">`, `<p class="my-2 hover:size-4 w-4">`},
 		{"nothing to do", "a.html", `<p class="my-2 card">`, `<p class="my-2 card">`},
 
