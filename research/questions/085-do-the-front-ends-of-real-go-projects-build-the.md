@@ -30,6 +30,12 @@ reopen: A front end gets other CSS from go4wind's plugin than from Tailwind's ow
 - **Three more mistakes are corrected** (PRs 204, 208 and 211), and seven front ends less need `go4windjs`.
 - **An edit of the stylesheet shows up in half the time,** 71 ms and not 152. A new class takes as long as with Tailwind's plugin.
 
+[data/newfiles-2026-12-26.md](../data/newfiles-2026-12-26.md) (S404), on the same day:
+
+- **A new file has its styles at once** in 126 of 137 front ends, and in one with Tailwind's own plugin for Vite, which waits for the next save of a file that it knows.
+- **`vite build --watch`** brings each save in 41 of 50 front ends, a new file too. With Tailwind's own a new file arrives in four. The other nine have the same trouble with both.
+- **39 apps with frameworks and tools that none of the front ends has** build the same CSS, and 25 other plugins for PostCSS next to `go4wind`'s change nothing.
+
 ## Opinion
 
 **Build:** what these front ends showed is built already: the comment with the licence in PR 167, and what `go4wind init` says for `react-scripts` in PR 172.

@@ -80,4 +80,4 @@ The lowest areas of [the scorecard](research/scorecard/README.md#the-scores). On
 
 ## Branches
 
-Only these are in use: `main`, those of the open pull requests, `research` with the answers to questions 125, 126, 130 and 131 and a new question 132, and `website`. The others are of pull requests that are merged or closed, and can go once both versions are out.
+Only these are in use: `main`, those of the open pull requests, `research`, which has nothing that `main` lacks but has to stay for now, as said above, and `website`. The others are of pull requests that are merged or closed, and can go once both versions are out.
