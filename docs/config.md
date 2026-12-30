@@ -48,6 +48,7 @@ A stylesheet for Tailwind 4 has its config in it:
 - The files `daisyui.mjs` and `daisyui-theme.mjs`, which projects without Node download, work as well: `@plugin "./daisyui.mjs"` uses the daisyUI that is part of go4wind. From version 1.2 on, it uses the file if that has [another version](#another-version-of-a-plugin). The files don't even have to be there, but then there is a warning. If they are there, add `@source not "./daisyui{,*}.mjs";`. Otherwise all the class names in them count as used, as with Tailwind's own command, and a page with one button gets 355 KB of CSS in place of 22.
 - `@plugin` and `@config` can also name a package, or a file in JavaScript, TypeScript or JSON, if it is [plain enough to read](#what-it-reads-in-a-javascript-or-typescript-config). The plugin of [Flowbite](https://flowbite.com) is: `@plugin "flowbite/plugin"` when it is installed, or `@plugin "./flowbite.js"` with a copy of its `plugin.js` in the project. One that runs more code stops with an error. [`go4windjs`](#configs-that-run-code) builds with those.
 - From version 1.2 on, `@import "go4wind/extra.css";` below Tailwind's import switches on [more classes](extra-classes.md), for CSS that Tailwind has no class for: `rounded-inherit`, `pb-safe` for the bar of a phone, `spin-button-none` for a number field without arrows.
+- From version 1.2 on, `@import "go4wind/typography.css";` has [a look for long texts](typography.md), with the classes of Tailwind's typography plugin and made for version 4.
 - From version 1.2 on, `@import "go4wind/theme.css";` lets [the theme](themes.md) do more than Tailwind's, such as leave out classes that nobody should use.
 - From version 1.2 on, `@import "go4wind/fixes.css";` [corrects 43 mistakes of Tailwind](fixes.md) that people have reported and that its newest release still has.
 - From version 1.2 on, `@scope (.app) { @import "go4wind/preflight.css"; }` keeps Tailwind's base styles to [a part of the page](#base-styles-for-a-part-of-the-page).
@@ -127,7 +128,7 @@ These are part of go4wind and don't have to be installed. They are used when the
 | `@tailwindcss/container-queries` | 0.1.1 |
 | `@tailwindcss/forms` | 0.5.11 |
 | `@tailwindcss/line-clamp` | 0.4.4, but you can take it out of the config: Tailwind has had it built in since 3.3 |
-| `@tailwindcss/typography` | 0.5.20 |
+| `@tailwindcss/typography` | 0.5.20. From version 1.2 on, Tailwind 4 can have [a stylesheet](typography.md) in its place |
 | `daisyui` | 4.12.24, the one for Tailwind 3 ([Tailwind 4](#tailwind-4) has 5.8.3) |
 | `flowbite/plugin` | 2.5.2, or whichever version is installed |
 | `tailwind-scrollbar` | 3.1.0 |
