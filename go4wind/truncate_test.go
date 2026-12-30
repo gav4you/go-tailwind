@@ -83,6 +83,11 @@ export const Grid = ({ users }) => <>
 <table class="block w-full"><tr><td><i><b class="truncate">{{.Name}}</b></i></td></tr></table>
 <div class="table"><p class="truncate">{{.Name}}</p></div>
 <div class="flex flex-col items-start md:items-stretch lg:items-end"><p class="truncate">{{.Name}}</p></div>
+-- two.html --
+<div class="flex"><div class="flex-1"><p class="truncate">{{.Name}}</p>
+	<p class="truncate md:w-40">{{.Name}}</p></div></div>
+<div class="flex"><div class="flex-1"><p class="w-40 truncate md:w-auto">{{.Name}}</p>
+	<p class="truncate md:w-40">{{.Name}}</p></div></div>
 -- fine.templ --
 package main
 
@@ -179,6 +184,8 @@ row.templ:29:3: "truncate" in line 29 cuts nothing off, because this <div> gets 
 row.templ:32:3: "truncate" in line 32 cuts nothing off, because this <fieldset> is never narrower than the text in it; add "min-w-0"
 row.templ:33:3: "truncate" in line 33 cuts nothing off on screens from 768px to 1023px, because this <div> gets as wide as the text in it; add "max-w-full"
 row.templ:35:20: "truncate" in line 35 cuts nothing off, because this <div> is never narrower than the text in it; add "min-w-0"
+two.html:1:19: "truncate" in line 1 cuts nothing off, because this <div> is never narrower than the text in it; add "min-w-0"
+two.html:3:19: "truncate" in line 3 cuts nothing off on screens from 768px on, because this <div> is never narrower than the text in it; add "min-w-0"
 `
 	three := writeProject(t, pages+`
 -- in.css --
