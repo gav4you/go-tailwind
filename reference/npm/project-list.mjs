@@ -1,0 +1,100 @@
+// The projects that projects.mjs builds, and how each is built. They are known, large and
+// active, and each has another build. The commands are those of the project, without what has
+// nothing to do with the CSS, such as downloads of other programs.
+const NODE24 = process.env.NODE24 ?? '/opt/node24/bin' // the folder of Node 24, which some of them want
+
+export const projects = {
+  // SvelteKit with Vite 5, and Tailwind as a PostCSS plugin
+  'open-webui': {
+    folder: 'open-webui/open-webui',
+    manager: 'npm',
+    apps: [{ name: 'app', dir: '.', build: 'node --max-old-space-size=12288 node_modules/vite/bin/vite.js build', out: 'build', caches: ['.svelte-kit/output'] }],
+  },
+  // React Router with Vite 7 and Tailwind 3, and documentation in Next.js with Tailwind 4
+  documenso: {
+    folder: 'documenso/documenso',
+    manager: 'npm',
+    node: NODE24,
+    everywhere: false, // because it has both versions
+    packages: [{ file: 'apps/remix/package.json', major: 3 }, { file: 'packages/tailwind-config/package.json', major: 3 }, { file: 'apps/docs/package.json', major: 4 }],
+    prepare: [['npx patch-package'], ['npm run prisma:generate -w @documenso/prisma'], ['npm run translate:compile'], ['npx fumadocs-mdx', 'apps/docs']],
+    apps: [
+      { name: 'remix', dir: 'apps/remix', build: 'NODE_ENV=production npx react-router build', out: 'build' },
+      { name: 'docs', dir: 'apps/docs', build: 'npx next build', out: '.next/static', caches: ['.next'] },
+    ],
+  },
+  // SvelteKit with Vite and the plugin for it
+  immich: {
+    folder: 'immich-app/immich',
+    manager: 'pnpm',
+    node: NODE24,
+    packages: ['web/package.json', 'docs/package.json'],
+    prepare: [['pnpm --filter @immich/sdk build']],
+    apps: [{ name: 'web', dir: 'web', build: 'pnpm run build', out: 'build', caches: ['.svelte-kit/output'] }],
+  },
+  // Next.js on Vite, with the plugin for Vite and icons from a plugin for Tailwind
+  dify: {
+    folder: 'langgenius/dify',
+    manager: 'pnpm',
+    node: NODE24,
+    packages: [],
+    apps: [{ name: 'web', dir: 'web', build: 'pnpm run build', out: 'dist' }],
+  },
+  // Vite with Tailwind as a PostCSS plugin and presets of its own, for the pages of a shop's owner
+  medusa: {
+    folder: 'medusajs/medusa',
+    manager: 'yarn',
+    node: NODE24,
+    packages: ['package.json', 'packages/admin/admin-bundler/package.json', 'packages/design-system/ui-preset/package.json', 'packages/design-system/ui/package.json'],
+    prepare: [["yarn turbo run build --filter='@medusajs/dashboard^...'"]],
+    apps: [{ name: 'dashboard', dir: 'packages/admin/dashboard', build: 'yarn build:vite', out: 'dist-vite' }],
+  },
+  // Its documentation: Next.js with webpack and Tailwind 3
+  'medusa-docs': {
+    folder: 'medusajs/medusa/www',
+    manager: 'yarn',
+    node: NODE24,
+    major: 3,
+    packages: ['package.json', ...['book', 'ui', 'user-guide', 'resources', 'cloud', 'api-reference'].map((name) => `apps/${name}/package.json`), 'packages/docs-ui/package.json'],
+    prepare: [["yarn turbo run build --filter='book^...' --filter='ui^...'"]],
+    apps: [
+      { name: 'book', dir: 'apps/book', build: 'yarn build', out: '.next/static', caches: ['.next'] },
+      { name: 'ui', dir: 'apps/ui', build: 'yarn build', out: '.next/static', caches: ['.next'] },
+    ],
+  },
+  // Next.js with Turbopack
+  'shadcn-ui': {
+    folder: 'shadcn-ui/ui',
+    manager: 'pnpm',
+    node: NODE24,
+    packages: ['apps/v4/package.json'],
+    prepare: [['npx fumadocs-mdx', 'apps/v4'], ['pnpm registry:build', 'apps/v4']],
+    apps: [{ name: 'v4', dir: 'apps/v4', build: 'npx next build', out: '.next/static', caches: ['.next'] }],
+  },
+  // TanStack Start with Vite, and Next.js with Turbopack and with webpack
+  supabase: {
+    folder: 'supabase/supabase',
+    manager: 'pnpm',
+    node: NODE24,
+    packages: ['apps/studio/package.json'],
+    apps: [
+      { name: 'studio', dir: 'apps/studio', build: 'NODE_OPTIONS=--max-old-space-size=10240 npx vite build --mode production', out: 'dist' },
+      { name: 'design-system', dir: 'apps/design-system', build: 'npx velite build --strict && npx next build --turbopack', out: '.next/static', caches: ['.next'] },
+      { name: 'ui-library', dir: 'apps/ui-library', build: 'npx velite build --strict && npx next build --turbopack', out: '.next/static', caches: ['.next'] },
+      { name: 'learn', dir: 'apps/learn', build: 'npx velite build --strict && npx next build --turbopack', out: '.next/static', caches: ['.next'] },
+      { name: 'www', dir: 'apps/www', build: 'npx next build --webpack', out: '.next/static', caches: ['.next'] },
+    ],
+  },
+  // Next.js with Turbopack, and a package of components with its own PostCSS plugins
+  'cal.com': {
+    folder: 'calcom/cal.com',
+    manager: 'yarn',
+    packages: ['apps/web/package.json', 'packages/config/package.json', 'packages/embeds/embed-core/package.json', 'packages/platform/atoms/package.json'],
+    env: {
+      DATABASE_URL: 'postgresql://postgres:@localhost:5450/calendso', DATABASE_DIRECT_URL: 'postgresql://postgres:@localhost:5450/calendso', NODE_OPTIONS: '--max-old-space-size=10240',
+      NEXT_PUBLIC_WEBAPP_URL: 'http://localhost:3000', NEXTAUTH_URL: 'http://localhost:3000', NEXTAUTH_SECRET: 'secret', CALENDSO_ENCRYPTION_KEY: '0123456789abcdef0123456789abcdef', CALCOM_TELEMETRY_DISABLED: '1',
+    },
+    prepare: [['yarn workspace @calcom/prisma generate-schemas'], ['yarn workspace @calcom/app-store-cli build'], ['yarn workspace @calcom/web copy-app-store-static'], ['yarn workspace @calcom/embed-core build']],
+    apps: [{ name: 'web', dir: 'apps/web', build: 'npx next build', out: '.next/static', caches: ['.next'] }],
+  },
+}

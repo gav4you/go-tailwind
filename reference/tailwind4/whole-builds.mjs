@@ -8,8 +8,11 @@
 // TAILWIND is a checkout of https://github.com/tailwindlabs/tailwindcss at the tag of the
 // version in package.json. PROGRAM is go4wind or go4windjs with its path, or npm for
 // Tailwind's own packages and its program without Node, to see which tests fail by
-// themselves here. go4wind fails in one more than go4windjs: "canonicalize writes plugin
-// logs to stderr" has a plugin that calls console.log(), and go4wind shows nothing of that.
+// themselves here. The folder of tools/npm has go4wind's packages for npm, which then come
+// from a registry on this computer (reference/npm/registry.mjs).
+//
+// go4wind fails in one more than go4windjs: "canonicalize writes plugin logs to stderr" has a
+// plugin that calls console.log(), and go4wind shows nothing of that.
 //
 // With KEEP=FOLDER the stylesheets and source maps of each test are kept there, so that
 // `diff -r` shows how those of two programs differ. The tests only look at a few classes.
@@ -17,11 +20,12 @@
 // This is for Linux and macOS, and needs pnpm, npm's registry and GitHub. All of them take
 // about 4 minutes on 4 cores. No package runs a script when it is installed. This writes
 // into a temporary folder, KEEP and pnpm's store.
-import { execFileSync, spawnSync } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { settingsFor, startRegistry } from '../npm/registry.mjs'
 
 const installed = JSON.parse(fs.readFileSync(new URL('package.json', import.meta.url), 'utf8')).dependencies
 const VERSION = installed.tailwindcss
@@ -29,6 +33,7 @@ const FOLDERS = ['cli/', 'postcss/', 'vite/', 'webpack/', 'turbopack/']
 const [checkout, program, ...args] = process.argv.slice(2)
 if (!program) throw new Error('node whole-builds.mjs TAILWIND PROGRAM, see the start of this file')
 const isNPM = program === 'npm'
+const isFolder = !isNPM && fs.statSync(program).isDirectory() // with go4wind's packages for npm
 const read = (file) => fs.readFileSync(path.join(checkout, file), 'utf8')
 const { version } = JSON.parse(read('packages/tailwindcss/package.json'))
 if (version !== VERSION) throw new Error(`the checkout has Tailwind ${version}, need ${VERSION}`)
@@ -154,7 +159,7 @@ const REPO_ROOT = `,
 const dist = folder('dist')
 const packs = (what, cwd) => npm(['pack', what, '--silent', '--pack-destination', dist], cwd)
 const names = ['cli', 'postcss', 'vite', 'webpack', 'turbopack']
-packs(`tailwindcss@${VERSION}`)
+if (!isFolder) packs(`tailwindcss@${VERSION}`)
 
 const standalone = path.join(
   folder('packages/@tailwindcss-standalone/dist'),
@@ -172,6 +177,14 @@ if (isNPM) {
   const sum = createHash('sha256').update(file).digest('hex')
   if (!sums.toString().includes(sum)) throw new Error(`the program of Tailwind's release has another checksum, ${sum}`)
   fs.writeFileSync(standalone, file, { mode: 0o755 })
+} else if (isFolder) {
+  for (const name of ['tailwindcss', 'node', 'oxide', ...names]) {
+    const to = name === 'tailwindcss' ? name : `tailwindcss-${name}`
+    fs.copyFileSync(path.join(program, `go4wind-${name}-${VERSION}.tgz`), path.join(dist, `${to}.tgz`))
+  }
+  const own = fs.readdirSync(program).find((name) => name.startsWith(`go4wind-${os.platform()}-${os.arch()}-`))
+  execFileSync('tar', ['-xzf', path.join(path.resolve(program), own), '-C', folder('own')])
+  fs.copyFileSync(path.join(dir, 'own/package/go4wind'), standalone)
 } else {
   const full = path.resolve(program)
   fs.copyFileSync(full, standalone)
@@ -199,8 +212,11 @@ if (isNPM) {
 
 for (const name of fs.readdirSync(dist)) fs.renameSync(path.join(dist, name), path.join(dist, name.replace(`-${VERSION}`, '')))
 
+const registry = isFolder ? await startRegistry(program) : null
+const hosts = '127.0.0.1,localhost'
 const env = {
   ...process.env,
+  ...(registry && { ...settingsFor(registry.address), NO_PROXY: hosts, no_proxy: hosts, npm_config_noproxy: hosts }),
   PATH: `${bin}:${process.env.PATH}`,
   TMPDIR: folder('tmp'),
   KEEP: process.env.KEEP && path.resolve(process.env.KEEP),
@@ -210,9 +226,12 @@ const env = {
 }
 delete env.CI // each test would run up to three times
 const vitest = path.join(dir, 'node_modules/vitest/vitest.mjs')
-const { status } = spawnSync(process.execPath, [vitest, 'run', '--root=.', ...(args.length ? args : FOLDERS)], {
+const tests = spawn(process.execPath, [vitest, 'run', '--root=.', ...(args.length ? args : FOLDERS)], {
   cwd: path.join(dir, 'integrations'),
   env,
   stdio: 'inherit',
 })
-process.exitCode = status ?? 1
+tests.on('exit', (status) => {
+  process.exitCode = status ?? 1
+  registry?.close()
+})
