@@ -34,7 +34,7 @@ func Loading(testdata string, load LoadModule) ([]Case, error) {
 	}
 	cases := make([]Case, len(data.Projects))
 	for i, p := range data.Projects {
-		cases[i] = Case{Name: fmt.Sprint(i), Want: p.Want, Error: p.Error, Build: func() (string, error) {
+		cases[i] = Case{Name: fmt.Sprint(i), Files: p.Files, Want: p.Want, Error: p.Error, Build: func() (string, error) {
 			folder, err := writeProject(p.Files)
 			if err != nil {
 				return "", err
@@ -73,7 +73,7 @@ func Loading3(testdata string, readConfig ReadConfig) ([]Case, error) {
 	}
 	cases := make([]Case, len(data.Projects))
 	for i, p := range data.Projects {
-		cases[i] = Case{Name: fmt.Sprint(i), Want: p.Want, Error: p.Error, Build: func() (string, error) {
+		cases[i] = Case{Name: fmt.Sprint(i), Files: p.Files, Want: p.Want, Error: p.Error, Build: func() (string, error) {
 			folder, err := writeProject(p.Files)
 			if err != nil {
 				return "", err

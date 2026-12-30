@@ -8,7 +8,6 @@ import (
 	"regexp"
 	"runtime"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 
@@ -97,9 +96,9 @@ func TestRecorded3(t *testing.T) {
 	run(t, suites[0].Cases)
 }
 
-// better3 are projects for which the CSS is on purpose not that of Tailwind.
+// better3 are the projects, by their Key, for which the CSS is on purpose not that of Tailwind.
 var better3 = map[string]string{
-	"79": "a file that imports itself gets undefined for what it has not set yet, as from Tailwind for most of such files",
+	"8aea15d3": "a file that imports itself gets undefined for what it has not set yet, as from Tailwind for most of such files",
 }
 
 func TestLoading3(t *testing.T) {
@@ -116,7 +115,7 @@ func TestLoading3(t *testing.T) {
 			c = forNewer[i]
 		}
 		t.Run(c.Name, func(t *testing.T) {
-			if why := better3[c.Name]; why != "" {
+			if why := better3[c.Key()]; why != "" {
 				t.Skip(why)
 			}
 			t.Parallel()
@@ -161,17 +160,18 @@ func changesTheme(name string) bool {
 	return strings.HasPrefix(name, "7100-") // made for this
 }
 
-// other4 are projects for which the CSS is not that of Tailwind, and why.
-func other4(name string) string {
-	i, _ := strconv.Atoi(name)
-	switch {
-	case i == 57:
+// other4 are the projects, by their Key, for which the CSS is not that of Tailwind, and why.
+func other4(key string) string {
+	switch key {
+	case "cc0b8473":
 		return "Tailwind has undefined for a name that comes from two modules"
-	case i == 79:
+	case "ff4c71e7":
 		return "files that import each other, and Tailwind keeps the undefined of before"
-	case i >= 162 && i <= 175, i >= 2424 && i <= 2426:
+	case "fb1c3ba3", "4c725c2c", "59ac7ce6", "7be9d01e", "493d753e", "5bccdbf0", "8b621934", "ca8c2437", "22e932d7",
+		"9c852f74", "5a101a31", "8c43a283", "05912e3c", "5036285d", "4cdc2758", "20a4c7ca", "dd4a40ac":
 		return "Tailwind's colors by name in an import statement, which only go4wind has"
-	case i >= 1009 && i <= 1024:
+	case "a5f8f6dd", "a3e7ff3e", "b5b512ba", "14cc5820", "1e7d629b", "32b437a1", "4682dae1", "77f465d5", "a6ba9b29",
+		"7ea5c5d5", "feb275dd", "773f7fa4", "e8abc2e1", "78cefc75", "dc6fd159", "092c54da":
 		return "a preset that is a function, but has the theme as a property"
 	}
 	return ""
@@ -184,7 +184,7 @@ func TestLoading4(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.Name, func(t *testing.T) {
-			if why := other4(c.Name); why != "" {
+			if why := other4(c.Key()); why != "" {
 				t.Skip(why)
 			}
 			t.Parallel()
