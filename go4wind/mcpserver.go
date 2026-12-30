@@ -357,6 +357,7 @@ const mcpInstructions = `go4wind knows the Tailwind CSS of this project: the ver
 - explain_classes says what class names do here, which do not exist, and which have no effect together.
 - show_theme lists the colors, sizes, breakpoints, variants and classes that the project has besides Tailwind's own.
 - After you have changed templates, components or stylesheets, call check_files with their names, and correct what it reports.
+- How go4wind is set up and run is in its documentation, which "go4wind docs" prints, or "go tool go4wind docs" where go.mod has it as a tool.
 `
 
 // instructions returns them, with the names that the project has. If the assistant will say which

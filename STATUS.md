@@ -9,7 +9,7 @@ It gets old. Look at [the open pull requests](https://github.com/gav4you/go-tail
 - **The CSS is Tailwind's.** `main` writes the same bytes as Tailwind 4.3.5 and 3.4.19, the newest releases, for all but a few recorded cases, and every check of `main` passes. The random tests of each night find a rare difference now and then, see [below](#2-what-the-random-tests-found).
 - **Nothing is published yet.** Versions 1.0.0 and 1.1.0 are ready and wait for the owner. What `main` has beyond them is for 1.2.0.
 - **The goal since 27 December 2026** is everything that Tailwind has, and more. [The scorecard](research/scorecard/README.md) measures it, with an area for each kind of thing.
-- **In work:** [Tailwind's other tools](#1-tailwinds-other-tools), the area with the largest hole. `go4wind canonicalize` and `go4wind sort` are finished, and the language server for editors waits in #273. The upgrade from version 3 to 4 is being built. Beyond Tailwind's tools, a server that AI assistants can ask about class names waits in #274.
+- **In work:** [Tailwind's other tools](#1-tailwinds-other-tools), the area with the largest hole. `go4wind canonicalize` and `go4wind sort` are finished, and the language server for editors waits in #273. The upgrade from version 3 to 4 is being built. Beyond Tailwind's tools, a server that AI assistants can ask about class names waits in #274, and the documentation in one text for them in #275.
 
 If you start now: look at which pull requests were merged since, and bring [the scorecard](research/scorecard/README.md#how-to-go-on) and this page up to date for each. Then go on with [what comes next](#what-comes-next).
 
@@ -28,6 +28,7 @@ The owner merges, nobody else. All of them come from `main`.
 | [#254](https://github.com/gav4you/go-tailwind/pull/254) | Corrects the crash of `go4wind check` at classes such as `[color:red]/50` | pass | Whoever opened it calls it ready, then the owner's merge |
 | [#273](https://github.com/gav4you/go-tailwind/pull/273) | Adds `go4wind lsp`, which helps with class names in editors | see there | The owner's merge |
 | [#274](https://github.com/gav4you/go-tailwind/pull/274) | Adds `go4wind mcp`, which answers AI assistants about class names | see there | #273, then the owner's merge |
+| [#275](https://github.com/gav4you/go-tailwind/pull/275) | Adds `go4wind docs`, which prints the documentation, also in one text for AI assistants | see there | #274, then the owner's merge |
 | [#263](https://github.com/gav4you/go-tailwind/pull/263) | Classes for CSS that Tailwind has no class for, off by default | see there | The owner's word on whether go4wind should have such classes |
 | [#168](https://github.com/gav4you/go-tailwind/pull/168) | Copies this repository into another one after each change | passed on an older `main`, in conflict now | Whether the owner still wants it, and a secret that only the owner can add |
 

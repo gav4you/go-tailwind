@@ -2,10 +2,11 @@
 
 [All pages](../README.md#documentation)
 
-An assistant such as Claude Code, Cursor, Copilot or Codex knows Tailwind, but not your project: the names of your colors, the classes in your own stylesheets, and which version you have. So it writes `text-primary` where your theme has `text-brand`, or a class that only exists in another version. Two things help:
+An assistant such as Claude Code, Cursor, Copilot or Codex knows Tailwind, but not your project: the names of your colors, the classes in your own stylesheets, and which version you have. So it writes `text-primary` where your theme has `text-brand`, or a class that only exists in another version. It knows little about `go4wind` either. Three things help:
 
 - [**A server that it can ask**](#a-server-that-it-can-ask), from version 1.2 on. It tells the assistant which classes there are, and what is wrong with the ones that it wrote.
 - [**A text in `AGENTS.md`**](#a-text-for-agentsmd) that says how your stylesheet is made.
+- [**This documentation**](#the-documentation-in-one-text), which `go4wind` can print from version 1.2 on.
 
 ## A server that it can ask
 
@@ -180,8 +181,22 @@ The second command names classes that have no CSS, such as misspelled ones. `go4
 - Write class names in full. `"text-" + color` gives no CSS.
 - Never edit `static/app.css`, and commit it together with the pages. If it has a conflict in git, solve those in the pages, then run the first command again.
 - `go tool go4wind -i input.css -o static/app.css -optimize -diff` writes nothing, and says whether the file is out of date.
+- `go tool go4wind docs` lists the pages of its documentation, such as `config`. `go tool go4wind docs config` prints that one.
 ```
 
-It is for a project that has `go4wind` [in `go.mod`](../README.md#install). The names of the files are those that [`go4wind init`](../README.md#start-a-project) uses, so change them if yours are others. With Tailwind 3, leave out `-optimize`. If the stylesheet is [not in git](go.md#publish-the-stylesheet-or-not), leave out the last two lines.
+It is for a project that has `go4wind` [in `go.mod`](../README.md#install). The names of the files are those that [`go4wind init`](../README.md#start-a-project) uses, so change them if yours are others. With Tailwind 3, leave out `-optimize`. If the stylesheet is [not in git](go.md#publish-the-stylesheet-or-not), leave out the lines about conflicts and about `-diff`. The last line is for version 1.2 or later.
 
 Tailwind 4 looks for class names in these files too. This text adds nothing to your stylesheet, but others can, such as the one that daisyUI has for assistants. `go4wind check` [says so](check.md).
+
+## The documentation in one text
+
+From version 1.2 on, `go4wind docs` prints these pages. They are part of the program, so they fit the version that you have, and it takes no network to read them.
+
+    go4wind docs                  # lists the pages and their parts
+    go4wind docs config           # prints a page
+    go4wind docs config#plugins   # prints a part of one
+    go4wind docs all              # prints everything in one text
+
+An assistant that can run commands reads what it needs by itself. The text above tells it how. If yours only takes files, give it everything in one:
+
+    go4wind docs all > go4wind.md

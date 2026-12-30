@@ -45,7 +45,7 @@ An area is something to work on for a while and then leave behind at 100%, or as
 | [Themes and design](gaps.md#themes-and-design) | 2.7% | 2.7% |  | Colors and tokens, 0% |
 | [Where the CSS is used](gaps.md#where-the-css-is-used) | 16.6% | 16.6% |  | Inside other pages, 0% |
 | [Safe and everywhere](gaps.md#safe-and-everywhere) | 38.8% | 38.8% |  | Getting it, 12.5% |
-| [Editors and AI assistants](gaps.md#editors-and-ai-assistants) | 17.3% | 17.3% | 55.6% | Editors, 5% |
+| [Editors and AI assistants](gaps.md#editors-and-ai-assistants) | 17.3% | 17.3% | 59% | Editors, 5% |
 | [Go apps](gaps.md#go-apps) | 89.2% | 83.9% |  | Serving and working, 85.7% |
 | [From one version to the next](gaps.md#from-one-version-to-the-next) | 25% | 25% |  | The step from 3 to 4, 0% |
 <!-- /scores -->

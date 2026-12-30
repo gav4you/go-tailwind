@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"os/exec"
@@ -321,6 +322,11 @@ import (
 		run(command)
 	}
 	run("go test .")
+	if about := "go tool go4wind docs"; !strings.Contains(text, "`"+about+"`") {
+		t.Errorf("the text doesn't name %s", about)
+	} else {
+		run(about)
+	}
 	save(t, filepath.Join(dir, "AGENTS.md"), text)
 	run(commands[2]) // fails if the stylesheet would be another one now
 }
@@ -367,6 +373,50 @@ func TestDocsAssistantServer(t *testing.T) {
 	out, err := cmd.Output()
 	if err != nil || !strings.Contains(string(out), "background-color: #123456") {
 		t.Errorf("%v\n%s", err, out)
+	}
+}
+
+// TestDocsCommand asks the command for all pages, in the order of the README, and for all
+// of their parts, by the names that GitHub gives them.
+func TestDocsCommand(t *testing.T) {
+	run := func(names ...string) string {
+		out, err := command(context.Background(), t.TempDir(), append([]string{"docs"}, names...)...).CombinedOutput()
+		if err != nil {
+			t.Errorf("%v\n%s", err, out)
+		}
+		return string(out)
+	}
+	list, all := run(), run("all")
+	files, err := filepath.Glob("../../docs/*.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	readme := read(t, "../../README.md")
+	rows := regexp.MustCompile(`(?m)^\| \[(.+?)\]\(docs/(.+?)\.md\) \|`).FindAllStringSubmatch(readme, -1)
+	if len(rows) != len(files) {
+		t.Errorf("the README has %d pages, and docs has %d", len(rows), len(files))
+	}
+	var parts []string
+	last := 0
+	for _, row := range rows {
+		page := read(t, "../../docs/"+row[2]+".md")
+		title, text, _ := strings.Cut(page, "\n")
+		if at := strings.Index(list, "\n\n"+row[2]+": "+strings.TrimPrefix(title, "# ")+"\n"); at < last {
+			t.Errorf("the page %s is not in its place in the list", row[2])
+		} else {
+			last = at
+		}
+		_, text, _ = strings.Cut(text, "(../README.md#documentation)\n")
+		if end := text[strings.LastIndex(strings.TrimSpace(text), "\n"):]; !strings.Contains(all, "\n\n"+title+"\n") || !strings.Contains(end, "](") && !strings.Contains(all, end) {
+			t.Errorf("the page %s is not in the text with all pages", row[2])
+		}
+		for part := range anchors(page) {
+			parts = append(parts, row[2]+"#"+part)
+		}
+	}
+	run(parts...) // fails if there is none with that name
+	if line := "    go get -tool github.com/gav4you/go4wind/cmd/go4wind@latest\n"; !strings.Contains(all, line) || !strings.Contains(readme, line) {
+		t.Errorf("the README and the text with all pages don't both have %q", line)
 	}
 }
 

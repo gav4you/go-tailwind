@@ -936,6 +936,14 @@ Whole runs of `go4wind` on published Go projects, with their modules in the modu
 - **What is checked:** `TestDocsAssistants` runs its commands in a new project, and makes sure that the text adds no CSS. Tailwind 4 reads the file as well, so a word such as `table` or `hidden` would. It was also tried with mistakes (24 December 2026): `check` named a misspelled class and one that is put together, and `-diff` a new one that the stylesheet lacked.
 - **`go4wind init` writes no such file.** It is the project's own text, and most projects that want one have it already.
 
+## The documentation in the program
+
+- **What it is:** [`go4wind docs`](docs/assistants.md#the-documentation-in-one-text) prints the pages in `docs/`, one, a part of one, or all in one text. `docs/docs.go` puts them into the program, and `internal/cli/docs.go` takes them apart. `TestDocsCommand` compares its pages with the table in the README, and the names of the parts with the addresses that GitHub gives them.
+- **Why:** people ask Tailwind for [its documentation in a form for assistants](https://github.com/tailwindlabs/tailwindcss/discussions/14677). With go4wind it matters more, because no assistant learned about it yet. Question 35 of the research decided against a file for them in December 2026, when there was one command with few options. Now there are eight, and the goal since 27 December is to have what people ask Tailwind for.
+- **Why there is no file with all pages in the repository:** each change of a page would have to change it too, so two pull requests that change the documentation would have a conflict in it. From the program, the text is always that of the version in use. GitHub shows that of `main`, which can be ahead of it.
+- **Not a question of the server for assistants:** each question costs something in every conversation, and an assistant that works on code can run a command. The server says at the start that there is this one.
+- **To do, once workflows may change again:** give each release on GitHub the output of `go4wind docs all` as a file, for people who want an address to give to an assistant.
+
 ## Serving from a Go web app (go4windhttp, go4winddev)
 - **Two packages.** `go4windhttp` serves a stylesheet and imports only the standard library (`TestImports`). `go4windhttp/go4winddev` connects it to `go4wind.Builder` for development, and with that brings in the engine: the same small app is 24.3 MB with it and 13.7 MB without (linux/amd64, Go 1.27.5), or 17.3 and 9.4 MB with `-ldflags "-s -w"`.
 - **`go tool go4wind` in `go:generate`,** and not `go run github.com/gav4you/go4wind/cmd/go4wind`: that stops in a project with a `vendor` folder, because `go mod vendor` leaves out a command that nothing in the project names. After `go get -tool` the project's `go.mod` names it. `TestDocs` makes new projects from the code in the documentation, with and without `vendor`.
@@ -1474,7 +1482,7 @@ Whole runs of `go4wind` on published Go projects, with their modules in the modu
   - The answers are text, as somebody would write it, and not JSON: class names with their CSS need no other form.
   - `check_files` says about a page all that `go4wind check` does with its name, which goes through all pages of the project each time. An editor looks at the page alone, which is quicker, but doesn't know what a component gets from other files. An assistant asks only once in a while.
   - `my-0` stays in the answer for `margin: 0 auto`, although Tailwind's base styles have taken margins away already, because the element can be in a page without them.
-- **Not done:** the documentation as something that an assistant can read through the server, and the newest addition to the protocol for skills.
+- **Not done:** the newest addition to the protocol, for skills.
 
 ## Finished stylesheets
 - **What it is:** [`go4wind.Diff`](docs/go.md#publish-the-stylesheet-or-not) (`go4wind/diff.go`) makes the stylesheet, writes nothing, and says how the file that is there is different. `go4wind -diff` prints that. Its exit status is 1 for a difference and 2 when there is no stylesheet to compare with.

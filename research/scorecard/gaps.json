@@ -2421,8 +2421,9 @@
 			"need": "The documentation in one file",
 			"tailwind": "Wished for",
 			"go4wind": "partly",
-			"how": "A short text for AGENTS.md. No file with all pages",
+			"how": "A short text for AGENTS.md. `go4wind docs` prints all pages in one text, or the part that is asked for, as they are for the version in use",
 			"work": "small",
+			"waiting": 275,
 			"votes": 121,
 			"sources": ["discussion 14677", "discussion 18256"],
 			"checked": "docs"

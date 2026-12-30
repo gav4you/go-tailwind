@@ -87,7 +87,7 @@ func TestMCP(t *testing.T) {
 	args := []string{"-cwd", dir, "-i", "a.css", "-css", "more.css", "-ignore", "flx,js-*", "-forbid", "p-4", "-strict"}
 	answers := ask(args, `check_files {"files": ["a.html"]}`, `explain_classes {"classes": ["text-own", "from-more"]}`)
 	for i, want := range [][]string{
-		{"The project has Tailwind CSS 4", " with a.css.\n", "own"},
+		{"The project has Tailwind CSS 4", " with a.css.\n", "own", `"go4wind docs"`},
 		{"a.html:1:11: \"p-4\" is forbidden", "\na.html:1:34: unknown class \"mine\"\n"},
 		{"text-own { color: #112233; }\n", "from-more { color: red; }\n  It is a class of the project, with rules in more.css\n"},
 	} {
