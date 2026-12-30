@@ -1988,13 +1988,14 @@ func (u *utilities) rings() {
 		return []*node{boxShadowProperties(), decl("--tw-ring-inset", "inset")}
 	})
 
-	defaultColor := u.themeOr("--default-ring-color", "currentcolor")
+	defaultColor := func() string { return u.themeOr("--default-ring-color", "currentcolor") }
+	if !u.corrected { // then a config can't change it: #20825
+		color := defaultColor()
+		defaultColor = func() string { return color }
+	}
 	u.ring("ring", func(value string) string {
-		if u.corrected { // a config can have changed it: #20825
-			defaultColor = u.themeOr("--default-ring-color", "currentcolor")
-		}
 		return "var(--tw-ring-inset, ) 0 0 0 calc(" + value + " + var(--tw-ring-offset-width)) " +
-			"var(--tw-ring-color, " + defaultColor + ")"
+			"var(--tw-ring-color, " + defaultColor() + ")"
 	})
 	u.ring("inset-ring", func(value string) string {
 		return "inset 0 0 0 " + value + " var(--tw-inset-ring-color, currentcolor)"

@@ -494,9 +494,9 @@ func (f *flattener) nest(selector, parent string) string {
 			}
 			return selectorAction{}
 		}, func(n *selectorNode, at *visit[*selectorNode]) selectorAction {
-			// `*:hover` is `:hover`, but the `*` in `*|a` is a namespace
-			// But the first selector of the parent is in its place already: `* > .a` is not
-			// `*`, so without it `& .b` would match in more places: #20835
+			// `*:hover` is `:hover`, but the `*` in `*|a` is a namespace. Where a `&` was there
+			// is all of the parent now, such as `* > .a`. Without that, `&.b` would match in more
+			// places: #20835
 			if at.index() == 0 && at.parent != nil && at.parent.kind == compoundSelector &&
 				n.isUniversal() && (n.value == "*" || !f.corrected) {
 				if after := at.after(); len(after) > 0 && !after[0].startsWith('|') {
