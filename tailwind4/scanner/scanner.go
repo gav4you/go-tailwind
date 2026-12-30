@@ -54,7 +54,7 @@ type Search struct {
 // Find is Files with a function that reads the ignore files, such as .gitignore.
 // It is called once for each of them, so what it returned is what the files were
 // found with, even if one is saved meanwhile. It is called too for those that are
-// not there, but would count, in the folders above a source.
+// not there, but would count, in the folders above those that are searched.
 func Find(sources []tailwind4.Source, read func(name string) ([]byte, error)) (*Search, error) {
 	w, err := newWalk(sources, once(read))
 	if err != nil {
