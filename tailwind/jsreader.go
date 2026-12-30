@@ -141,6 +141,7 @@ func (reader *JSReader) load(name string, isIt func(r *jsRun, v any) bool) (r *j
 	r = &jsRun{readFile: readFile, modules: map[string]*jsModule{}, reader: reader, nodeOnly: true}
 	if m := r.inNode(abs, shown, src); m != nil {
 		r.loaded = true
+		r.flush()
 		v := m.exported()
 		if m.esm {
 			v = r.get(m.exports, "default")
@@ -155,6 +156,7 @@ func (reader *JSReader) load(name string, isIt func(r *jsRun, v any) bool) (r *j
 	r = &jsRun{readFile: readFile, modules: map[string]*jsModule{}, natives: map[string]*jsModule{}, reader: reader, required: map[string]bool{}, unsure: map[string]bool{}, failed: r.failed}
 	m := r.load(abs, shown, src, r.isForNode(abs, shown, src))
 	r.loaded = true
+	r.flush()
 	exports := m.imported(name, jsread.At(0), m)
 	if def := r.get(exports.names, "default"); m.esm && !isNullish(def) {
 		return r, def, nil
