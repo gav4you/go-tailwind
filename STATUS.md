@@ -64,9 +64,10 @@ The owner asked for them on 29 December 2026, as "the best measure" of go4wind, 
 
 Left to do, the most useful first:
 
-1. **Plugins that change the theme while they run.** go4wind doesn't see that when they run in Node. `tailwind.Twins` is the way to do it, and `changesTheme` in `internal/nodejs/recorded_test.go` has the 59 cases.
-2. **The checks on GitHub.** [`reference/npm/jobs.yml`](reference/npm/jobs.yml) has the jobs for `node-builds.yml` that run all of this after each change, also on Windows. Put them there once 1.0.0 and 1.1.0 are out, because until then nothing in `.github/workflows` on `main` should change.
-3. **`resolveConfig` in a web page** needs [one other import](docs/node.md#in-a-page), because Go can't run there. The other way would be a part of Tailwind in JavaScript, which only the owner can decide.
+1. **The order in which a config's files run in Node.** Since #318 `main` runs them in the order of Tailwind's loader, and has recorded projects that show it. `load.cjs` and `internal/jscompile` have one order for all: 130 of these made-up projects give other values. `tailwind/jsimport.go` has the rules. Seven more of the projects recorded on 30 December differ too, six in `TestConfigs4` and one in `TestRandomProjects`. Nobody has looked at these yet. `reference/npm/link.mjs` shows all of them.
+2. **Plugins that change the theme while they run.** go4wind doesn't see that when they run in Node. `tailwind.Twins` is the way to do it, and `changesTheme` in `internal/nodejs/recorded_test.go` has the 59 cases.
+3. **The checks on GitHub.** [`reference/npm/jobs.yml`](reference/npm/jobs.yml) has the jobs for `node-builds.yml` that run all of this after each change, also on Windows. Put them there once 1.0.0 and 1.1.0 are out, because until then nothing in `.github/workflows` on `main` should change.
+4. **`resolveConfig` in a web page** needs [one other import](docs/node.md#in-a-page), because Go can't run there. The other way would be a part of Tailwind in JavaScript, which only the owner can decide.
 
 ### 3. What the random tests found
 

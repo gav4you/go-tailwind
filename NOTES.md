@@ -1439,7 +1439,7 @@ Whole runs of `go4wind` on published Go projects, with their modules in the modu
 | `reference/npm/calls.mjs` | The answers of each function for version 4: every class, variant and value of the theme | 118,772 of 118,778 the same. For the other 6 go4wind is [better on purpose](docs/canonicalize.md) |
 | `reference/npm/types.mjs` | The errors of TypeScript in a program that uses all types | none that Tailwind's packages don't have |
 | `reference/npm/survey.mjs` | Which files of Tailwind 1,678 packages on npm load, and whether they are there | 895 of 908 find all of them. The survey itself takes some minutes, and runs nothing |
-| `reference/npm/link.mjs` | The recorded builds with their configs and plugins run in Node | 5,735 the same. 59 are not, as said above, and 36 on purpose or in odd cases (`other4` and `better3` in the test say why) |
+| `reference/npm/link.mjs` | The recorded builds with their configs and plugins run in Node | 5,735 the same. 59 are not, as said above, and 36 on purpose or in odd cases (`other4` and `better3` in the test say why). Of those that `main` got in the evening 137 more are not, see [STATUS.md](STATUS.md#2-node-projects) |
 
 **Real projects** take longer, and somebody has to agree first, because their packages are installed and their code runs. The owner did so on 30 December 2026 for the eight in [`reference/npm/project-list.mjs`](reference/npm/project-list.mjs), so ask again for others:
 
