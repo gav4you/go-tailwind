@@ -309,6 +309,8 @@ web/vite.config.js builds web/app.css with web/go4wind.js, so its CSS comes from
 			"web/postcss.config.js": "export default { plugins: { '@tailwindcss/postcss': {} } }\n",
 			"web/vite.config.js":    "import tailwindcss from '@tailwindcss/vite'\n",
 			"web/app.css":           loads,
+			"Dockerfile":            "FROM node:24-alpine AS web\n",
+			"web/Dockerfile":        "FROM node:24\n",
 		}, "", `go4wind: Tailwind 4, because web/app.css loads it
 go4wind: web/app.css already exists
 
@@ -322,6 +324,10 @@ Then change this in web/vite.config.js:
     + import tailwindcss from './go4wind.js'
 
 web/postcss.config.js names @tailwindcss/postcss too. Vite gives that the finished stylesheet, so it has nothing to do. Take it out there, unless another tool needs it.
+
+Dockerfile and web/Dockerfile have stages for Node, without go4wind. This is how to add it:
+
+    https://github.com/gav4you/go4wind/blob/main/docs/front-ends.md#in-a-dockerfile
 `},
 	} {
 		t.Run(tt.name, func(t *testing.T) {

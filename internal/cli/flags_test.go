@@ -3,8 +3,12 @@ package cli
 import (
 	"flag"
 	"fmt"
+	"io"
+	"os"
 	"strings"
 	"testing"
+
+	"github.com/gav4you/go4wind/go4wind"
 )
 
 func TestParse(t *testing.T) {
@@ -101,5 +105,43 @@ func TestList(t *testing.T) {
 `
 	if out.String() != want {
 		t.Errorf("got\n%s\nwant\n%s", &out, want)
+	}
+}
+
+// TestHelpOptions looks for an option in the help of each command.
+func TestHelpOptions(t *testing.T) {
+	for _, tt := range []struct {
+		name, text, option string
+		run                func(o go4wind.Options, args []string, stdout, stderr io.Writer) int
+	}{
+		{"build", "Builds a project's stylesheet with", "-m, -minify", runBuild},
+		{"check", "Reports misspelled and unknown classes", "-strict", runCheck},
+		{"init", "Writes the files that a project needs", "-c, -config file", runInit},
+		{"sort", "Puts class names in the order", "-w, -write", runSort},
+		{"canonicalize", "Writes class names in their shortest form", "-rem pixels", runCanonicalize},
+	} {
+		var stdout, stderr strings.Builder
+		status := tt.run(go4wind.Options{}, []string{"-h"}, &stdout, &stderr)
+		if status != 0 || !strings.Contains(stdout.String(), "\n\n"+tt.text) || !strings.Contains(stdout.String(), "\n  "+tt.option+"\n      ") || stderr.Len() > 0 {
+			t.Errorf("%s: status %d, stdout\n%s\nstderr\n%s", tt.name, status, &stdout, &stderr)
+		}
+	}
+}
+
+// TestHelpOnTerminal has no arguments at all. Then a person at a terminal gets the help, for
+// which the null device passes here.
+func TestHelpOnTerminal(t *testing.T) {
+	null, err := os.OpenFile(os.DevNull, os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer null.Close()
+	var stderr strings.Builder
+	if status := canonicalize(go4wind.Options{}, nil, strings.NewReader(""), false, null, &stderr); status != 0 || stderr.Len() > 0 {
+		t.Errorf("canonicalize: status %d\n%s", status, &stderr)
+	}
+	stderr.Reset()
+	if status := runBuild(go4wind.Options{}, nil, null, &stderr); status != 0 || stderr.Len() > 0 {
+		t.Errorf("build: status %d\n%s", status, &stderr)
 	}
 }

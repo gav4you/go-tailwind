@@ -26,6 +26,7 @@ templ Page(name, class, url string, busy bool, attrs templ.Attributes) {
 }
 -- Save.tsx --
 export const Save = () => <button className="outline-none focus:outline-[3px]" onClick={() => save()}>Save</button>
+export const Drop = () => <button className="focus-visible:outline-2 outline-none">Drop</button>
 -- fine.html --
 <button class="outline-none focus:ring-2">a</button>
 <button class="outline-none dark:focus:bg-white">b</button>
@@ -63,6 +64,7 @@ export const Save = () => <button className="outline-none focus:outline-[3px]" o
 	o := Options{Dir: four.Dir, Input: filepath.Join(four.Dir, "in.css")}
 	want(t, problems(t, o, CheckOptions{Ignore: []string{"focus:shadow-outline"}}), `
 Save.tsx:1:59: "focus:outline-[3px]" draws nothing next to "outline-none", so nobody sees the keyboard focus on this <button>; leave "outline-none" out
+Save.tsx:2:46: "focus-visible:outline-2" draws nothing next to "outline-none", so nobody sees the keyboard focus on this <button>; leave "outline-none" out
 page.templ:4:48: "focus:outline-none" hides the keyboard focus on this <button>; leave it out, since a click shows no outline anyway
 page.templ:5:30: "focus-visible:outline-2" draws nothing next to "outline-none", so nobody sees the keyboard focus on this <button>; leave "outline-none" out
 page.templ:6:17: "outline-hidden" and "focus:outline-hidden" hide the keyboard focus on this <button>; leave them out, since a click shows no outline anyway
@@ -97,7 +99,9 @@ module.exports = { content: ["./*.html"], prefix: "tw-", corePlugins: { prefligh
 @import "tailwindcss" prefix(tw);
 -- a.html --
 `
+		item = `<nav class="menu"><button class="item tw-outline-none">Save</button></nav>`
 	)
+	threeWith := func(css string) string { return strings.Replace(three, "utilities;\n", "utilities;\n"+css+"\n", 1) }
 	for page, want := range map[string]string{
 		three + `<button class="focus:tw-outline-none">Save</button>`: `a.html:1:16: "focus:tw-outline-none" hides the keyboard focus on this <button>; leave it out, since a click shows no outline anyway`,
 		three + `<button class="tw-outline-none focus:tw-outline-2">Save</button>`: `a.html:1:32: "focus:tw-outline-2" draws nothing next to "tw-outline-none", ` +
@@ -109,6 +113,8 @@ module.exports = { content: ["./*.html"], prefix: "tw-", corePlugins: { prefligh
 		four + `<button class="tw:outline-none tw:focus:outline-blue-500">Save</button>`:                     `a.html:1:16: "tw:outline-none" hides the keyboard focus on this <button>; leave it out, since a click shows no outline anyway`,
 		four + `<button class="tw:outline-none tw:focus:ring">Save</button>`:                                 "",
 		four + `<button class="tw:outline-none tw:peer">Save</button><b class="tw:peer-focus:flex">x</b>`:    "",
+		threeWith(`:where(.menu) .item:focus { outline: 2px solid red }`) + item:                             "",
+		threeWith(`:where(.item:focus) { outline: 2px solid red }`) + item:                                   `a.html:1:39: "tw-outline-none" hides the keyboard focus on this <button>; leave it out, since a click shows no outline anyway`,
 	} {
 		o := writeProject(t, page+"\n")
 		if got := problems(t, Options{Dir: o.Dir, Input: filepath.Join(o.Dir, "in.css")}, CheckOptions{}); strings.TrimSpace(got) != want {
@@ -131,6 +137,7 @@ func TestCheckKeyboardOwn(t *testing.T) {
 		"the same type":            {css: `[type="button"]:focus { color: red }`, isSilent: true},
 		"itself":                   {css: `.item:focus { color: red }`, isSilent: true},
 		"a utility":                {css: `@utility item { color: red; &:focus { color: blue } }`, isSilent: true},
+		"a utility that hides it":  {css: `@utility item { color: red; outline-style: none }`, isSilent: true},
 		"a utility for a mouse":    {css: `@utility item { color: red; &:hover { color: blue } }`},
 		"what is around it":        {css: `.menu:focus-within { color: red }`, isSilent: true},
 		"what has it":              {css: `.menu:has(:focus-visible) { color: red }`, isSilent: true},
