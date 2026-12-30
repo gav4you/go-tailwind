@@ -58,21 +58,8 @@ func serveEditor(o go4wind.Options, args []string, stdin io.Reader, noEditor boo
 	if percent := debug.SetGCPercent(50); percent != 100 {
 		debug.SetGCPercent(percent) // someone chose it, with GOGC
 	}
-	if *input != "" || *config != "" {
-		o.Dir, o.Input, o.ConfigPath = *cwd, PathIn(*cwd, *input), PathIn(*cwd, *config)
-	}
-	if *plugins != "" {
-		o.Plugins = strings.Split(*plugins, ",")
-	}
 	co := go4wind.CheckOptions{Strict: *strict}
-	for _, list := range []struct {
-		option string
-		to     *[]string
-	}{{*css, &co.CSS}, {*ignore, &co.Ignore}, {*forbid, &co.Forbid}} {
-		if list.option != "" {
-			*list.to = SplitGlobs(list.option)
-		}
-	}
+	forEditor(&o, &co, *cwd, *input, *config, *plugins, *css, *ignore, *forbid)
 	if err := go4wind.LanguageServer(o, co, stdin, stdout); err != nil {
 		fmt.Fprintln(stderr, message(err))
 		return 1

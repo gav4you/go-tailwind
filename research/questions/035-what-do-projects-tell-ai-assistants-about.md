@@ -10,7 +10,7 @@ opened: 2026-12-24
 closed: 2026-12-24
 because: answered
 decision: build
-outcome: Half of the projects that are worked on today have a file with instructions for AI assistants, and a third name Tailwind in it. They give the command that builds the stylesheet, and rules about mistakes that go4wind check and go4wind -diff find. go4wind writes the same bytes in 75 of 81. The README should have a short text about go4wind to copy into such a file, because no assistant knows go4wind yet.
+outcome: Half of the projects that are worked on today have a file with instructions for AI assistants, and a third name Tailwind in it. They give the command that builds the stylesheet, and rules about mistakes that go4wind check and go4wind -diff find. go4wind writes the same bytes in 75 of 81. The README should have a short text about go4wind to copy into such a file, because no assistant knows go4wind yet. Since 27 December 2026 go4wind is to have more than Tailwind, so there is also a server that an assistant can ask, go4wind mcp.
 reopen: Users say that assistants still use another command, or a common place for such instructions of a Go module appears.
 ---
 
@@ -32,5 +32,7 @@ The rules in these files are what went wrong before: a stylesheet that nobody bu
 **Build, documentation only.** A section "For AI assistants" in the README, with the text at the end of the page: the command, `go4wind check`, `go4wind -diff`, and that class names have to be whole. It is eight lines, tried as they stand. This is also the cheapest way to make `go4wind check` known, because an assistant runs it each time, and people seldom do.
 
 **Drop:** an `llms.txt` or a skill for assistants. 15 of the 1,303 projects have an `llms.txt`, and a third of these are component libraries, which have much more to explain. go4wind has one command with few options.
+
+**Later,** with the new goal: [`go4wind mcp`](../../docs/assistants.md). An assistant asks it which classes the project has for some CSS, what a class does, and what is wrong in the files that it wrote. The rules above are what assistants did wrong before, and it finds most of that. "The server for AI assistants" in [NOTES.md](../../NOTES.md#the-server-for-ai-assistants) says how it works and what was measured.
 
 **Drop:** that `go4wind init` writes such a file. It is the project's own text, and most projects have one already.

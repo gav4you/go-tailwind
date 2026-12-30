@@ -2445,8 +2445,9 @@
 			"need": "A server that assistants can ask about classes (MCP)",
 			"tailwind": "Wished for, for its paid components",
 			"go4wind": "no",
-			"how": "What a class does, whether it exists, what a page lacks",
+			"how": "`go4wind mcp` says what a class does and whether it exists, finds classes for some CSS, shows the theme and checks files",
 			"work": "medium",
+			"waiting": 274,
 			"votes": 27,
 			"sources": ["discussion 19737"],
 			"checked": "docs"

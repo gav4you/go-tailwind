@@ -295,23 +295,4 @@ In Vim and Neovim, `:make` lists them with this setting, and `:cnext` goes to th
 
 ## For AI assistants
 
-An AI assistant reads a file such as `AGENTS.md` or `CLAUDE.md` before it changes a project. This text tells it how the stylesheet is made, and how to find its own mistakes:
-
-```md
-## Stylesheet
-
-`go tool go4wind` makes `static/app.css` from `input.css` and the class names in the pages. After a change of any of these, run:
-
-    go tool go4wind -i input.css -o static/app.css -optimize
-    go tool go4wind check -i input.css
-
-The second command names classes that have no CSS, such as misspelled ones. `go4wind` is in `go.mod`, so there is nothing to install, and it needs no Node.
-
-- Write class names in full. `"text-" + color` gives no CSS.
-- Never edit `static/app.css`, and commit it together with the pages. If it has a conflict in git, solve those in the pages, then run the first command again.
-- `go tool go4wind -i input.css -o static/app.css -optimize -diff` writes nothing, and says whether the file is out of date.
-```
-
-It is for a project that has `go4wind` [in `go.mod`](../README.md#install). The names of the files are those that [`go4wind init`](../README.md#start-a-project) uses, so change them if yours are others. With Tailwind 3, leave out `-optimize`. If the stylesheet is [not in git](go.md#publish-the-stylesheet-or-not), leave out the last two lines.
-
-Tailwind 4 looks for class names in these files too. This text adds nothing to your stylesheet, but others can, such as the one that daisyUI has for assistants. `go4wind check` [says so](#check-class-names).
+An assistant that changes your pages can find its own mistakes. There is a [text for `AGENTS.md`](assistants.md#a-text-for-agentsmd) that tells it how, and from version 1.2 on [a server](assistants.md#a-server-that-it-can-ask) that it can ask.

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -322,6 +323,51 @@ import (
 	run("go test .")
 	save(t, filepath.Join(dir, "AGENTS.md"), text)
 	run(commands[2]) // fails if the stylesheet would be another one now
+}
+
+// TestDocsAssistantServer starts the server for AI assistants as the files for them say.
+func TestDocsAssistantServer(t *testing.T) {
+	type server struct {
+		Command string
+		Args    []string
+	}
+	var claude struct{ MCPServers map[string]server }
+	var code struct{ Servers map[string]server }
+	for part, to := range map[string]any{`"mcpServers"`: &claude, `"servers"`: &code} {
+		if err := json.Unmarshal([]byte(inDocs(t, "json", part)), to); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s := claude.MCPServers["go4wind"]
+	command := strings.Join(append([]string{s.Command}, s.Args...), " ")
+	if other := code.Servers["go4wind"]; command != strings.Join(append([]string{other.Command}, other.Args...), " ") {
+		t.Errorf("the files start %q and %q", s, other)
+	}
+	var args []string
+	for _, arg := range s.Args {
+		args = append(args, strconv.Quote(arg))
+	}
+	if got, want := inDocs(t, "toml", "[mcp_servers.go4wind]"), "[mcp_servers.go4wind]\ncommand = "+strconv.Quote(s.Command)+"\nargs = ["+strings.Join(args, ", ")+"]\n"; got != want {
+		t.Errorf("got\n%swant\n%s", got, want)
+	}
+	if text := read(t, "../../docs/assistants.md"); !strings.Contains(text, "\n    claude mcp add --scope project go4wind -- "+command+"\n") {
+		t.Errorf("the line for Claude Code doesn't end with %q", command)
+	}
+
+	dir := t.TempDir()
+	save(t, filepath.Join(dir, "go.mod"), goMod(t))
+	save(t, filepath.Join(dir, "input.css"), "@import \"tailwindcss\";\n@theme { --color-brand: #123456; }")
+	cmd := exec.Command(s.Command, s.Args...)
+	cmd.Dir = dir
+	cmd.Env = append(os.Environ(), "GOWORK=off")
+	cmd.Stdin = strings.NewReader(`{"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-11-25", "capabilities": {}, "clientInfo": {"name": "test", "version": "1"}}}
+{"jsonrpc": "2.0", "method": "notifications/initialized"}
+{"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "explain_classes", "arguments": {"classes": ["bg-brand"]}}}
+`)
+	out, err := cmd.Output()
+	if err != nil || !strings.Contains(string(out), "background-color: #123456") {
+		t.Errorf("%v\n%s", err, out)
+	}
 }
 
 // TestDocsBaseStyles builds with the config that keeps Tailwind's base styles in a part of

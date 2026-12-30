@@ -52,6 +52,8 @@ func Main(name string, o go4wind.Options, more ...Command) {
 			run, args = runSort, args[1:]
 		case "lsp":
 			run, args = runLSP, args[1:]
+		case "mcp":
+			run, args = runMCP, args[1:]
 		}
 	}
 	os.Exit(run(o, args, os.Stdout, os.Stderr))
@@ -109,7 +111,7 @@ func runBuild(o go4wind.Options, args []string, stdout, stderr io.Writer) int {
 	words, err := f.Parse(args)
 	switch {
 	case err == flag.ErrHelp, len(args) == 0 && isTerminal(stdout), len(args) > 0 && args[0] == "help":
-		fmt.Fprintf(stdout, "Usage: %[1]s [build] -i input.css -o output.css [options]\n       %[1]s check [options] [files]\n       %[1]s init [options]\n       %[1]s sort [options] [files]\n       %[1]s canonicalize [options] [class names]\n       %[1]s lsp [options]\n", command)
+		fmt.Fprintf(stdout, "Usage: %[1]s [build] -i input.css -o output.css [options]\n       %[1]s check [options] [files]\n       %[1]s init [options]\n       %[1]s sort [options] [files]\n       %[1]s canonicalize [options] [class names]\n       %[1]s lsp [options]\n       %[1]s mcp [options]\n", command)
 		for _, c := range others {
 			fmt.Fprintf(stdout, "       %s %s [options]\n", command, c.Name)
 		}
