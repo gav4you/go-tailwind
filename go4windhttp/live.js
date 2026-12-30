@@ -290,7 +290,7 @@
     const loose = []; // what is absolute, and so can get out of a box that scrolls
     const measure = (e) => {
       const s = css(e), { left, right } = e.getBoundingClientRect();
-      if (e.scrollLeft || e.scrollTop) places.push([e, e.scrollLeft, e.scrollTop]);
+      if (s.overflowX !== 'visible' || e.scrollLeft || e.scrollTop) places.push([e, e.scrollLeft, e.scrollTop]);
       const edge = direction === 'rtl' ? width - left - scrollX : right + scrollX;
       let far = edge, i = 0;
       for (const child of e.children) {
@@ -319,10 +319,17 @@
     // The scrollbar keeps its room when only a part of the page is there. And nothing comes to stand above
     // the page, where it would not count, as a text for screen readers could that has a margin of -1px.
     const frame = rule(':root', `border-top: 2px solid; scrollbar-gutter: ${innerWidth > width ? 'stable' : 'auto'}`);
-    const tooMuch = (rules) => {
-      trial.replaceSync(frame + rules);
+    // Safari keeps some of what it measured in the try before: the height of what is stretched in a row or a
+    // grid, and how far something absolute reaches. It measures all of it again when nothing was stretched.
+    const layout = (rules) => {
+      if (/^Apple/.test(navigator.vendor)) {
+        trial.replaceSync(rule('*, ::before, ::after', 'align-self: start; align-items: start'));
+        void view.scrollWidth;
+      }
+      trial.replaceSync(rules);
       return view.scrollWidth - view.clientWidth;
     };
+    const tooMuch = (rules) => layout(frame + rules);
     const fits = (rules) => tooMuch(rules) < 2;
     const partsOf = (e) => [...e.children].flatMap((c) => (css(c).display === 'contents' ? partsOf(c) : c));
     // Takes parts out of the page, all or all but one. In a long list these are all the others, and
@@ -372,8 +379,7 @@
       if (!best) return nameOf(path[0]) + (css(path[0]).position === 'absolute' ? '\n\nNothing makes room for it, because it is absolute.' : '');
       return `${nameOf(best.e)}\n\n${best.text} ${fits(best.rule) ? 'it fits.' : 'this part fits, but others are too wide as well.'}`;
     } finally {
-      trial.replaceSync('');
-      void view.scrollWidth; // so that all is back in its place before anything moves slowly again
+      layout(''); // so that all is back in its place before anything moves slowly again
       document.adoptedStyleSheets = sheets;
       for (const [e, left, top] of places) e.scrollTo({ left, top, behavior: 'instant' });
     }

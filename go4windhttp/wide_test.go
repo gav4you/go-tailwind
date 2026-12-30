@@ -227,27 +227,30 @@ var (
 
 // wideLook puts a page into the browser, and asks the functions of live.js for its hint. They must leave
 // everything as it was, with nothing on its slow way back: in these pages every change takes a second.
-// The clock stands still, because the functions stop when they take too long.
+// Whoever is writing in a field goes on writing, and a browser can take a moment to find that the field
+// is gone. The clock stands still, because the functions stop when they take too long.
 var wideLook = func() string {
 	_, code, _ := strings.Cut(liveJS, "  function whyWide(")
 	code, _, _ = strings.Cut(code, "  function connect()")
 	return `const performance = { now: () => 0 };
 		function whyWide(` + code + `
-		const [body, dir] = arguments, view = document.scrollingElement;
+		const [body, dir, isNew] = arguments, view = document.scrollingElement;
 		document.body.outerHTML = body;
 		view.dir = dir;
 		view.className = 'transition-all duration-1000 **:transition-all **:duration-1000';
-		const look = () => {
+		const look = async () => {
+			document.querySelector('input, button')?.focus({ preventScroll: true });
 			for (const e of document.querySelectorAll('.overflow-x-auto')) e.scrollLeft = dir ? -7 : 7;
 			view.scrollLeft = dir ? -5 : 5;
 			const all = [...document.querySelectorAll('*')];
-			const state = () => [document.adoptedStyleSheets.length, view.outerHTML, ...all.map((e) => {
+			const state = () => [document.adoptedStyleSheets.length, 'focus on ' + document.activeElement.id, view.outerHTML, ...all.map((e) => {
 				const { x, y, width, height } = e.getBoundingClientRect();
 				return e.id + ': ' + [x, y, width, height, e.scrollLeft].map(Math.round);
 			})];
 			const before = state();
 			const width = view.scrollWidth, window = view.clientWidth;
 			const hint = width > window + 1 ? whyWide(view) ?? 'nobody can move it' : '';
+			if (isNew) await new Promise((done) => setTimeout(done, 50));
 			const after = state();
 			return { hint, width, window, changed: before.flatMap((s, i) => (after[i] === s ? [] : s + ' → ' + after[i])).join('; ') };
 		};
@@ -271,7 +274,7 @@ func (p *widePage) run() error {
 		page := p.body.html()
 		p.log = append(p.log, strings.TrimSpace(p.dir+" "+page))
 		var s wideShown
-		if err := p.browser.eval(wideLook, &s, page, p.dir); err != nil {
+		if err := p.browser.eval(wideLook, &s, page, p.dir, p.steps == 1); err != nil {
 			return err
 		}
 		p.log = append(p.log, fmt.Sprintf("%v of %v pixels: %q", s.Width, s.Window, s.Hint))

@@ -785,9 +785,11 @@ func openBrowser(t *testing.T, program string) *driver {
 		options, args, d.isChromium = "moz:firefoxOptions", []string{"-headless"}, false
 	case isSafari(name):
 		options, d.isChromium = "", false
+	case strings.Contains(name, "WebKit"): // Safari's engine, on Linux
+		options, args, d.isChromium = "webkitgtk:browserOptions", []string{"--automation"}, false
 	}
 	if options != "" {
-		if args[0] != "-headless" && os.Getuid() == 0 {
+		if d.isChromium && os.Getuid() == 0 {
 			args = append(args, "--no-sandbox")
 		}
 		browser := map[string]any{"args": args}
