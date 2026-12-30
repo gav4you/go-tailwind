@@ -38,8 +38,10 @@ type sticker struct {
 }
 
 var (
-	// sideRe matches the classes that say where an element sticks.
-	sideRe = lazyregexp.New(`(?:^|[-:!\[])(?:top|bottom|left|right|start|end|inset)\b`)
+	// sideRe matches the classes that say where an element sticks, without their variants.
+	sideRe = lazyregexp.New(`^[-!]*\[?(?:top|bottom|left|right|start|end|inset)\b`)
+	// sideStyleRe matches a style attribute that can say it.
+	sideStyleRe = lazyregexp.New(`(?i)(?:^|[^-\w])(?:top|bottom|left|right|inset[-\w]*)\b["'`+"`"+`]?\s*:`)
 	// scrollerRe matches those with which others stick inside an element.
 	scrollerRe = lazyregexp.New(`\boverflow\S*(?:hidden|auto|scroll)`)
 )
@@ -76,7 +78,7 @@ func (t *sticks) look(c *checker, d *doc) {
 			continue
 		}
 		t.seen[b.placed()] = true
-		if hasSide(b) && !b.isInScroller() {
+		if c.hasSide(b) && !b.isInScroller() {
 			continue // as most of them
 		}
 		s := &sticker{box: b, class: b.classes[i].Text}
@@ -102,7 +104,13 @@ func (t *sticks) look(c *checker, d *doc) {
 }
 
 // hasSide reports whether a class can say where an element sticks.
-func hasSide(b *box) bool { return hasClass(b.classes, sideRe) || hasClass(b.perhaps, sideRe) }
+func (c *checker) hasSide(b *box) bool {
+	isSide := func(w classfind.Word) bool {
+		parts := splitOutside(w.Text, ":")
+		return sideRe.MatchString(strings.Replace(parts[len(parts)-1], c.Full(""), "", 1))
+	}
+	return slices.ContainsFunc(b.classes, isSide) || slices.ContainsFunc(b.perhaps, isSide)
+}
 
 // isInScroller reports whether a class around an element can keep it from sticking.
 func (b *box) isInScroller() bool {
@@ -167,8 +175,8 @@ func (l *layout) holds(b *box, width float64) (all []hold, isNone bool) {
 		return nil, true
 	}
 	isSet := func(side string) bool { return !chain[0].is(side, "", "auto") }
-	if chain[0].shape == nil || !isSet("top") && !isSet("bottom") || isSet("left") || isSet("right") { // these can work all the same
-		return nil, false
+	if chain[0].shape == nil || !isSet("top") && !isSet("bottom") || isSet("left") || isSet("right") || hasStyle(b.text, sideStyleRe) {
+		return nil, false // to the sides it can work all the same
 	}
 	for i := 1; i < len(chain); i++ {
 		e := chain[i]
@@ -196,6 +204,9 @@ func (l *layout) holds(b *box, width float64) (all []hold, isNone bool) {
 		}
 		if e.is("position", "absolute", "fixed") || e.is("position", "relative") && !(e.isAtZero("top") && e.isAtZero("bottom")) {
 			break // it need not move with what is around it, or it isn't where that has its place for it
+		}
+		if e.is("height", "100%") && isItem(heightOf(chain[i:])) {
+			break // it is as high as an item, and what is next to it sticks out of that
 		}
 	}
 	return all, false
@@ -291,17 +302,29 @@ func isOpen(chain []laid) bool {
 	return up.is("display", "block", "flow-root", "list-item", "inline-block", "inline") || up.isTable() || up.isInTable()
 }
 
-// isPartOfOpen reports whether percentages do nothing for the height of the first of these
-// elements, because what they are a part of is only as high as this. An item that is
-// stretched has a height for them, and then what is next to this one sticks out.
+// isPartOfOpen reports whether the first of these elements, with a height of 100%, is at
+// least as high as all that is in it, because what it is a part of goes by what is in it. In
+// most places the 100% do nothing then, and in an item of a row they are the height of the
+// highest item. But in a column, something that scrolls gives way to what is next to it.
 func isPartOfOpen(chain []laid) bool {
+	up := heightOf(chain)
+	if len(up) == 0 || up[0].isInTable() || !isOpen(up) {
+		return false
+	}
+	return !isItem(up) || !up[0].isFlex() || up[0].isRow() || !chain[0].isScroller()
+}
+
+// heightOf returns the element whose height counts for one with 100%, and those around it.
+func heightOf(chain []laid) []laid {
 	up := chain[1:]
 	for len(up) > 0 && up[0].is("display", "inline") { // a line has none
 		up = up[1:]
 	}
-	isItem := len(up) > 1 && (up[1].isFlex() || up[1].isGrid())
-	return len(up) > 0 && !isItem && !up[0].isInTable() && isOpen(up)
+	return up
 }
+
+// isItem reports whether the first of these elements is an item of a row, a column or a grid.
+func isItem(chain []laid) bool { return len(chain) > 1 && (chain[1].isFlex() || chain[1].isGrid()) }
 
 // isSized reports whether the height of an element doesn't go by what is in it.
 func (s shape) isSized() bool {
@@ -364,12 +387,15 @@ func (t *sticks) found(l *layout, s *sticker) []onScreen[hold] {
 // isLoose reports whether nothing says where an element sticks, although somebody can
 // scroll it away.
 func (l *layout) isLoose(b *box) bool {
-	if hasSide(b) || l.mayChange(b) || hasStyle(b.text, l.inStyle) || l.isReached(b) || l.canSet(b, setting.isPlace) {
+	if l.mayChange(b) || hasStyle(b.text, sideStyleRe) || l.isReached(b) || l.canSet(b, setting.isPlace) {
 		return false
 	}
 	places := 0
 	for _, w := range b.classes {
-		if slices.ContainsFunc(l.own[w.Text], func(s setting) bool { return s.prop == "position" }) {
+		switch sets := l.own[w.Text]; {
+		case slices.ContainsFunc(sets, setting.isPlace):
+			return false
+		case slices.ContainsFunc(sets, func(s setting) bool { return s.prop == "position" }):
 			places++
 		}
 	}

@@ -25,6 +25,8 @@ func TestCheckSticky(t *testing.T) {
 <table><tr><td class="overflow-hidden"><p class="sticky top-0">Name</p></td></tr></table>
 <div><div class="overflow-hidden"><p class="sticky top-0">Name</p><ul class="overflow-y-auto"><li>1</li></ul></div></div>
 <div><div class="overflow-hidden"><p class="sticky top-0 md:static">Name</p></div></div>
+<div><div class="flex"><main><div class="flex h-full flex-col"><div class="flex-1 overflow-auto"><p class="sticky top-0">Name</p></div></div></main></div></div>
+<div class="overflow-hidden"><div class="flex"><main><p>Text</p><div class="h-full overflow-hidden"><p class="sticky top-0">Name</p></div></main></div></div>
 -- lines.html --
 <div>
 	<div class="overflow-hidden">
@@ -40,6 +42,7 @@ func TestCheckSticky(t *testing.T) {
 <footer class="md:sticky">Mail</footer>
 <div class="overflow-x-auto"><table><tr><th class="sticky">Name</th></tr></table></div>
 <div class="h-screen overflow-auto"><p class="sticky">Name</p></div>
+<table><tr><td class="sticky text-right">1</td></tr></table>
 -- card.templ --
 package main
 
@@ -100,6 +103,8 @@ templ Page(names []string) {
 <div class="static relative absolute fixed sticky">all that there is</div>
 <p class="sticky {{.Side}}">Name</p>
 <p class="sticky" style="top: 1rem">Name</p>
+<div><table class="overflow-hidden"><tr><th class="sticky" style="left: 0">Name</th><th class="sticky top-0" :style="{ 'left': x }">Name</th></tr></table></div>
+<div><div class="flex"><main class="flex flex-col"><div class="h-full overflow-auto"><p class="sticky top-0">Name</p></div><p class="h-full">Text</p></main></div></div>
 -- shell.templ --
 package main
 
@@ -139,6 +144,8 @@ boxes.html:13:44: "sticky" in line 13 never sticks, because "overflow-hidden" ke
 boxes.html:14:12: "sticky" in line 14 never sticks, because "overflow-hidden" keeps it to this <td>, which never scrolls; write "overflow-clip" in its place
 boxes.html:15:6: "sticky" in line 15 never sticks, because "overflow-hidden" keeps it to this <div>, which never scrolls; write "overflow-clip" in its place
 boxes.html:16:6: "sticky" in line 16 never sticks, because "overflow-hidden" keeps it to this <div>, which never scrolls; write "overflow-clip" in its place
+boxes.html:17:64: "sticky" in line 17 never sticks, because "overflow-auto" keeps it to this <div>, which has no height and never scrolls up or down; add "max-h-screen" or another height
+boxes.html:18:65: "sticky" in line 18 never sticks, because "overflow-hidden" keeps it to this <div>, which never scrolls; write "overflow-clip" in its place
 card.templ:4:2: "sticky" in line 11 never sticks, because "overflow-hidden" keeps it to this <section>, which never scrolls; write "overflow-clip" in its place
 lines.html:2:2: "sticky" in lines 3 and 5 never sticks, because "overflow-hidden" keeps it to this <div>, which never scrolls; write "overflow-clip" in its place
 lines.html:2:2: "md:sticky" in line 6 never sticks, because "overflow-hidden" keeps it to this <div>, which never scrolls; write "overflow-clip" in its place
@@ -146,6 +153,7 @@ side.html:1:1: "sticky" never sticks, because it has no side to stick to; add "t
 side.html:2:1: "md:sticky" never sticks, because it has no side to stick to; add "bottom-0" or another one
 side.html:3:41: "sticky" never sticks, because it has no side to stick to; add "top-0" or "left-0"
 side.html:4:37: "sticky" never sticks, because it has no side to stick to; add "top-0" or another one
+side.html:5:12: "sticky" never sticks, because it has no side to stick to; add "top-0" or "left-0"
 `
 	three := writeProject(t, pages+`
 -- in.css --
