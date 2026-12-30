@@ -129,11 +129,11 @@ func explain(w io.Writer, res go4wind.UpgradeResult) {
 		}
 	}
 	if res.Compared > 0 {
-		text := "all of them look as before"
+		text := "each does the same as before"
 		if len(res.Looks) > 0 {
-			text = "the others look as before"
+			text = "the others do the same as before"
 		}
-		fmt.Fprintf(w, "\nCompared %s of classes in both versions: %s.\n", count(res.Compared, "list"), text)
+		fmt.Fprintf(w, "\nCompared %s of classes in both versions: %s.\nThis is about each element by itself, so look at your pages too. Rules such as `.card p`, and what\nelements take over from those around them, are not in it.\n", count(res.Compared, "list"), text)
 	} else if len(res.Files) > 0 {
 		fmt.Fprint(w, "\nNo classes were compared, so look at the pages before you go on.\n")
 	}

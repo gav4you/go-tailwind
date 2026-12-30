@@ -25,6 +25,7 @@ type Sheet struct {
 	own    map[string]bool    // custom properties with more than one value, or for some elements only
 	layers []string           // the first one loses
 	count  int
+	tags   map[string][]Class // see OfTag
 }
 
 // rule is what a rule says about one of its classes.
@@ -34,6 +35,7 @@ type rule struct {
 	spec  [3]int
 	where string // its conditions, and which elements it is for, with & for the one with the class
 	full  string // the selector as Relation writes it
+	text  string // the selector as it is
 	decls []declaration
 }
 
@@ -44,7 +46,7 @@ type declaration struct {
 
 // New reads a stylesheet.
 func New(css string) *Sheet {
-	s := &Sheet{rules: map[string][]*rule{}, others: map[string][]*rule{}, values: map[string]string{}, from: map[string]int{}, own: map[string]bool{}}
+	s := &Sheet{rules: map[string][]*rule{}, others: map[string][]*rule{}, values: map[string]string{}, from: map[string]int{}, own: map[string]bool{}, tags: map[string][]Class{}}
 	root := parse(css)
 	s.findLayers(root)
 	s.read(root, scope{layer: -1})
@@ -107,6 +109,8 @@ func (s *Sheet) Where(class string) string {
 	return strings.Join(all, "\n")
 }
 
+var importLayer = lazyregexp.New(`\blayer\(([^)]*)\)`)
+
 type scope struct {
 	conditions []string
 	selectors  []string
@@ -121,6 +125,9 @@ func (s *Sheet) findLayers(root *tailwind.Node) {
 		}
 	}
 	root.WalkAtRules(func(n *tailwind.Node) {
+		if m := importLayer.FindStringSubmatch(n.Params); n.Name == "import" && m != nil {
+			add(m[1])
+		}
 		if n.Name == "layer" {
 			for _, name := range strings.Split(n.Params, ",") {
 				add(name)
@@ -192,7 +199,7 @@ func (s *Sheet) add(in scope, decls []declaration) {
 		selectors = append(selectors, spread(selector)...)
 	}
 	for _, selector := range selectors {
-		r := &rule{at: s.count, layer: layer, spec: specificity(selector), full: Relation(selector), decls: decls}
+		r := &rule{at: s.count, layer: layer, spec: specificity(selector), full: Relation(selector), text: selector, decls: decls}
 		where := func(selector string) string {
 			return strings.Join(append(slices.Clone(in.conditions), Relation(selector)), " | ")
 		}
@@ -391,7 +398,7 @@ func (s *Sheet) Beating(where string) (all []string) {
 var (
 	lastCompound = lazyregexp.New(`(?:^|[\s>+~])([^\s>+~]*)$`)
 	elementName  = lazyregexp.New(`^[a-zA-Z][\w-]*`)
-	fieldType    = lazyregexp.New(`\[type="?([\w-]+)"?\]`)
+	fieldType    = lazyregexp.New(`\[type=["']?([\w-]+)["']?\]`)
 )
 
 // mayMeet reports whether two selectors can be for the same element, by its name and its type.
@@ -412,6 +419,70 @@ type set struct {
 // "selector | property" for others.
 func (s *Sheet) Of(classes ...Class) map[string]Value { return s.OfAt(nil, classes...) }
 
+// OfTag returns classes that stand for the rules for an element by its name and by its type if it
+// is a field, for OfAt. Those with a condition about other elements are not among them.
+func (s *Sheet) OfTag(tag, itsType string) (all []Class) {
+	name := tag + "[" + itsType + "]"
+	if _, ok := s.tags[name]; !ok {
+		var rules []*rule
+		for _, some := range s.others {
+			for _, r := range some {
+				if rest, ok := ofElement(r.full, tag, itsType); ok {
+					placed := *r
+					placed.where = strings.TrimSuffix(r.where, r.full) + "&" + rest
+					rules = append(rules, &placed)
+				}
+			}
+		}
+		slices.SortFunc(rules, func(a, b *rule) int { return a.at - b.at })
+		for _, r := range rules {
+			class := "<" + r.full + " " + strconv.Itoa(r.at) + ">" // which nobody writes in a page
+			s.rules[class] = append(s.rules[class], r)
+			if c := (Class{class, class}); !slices.Contains(s.tags[name], c) {
+				s.tags[name] = append(s.tags[name], c)
+			}
+		}
+	}
+	return s.tags[name]
+}
+
+// Element returns the selector and the declarations of a class from OfTag that set a property.
+func (s *Sheet) Element(class, property string) (at int, selector string, decls []string) {
+	for _, r := range s.rules[class] {
+		at, selector = r.at, r.text
+		for _, d := range r.decls {
+			if slices.ContainsFunc(expand(d), func(d declaration) bool { return d.prop == property }) {
+				decls = append(decls, d.prop+": "+d.value+";")
+			}
+		}
+	}
+	return at, selector, decls
+}
+
+// ofElement reports whether a selector is for an element by itself, and returns what else it asks
+// for, such as `:checked`.
+func ofElement(selector, tag, itsType string) (rest string, ok bool) {
+	if strings.ContainsAny(selector, " >+~*,.#&") {
+		return "", false
+	}
+	rest = selector
+	if name := elementName.FindString(rest); name != "" {
+		if !strings.EqualFold(name, tag) {
+			return "", false
+		}
+		rest = rest[len(name):]
+	} else if m := fieldType.FindStringSubmatch(rest); m == nil {
+		return "", false
+	}
+	if m := fieldType.FindStringSubmatch(rest); m != nil {
+		if m[1] != itsType {
+			return "", false
+		}
+		rest = strings.Replace(rest, m[0], "", 1)
+	}
+	return rest, !strings.Contains(rest, "[") && !strings.Contains(rest, "::")
+}
+
 // Wheres returns the conditions and selectors that classes have rules for, for OfAt.
 func (s *Sheet) Wheres(classes ...Class) (all []string) {
 	for _, class := range classes {
@@ -425,23 +496,7 @@ func (s *Sheet) Wheres(classes ...Class) (all []string) {
 // OfAt is Of that says also what there is at the places of another look, such as `:hover` in a
 // wide window, which this one can have no rule for.
 func (s *Sheet) OfAt(wheres []string, classes ...Class) map[string]Value {
-	groups := map[string][]set{}
-	for _, class := range classes {
-		full := s.rules[class.Name]
-		for i, r := range s.rules[class.Plain] {
-			if len(full) == 0 {
-				break
-			}
-			placed := *r
-			from := full[min(i, len(full)-1)]
-			placed.at, placed.layer, placed.spec = from.at, from.layer, from.spec
-			for _, d := range r.decls {
-				for _, d := range expand(d) {
-					groups[r.where] = append(groups[r.where], set{d, &placed, class.Name})
-				}
-			}
-		}
-	}
+	groups := s.setsOf(classes)
 	look := map[string]Value{}
 	// What is there from some width on counts for wider ones too
 	narrower := map[string][]float64{}
@@ -488,6 +543,41 @@ func (s *Sheet) OfAt(wheres []string, classes ...Class) map[string]Value {
 			sets = slices.Concat(always(where), sets)
 		}
 		s.cascade(sets, where, func(prop string, value Value) { look[prop] = value })
+	}
+	return look
+}
+
+// setsOf returns what classes set, by the conditions and selectors that it is for.
+func (s *Sheet) setsOf(classes []Class) map[string][]set {
+	groups := map[string][]set{}
+	for _, class := range classes {
+		full := s.rules[class.Name]
+		for i, r := range s.rules[class.Plain] {
+			if len(full) == 0 {
+				break
+			}
+			placed := *r
+			from := full[min(i, len(full)-1)]
+			placed.at, placed.layer, placed.spec = from.at, from.layer, from.spec
+			for _, d := range r.decls {
+				for _, d := range expand(d) {
+					groups[r.where] = append(groups[r.where], set{d, &placed, class.Name})
+				}
+			}
+		}
+	}
+	return groups
+}
+
+// InStates returns what an element with some classes looks like in the states that the rules of
+// OfTag have, such as `:checked`, where the other classes count too.
+func (s *Sheet) InStates(tags, classes []Class) map[string]Value {
+	look := map[string]Value{}
+	all, states := s.setsOf(append(slices.Clone(tags), classes...)), s.setsOf(tags)
+	for where := range states {
+		if where != "&" && strings.HasPrefix(where, "&") {
+			s.cascade(slices.Concat(all["&"], all[where]), where, func(prop string, value Value) { look[prop] = value })
+		}
 	}
 	return look
 }

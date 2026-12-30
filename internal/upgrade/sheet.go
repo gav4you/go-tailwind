@@ -270,6 +270,18 @@ func (s *Sheet) Variables(values map[string][]string) {
 	})
 }
 
+// Sizes calls visit for each rule that sets the size of the text, and says whether it sets the
+// height of the lines too.
+func (s *Sheet) Sizes(visit func(hasHeight bool)) {
+	s.root.WalkDecls(func(n *tailwind.Node) {
+		if n.Prop == "font-size" {
+			visit(slices.ContainsFunc(n.Parent.Nodes, func(n *tailwind.Node) bool {
+				return n.Prop == "line-height" || n.Name == "apply" && strings.Contains(n.Params, "leading-")
+			}))
+		}
+	})
+}
+
 // Applying calls visit for the selector of each rule with an `@apply`, and the classes in that.
 func (s *Sheet) Applying(visit func(selector string, classes []string)) {
 	s.root.WalkAtRules(func(n *tailwind.Node) {

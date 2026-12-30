@@ -2,6 +2,7 @@ package go4wind
 
 import (
 	"cmp"
+	"maps"
 	"slices"
 	"strings"
 
@@ -374,7 +375,7 @@ var sharedSizes = []struct{ class, section, variable string }{
 
 // addShared is for a stylesheet whose templates have got their names for another one, which has
 // other sizes: where shadow-sm is shadow-xs now, this one gets its shadow-sm under that name.
-func (u *upgrader) addShared(root *upgradeSheet, elements [][]upgrade.Pair) {
+func (u *upgrader) addShared(root *upgradeSheet, elements []upgrade.TagClasses) {
 	c := root.config
 	plain := func(class, separator string) string {
 		_, name := upgrade.CutVariants(class, separator)
@@ -383,7 +384,7 @@ func (u *upgrader) addShared(root *upgradeSheet, elements [][]upgrade.Pair) {
 	var lines []string
 	isDone := map[string]bool{}
 	for _, element := range elements {
-		for _, pair := range element {
+		for _, pair := range element.Pairs {
 			if len(strings.Fields(pair.New)) != 1 || c.names4.Class(pair.Old) == pair.New || isDone[pair.Old] {
 				continue
 			}
@@ -435,6 +436,58 @@ func sizeOf(class, name string) (size string, ok bool) {
 
 var corner = lazyregexp.New(`^-(?:[trblse]|tl|tr|bl|br|ss|se|es|ee)\b`)
 
+// stateRule returns the rule with what a plugin does for states of elements, which classes would win
+// against in Tailwind 4. In the layer of the classes it counts as much as in Tailwind 3.
+func (u *upgrader) stateRule() string {
+	if len(u.known.states) == 0 || u.uo.NewLook {
+		return ""
+	}
+	type rule struct{ selector, decls string }
+	var rules []rule
+	for _, state := range slices.Sorted(maps.Keys(u.known.states)) {
+		parts := strings.SplitN(state, "\x00", 3)
+		if i := len(rules) - 1; i < 0 || rules[i].selector != parts[1] {
+			rules = append(rules, rule{selector: parts[1]})
+		}
+		rules[len(rules)-1].decls += "    " + parts[2] + "\n"
+	}
+	var b strings.Builder
+	for i, r := range rules {
+		b.WriteString("  " + r.selector)
+		if i+1 < len(rules) && rules[i+1].decls == r.decls {
+			b.WriteString(",\n")
+			continue
+		}
+		b.WriteString(" {\n" + r.decls + "  }\n")
+	}
+	return `
+/*
+  What a plugin does for a state, such as the color of a checked box. In Tailwind 4 a class for the
+  element would win against that.
+*/
+@layer utilities {
+` + b.String() + "}"
+}
+
+var smallText = lazyregexp.New(`<(?:small|sub|sup|big)\b|style=["'][^"']*font-size`)
+
+// hasOwnSizes reports whether a project has texts with a size and no line height. They take over
+// the one of the text around them.
+func (u *upgrader) hasOwnSizes(c *upgradeConfig) bool {
+	hasAny := false
+	for _, s := range u.order {
+		s.Sizes(func(hasHeight bool) { hasAny = hasAny || !hasHeight })
+	}
+	return hasAny || slices.ContainsFunc(c.files, func(file string) bool { return smallText.MatchString(u.texts[file].Old) }) ||
+		slices.ContainsFunc(c.elements, func(f fileElements) bool {
+			return slices.ContainsFunc(f.elements, func(e upgrade.TagClasses) bool {
+				return slices.ContainsFunc(e.Pairs, func(pair upgrade.Pair) bool {
+					return strings.Contains(pair.Old, "text-") && !strings.Contains(pair.New, "/") && c.old.sets(pair.Old, "font-size") != "" && c.old.sets(pair.Old, "line-height") == ""
+				})
+			})
+		})
+}
+
 // keepValues gives the variables of the theme that a project uses, by the CSS of its new
 // stylesheet, the values that they had in Tailwind 3. It reports whether there are any.
 func (u *upgrader) keepValues(root *upgradeSheet, names *tailwind4.Upgrader, css string) bool {
@@ -458,7 +511,8 @@ func (u *upgrader) keepValues(root *upgradeSheet, names *tailwind4.Upgrader, css
 		}
 		return line // such as --tw-prose-body of the plugin for typography
 	})
-	var lines, shadows, taken []string
+	hasOwnSizes := u.hasOwnSizes(c)
+	var lines, heights, shadows, taken []string
 	for _, v := range names.OldValues() {
 		line := v.Name + ": " + v.Old + ";"
 		switch {
@@ -468,14 +522,18 @@ func (u *upgrader) keepValues(root *upgradeSheet, names *tailwind4.Upgrader, css
 				taken = append(taken, line)
 			}
 		// A plugin can have written the value into its rules
-		case !isUsed[v.Name] && !strings.Contains(inRules, v.Now) && !c.mayRead(v.Name), strings.HasSuffix(v.Name, "--line-height"):
+		case !isUsed[v.Name] && !strings.Contains(inRules, v.Now) && !c.mayRead(v.Name):
+		case strings.HasSuffix(v.Name, "--line-height"):
+			if hasOwnSizes {
+				heights = append(heights, line)
+			}
 		case strings.HasPrefix(v.Name, "--drop-shadow"):
 			shadows = append(shadows, line)
 		default:
 			lines = append(lines, line)
 		}
 	}
-	if len(lines)+len(shadows)+len(taken) == 0 {
+	if len(lines)+len(heights)+len(shadows)+len(taken) == 0 {
 		return false
 	}
 	s := root.themeSheet()
@@ -485,6 +543,14 @@ func (u *upgrader) keepValues(root *upgradeSheet, names *tailwind4.Upgrader, css
 	const why = "/* What Tailwind 4 has other values for. Without a line, its new one counts */"
 	if len(lines) > 0 {
 		s.AddTheme("", append([]string{why}, lines...))
+	}
+	if len(heights) > 0 {
+		s.AddTheme("", append([]string{
+			"/*",
+			"  A text with a size and no line height of its own, such as text-[14px], had that of the text",
+			"  around it. In Tailwind 4 that is a multiple of the size.",
+			"*/",
+		}, heights...))
 	}
 	if len(shadows) > 0 { // Tailwind 4 draws none for two in a variable
 		if len(lines) == 0 {

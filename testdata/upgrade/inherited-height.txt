@@ -1,0 +1,54 @@
+Texts with a size and no line height, which have that of the text around them.
+
+-- input.css --
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+-- tailwind.config.js --
+module.exports = { content: ['./*.html'] }
+-- index.html --
+<div class="text-xl"><button class="text-[14px]">a</button><small>x</small></div><p class="text-xs">x <span class="text-[10px]">y</span></p><div class="text-3xl leading-tight"><p class="text-sm">z</p><i style="font-size: 10px">z</i></div>
+
+======== afterwards
+-- input.css --
+@import "tailwindcss";
+
+@theme {
+  /* What Tailwind 4 has other values for. Without a line, its new one counts */
+  --font-sans: ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+  --color-gray-200: #e5e7eb;
+}
+
+@theme {
+  /*
+    A text with a size and no line height of its own, such as text-[14px], had that of the text
+    around it. In Tailwind 4 that is a multiple of the size.
+  */
+  --text-xs--line-height: 1rem;
+  --text-sm--line-height: 1.25rem;
+  --text-xl--line-height: 1.75rem;
+  --text-3xl--line-height: 2.25rem;
+}
+
+/*
+  In Tailwind 3 a border without a color was gray, and in Tailwind 4 it has the color of the
+  text. This keeps the gray ones. It can go once every border has a color.
+*/
+@layer base {
+  *,
+  ::after,
+  ::before,
+  ::backdrop,
+  ::file-selector-button {
+    border-color: var(--color-gray-200, currentcolor);
+  }
+}
+
+/* Buttons had the pointer of a link in Tailwind 3. */
+@layer base {
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
+}
+-- tailwind.config.js is gone --

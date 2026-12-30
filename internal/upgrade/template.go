@@ -73,7 +73,23 @@ type Upgraded struct {
 	Renames []Rename
 	Notes   []Note
 	// Elements has all classes of each element, also those that keep their names.
-	Elements [][]Pair
+	Elements []TagClasses
+}
+
+// TagClasses are the classes of an element.
+type TagClasses struct {
+	Tag   string // its name, or "" when it isn't known
+	Type  string // that of a field, such as checkbox, or ""
+	Pairs []Pair
+	// Children are the classes that the elements in it have, when they can be read.
+	Children []Child
+}
+
+// Child is an element in another one.
+type Child struct {
+	Pos      int // of its tag
+	Classes  []string
+	IsHidden bool // by its attribute, or because nobody sees such an element
 }
 
 // Pair is a class of an element, before and after.
@@ -180,15 +196,21 @@ func (t *Templates) Upgrade(file, text string) (u Upgraded) {
 	}
 	b.WriteString(text[end:])
 	for _, element := range order {
-		var pairs []Pair
+		var e TagClasses
 		for _, c := range elements[element] {
+			if e.Tag == "" && c.Tag != "" {
+				e.Tag, e.Type = c.Tag, typeOf(text, c.pos)
+			}
 			r, isChanged := changes[c.pos]
 			if !isChanged {
 				r = Rename{c.pos, c.Name, c.Name}
 			}
-			pairs = append(pairs, Pair{r, c.Branch})
+			e.Pairs = append(e.Pairs, Pair{r, c.Branch})
 		}
-		u.Elements = append(u.Elements, pairs)
+		if e.Tag != "" && slices.ContainsFunc(e.Pairs, func(p Pair) bool { return spacing.MatchString(p.Old) }) {
+			e.Children = children(text, e.Pairs[0].Pos, e.Tag)
+		}
+		u.Elements = append(u.Elements, e)
 	}
 	u.Text, u.Renames, u.Notes = b.String(), kept, notes
 	return u

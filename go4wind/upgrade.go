@@ -160,24 +160,28 @@ type losers struct {
 	// rules, by what look.Relation returns for their selectors, go from the base layer to the
 	// one for components, because those of a plugin come last in the base layer.
 	rules map[string]bool
+	// states are declarations of a plugin for a state of an element, such as a checked box, with
+	// what sorts them and their selector before them. In Tailwind 4 they lose against classes.
+	states map[string]bool
 }
 
 // add adds others, and reports whether there are new ones.
 func (l *losers) add(others losers) bool {
-	known := len(l.classes) + len(l.rules)
-	all := losers{map[string]bool{}, map[string]bool{}}
+	known := len(l.classes) + len(l.rules) + len(l.states)
+	all := losers{map[string]bool{}, map[string]bool{}, map[string]bool{}}
 	for _, from := range []losers{*l, others} {
 		maps.Copy(all.classes, from.classes)
 		maps.Copy(all.rules, from.rules)
+		maps.Copy(all.states, from.states)
 	}
 	*l = all
-	return len(l.classes)+len(l.rules) > known
+	return len(l.classes)+len(l.rules)+len(l.states) > known
 }
 
 // upgradeWith finds out what has to change when it is known what would lose. others can be from
 // a run before.
 func upgradeWith(o Options, uo UpgradeOptions, known losers, others otherFiles) (*upgrader, error) {
-	u := &upgrader{o: o, uo: uo, known: known, others: others, losing: losers{map[string]bool{}, map[string]bool{}}, sheets: map[string]*upgradeSheet{}, elementsOf: map[string][][]upgrade.Pair{}, configs: map[string]*upgradeConfig{}, texts: map[string]*UpgradedFile{}}
+	u := &upgrader{o: o, uo: uo, known: known, others: others, losing: losers{map[string]bool{}, map[string]bool{}, map[string]bool{}}, sheets: map[string]*upgradeSheet{}, elementsOf: map[string][]upgrade.TagClasses{}, configs: map[string]*upgradeConfig{}, texts: map[string]*UpgradedFile{}}
 	return u, u.run()
 }
 
@@ -202,7 +206,7 @@ type upgrader struct {
 	ownNames, applied map[string]bool
 
 	texts                       map[string]*UpgradedFile
-	elementsOf                  map[string][][]upgrade.Pair // by file, as the first stylesheet for it had them renamed
+	elementsOf                  map[string][]upgrade.TagClasses // by file, as the first stylesheet for it had them renamed
 	changedSheets, changedFiles []string
 	others                      otherFiles
 	changedOthers               []string
@@ -528,6 +532,9 @@ func (u *upgrader) upgradeSheet(s *upgradeSheet) {
 	}
 	r.HasTheme, r.Plain = s.root.themeSheet() != s, u.known.classes
 	r.IsLate = func(selector string) bool { return u.known.rules[look.Relation(selector)] }
+	if rule := u.stateRule(); rule != "" && s.isRoot {
+		r.Compatible = append(slices.Clone(r.Compatible), rule)
+	}
 	if !s.Loads("base") {
 		r.Compatible = nil
 	}
@@ -573,7 +580,7 @@ func (u *upgrader) upgradeTemplates(root *upgradeSheet) error {
 	if t.Elements = u.elements(c); c.cfg.Prefix != "" && !u.uo.likeTailwind {
 		t.Elements = append(t.Elements, &upgrade.NotProse{Prefix: c.cfg.Prefix, Has: c.old.has})
 	}
-	var shared [][]upgrade.Pair
+	var shared []upgrade.TagClasses
 	for _, file := range c.files {
 		f := u.texts[file]
 		if elements, ok := u.elementsOf[file]; ok {

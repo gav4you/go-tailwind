@@ -72,7 +72,7 @@ func TestUpgradeTheirs(t *testing.T) {
 			Compared    int
 		}{Name: j.Name}
 		err := guard(func() error {
-			u := &upgrader{o: o, losing: losers{map[string]bool{}, map[string]bool{}}, sheets: map[string]*upgradeSheet{}, configs: map[string]*upgradeConfig{}, texts: map[string]*UpgradedFile{}}
+			u := &upgrader{o: o, losing: losers{map[string]bool{}, map[string]bool{}, map[string]bool{}}, sheets: map[string]*upgradeSheet{}, configs: map[string]*upgradeConfig{}, texts: map[string]*UpgradedFile{}}
 			roots, err := u.change()
 			if err != nil {
 				return err
@@ -114,8 +114,8 @@ func (u *upgrader) take(roots []*upgradeSheet, files map[string]*string) {
 			old, now := u.texts[f.file].Old, u.texts[f.file].New
 			before, after := wordsAt(old), wordsAt(now)
 			for _, element := range f.elements {
-				for i := range element {
-					pair := &element[i]
+				for i := range element.Pairs {
+					pair := &element.Pairs[i]
 					pair.New = pair.Old
 					if len(before) != len(after) {
 						continue

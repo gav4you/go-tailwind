@@ -30,6 +30,9 @@ type LookChange struct {
 	Property string `json:"property"`
 	// Condition says that Before and After are for which elements the variants are and when.
 	Condition bool `json:"condition,omitempty"`
+	// Between says that the spaces or lines between the children of an element change, which Old
+	// sets, and what makes the difference: a class of one of them, or that nobody sees it.
+	Between string `json:"between,omitempty"`
 	// WasNothing says that the class did nothing in Tailwind 3, which didn't know it.
 	WasNothing bool `json:"wasNothing,omitempty"`
 	// Before and After are the values of the property. "" is for none.
@@ -52,6 +55,13 @@ func (l LookChange) String() string {
 			return value
 		}
 		return value + " from " + class
+	}
+	if l.Between != "" {
+		what := "the spaces"
+		if strings.HasPrefix(l.Property, "border") {
+			what = "the lines"
+		}
+		return l.place() + what + " between the elements in " + l.Old + " change, because one of them has " + l.Between + l.places()
 	}
 	if l.WasNothing {
 		text := l.New + " did nothing in Tailwind 3, and"
@@ -94,7 +104,7 @@ func (l LookChange) places() string {
 
 type fileElements struct {
 	file     string
-	elements [][]upgrade.Pair
+	elements []upgrade.TagClasses
 }
 
 // prove finds out which elements look different.
@@ -107,7 +117,7 @@ func (u *upgrader) prove(root *upgradeSheet) {
 	olds, news := map[string]bool{}, map[string]bool{}
 	for _, f := range c.elements {
 		for _, element := range f.elements {
-			for _, pair := range element {
+			for _, pair := range element.Pairs {
 				olds[pair.Old], olds[p.plain(pair.Old)] = true, true
 				for _, name := range strings.Fields(pair.New) {
 					news[name], news[p.plain4(name)] = true, true
@@ -161,12 +171,15 @@ func (u *upgrader) prove(root *upgradeSheet) {
 		p.plainClasses = newOldClasses(cmp.Or(c.others, c.alone))
 		p.findAnew()
 	}
+	p.findTheirs(o.Candidates)
 	for _, f := range c.elements {
 		for _, element := range f.elements {
-			p.element(f.file, slices.DeleteFunc(element, func(pair upgrade.Pair) bool { return p.isDrawnAnew(pair) || p.isAwake(f.file, pair) }))
+			element.Pairs = slices.DeleteFunc(element.Pairs, func(pair upgrade.Pair) bool { return p.isDrawnAnew(pair) || p.isAwake(f.file, pair) })
+			p.element(f.file, element)
+			p.spaces(f.file, element)
 		}
 	}
-	p.ownRules(root, o.Candidates)
+	p.ownRules(root)
 	for _, change := range p.all {
 		u.looks = append(u.looks, *change)
 	}
@@ -200,6 +213,7 @@ type proof struct {
 	u        *upgrader
 	c        *upgradeConfig
 	old, now *look.Sheet
+	theirs   *look.Sheet // without the stylesheet of the project, in Tailwind 3
 	checked  map[string]bool
 	seen     map[string]*LookChange
 	places   map[string]bool // where those are
@@ -285,7 +299,8 @@ func (p *proof) plain4(class string) string {
 
 // element compares the classes of an element: those that it always has, and those with each
 // of the others.
-func (p *proof) element(file string, pairs []upgrade.Pair) {
+func (p *proof) element(file string, element upgrade.TagClasses) {
+	pairs := element.Pairs
 	var branches []int
 	for _, pair := range pairs {
 		if !slices.Contains(branches, pair.Branch) {
@@ -296,6 +311,7 @@ func (p *proof) element(file string, pairs []upgrade.Pair) {
 	for _, branch := range branches {
 		var some []upgrade.Pair
 		var key strings.Builder
+		key.WriteString(element.Tag + " " + element.Type + " ")
 		for _, pair := range pairs {
 			if pair.Branch == 0 || pair.Branch == branch {
 				some = append(some, pair)
@@ -304,13 +320,13 @@ func (p *proof) element(file string, pairs []upgrade.Pair) {
 		}
 		if !p.checked[key.String()] {
 			p.checked[key.String()] = true
-			p.compare(file, some)
+			p.compare(file, element, some)
 		}
 	}
 }
 
 // compare compares the look of an element in each state that it has variants for.
-func (p *proof) compare(file string, pairs []upgrade.Pair) {
+func (p *proof) compare(file string, element upgrade.TagClasses, pairs []upgrade.Pair) {
 	type state struct {
 		text   string
 		parts  []string
@@ -369,10 +385,18 @@ func (p *proof) compare(file string, pairs []upgrade.Pair) {
 				news = append(news, look.Class{Name: name, Plain: p.plain4(name)})
 			}
 		}
-		for _, d := range look.Compare(p.old.OfAt(p.now.Wheres(news...), olds...), p.now.OfAt(p.old.Wheres(olds...), news...)) {
+		differences := look.Compare(p.old.OfAt(p.now.Wheres(news...), olds...), p.now.OfAt(p.old.Wheres(olds...), news...))
+		classes := len(differences) // the others are about rules for the element by its name
+		if s.target == "" {
+			differences = append(differences, p.withTag(element, olds, news, differences)...)
+		}
+		for i, d := range differences {
 			change := &LookChange{
 				Old: d.Old.By, New: d.New.By, Variants: s.text,
 				Property: d.Property, Before: d.Old.Text, After: d.New.Text,
+			}
+			if state, property, ok := strings.Cut(d.Property, " | "); i >= classes && ok {
+				change.Variants, change.Property = strings.TrimSpace(s.text+" "+strings.TrimPrefix(state, "&")), property
 			}
 			same := *change
 			same.Variants = ""
@@ -397,6 +421,118 @@ func (p *proof) compare(file string, pairs []upgrade.Pair) {
 	}
 }
 
+// withTag finds what is different because of rules for elements by their names, such as `h1` or
+// `[type="checkbox"]:checked`. In Tailwind 3 one with a selector that counts more wins against a
+// class, and in Tailwind 4 none does.
+func (p *proof) withTag(element upgrade.TagClasses, olds, news []look.Class, known []look.Difference) (more []look.Difference) {
+	if element.Tag == "" || len(olds) == 0 {
+		return nil
+	}
+	before, after := p.old.OfTag(element.Tag, element.Type), p.now.OfTag(element.Tag, element.Type)
+	if len(before) == 0 {
+		return nil
+	}
+	isClass := func(classes []look.Class, by string) bool {
+		return slices.ContainsFunc(classes, func(c look.Class) bool { return c.Name == by })
+	}
+	all := look.Compare(p.old.OfAt(nil, slices.Concat(before, olds)...), p.now.OfAt(nil, slices.Concat(after, news)...))
+	all = append(all, look.Compare(p.old.InStates(before, olds), p.now.InStates(after, news))...)
+	isKnown := map[look.Difference]bool{}
+	for _, d := range all {
+		if slices.ContainsFunc(known, func(k look.Difference) bool { return k.Property == d.Property }) || d.Old.Text == "" || d.New.Text == "" || !isClass(olds, d.Old.By) && !isClass(news, d.New.By) {
+			continue
+		}
+		if state, property, ok := strings.Cut(d.Property, " | "); ok && isClass(before, d.Old.By) {
+			at, selector, decls := p.old.Element(d.Old.By, property)
+			isOwn := p.theirs == nil || !slices.ContainsFunc(p.theirs.OfTag(element.Tag, element.Type), func(c look.Class) bool { return nameOf(c.Name) == nameOf(d.Old.By) })
+			for _, decl := range decls {
+				if !isOwn && state != "&" {
+					p.u.losing.states[fmt.Sprintf("%06d\x00%s\x00%s", at, selector, decl)] = true
+				}
+			}
+		}
+		d.Property = borderSide.ReplaceAllString(d.Property, "border-$1") // all four are the same
+		d.Old.By, d.New.By = nameOf(d.Old.By), nameOf(d.New.By)
+		same := d // in another state, such as `:checked:hover` beside `:checked`
+		_, same.Property, _ = strings.Cut(d.Property, " | ")
+		same.Property, same.Old.By = cmp.Or(same.Property, d.Property), ""
+		if !isKnown[same] {
+			isKnown[same] = true
+			more = append(more, d)
+		}
+	}
+	return more
+}
+
+var borderSide = lazyregexp.New(`border-(?:top|right|bottom|left)-(color|width|style)$`)
+
+// nameOf returns the selector of a rule for an element, and other names as they are.
+func nameOf(by string) string {
+	if strings.HasPrefix(by, "<") {
+		by = by[1:strings.LastIndexByte(by, ' ')]
+	}
+	return by
+}
+
+// spaces finds out whether the spaces or lines between the children of an element change. In
+// Tailwind 3 each child but the first one has a margin before it, whatever its classes say. In
+// Tailwind 4 each but the last one has it after it, and a class of the child wins against that.
+func (p *proof) spaces(file string, element upgrade.TagClasses) {
+	if len(element.Children) < 2 {
+		return
+	}
+	for _, pair := range element.Pairs {
+		_, name := upgrade.CutVariants(pair.Old, p.c.cfg.Separator)
+		m := betweenClass.FindStringSubmatch(strings.TrimPrefix(strings.Trim(name, "!-"), p.c.cfg.Prefix))
+		if m == nil || m[3] == "0" || m[3] == "reverse" {
+			continue
+		}
+		sides := [2]string{"top", "bottom"}
+		if m[2] == "x" {
+			sides = [2]string{"left", "right"}
+		}
+		lead, trail := "margin-", ""
+		if m[1] == "divide" {
+			lead, trail = "border-", "-width"
+		}
+		sets := func(class, side string) string {
+			if v := p.c.old.sets(class, lead+side+trail); v != "" || side == "left" || side == "right" {
+				return v
+			}
+			return ""
+		}
+		all := func(class string) string {
+			return cmp.Or(p.c.old.sets(class, strings.TrimSuffix(lead, "-")+trail), "")
+		}
+		last := len(element.Children) - 1
+		for i, child := range element.Children {
+			why := ""
+			for _, class := range child.Classes {
+				before, after := cmp.Or(sets(class, sides[0]), all(class)), cmp.Or(sets(class, sides[1]), all(class))
+				isZero := func(v string) bool { return v == "" || strings.Trim(v, "0px") == "" }
+				switch {
+				case p.c.old.sets(class, "display") == "none" && !strings.Contains(class, p.c.cfg.Separator) && (i == 0 || i == last):
+					why = class
+				case !isZero(before) && i > 0, !isZero(after), after != "" && i < last:
+					why = class
+				}
+				if why != "" {
+					break
+				}
+			}
+			if why == "" && child.IsHidden && i == last {
+				why = "no place on the page"
+			}
+			if why != "" {
+				p.add(file, &LookChange{Old: pair.Old, New: pair.New, Property: lead + sides[0] + trail, Between: why}, pair.Pos)
+				return
+			}
+		}
+	}
+}
+
+var betweenClass = lazyregexp.New(`^(space|divide)-([xy])(?:-(.+))?$`)
+
 // compareVariants finds out whether variants are for the same elements in both versions.
 func (p *proof) compareVariants(file, variants string, pair upgrade.Pair) {
 	if variants == "" || p.variants[variants] || p.old.Where(p.plain(pair.Old)) != "&" {
@@ -414,7 +550,7 @@ func (p *proof) compareVariants(file, variants string, pair upgrade.Pair) {
 
 // add adds a change, or a place to one that is there.
 func (p *proof) add(file string, change *LookChange, pos int) {
-	key := strings.Join([]string{change.Old, change.New, change.Property, map[bool]string{true: change.Variants}[change.Condition], change.Before, change.After}, "\x00")
+	key := strings.Join([]string{change.Old, change.New, change.Property, map[bool]string{true: change.Variants}[change.Condition], change.Between, change.Before, change.After}, "\x00")
 	place := key + "\x00" + file + "\x00" + strconv.Itoa(pos)
 	if known := p.seen[key]; known != nil {
 		if !p.places[place] {
@@ -430,11 +566,8 @@ func (p *proof) add(file string, change *LookChange, pos int) {
 	p.seen[key] = change
 }
 
-var borderColor = lazyregexp.New(`^border-.*color$`)
-
-// ownRules compares the rules of the project that are for no class or for several, which are
-// those that Tailwind and plugins don't make by themselves for the classes.
-func (p *proof) ownRules(root *upgradeSheet, classes []string) {
+// findTheirs builds what Tailwind 3 and the plugins make without the stylesheet of the project.
+func (p *proof) findTheirs(classes []string) {
 	o := p.u.o
 	o.Version, o.Input, o.InputCSS, o.ConfigPath, o.NoAutoprefixer = 3, "", "@tailwind base; @tailwind components; @tailwind utilities;", p.c.file, true
 	o.Candidates = classes
@@ -445,14 +578,24 @@ func (p *proof) ownRules(root *upgradeSheet, classes []string) {
 	if p.c.daisyUI != nil {
 		alone.CSS = daisyUIColors(alone.CSS)
 	}
-	theirs := look.New(alone.CSS)
-	theirs.TakeValues(p.old)
+	p.theirs = look.New(alone.CSS)
+	p.theirs.TakeValues(p.old)
+}
+
+var borderColor = lazyregexp.New(`^border-.*color$`)
+
+// ownRules compares the rules of the project that are for no class or for several, which are
+// those that Tailwind and plugins don't make by themselves for the classes.
+func (p *proof) ownRules(root *upgradeSheet) {
+	if p.theirs == nil {
+		return
+	}
 	for _, where := range p.old.Rules() {
 		old := p.old.Rule(where)
 		if slices.ContainsFunc(p.anew, func(selector string) bool { return strings.Contains(where, selector) }) {
 			continue
 		}
-		now, base := p.now.Rule(where), theirs.Rule(where)
+		now, base := p.now.Rule(where), p.theirs.Rule(where)
 		for _, d := range look.Compare(old, now) {
 			if len(base) > 0 && d.Old.Text == base[d.Property].Text && (where != "*" || !borderColor.MatchString(d.Property)) {
 				continue // the base styles of Tailwind, which have other values in version 4

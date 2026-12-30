@@ -1,0 +1,66 @@
+Spaces and lines between children that have a margin of their own or no place on the page.
+
+-- input.css --
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+-- tailwind.config.js --
+module.exports = { content: ['./*.html'] }
+-- index.html --
+<div class="space-y-4"><p>One</p><p>Two</p><p class="hidden">Three</p></div>
+<div class="space-y-4"><p>One</p><p>Two</p></div>
+<div class="space-y-4"><p>One</p><p>Two</p><p hidden>Three</p></div>
+<div class="space-y-4"><template><p>x</p></template><p>Two</p><p>Three</p></div>
+<div class="space-y-4"><p>One</p><p class="mt-8">Two</p><p>Three</p></div>
+<div class="flex space-x-4"><p>One</p><p class="mt-8">Two</p><p>Three</p></div>
+<div class="flex space-x-4"><p>One</p><p class="ml-auto">Two</p><p>Three</p></div>
+<ul class="divide-y"><li class="border-b-2">One<li>Two</ul>
+<ul class="space-y-2"><li class="mt-0">One</li><li class="mx-2">Two<!-- <p> --><input type="hidden"></li><li class="pt-2">Three</li></ul>
+<div class="space-x-0"><b class="mr-2">One</b><b>Two</b></div>
+<nav class="md:space-x-4"><a class="mr-2" href="/?a=<b">One</a><br><a>Two</a></nav>
+{{ if .X }}<div class={ "space-y-1", templ.KV("a", x > 1) }><p class="mb-1">One</p><script>if (a<b) x()</script><p>Two</p></div>{{ end }}
+<div class="space-y-1"><p class="mb-1">One</p>
+
+======== afterwards
+-- input.css --
+@import "tailwindcss";
+
+@theme {
+  /* What Tailwind 4 has other values for. Without a line, its new one counts */
+  --font-sans: ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+  --color-gray-200: #e5e7eb;
+}
+
+/*
+  In Tailwind 3 a border without a color was gray, and in Tailwind 4 it has the color of the
+  text. This keeps the gray ones. It can go once every border has a color.
+*/
+@layer base {
+  *,
+  ::after,
+  ::before,
+  ::backdrop,
+  ::file-selector-button {
+    border-color: var(--color-gray-200, currentcolor);
+  }
+}
+
+/*
+  Fields had the background that browsers give them in Tailwind 3. In Tailwind 4 one sees what is
+  behind them.
+*/
+@layer base {
+  input:where(:not([type="button"], [type="reset"], [type="submit"])),
+  select,
+  textarea {
+    background-color: revert;
+  }
+}
+-- tailwind.config.js is gone --
+look: index.html:1:13: the spaces between the elements in space-y-4 change, because one of them has hidden
+look: index.html:3:13: the spaces between the elements in space-y-4 change, because one of them has no place on the page
+look: index.html:5:13: the spaces between the elements in space-y-4 change, because one of them has mt-8
+look: index.html:7:18: the spaces between the elements in space-x-4 change, because one of them has ml-auto
+look: index.html:8:12: the lines between the elements in divide-y change, because one of them has border-b-2
+look: index.html:11:13: the spaces between the elements in md:space-x-4 change, because one of them has mr-2
+look: index.html:12:26: the spaces between the elements in space-y-1 change, because one of them has mb-1

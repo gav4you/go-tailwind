@@ -1,0 +1,83 @@
+Rules for elements by their names that won against classes in Tailwind 3, because their selectors
+count more, and a line height in one that a size for the text takes over.
+
+-- input.css --
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+@layer base {
+  a { @apply text-blue-300 hover:text-blue-100 }
+  h1 { @apply leading-5 tracking-wide }
+  input[type="text"] { @apply border-2 border-red-500 }
+  .panel p { color: green }
+}
+-- tailwind.config.js --
+module.exports = { content: ['./*.html'] }
+-- index.html --
+<a class="text-white" href="#">a</a><h1 class="text-5xl">Two lines of text</h1><input type="text" class="border border-gray-300"><div class="panel"><p class="text-red-500">x</p></div>
+
+======== afterwards
+-- input.css --
+@import "tailwindcss";
+
+/*
+  Tailwind 4 has styles for hover only where there is a mouse. This keeps them for touch
+  screens too, where a tap sets them off.
+*/
+@custom-variant hover (&:hover);
+
+@theme {
+  /* What Tailwind 4 has other values for. Without a line, its new one counts */
+  --font-sans: ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+  --color-red-500: #ef4444;
+  --color-blue-100: #dbeafe;
+  --color-blue-300: #93c5fd;
+  --color-gray-200: #e5e7eb;
+  --color-gray-300: #d1d5db;
+}
+
+/*
+  In Tailwind 3 a border without a color was gray, and in Tailwind 4 it has the color of the
+  text. This keeps the gray ones. It can go once every border has a color.
+*/
+@layer base {
+  *,
+  ::after,
+  ::before,
+  ::backdrop,
+  ::file-selector-button {
+    border-color: var(--color-gray-200, currentcolor);
+  }
+}
+
+/*
+  Fields had the background that browsers give them in Tailwind 3. In Tailwind 4 one sees what is
+  behind them.
+*/
+@layer base {
+  input:where(:not([type="button"], [type="reset"], [type="submit"])),
+  select,
+  textarea {
+    background-color: revert;
+  }
+}
+
+@layer base {
+  a {
+    @apply text-blue-300 hover:text-blue-100;
+  }
+  h1 {
+    @apply leading-5 tracking-wide;
+  }
+  input[type="text"] {
+    @apply border-2 border-red-500;
+  }
+  .panel p {
+    color: green;
+  }
+}
+-- tailwind.config.js is gone --
+look: index.html:1:11: :hover color was #dbeafe from a:hover and is #fff from text-white now
+look: index.html:1:48: line-height was 3rem from text-5xl and is 1.25rem from text-5xl now
+look: index.html:1:113: border-color was #ef4444 from input[type="text"] and is #d1d5db from border-gray-300 now
+look: index.html:1:106: border-width was 2px from input[type="text"] and is 1px from border now

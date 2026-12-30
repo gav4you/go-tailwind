@@ -66,6 +66,16 @@ module.exports = { content: ['*.html'], plugins: [require('@tailwindcss/forms')]
   }
 }
 
+/*
+  What a plugin does for a state, such as the color of a checked box. In Tailwind 4 a class for the
+  element would win against that.
+*/
+@layer utilities {
+  input:where([type='text']):focus {
+    border-color: #2563eb;
+  }
+}
+
 @layer base {
   h1 {
     @apply text-2xl;
