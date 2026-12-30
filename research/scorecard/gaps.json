@@ -1459,9 +1459,8 @@
 			"section": "Classes that have no effect",
 			"need": "Something with sticky that never sticks",
 			"tailwind": "No",
-			"go4wind": "no",
-			"how": "Mostly a box around it with overflow-hidden. A rule can say so when it knows the whole page",
-			"work": "medium",
+			"go4wind": "yes",
+			"how": "With the element around it to change",
 			"projects": [18, 183],
 			"sources": ["Q125"],
 			"checked": "research"

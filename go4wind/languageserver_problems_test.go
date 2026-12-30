@@ -235,6 +235,28 @@ func main() {}
 	c.shows("views/b.html", "")
 }
 
+// TestEditorProblemsInPages has something for each rule that looks at a whole page.
+func TestEditorProblemsInPages(t *testing.T) {
+	c := editor(t, `
+-- css/input.css --
+@import "tailwindcss" source("../views");
+-- views/a.html --
+<select class="rounded-md border-gray-300 focus:ring-indigo-500"></select>
+<div class="flex items-center"><div class="flex-1"><p class="truncate">{{.Name}}</p></div><b>1</b></div>
+<div class="group"><button class="opacity-0 group-hover:opacity-100">Delete</button></div>
+<a class="outline-none" href="/">Home</a>
+<div><div class="overflow-hidden rounded-lg"><h2 class="sticky top-0">Name</h2></div></div>
+`, `{}`)
+	c.openFile("views/a.html")
+	c.shows("views/a.html", `
+1:27-42 needsFormsPlugin: "border-gray-300" and "focus:ring-indigo-500" have no effect, because nothing gives this <select> a border or a ring; add "border" and "focus:ring-2", or load the plugin @tailwindcss/forms
+2:32-36 textNotCut: "truncate" in line 2 cuts nothing off, because this <div> is never narrower than the text in it; add "min-w-0"
+3:45-68 needsMouse: "group-hover:opacity-100" needs a mouse, so nobody sees this <button> on a phone or with the keyboard; add "pointer-coarse:opacity-100 focus-visible:opacity-100"
+4:11-23 noFocusOutline: "outline-none" hides the keyboard focus on this <a>; leave it out, since a click shows no outline anyway
+5:6-10 neverSticks: "sticky" in line 5 never sticks, because "overflow-hidden" keeps it to this <div>, which never scrolls; write "overflow-clip" in its place
+`)
+}
+
 func TestEditorProblemsInStylesheets(t *testing.T) {
 	c := editor(t, `
 -- package.json --

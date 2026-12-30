@@ -157,6 +157,12 @@ type CheckResult struct {
 // lacks min-w-0. Such a problem is at the place of the element to change, and Class is the
 // class of the text.
 //
+// An element with sticky is reported if it never sticks. It sticks inside the nearest element
+// around it that scrolls, and <div class="overflow-hidden"> counts as one, although it is as
+// high as all that is in it. Such a problem is at the place of the outer element, and Class is
+// the class of the inner one. An element without a side to stick to, such as top-0, is
+// reported at its own place.
+//
 // With Tailwind 4, hover: and group-hover: are only for devices with a mouse or the like. A
 // button, a link or a field that nothing else brings out is reported, as in
 // <button class="opacity-0 group-hover:opacity-100">, because nobody sees it on a phone.
@@ -265,12 +271,16 @@ func Check(o Options, co CheckOptions) (res CheckResult, err error) {
 	if err != nil {
 		return res, err
 	}
+	unstuck, err := c.sticks.problems(c)
+	if err != nil {
+		return res, err
+	}
 	unswitched, err := c.themes.problems(c)
 	if err != nil {
 		return res, err
 	}
 	more := findings{}
-	for _, of := range []findings{lost, bare, uncut, unseen, unmarked, unswitched} {
+	for _, of := range []findings{lost, bare, uncut, unseen, unmarked, unstuck, unswitched} {
 		for file, problems := range of {
 			more[file] = append(more[file], problems...)
 		}
@@ -339,6 +349,7 @@ func (c *checker) startAnew() {
 	c.cuts = cuts{names: map[string]bool{}, seen: map[placed]bool{}, inFiles: inFiles{}}
 	c.hovers = hovers{names: map[string]bool{}, seen: map[placed]bool{}, inFiles: inFiles{}}
 	c.tabs = tabs{names: map[string]bool{}, seen: map[placed]bool{}, inFiles: inFiles{}}
+	c.sticks = sticks{names: map[string]bool{}, seen: map[placed]bool{}, inFiles: inFiles{}}
 	c.themes = themes{}
 	c.sources, c.causes = map[string]string{}, nil
 }
@@ -550,6 +561,7 @@ type checker struct {
 	cuts      cuts
 	hovers    hovers
 	tabs      tabs
+	sticks    sticks
 	themes    themes
 	merger    func() *go4windmerge.Merger // for the classes of the whole project
 	boxed     struct {                    // the last file that a rule asked for
@@ -698,6 +710,7 @@ func (c *checker) look(d *doc) (all []atPlace, classes int) {
 	c.cuts.look(c, d)
 	c.hovers.look(c, d)
 	c.tabs.look(c, d)
+	c.sticks.look(c, d)
 	c.themes.look(c, d, lists)
 	exist, utilities := 0, 0
 	for _, l := range lists {
