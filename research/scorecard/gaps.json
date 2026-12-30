@@ -2417,8 +2417,9 @@
 			"need": "Skills or rules for assistants",
 			"tailwind": "Wished for",
 			"go4wind": "partly",
-			"how": "The same short text",
+			"how": "The same short text, and a skill that they load by themselves, from `go4wind docs skill`",
 			"work": "small",
+			"waiting": 285,
 			"votes": 66,
 			"sources": ["https://github.com/tailwindlabs/tailwindcss/discussions/categories/general?discussions_q=is%3Aopen+sort%3Atop", "Q35"],
 			"checked": "docs"
