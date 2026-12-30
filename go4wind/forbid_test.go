@@ -8,6 +8,7 @@ import (
 
 // TestCheckForbid has rules that a project can have for its classes.
 func TestCheckForbid(t *testing.T) {
+	t.Parallel()
 	const (
 		page  = "\n-- a.html --\n"
 		four  = "\n-- in.css --\n@import \"tailwindcss\";"

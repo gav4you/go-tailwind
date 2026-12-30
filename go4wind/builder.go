@@ -39,10 +39,11 @@ type Builder struct {
 	versionErr error
 	missing    bool // the input CSS names a stylesheet or folder that is not there
 
-	at      string           // the config that the input CSS names with @config
-	config  deps             // the files cfg comes from
-	cfg     *tailwind.Config // nil for Tailwind 4
-	cfgPath string           // the config file, or "" when there is none
+	at      string            // the config that the input CSS names with @config
+	config  deps              // the files cfg comes from
+	cfg     *tailwind.Config  // nil for Tailwind 4
+	base    *tailwind.Builder // see shared
+	cfgPath string            // the config file, or "" when there is none
 	cfgErr  error
 	input   deps   // the files css comes from, with those it imports
 	css     string // "" for Tailwind 4 in a Node build
@@ -74,6 +75,7 @@ type Builder struct {
 	engine    engine              // for cfg and css, nil when either changed
 	warnings  []string            // of the engine's last build
 	noClasses bool                // it has a place for classes and got none
+	said      []string            // what the plugins of cfg warned about while they ran
 	built     string              // what the engine built for res
 	tree      *tailwind.Node      // of built, for the pipeline next with Tailwind 3
 	leftOut   []string            // warnings about what is in built and not in res
@@ -316,27 +318,61 @@ func (b *Builder) loadConfig() (isNew bool, err error) {
 	if b.config != nil && !b.config.changed(b.note) {
 		return false, b.cfgErr
 	}
-	b.config, b.cfg, b.engine, b.find, b.found, b.all, b.stale, b.renewed = deps{}, nil, nil, nil, nil, false, true, true
+	b.config, b.cfg, b.base, b.said, b.engine, b.find, b.found, b.all, b.stale, b.renewed = deps{}, nil, nil, nil, nil, nil, nil, false, true, true
 	b.cfgErr = guard(func() error {
 		cfg, path, err := b.o.loadConfig(b.at, b.config.read)
-		if err != nil {
-			return err
+		if err == nil {
+			b.useConfig(cfg, path)
 		}
-		syn := syntax{cfg.Separator, cfg.Prefix, len(cfg.Extract)+len(cfg.Transform) > 0}
-		if b.content == nil || syn != b.syntax || syn.functions {
-			b.files, b.content, b.syntax = nil, tailwind.NewContent(cfg), syn
-		}
-		b.cfg, b.cfgPath = cfg, path
-		b.find = func() (*found, error) {
-			files, err := tailwind.GlobFiles(b.o.Dir, cfg.Content)
-			return &found{files: files}, err
-		}
-		if path == "" && b.o.Config == nil && cfg.Content == nil && !b.bundled {
-			b.all, b.find = true, b.findAll()
-		}
-		return nil
+		return err
 	})
 	return true, b.cfgErr
+}
+
+// useConfig takes a config, and the file that it comes from.
+func (b *Builder) useConfig(cfg *tailwind.Config, path string) {
+	syn := syntax{cfg.Separator, cfg.Prefix, len(cfg.Extract)+len(cfg.Transform) > 0}
+	if b.content == nil || syn != b.syntax || syn.functions {
+		b.files, b.content, b.syntax = nil, tailwind.NewContent(cfg), syn
+	}
+	b.cfg, b.cfgPath = cfg, path
+	b.find = func() (*found, error) {
+		files, err := tailwind.GlobFiles(b.o.Dir, cfg.Content)
+		return &found{files: files}, err
+	}
+	if path == "" && b.o.Config == nil && cfg.Content == nil && !b.bundled {
+		b.all, b.find = true, b.findAll()
+	}
+}
+
+// shareConfig takes the config for Tailwind 3 that another Builder with the same options has read,
+// if its files are as they were. The two can't be used at the same time then.
+func (b *Builder) shareConfig(from *Builder) {
+	if from != nil && from.cfg != nil && !from.config.isOld() {
+		b.at, b.config, b.base = from.at, from.config.clone(), from.shared()
+		b.useConfig(from.cfg, from.cfgPath)
+	}
+}
+
+// shared has what all stylesheets for the config have in common, so that its plugins run only
+// once.
+func (b *Builder) shared() *tailwind.Builder {
+	if b.base == nil {
+		b.base = tailwind.NewBuilder(b.cfg, "", tailwind.Options{Warn: func(message string) {
+			b.said = append(b.said, message)
+			b.warn(message)
+		}})
+	}
+	return b.base
+}
+
+// warn gets the warnings of the engine.
+func (b *Builder) warn(message string) {
+	if message == tailwind.NoUtilities {
+		b.noClasses = true
+	} else if !slices.Contains(b.warnings, message) { // a plugin can say it for each class
+		b.warnings = append(b.warnings, message)
+	}
 }
 
 func (b *Builder) loadContent(l *listing) (failed error) {
@@ -471,21 +507,14 @@ func (b *Builder) build(content []entry) error {
 	first := b.engine == nil
 	if first {
 		opts := b.o.engineOptions()
-		opts.ReadFile = b.input.read
-		opts.Warn = func(message string) {
-			if message == tailwind.NoUtilities {
-				b.noClasses = true
-			} else if !slices.Contains(b.warnings, message) { // a plugin can say it for each class
-				b.warnings = append(b.warnings, message)
-			}
-		}
+		opts.ReadFile, opts.Warn = b.input.read, b.warn
 		if b.o.Pipeline == Next {
 			opts.Tree = func(root *tailwind.Node) { b.tree = root }
 		}
 		if b.once {
 			b.engine = singleBuild{b.cfg, b.css, opts}
 		} else {
-			b.engine = tailwind.NewBuilder(b.cfg, b.css, opts)
+			b.engine = b.shared().Sheet(b.css, opts)
 		}
 	}
 	b.warnings, b.noClasses = nil, false
@@ -513,6 +542,11 @@ func (b *Builder) build(content []entry) error {
 			if b.files[e.path] != nil {
 				files = append(files, e.path)
 			}
+		}
+	}
+	if first {
+		for _, message := range b.said {
+			b.warn(message)
 		}
 	}
 	built, err := b.engine.Build(cands)

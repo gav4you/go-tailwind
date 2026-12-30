@@ -19,7 +19,6 @@ import (
 // of the same stylesheets, with the places that the rules come from and the files
 // to watch (reference/tailwind4/make-postcss-fixtures.mjs).
 func TestStdioTailwind4(t *testing.T) {
-	t.Parallel()
 	var recorded struct {
 		Version string
 		Cases   []struct {
@@ -40,6 +39,7 @@ func TestStdioTailwind4(t *testing.T) {
 	if recorded.Version != tailwind4.Version || len(recorded.Cases) == 0 {
 		t.Fatalf("%d cases of Tailwind %s", len(recorded.Cases), recorded.Version)
 	}
+	t.Parallel()
 
 	b := startStdio(t, Options{})
 	for _, c := range recorded.Cases {
@@ -252,7 +252,7 @@ func TestStdioOldPlugin(t *testing.T) {
 // TestStdioTailwind4Options: the options of a program that runs a Node build with
 // Stdio count for Tailwind 4 too.
 func TestStdioTailwind4Options(t *testing.T) {
-	p := newProject(t, map[string]string{"a.html": "p-[1px]", "plugin.js": "module.exports = ({ addUtilities }) => { for (;;) addUtilities({}) }"})
+	p := newProject(t, map[string]string{"a.html": "p-[1px]", "plugin.js": "module.exports = ({ addUtilities }) => addUtilities(eval('({})'))"})
 	ask := func(o Options, css string) stdioAnswer {
 		t.Helper()
 		return startStdio(t, o).ask(stdioRequest{Tree: treeOf(t, css, p.path("app.css")), From: p.path("app.css"), Dir: p.dir})

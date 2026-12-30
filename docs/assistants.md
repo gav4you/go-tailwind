@@ -44,6 +44,8 @@ From version 1.2 on, `go4wind mcp` answers the questions of an assistant about t
 
 You ask your assistant for a page, as always. It asks the server when it needs to, and corrects what `check_files` reports. The server looks at your files for each question, so it knows of a new color or class at once.
 
+**Without the server:** an assistant that can run commands gets the same answers from [`go4wind find`, `explain` and `theme`](explain.md), and from [`go4wind check`](check.md). There is nothing to set up for that, and [the skill](#a-skill) tells it about them. The server answers faster, because it reads the project only once.
+
 ### Set it up
 
 These lines are for a project that has `go4wind` from version 1.2 on [in its `go.mod`](../README.md#install). They work for everybody who works on it, so commit the file. Run `go tool go4wind -version` once before, because Go compiles the command at its first start, and some assistants don't wait that long.
@@ -138,7 +140,7 @@ If no class does it, the answer has the nearest ones.
     px-4 { padding-inline: 1rem /* 16px */; }
     px-6 { padding-inline: 1.5rem /* 24px */; }
 
-    As the classes of one element:
+    On the same element:
     - "px-4" has no effect next to "px-6", which comes later in Tailwind's CSS
 
 `show_theme` lists what is special about the project. With one of its parts, such as `colors` or `breakpoints`, it has Tailwind's own too:
@@ -204,10 +206,11 @@ The second command names classes that have no CSS, such as misspelled ones. `go4
 - Write class names in full. `"text-" + color` gives no CSS.
 - Never edit `static/app.css`, and commit it together with the pages. If it has a conflict in git, solve those in the pages, then run the first command again.
 - `go tool go4wind -i input.css -o static/app.css -optimize -diff` writes nothing, and says whether the file is out of date.
+- `go tool go4wind theme` lists the colors, sizes and classes that only this project has. `go tool go4wind find "padding: 18px"` names the class for some CSS.
 - `go tool go4wind docs` lists the pages of its documentation, such as `config`. `go tool go4wind docs config` prints that one.
 ```
 
-It is for a project that has `go4wind` [in `go.mod`](../README.md#install). The names of the files are those that [`go4wind init`](../README.md#start-a-project) uses, so change them if yours are others. With Tailwind 3, leave out `-optimize`. If the stylesheet is [not in git](go.md#publish-the-stylesheet-or-not), leave out the lines about conflicts and about `-diff`. The last line is for version 1.2 or later.
+It is for a project that has `go4wind` [in `go.mod`](../README.md#install). The names of the files are those that [`go4wind init`](../README.md#start-a-project) uses, so change them if yours are others. With Tailwind 3, leave out `-optimize`. If the stylesheet is [not in git](go.md#publish-the-stylesheet-or-not), leave out the lines about conflicts and about `-diff`. The last two lines are for version 1.2 or later.
 
 Tailwind 4 looks for class names in these files too. This text adds nothing to your stylesheet, but others can, such as the one that daisyUI has for assistants. `go4wind check` [says so](check.md).
 

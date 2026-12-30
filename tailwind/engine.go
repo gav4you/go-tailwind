@@ -107,6 +107,8 @@ type Context struct {
 	builder            *Builder        // what the Context builds for, if it is one
 	changed            *ownTheme       // if a plugin changed the theme: cfg is a copy of changed.cfg then
 	isShared           bool            // it has maps of another Context, see ownVariants
+	asking             **Context       // which one asks the plugins, among this one and its forks
+	asksCommand        bool            // a plugin of the config wants to know command
 }
 
 // PluginAPI is what plugins receive.
@@ -123,7 +125,7 @@ type PluginAPI struct {
 }
 
 // NewContext registers core plugins, variants and the config's plugins.
-func NewContext(cfg *Config) *Context { return newContext(cfg, Options{}, false, nil) }
+func NewContext(cfg *Config) *Context { return newContext(cfg, Options{}, false) }
 
 // emptyContext is a Context without any plugins. command is for a build like that of the
 // command tailwindcss.
@@ -142,6 +144,7 @@ func emptyContext(cfg *Config, command bool) *Context {
 		classMatches:       map[string][]*match{},
 		candidateRuleCache: map[string][]*sortedRule{},
 		notValues:          map[*Obj]string{},
+		asking:             new(*Context),
 	}
 	for _, b := range cfg.Blocklist {
 		ctx.notClassCache[b] = true
@@ -149,12 +152,11 @@ func emptyContext(cfg *Config, command bool) *Context {
 	return ctx
 }
 
-// newContext is NewContext with the options of a build, and with the input sheet's
-// @layer rules as the last plugins (createContext with a root).
-func newContext(cfg *Config, opts Options, command bool, layerPlugins []Plugin) *Context {
+// newContext is NewContext with the options of a build.
+func newContext(cfg *Config, opts Options, command bool) *Context {
 	ctx := emptyContext(cfg, command)
 	ctx.opts = opts
-	api := &PluginAPI{ctx: ctx, warn: func(message string) { ctx.warn(message) }}
+	api := ctx.api()
 
 	enabled := map[string]bool{}
 	if cfg.CorePlugins == nil {
@@ -186,9 +188,6 @@ func newContext(cfg *Config, opts Options, command bool, layerPlugins []Plugin) 
 	for _, name := range after {
 		variantPlugins[name](api)
 	}
-	for _, p := range layerPlugins {
-		p(api)
-	}
 
 	ctx.offs.recordVariants(ctx.variantList, func(v string) int { return len(ctx.variantFns[v]) })
 	for _, name := range ctx.variantFnOrder {
@@ -200,6 +199,19 @@ func newContext(cfg *Config, opts Options, command bool, layerPlugins []Plugin) 
 		ctx.variantMap[name] = tuples
 	}
 	return ctx
+}
+
+// api is what plugins get that add something to the Context. What they warn about later is for
+// the fork that needs a rule of them.
+func (c *Context) api() *PluginAPI {
+	*c.asking = c
+	return &PluginAPI{ctx: c, warn: func(message string) { (*c.asking).warn(message) }}
+}
+
+// isCommand reports whether the build is like that of the command tailwindcss.
+func (a *PluginAPI) isCommand() bool {
+	a.ctx.asksCommand = true
+	return a.ctx.command
 }
 
 func isLegacyDarkMode(d any) bool {

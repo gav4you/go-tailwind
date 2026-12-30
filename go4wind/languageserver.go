@@ -37,18 +37,34 @@ import (
 // The projects are found in the folders that the editor names: one for each stylesheet that
 // loads Tailwind 4, and one for each config for Tailwind 3. With an Input, a ConfigPath or a
 // Version in o there is only that one. The other options of o are for all projects, and so
-// are those of co for the problems and those of so for sorting class names. Both have no Files
-// here.
-func LanguageServer(o Options, co CheckOptions, so SortOptions, in io.Reader, out io.Writer) error {
-	return newEditorServer(o, co, so, in, out).run()
+// are those of eo.
+func LanguageServer(o Options, eo EditorOptions, in io.Reader, out io.Writer) error {
+	return newEditorServer(o, eo, in, out).run()
+}
+
+// EditorOptions are those of [LanguageServer].
+type EditorOptions struct {
+	Check CheckOptions // for the problems, without Files
+	Sort  SortOptions  // for sorting class names, without Files
+
+	// Fold is how many characters a list of class names has at least so that the editor can hide
+	// it. With 0 it can hide none.
+	//
+	// Some editors only hide whole lines, so they need lists on several lines. And some then have
+	// no other folds in a file, if no other server says what they are.
+	Fold int
+
+	// Colors gives the parts of class names colors of their own, as the theme of the editor has
+	// them for other code: the variants, the names, the values in brackets, and the classes that
+	// the project has without Tailwind. A name that doesn't exist keeps the color of the text.
+	Colors bool
 }
 
 // editorServer is a language server. One goroutine does all the work, in the order in which
 // the messages come. Others only read them, wait, or check a project.
 type editorServer struct {
 	projectSearch
-	co   CheckOptions
-	so   SortOptions
+	eo   EditorOptions
 	conn *lsp.Conn
 	work chan func() // for the goroutine that does it
 
@@ -65,9 +81,9 @@ type editorServer struct {
 
 	asked    int // our own requests
 	answers  map[string]func(json.RawMessage)
-	isReady  bool // after initialize
-	isEnding bool // after shutdown
-	waits    bool // for the settings
+	isReady  bool        // after initialize
+	isEnding bool        // after shutdown
+	waits    *time.Timer // while there are no settings yet
 	early    []*lsp.Message
 	ended    error
 	hasEnded bool
@@ -76,9 +92,9 @@ type editorServer struct {
 	stop       chan struct{} // closed at the end
 }
 
-func newEditorServer(o Options, co CheckOptions, so SortOptions, in io.Reader, out io.Writer) *editorServer {
+func newEditorServer(o Options, eo EditorOptions, in io.Reader, out io.Writer) *editorServer {
 	s := &editorServer{
-		projectSearch: newProjectSearch(o), co: co, so: so, conn: lsp.NewConn(in, out), work: make(chan func(), 64), pending: map[string]bool{},
+		projectSearch: newProjectSearch(o), eo: eo, conn: lsp.NewConn(in, out), work: make(chan func(), 64), pending: map[string]bool{},
 		docs: map[string]*editorDoc{}, answers: map[string]func(json.RawMessage){}, stop: make(chan struct{}),
 	}
 	s.finder = newProblemFinder(s)
@@ -152,7 +168,7 @@ func (s *editorServer) handle(m *lsp.Message) {
 			}
 		}
 		return
-	case s.waits && m.Method != "shutdown" && m.Method != "exit":
+	case s.waits != nil && m.Method != "shutdown" && m.Method != "exit":
 		s.early = append(s.early, m) // without the settings the answer can be a wrong one
 		return
 	case m.ID == nil:
@@ -246,16 +262,18 @@ var (
 
 func init() {
 	requests = map[string]request{
-		"initialize":                     withParams((*editorServer).initialize),
-		"shutdown":                       func(s *editorServer, _ json.RawMessage) (any, error) { s.isEnding = true; return nil, nil },
-		"textDocument/hover":             withParams((*editorServer).hover),
-		"textDocument/completion":        withParams((*editorServer).complete),
-		"completionItem/resolve":         withParams((*editorServer).resolve),
-		"textDocument/documentColor":     withParams((*editorServer).colors),
-		"textDocument/colorPresentation": func(*editorServer, json.RawMessage) (any, error) { return []lsp.ColorPresentation{}, nil },
-		"textDocument/documentLink":      withParams((*editorServer).links),
-		"textDocument/codeLens":          withParams((*editorServer).lenses),
-		"textDocument/codeAction":        withParams((*editorServer).actions),
+		"initialize":                       withParams((*editorServer).initialize),
+		"shutdown":                         func(s *editorServer, _ json.RawMessage) (any, error) { s.isEnding = true; return nil, nil },
+		"textDocument/hover":               withParams((*editorServer).hover),
+		"textDocument/completion":          withParams((*editorServer).complete),
+		"completionItem/resolve":           withParams((*editorServer).resolve),
+		"textDocument/documentColor":       withParams((*editorServer).colors),
+		"textDocument/colorPresentation":   func(*editorServer, json.RawMessage) (any, error) { return []lsp.ColorPresentation{}, nil },
+		"textDocument/documentLink":        withParams((*editorServer).links),
+		"textDocument/codeLens":            withParams((*editorServer).lenses),
+		"textDocument/codeAction":          withParams((*editorServer).actions),
+		"textDocument/foldingRange":        withParams((*editorServer).folds),
+		"textDocument/semanticTokens/full": withParams((*editorServer).pieces),
 		// Those of Tailwind's own server
 		"@/tailwindCSS/getProject":    withParams((*editorServer).getProject),
 		"@/tailwindCSS/sortSelection": withParams((*editorServer).sortSelection),
@@ -322,6 +340,11 @@ func (s *editorServer) initialize(p lsp.InitializeParams) (any, error) {
 	c.CompletionProvider.ResolveProvider = true
 	c.CompletionProvider.TriggerCharacters = strings.Split("\"'` .[(])!/:-@_", "")
 	c.CodeActionProvider.CodeActionKinds = actionKinds
+	c.FoldingRangeProvider = s.eo.Fold > 0
+	if s.eo.Colors {
+		c.SemanticTokensProvider = &lsp.SemanticTokensOptions{Full: true}
+		c.SemanticTokensProvider.Legend.TokenTypes, c.SemanticTokensProvider.Legend.TokenModifiers = pieceTypes, []string{}
+	}
 	c.Workspace.WorkspaceFolders.Supported, c.Workspace.WorkspaceFolders.ChangeNotifications = true, true
 	return res, nil
 }
@@ -346,15 +369,17 @@ func (s *editorServer) initialized() {
 	if len(registrations) > 0 {
 		s.ask("client/registerCapability", map[string]any{"registrations": registrations}, func(json.RawMessage) {})
 	}
-	s.waits = true
+	s.waits = time.AfterFunc(longestWait, func() { s.do(s.goOn) })
 	s.askSettings()
-	time.AfterFunc(longestWait, func() { s.do(s.goOn) })
 }
 
 // goOn does what came in while the server waited for the settings.
 func (s *editorServer) goOn() {
+	if s.waits != nil {
+		s.waits.Stop()
+	}
 	early := s.early
-	s.waits, s.early = false, nil
+	s.waits, s.early = nil, nil
 	for _, m := range early {
 		s.handle(m)
 	}

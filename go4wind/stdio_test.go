@@ -28,6 +28,8 @@ type nodeBuild struct {
 	out *bufio.Reader
 }
 
+// startStdio starts a Stdio. It changes the folder of the whole program while it builds. So a test
+// that runs next to others reads what is in ../testdata before its t.Parallel().
 func startStdio(t *testing.T, o Options) *nodeBuild {
 	t.Helper()
 	in, requests, err := os.Pipe()
@@ -140,7 +142,6 @@ func (b *nodeBuild) read() []byte {
 // stylesheets, with the same places and files to watch
 // (reference/make-postcss-plugin-fixtures.cjs).
 func TestStdio(t *testing.T) {
-	t.Parallel()
 	read := func(name string, v any) {
 		b, err := os.ReadFile("../testdata/postcss-plugin/" + name)
 		if err != nil {
@@ -171,6 +172,7 @@ func TestStdio(t *testing.T) {
 	read("expected.json", &expected)
 	var nodes map[string]any
 	read("nodes.json", &nodes)
+	t.Parallel()
 
 	p := newProject(t, in.Files)
 	b := startStdio(t, Options{})
@@ -383,6 +385,11 @@ func TestStdioWarnings(t *testing.T) {
 	ask("@tailwind utilities;", tailwind.NoUtilities)
 	ask("@tailwind utilities;")
 	p.write("a.html", "p-1")
+	ask("@tailwind utilities;")
+	p.write("tailwind.config.js", "module.exports = { content: ['./*.html'], plugins: [() => console.warn('An old plugin')] }")
+	ask("@tailwind utilities;", "An old plugin")
+	ask("@tailwind utilities; @layer utilities { .own { top: 0 } }")
+	p.write("tailwind.config.js", "module.exports = { content: ['./*.html'] }")
 	ask("@tailwind utilities;")
 }
 

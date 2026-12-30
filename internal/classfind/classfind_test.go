@@ -271,6 +271,38 @@ func TestBuilt(t *testing.T) {
 	}
 }
 
+func TestAreTogether(t *testing.T) {
+	for _, c := range []struct {
+		between string
+		want    bool
+	}{
+		{" ", true},
+		{"\n\t\t", true},
+		{`\n\t`, true},
+		{` {{ if eq .Size "lg" }}`, true},
+		{` {% if size == 'lg' %}`, true},
+		{` <%= open ? "block" : "hidden" %> `, true},
+		{` ${open ? "block" : "hidden"} `, true},
+		{` {open ? 'block' : 'hidden'} `, true},
+		{` bg-{{ .Color }} `, true},
+		{` content-['{{ .Text }}'] `, false}, // it could be
+		{`", "`, false},
+		{`' : '`, false},
+		{"`, `", false},
+		{`\", \"`, false},
+		{` ", isOpen && "`, false},
+		{` " + "`, false},
+		{` \" + \"`, false},
+		{` " + color + " `, false},
+		{` m-2"+color `, false},
+	} {
+		src := "flex" + c.between + "p-4"
+		if got := AreTogether(src, len("flex"), len(src)-len("p-4")); got != c.want {
+			t.Errorf("%s: %t", src, got)
+		}
+	}
+}
+
 // TestFindAlso has a project with names of its own for what takes classes.
 func TestFindAlso(t *testing.T) {
 	also := Also{

@@ -20,6 +20,9 @@ type Flags struct {
 	// ReadsOn has Parse go on after two dashes that stand alone, as if they weren't there. Without it,
 	// all that comes after them are words, also with a dash in front.
 	ReadsOn bool
+	// IsWord says of a word with a dash at its start that is no option, nor like one, whether it
+	// is one of the words. It can be nil.
+	IsWord func(word string) bool
 
 	set   *flag.FlagSet
 	names [][]string // of the options in the help, in order
@@ -127,6 +130,10 @@ func (f *Flags) Parse(args []string) (words []string, err error) {
 			if like := f.like(name); like != "" {
 				return nil, fmt.Errorf("there is no option %s; did you mean -%s?", arg, like)
 			}
+			if f.IsWord != nil && f.IsWord(arg) {
+				words = append(words, arg)
+				continue
+			}
 			if letter, file := arg[1:2], arg[2:]; f.takesValue(letter) && strings.ContainsAny(file, "./") {
 				return nil, fmt.Errorf("there is no option %s; did you mean -%s %s?", arg, letter, file)
 			}
@@ -189,6 +196,13 @@ func splitDash(arg string) (options []string) {
 		options[len(options)-1] += "=" + value
 	}
 	return options
+}
+
+// isName is for IsWord. It reports whether a word can be the name of a class or of a variable, such
+// as -mt-4 and --color-brand, because it has more dashes than those at its start.
+func isName(word string) bool {
+	name, _, _ := strings.Cut(strings.TrimLeft(word, "-"), "=")
+	return strings.Contains(name, "-")
 }
 
 // like returns the option that somebody who wrote name probably meant, or "".

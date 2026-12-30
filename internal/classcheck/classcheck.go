@@ -48,10 +48,9 @@ type value struct {
 	n    float64
 }
 
-// Tailwind3 returns a Checker for a config of Tailwind 3. known reports whether
-// a class is one of the project's own.
-func Tailwind3(cfg *tailwind.Config, known func(class string) bool) *Checker {
-	ctx := tailwind.NewContext(cfg)
+// Tailwind3 returns a Checker for a config of Tailwind 3 and its Context, which nobody else can
+// use then. known reports whether a class is one of the project's own.
+func Tailwind3(cfg *tailwind.Config, ctx *tailwind.Context, known func(class string) bool) *Checker {
 	c := &Checker{version: 3, prefix: cfg.Prefix, separator: cfg.Separator, made: map[string]bool{},
 		hasClass: ctx.HasClass, classValue: ctx.ClassValue, ambiguous: ctx.Ambiguous, known: known, list: ctx.ClassList}
 	for _, v := range ctx.Variants() {

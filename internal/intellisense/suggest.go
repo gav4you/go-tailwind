@@ -392,7 +392,6 @@ func (s *System) isClass(name string) bool {
 	return s.listed[name]
 }
 
-// isExcluded reports whether the project excludes a class.
 // IsExcluded reports whether the project excludes a class of Tailwind's.
 func (s *System) IsExcluded(class string) bool { return s.isExcluded(class) }
 

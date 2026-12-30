@@ -65,6 +65,7 @@ The code:
     (cd research && go vet ./... && go test ./...)    # needs Go 1.26 too, if you changed something there
 
 - The change has a test that fails without it.
+- A test in the package `go4wind` that takes more than half a second has `t.Parallel()`. [Why, and what to look out for](NOTES.md#how-long-the-tests-take).
 - `docs/`, `CHANGELOG.md` and `NOTES.md` say what is new, for whom, and how it was checked.
 - The [scorecard](research/scorecard/README.md#how-to-go-on) and [STATUS.md](STATUS.md) are up to date.
 - One thing in each pull request, with a title that says what it does in plain words.

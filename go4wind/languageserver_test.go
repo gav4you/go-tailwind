@@ -37,20 +37,21 @@ type editorClient struct {
 	versions map[string]int               // of the documents, by name
 	last     lsp.PublishDiagnosticsParams // that shows waited for
 
-	shown    map[string]lsp.PublishDiagnosticsParams // that lastProblems has seen, by name
-	close    func()                                  // ends the connection
-	isClosed bool
+	shown     map[string]lsp.PublishDiagnosticsParams // that lastProblems has seen, by name
+	close     func()                                  // ends the connection
+	isClosed  bool
+	recolored chan struct{} // gets one each time the server wants to be asked for the colors again
 }
 
-func init() { longestWait = time.Minute } // for slow computers
+func init() {
+	longestWait = time.Minute // for slow computers
+	freeMemory = func() {}    // it takes a quarter of a second next to other tests
+}
 
 // connectEditor starts a language server without saying anything to it.
-func connectEditor(t testing.TB, o Options, dir string, settings map[string]json.RawMessage, wrap ...int) *editorClient {
-	var so SortOptions
-	if len(wrap) > 0 {
-		so.Wrap = wrap[0]
-	}
-	return connectEditorTo(t, dir, settings, func(in io.Reader, out io.Writer) error { return LanguageServer(o, CheckOptions{}, so, in, out) })
+func connectEditor(t testing.TB, o Options, dir string, settings map[string]json.RawMessage, eo ...EditorOptions) *editorClient {
+	eo = append(eo, EditorOptions{})
+	return connectEditorTo(t, dir, settings, func(in io.Reader, out io.Writer) error { return LanguageServer(o, eo[0], in, out) })
 }
 
 func connectEditorTo(t testing.TB, dir string, settings map[string]json.RawMessage, serve func(in io.Reader, out io.Writer) error) *editorClient {
@@ -59,7 +60,7 @@ func connectEditorTo(t testing.TB, dir string, settings map[string]json.RawMessa
 	c := &editorClient{
 		t: t, conn: lsp.NewConn(toClient, fromClient), dir: dir, settings: settings, waiting: map[string]chan *lsp.Message{},
 		problems: map[string]chan lsp.PublishDiagnosticsParams{}, ended: make(chan error, 1), versions: map[string]int{},
-		shown: map[string]lsp.PublishDiagnosticsParams{}, close: func() { fromClient.Close(); toClient.Close() },
+		shown: map[string]lsp.PublishDiagnosticsParams{}, recolored: make(chan struct{}, 100), close: func() { fromClient.Close(); toClient.Close() },
 	}
 	go func() {
 		c.ended <- serve(toServer, fromServer)
@@ -70,8 +71,8 @@ func connectEditorTo(t testing.TB, dir string, settings map[string]json.RawMessa
 }
 
 // startEditor starts a language server for a folder. It ends with the test.
-func startEditor(t testing.TB, o Options, dir string, capabilities string, settings map[string]json.RawMessage, wrap ...int) *editorClient {
-	c := connectEditor(t, o, dir, settings, wrap...)
+func startEditor(t testing.TB, o Options, dir string, capabilities string, settings map[string]json.RawMessage, eo ...EditorOptions) *editorClient {
+	c := connectEditor(t, o, dir, settings, eo...)
 	uri := lsp.URIOf(dir)
 	c.request("initialize", fmt.Sprintf(`{"rootUri": %q, "workspaceFolders": [{"uri": %q, "name": "project"}], "capabilities": %s}`, uri, uri, capabilities))
 	c.tell("initialized", `{}`)
@@ -146,6 +147,9 @@ func (c *editorClient) read() {
 				result, _ = json.Marshal(sections)
 			}
 			c.conn.Write(&lsp.Message{ID: m.ID, Result: result})
+			if m.Method == "workspace/semanticTokens/refresh" {
+				c.recolored <- struct{}{}
+			}
 		}
 	}
 }
@@ -198,7 +202,7 @@ func (c *editorClient) nextProblems(name string) lsp.PublishDiagnosticsParams {
 	select {
 	case p := <-problems:
 		return p
-	case <-time.After(30 * time.Second):
+	case <-time.After(2 * time.Minute):
 		c.t.Fatalf("no problems of %s", name)
 		panic("not reached")
 	}
@@ -326,9 +330,17 @@ func ranged(r lsp.Range) [4]int {
 // is another one. Those are on purpose.
 func TestLanguageServerAsTailwinds(t *testing.T) {
 	const file = "../testdata/editors.txt"
+	want, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	projects := readEditors(t).Projects
+	if !*updateEditors {
+		t.Parallel()
+	}
 	var all strings.Builder
 	all.WriteString(aboutEditors)
-	for _, project := range readEditors(t).Projects {
+	for _, project := range projects {
 		c := startEditor(t, Options{}, project.write(t), allCapabilities, map[string]json.RawMessage{"tailwindCSS": project.Settings, "editor": json.RawMessage(`{"tabSize": 2}`)})
 		// A stylesheet with @reference is a project of its own, but only for itself
 		names := slices.SortedFunc(maps.Keys(project.Answers), func(a, b string) int {
@@ -347,10 +359,6 @@ func TestLanguageServerAsTailwinds(t *testing.T) {
 			t.Fatal(err)
 		}
 		return
-	}
-	want, err := os.ReadFile(file)
-	if err != nil {
-		t.Fatal(err)
 	}
 	if got := all.String(); got != string(want) {
 		t.Errorf("the answers are not as in %s:\n%s", file, changedLines(string(want), got))
