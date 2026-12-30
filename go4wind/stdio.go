@@ -102,7 +102,7 @@ func newStdio(o Options, out io.Writer) *stdio {
 	s := &stdio{
 		o: o, out: out, turns: make(chan bool, maxBuilds),
 		questions: map[int]chan stdioRequest{}, said: map[string]bool{},
-		modules: sharedModules{loaded: map[moduleFile]*loadedModule{}}, last: make(chan bool), projects: map[projectKey]*stdioProject{},
+		modules: sharedModules{loaded: loadedModules{}}, last: make(chan bool), projects: map[projectKey]*stdioProject{},
 	}
 	close(s.last)
 	s.folder.left.L = &s.folder.mu

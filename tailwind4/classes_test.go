@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"math/rand/v2"
 	"regexp"
 	"slices"
 	"strings"
@@ -185,6 +186,27 @@ func TestIsWord(t *testing.T) {
 		classes := slices.DeleteFunc(slices.Clone(names), c.IsWord)
 		if css, err := c.Build(classes); err != nil || css != all {
 			t.Errorf("%s: error %v, %s", tt.css, err, difference(css, all))
+		}
+
+		// It doesn't parse a name that no utility can have
+		parts := strings.Fields("- - - - / ! [ ] ( ) @ _ . % 1 a bar bg flex text mt w inset red 500 -- 1/2 [&] [1px] [a:b] (--x) @container @md container é")
+		random, parsed := rand.New(rand.NewPCG(1, 2)), 0
+		for range 50_000 {
+			name := ""
+			for range 1 + random.IntN(7) {
+				name += parts[random.IntN(len(parts))]
+			}
+			if strings.HasPrefix(name, "--") || strings.Contains(name, ":") {
+				continue
+			}
+			if c.ds.utilities.mayHave(name) {
+				parsed++
+			} else if len(c.ds.parse(name)) > 0 {
+				t.Errorf("%s: %q can be a class", tt.css, name)
+			}
+		}
+		if parsed < 1000 || parsed > 45_000 {
+			t.Errorf("%d names can be classes", parsed)
 		}
 	}
 }

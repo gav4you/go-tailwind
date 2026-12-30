@@ -66,6 +66,24 @@ func (u *utilities) has(name string, kind utilityKind) bool {
 	return len(u.byName[kind][name]) > 0
 }
 
+// mayHave reports whether one of the utilities can be the one of a class name without
+// variants. If not, parseCandidate finds none either, but that takes ten times as long.
+func (u *utilities) mayHave(name string) bool {
+	if name == "" || strings.ContainsAny(name, "![]()@") || u.has(name, staticUtility) {
+		return true
+	}
+	name, _, _ = strings.Cut(name, "/")
+	if u.has(name, functionalUtility) {
+		return true
+	}
+	for i := strings.LastIndexByte(slice(name, 0, u.longest+1), '-'); i > 0; i = strings.LastIndexByte(name[:i], '-') {
+		if u.has(name[:i], functionalUtility) {
+			return true
+		}
+	}
+	return false
+}
+
 // functionalNames lists the utilities with a value in the order in which Tailwind defines
 // its own, and then those of plugins and stylesheets.
 func (u *utilities) functionalNames() []string {

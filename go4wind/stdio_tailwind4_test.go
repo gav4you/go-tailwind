@@ -288,49 +288,55 @@ func TestStdioTailwind4Options(t *testing.T) {
 	}
 }
 
-// TestStdioTailwind4Modules: the stylesheets of a Node build share a plugin, which
-// is loaded again when one of its files has changed, or a stylesheet has it for the
-// second time.
+// TestStdioTailwind4Modules: the stylesheets of a Node build share a plugin, because loading
+// it can take seconds. It is loaded again when one of its files has changed, and unless it
+// says that this is all it depends on, also when a stylesheet has.
 func TestStdioTailwind4Modules(t *testing.T) {
-	p := newProject(t, map[string]string{"plugin.js": "1", "late.txt": "a", "sub/x.css": ""})
-	loaded := 0
-	b := startStdio(t, Options{LoadModule: func(r tailwind4.ModuleRequest) (tailwind4.Module, error) {
-		loaded++
-		_, err := r.ReadFile(p.path("plugin.js"))
-		return tailwind4.Module{Plugin: &tailwind.PluginDef{Handler: func(api *tailwind.PluginAPI) {
-			text, _ := r.ReadFile(p.path("late.txt")) // when a stylesheet runs it
-			api.AddUtilities(tailwind.NewObj(".late", tailwind.NewObj("content", string(text))), nil)
-		}}}, err
-	}})
-	ask := func(file, css string) {
-		t.Helper()
-		text, _ := os.ReadFile(p.path("late.txt"))
-		got := b.ask(stdioRequest{Tree: treeOf(t, css, p.path(file)), From: p.path(file), Dir: p.dir})
-		if got.Error != nil || !strings.Contains(asJSON(got.Tree), `"value":"`+string(text)+`"`) || !slices.Equal(got.Files, []string{p.path("late.txt"), p.path("plugin.js")}) {
-			t.Errorf("%s: answered %s", file, asJSON(got))
+	for _, repeatable := range []func() bool{nil, func() bool { return false }, func() bool { return true }} {
+		p := newProject(t, map[string]string{"plugin.js": "1", "late.txt": "a", "sub/x.css": ""})
+		loaded := 0
+		b := startStdio(t, Options{LoadModule: func(r tailwind4.ModuleRequest) (tailwind4.Module, error) {
+			loaded++
+			_, err := r.ReadFile(p.path("plugin.js"))
+			return tailwind4.Module{Repeatable: repeatable, Plugin: &tailwind.PluginDef{Handler: func(api *tailwind.PluginAPI) {
+				text, _ := r.ReadFile(p.path("late.txt")) // when a stylesheet runs it
+				api.AddUtilities(tailwind.NewObj(".late", tailwind.NewObj("content", string(text))), nil)
+			}}}, err
+		}})
+		ask := func(file, css string) {
+			t.Helper()
+			text, _ := os.ReadFile(p.path("late.txt"))
+			got := b.ask(stdioRequest{Tree: treeOf(t, css, p.path(file)), From: p.path(file), Dir: p.dir})
+			if got.Error != nil || !strings.Contains(asJSON(got.Tree), `"value":"`+string(text)+`"`) || !slices.Equal(got.Files, []string{p.path("late.txt"), p.path("plugin.js")}) {
+				t.Errorf("%s: answered %s", file, asJSON(got))
+			}
 		}
-	}
-	for i, c := range []struct {
-		edit func()
-		want int
-	}{
-		{func() {}, 1},
-		{func() {}, 1},
-		{func() { p.write("plugin.js", "2") }, 2},
-		{func() { p.write("late.txt", "b") }, 3},
-	} {
-		c.edit()
-		ask("a.css", "@plugin './plugin.js'; .a { @apply late }")
-		ask("sub/b.css", "@plugin '../plugin.js'; .b { @apply late }")
-		ask("sub/c.css", "@plugin '../plugin.js'; .c { @apply late }")
-		if loaded != c.want {
-			t.Errorf("after step %d it was loaded %d times, want %d", i, loaded, c.want)
+		for i, c := range []struct {
+			edit func()
+			want int
+		}{
+			{func() {}, 1},
+			{func() {}, 1},
+			{func() { p.write("plugin.js", "2") }, 2},
+			{func() { p.write("late.txt", "b") }, 3},
+		} {
+			c.edit()
+			ask("a.css", "@plugin './plugin.js'; .a { @apply late }")
+			ask("sub/b.css", "@plugin '../plugin.js'; .b { @apply late }")
+			ask("sub/c.css", "@plugin '../plugin.js'; .c { @apply late }")
+			if loaded != c.want {
+				t.Errorf("after step %d it was loaded %d times, want %d", i, loaded, c.want)
+			}
 		}
-	}
-	ask("a.css", "@plugin './plugin.js'; .new { @apply late }")
-	ask("sub/b.css", "@plugin '../plugin.js'; .new { @apply late }")
-	if loaded != 4 {
-		t.Errorf("after an edit of two stylesheets it was loaded %d times, want 4", loaded)
+		ask("a.css", "@plugin './plugin.js'; .new { @apply late }")
+		ask("sub/b.css", "@plugin '../plugin.js'; .new { @apply late }")
+		want := 4
+		if repeatable != nil && repeatable() {
+			want = 3
+		}
+		if loaded != want {
+			t.Errorf("after an edit of two stylesheets it was loaded %d times, want %d", loaded, want)
+		}
 	}
 }
 

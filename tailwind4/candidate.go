@@ -78,32 +78,9 @@ func isNamedValue(value string) bool {
 // parseCandidate lists the ways a class name can be read. There are none when
 // it is not a class name Tailwind can know.
 func (ds *designSystem) parseCandidate(input string) []*candidate {
-	// hover:focus:underline
-	// ^^^^^ ^^^^^^           -> Variants
-	//             ^^^^^^^^^  -> Base
-	rawVariants := segment(input, ':')
-
-	// With a prefix every class name starts with it, written as a variant
-	if prefix := ds.theme.prefix; prefix != "" {
-		if len(rawVariants) == 1 || rawVariants[0] != prefix {
-			return nil
-		}
-		rawVariants = rawVariants[1:]
-	}
-
-	base := rawVariants[len(rawVariants)-1]
-	rawVariants = rawVariants[:len(rawVariants)-1]
-	if len(rawVariants) > maxStackedVariants {
+	variants, base, ok := ds.readVariants(input)
+	if !ok {
 		return nil
-	}
-
-	var variants []*variant
-	for _, raw := range slices.Backward(rawVariants) {
-		v := ds.parseVariant(raw)
-		if v == nil {
-			return nil
-		}
-		variants = append(variants, v)
 	}
 
 	// `mx-4!`, or `!mx-4` as it was written before Tailwind 4
@@ -293,22 +270,63 @@ func parseModifier(value string) *modifier {
 	return &modifier{value: value}
 }
 
+// readVariants reads the variants of a class name, and returns what comes after them. ok
+// is false when it is not a class name because of them.
+func (ds *designSystem) readVariants(class string) (variants []*variant, base string, ok bool) {
+	// hover:focus:underline
+	// ^^^^^ ^^^^^^           -> Variants
+	//             ^^^^^^^^^  -> Base
+	rawVariants := segment(class, ':')
+
+	// With a prefix every class name starts with it, written as a variant
+	if prefix := ds.theme.prefix; prefix != "" {
+		if len(rawVariants) == 1 || rawVariants[0] != prefix {
+			return nil, "", false
+		}
+		rawVariants = rawVariants[1:]
+	}
+
+	base = rawVariants[len(rawVariants)-1]
+	rawVariants = rawVariants[:len(rawVariants)-1]
+	if len(rawVariants) > maxStackedVariants {
+		return nil, "", false
+	}
+
+	for _, raw := range slices.Backward(rawVariants) {
+		v := ds.parseVariant(raw)
+		if v == nil {
+			return nil, "", false
+		}
+		variants = append(variants, v)
+	}
+	return variants, base, true
+}
+
 // parseVariant reads one variant. It returns nil when Tailwind does not know
 // it. The same text always gives the same variant.
 func (ds *designSystem) parseVariant(raw string) *variant {
 	v, ok := ds.parsedVariants.get(raw)
-	if !ok {
-		v = ds.readVariant(raw)
+	if ok {
+		return v.variant
+	}
+	if v, ok = ds.oldVariants[raw]; !ok {
+		ds.inner = ""
+		v.variant = ds.readVariant(raw)
 		if ds.tooDeep && ds.compounds > 0 {
 			return nil // it can still be valid outside the one that is read
 		}
-		ds.tooDeep = false
-		ds.parsedVariants.set(raw, v)
-		if v != nil {
-			ds.order = nil
+		if v.inner = ds.inner; ds.tooDeep {
+			v.inner = "" // that one was not remembered
 		}
+		ds.tooDeep = false
+	} else if v.inner != "" {
+		ds.parseVariant(v.inner)
 	}
-	return v
+	ds.parsedVariants.set(raw, v)
+	if v.variant != nil {
+		ds.order = nil
+	}
+	return v.variant
 }
 
 func (ds *designSystem) readVariant(raw string) *variant {
@@ -403,6 +421,7 @@ func (ds *designSystem) readVariant(raw string) *variant {
 			ds.compounds++
 			inner := ds.parseVariant(value)
 			ds.compounds--
+			ds.inner = value
 			if inner == nil || inner.depth() == maxCompoundDepth || !ds.variants.compoundsWith(root.name, inner) {
 				return nil
 			}

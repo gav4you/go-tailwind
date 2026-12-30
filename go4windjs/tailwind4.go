@@ -23,7 +23,9 @@ import (
 func LoadModule(r tailwind4.ModuleRequest) (tailwind4.Module, error) {
 	path, err := tailwind4.FindModule(r.ID, r.Base)
 	if err != nil || strings.EqualFold(filepath.Ext(path), ".json") {
-		return tailwind4.LoadModule(r)
+		module, err := tailwind4.LoadModule(r)
+		module.Repeatable = func() bool { return !tailwind4.HasRegistered() } // a program's own plugins can do anything
+		return module, err
 	}
 	readFile := r.ReadFile
 	if readFile == nil {
@@ -52,7 +54,7 @@ func newEngine4(readFile func(string) ([]byte, error)) *engine {
 
 func (e *engine) module(path string, src []byte, kind tailwind4.ModuleKind) (module tailwind4.Module, err error) {
 	defer inFile(path, &err)
-	module.Base = filepath.Dir(path)
+	module.Base, module.Repeatable = filepath.Dir(path), func() bool { return !e.isUnsteady }
 	e.run(func() {
 		v := e.main(path, src)
 		if kind == tailwind4.ConfigModule {
