@@ -20,7 +20,7 @@ import (
 // These tests run the configs and plugins of all recorded builds in Node, also those that
 // go4wind reads without it. They need the packages for npm, installed:
 //
-//	node reference/npm/link.mjs PACKAGES
+//	node reference/npm/link.mjs PACKAGES FOLDER
 //
 // The variables name folders with a node_modules that has go4wind's own tailwindcss.
 const (
