@@ -97,7 +97,7 @@ func runInit(o go4wind.Options, args []string, stdout, stderr io.Writer) int {
 	}
 
 	if r.Node == nil && isFromNPM() {
-		if s := setup.FindStandIns(r.Dir, r.Version); len(s.Changes) > 0 || len(s.Kept) > 0 {
+		if s := setup.FindStandIns(r.Dir, r.Version); len(s.Files[0].Changes) > 0 || len(s.Kept) > 0 {
 			fmt.Fprint(stdout, inPlaceOfPackages(s, "", "", ""))
 			return status
 		}
@@ -187,39 +187,35 @@ For templates outside %s, such as %s, this makes a stylesheet in the same design
 // config is "" if none names Tailwind, as when a script runs its command.
 func inPlaceOfPackages(s setup.StandIns, config, stylesheet, name string) string {
 	const docs = "    https://github.com/gav4you/go4wind/blob/main/docs/node.md#in-place-of-tailwinds-packages\n"
-	text, file := new(strings.Builder), filepath.ToSlash(s.File)
-	run := func() {
-		in := ""
-		if dir := filepath.ToSlash(filepath.Dir(s.File)); dir != "." {
-			in = ", in the folder " + dir
-		}
-		switch {
-		case !s.ByNPM:
-			fmt.Fprintf(text, "\nThen run %s.", s.Commands[0])
-		case len(s.Changes) > 0:
-			fmt.Fprintf(text, "\nThese commands do it%s. After a change by hand, npm would keep Tailwind's packages:\n\n    %s\n\n", in, strings.Join(s.Commands, "\n    "))
-			return
-		default:
-			fmt.Fprintf(text, "%s:\n\n    %s\n", in, strings.Join(s.Commands, "\n    "))
-			return
-		}
-		text.WriteString(" ")
+	text, first := new(strings.Builder), s.Files[0]
+	file, in := filepath.ToSlash(first.Name), ""
+	if s.Folder != "." {
+		in = ", in the folder " + filepath.ToSlash(s.Folder)
 	}
+	commands := "    " + strings.Join(s.Commands, "\n    ") + "\n"
 	switch {
-	case len(s.Changes) > 0:
+	case len(first.Changes) > 0:
 		if config == "" {
-			fmt.Fprintf(text, "\nTo let %s do what Tailwind does here, change only this in %s:\n\n", command, file)
+			fmt.Fprintf(text, "\nTo let %s do what Tailwind does here, change only this in %s:\n", command, file)
 		} else {
-			fmt.Fprintf(text, "\n%s builds %s with %s. To let %s do it, change only this in %s:\n\n", config, stylesheet, name, command, file)
+			fmt.Fprintf(text, "\n%s builds %s with %s. To let %s do it, change only this in %s:\n", config, stylesheet, name, command, file)
 		}
-		for _, c := range s.Changes {
-			fmt.Fprintf(text, "    - %s\n    + %s\n", c.Old, c.New)
+		for i, f := range s.Files {
+			if i > 0 {
+				fmt.Fprintf(text, "\nAnd this in %s:\n", filepath.ToSlash(f.Name))
+			}
+			for i, c := range f.Changes {
+				fmt.Fprintf(text, "%s    - %s\n    + %s\n", strings.Repeat("\n", 1-min(i, 1)), c.Old, c.New)
+			}
 		}
-		run()
+		if s.ByNPM {
+			fmt.Fprintf(text, "\nThese commands do it%s. After a change by hand, npm would keep Tailwind's packages:\n\n%s\n", in, commands)
+		} else {
+			fmt.Fprintf(text, "\nThen run %s. ", s.Commands[0])
+		}
 		fmt.Fprintf(text, "If other packages bring Tailwind along too, this is how to tell them:\n\n%s", docs)
 	case len(s.Kept) > 0:
-		fmt.Fprintf(text, "\n%s names %s, but npm has kept Tailwind's own %s, because the version is right. These commands change that", file, command, setup.InWords(s.Kept))
-		run()
+		fmt.Fprintf(text, "\n%s names %s, but npm has kept Tailwind's own %s, because the version is right. These commands change that%s:\n\n%s", file, command, setup.InWords(s.Kept), in, commands)
 	case s.Has:
 		fmt.Fprintf(text, "\n%s builds %s with %s. By %s, that is %s already.\n", config, stylesheet, name, file, command)
 	default:

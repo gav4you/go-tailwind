@@ -363,6 +363,45 @@ go4wind: app.css already exists
 
 postcss.config.mjs builds app.css with @tailwindcss/postcss. By package.json, that is go4wind already.
 `},
+		{"several packages, with both versions", map[string]string{
+			"package.json":                `{"private": true, "workspaces": {"packages": ["apps/*", "design"]}}`,
+			"apps/docs/package.json":      `{"devDependencies": {"@tailwindcss/vite": "^4.1.18", "tailwindcss": "^4.1.18"}}`,
+			"apps/docs/vite.config.mjs":   "import tailwindcss from '@tailwindcss/vite'\n",
+			"apps/docs/app.css":           loads,
+			"apps/site/package.json":      `{"dependencies": {"tailwindcss": "^3.4.18"}}`,
+			"apps/api/package.json":       `{"dependencies": {"express": "5"}}`,
+			"design/package.json":         `{"dependencies": {"tailwindcss": "~3.4"}}`,
+			"apps/site/app/something.txt": "",
+		}, "-cwd apps/docs", `go4wind: Tailwind 4, because apps/docs/app.css loads it
+go4wind: apps/docs/app.css already exists
+
+apps/docs/vite.config.mjs builds apps/docs/app.css with @tailwindcss/vite. To let go4wind do it, change only this in apps/docs/package.json:
+
+    - "@tailwindcss/vite": "^4.1.18"
+    + "@tailwindcss/vite": "npm:@go4wind/vite@^4.3.5"
+    - "tailwindcss": "^4.1.18"
+    + "tailwindcss": "npm:@go4wind/tailwindcss@^4.3.5"
+
+And this in apps/site/package.json:
+
+    - "tailwindcss": "^3.4.18"
+    + "tailwindcss": "npm:@go4wind/tailwindcss@^3.4.19"
+
+And this in design/package.json:
+
+    - "tailwindcss": "~3.4"
+    + "tailwindcss": "npm:@go4wind/tailwindcss@^3.4.19"
+
+These commands do it. After a change by hand, npm would keep Tailwind's packages:
+
+    npm uninstall -w apps/docs -w apps/site -w design @tailwindcss/vite tailwindcss
+    npm install -w apps/docs --save-dev @tailwindcss/vite@npm:@go4wind/vite@4 tailwindcss@npm:@go4wind/tailwindcss@4
+    npm install -w apps/site -w design tailwindcss@npm:@go4wind/tailwindcss@3
+
+If other packages bring Tailwind along too, this is how to tell them:
+
+    https://github.com/gav4you/go4wind/blob/main/docs/node.md#in-place-of-tailwinds-packages
+`},
 		{"changed by hand, and npm kept Tailwind", map[string]string{
 			"web/package.json":                            `{"dependencies": {"tailwindcss": "npm:@go4wind/tailwindcss@^4.3.5"}, "devDependencies": {"@tailwindcss/vite": "npm:@go4wind/vite@^4.3.5"}}`,
 			"web/vite.config.mjs":                         "import tailwindcss from '@tailwindcss/vite'\n",

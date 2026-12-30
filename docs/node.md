@@ -28,7 +28,7 @@ So `vite.config.js`, your stylesheets, `import plugin from 'tailwindcss/plugin'`
     npm uninstall tailwindcss @tailwindcss/vite
     npm install --save-dev tailwindcss@npm:@go4wind/tailwindcss@4 @tailwindcss/vite@npm:@go4wind/vite@4
 
-`npm ls tailwindcss` shows which one is there. pnpm, Yarn and Bun take the new lines with a normal install. To go back, do the same with Tailwind's packages. `npx go4wind init` names the lines and the commands for your project, and says if npm has kept a package of Tailwind.
+In a project of several packages, take them out of all of them at once, with `-w` and the folder of each, and put them in again at once. `npm ls tailwindcss` shows which one is there. pnpm, Yarn and Bun take the new lines with a normal install. To go back, do the same with Tailwind's packages. `npx go4wind init` names the lines and the commands for your project, and says if npm has kept a package of Tailwind.
 
 | Tailwind's | with `go4wind` |
 |---|---|
