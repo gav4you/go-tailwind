@@ -361,9 +361,38 @@ func (t *sticks) found(l *layout, s *sticker) []onScreen[hold] {
 	return slices.DeleteFunc(onScreens(l, s.box, l.holds), func(one onScreen[hold]) bool { return l.isShort(s, one.what) })
 }
 
-// isLoose reports whether nothing says where an element sticks.
+// isLoose reports whether nothing says where an element sticks, although somebody can
+// scroll it away.
 func (l *layout) isLoose(b *box) bool {
-	return !hasSide(b) && !l.mayChange(b) && !hasStyle(b.text, l.inStyle) && !l.isReached(b) && !l.canSet(b, setting.isPlace)
+	if hasSide(b) || l.mayChange(b) || hasStyle(b.text, l.inStyle) || l.isReached(b) || l.canSet(b, setting.isPlace) {
+		return false
+	}
+	places := 0
+	for _, w := range b.classes {
+		if slices.ContainsFunc(l.own[w.Text], func(s setting) bool { return s.prop == "position" }) {
+			places++
+		}
+	}
+	return places < 3 && slices.ContainsFunc(l.steps(b), func(width float64) bool { // three are a list of what there is
+		chain, isHidden := l.chain(b, width)
+		return !isHidden && len(chain) > 0 && chain[0].box == b && chain[0].is("position", "sticky") && !isStill(chain)
+	})
+}
+
+// isStill reports whether the first of these elements stays where it is anyway, as in a
+// layout that is as high as the screen, where only a part of it scrolls.
+func isStill(chain []laid) bool {
+	for i, e := range chain {
+		isWhole := e.tag == "html" || e.tag == "body" // it counts for the page, which is as high as the screen
+		switch {
+		case i == 0:
+		case e.shape == nil || !isWhole && !isOpen(chain[i:]) && (e.is("overflow-y", "auto", "scroll") || e.is("overflow-x", "auto", "scroll", "hidden") && e.is("overflow-y", "", "visible")):
+			return false
+		case e.is("position", "fixed") || e.is("overflow-y", "hidden") && (isWhole || !isOpen(chain[i:])):
+			return true
+		}
+	}
+	return false
 }
 
 // problems returns the problems in each file.
@@ -396,11 +425,14 @@ func (t *sticks) problems(c *checker) (findings, error) {
 	problems := findings{}
 	for _, s := range t.all {
 		if l.isLoose(s.box) {
-			side := "top-0"
-			if s.tag == "footer" {
+			side, other := "top-0", "another one"
+			switch s.tag {
+			case "footer":
 				side = "bottom-0"
+			case "th", "td":
+				other = strconv.Quote(c.advised("left-0"))
 			}
-			problems.add(c, s.doc, s.start, Problem{Class: s.class, Message: strconv.Quote(s.class) + " never sticks, because it has no side to stick to; add " + strconv.Quote(c.advised(side)) + " or another one"})
+			problems.add(c, s.doc, s.start, Problem{Class: s.class, Message: strconv.Quote(s.class) + " never sticks, because it has no side to stick to; add " + strconv.Quote(c.advised(side)) + " or " + other})
 			continue
 		}
 		for _, one := range t.found(l, s) {

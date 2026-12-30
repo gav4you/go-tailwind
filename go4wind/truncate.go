@@ -463,7 +463,7 @@ func under(name, other string) string {
 // inBrackets has the classes that a theme can lack.
 var inBrackets = map[string]string{
 	"min-w-0": "min-w-[0]", "max-w-full": "max-w-[100%]", "max-w-xs": "max-w-[20rem]", "grid-cols-1": "grid-cols-[minmax(0,1fr)]",
-	"max-h-screen": "max-h-[100vh]", "top-0": "top-[0]", "bottom-0": "bottom-[0]",
+	"max-h-screen": "max-h-[100vh]", "top-0": "top-[0]", "bottom-0": "bottom-[0]", "left-0": "left-[0]",
 }
 
 // advised returns the full name of a class, or of the same with its value in brackets if the

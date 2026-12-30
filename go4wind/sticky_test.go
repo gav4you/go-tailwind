@@ -38,6 +38,8 @@ func TestCheckSticky(t *testing.T) {
 -- side.html --
 <nav class="sticky z-10">Home</nav>
 <footer class="md:sticky">Mail</footer>
+<div class="overflow-x-auto"><table><tr><th class="sticky">Name</th></tr></table></div>
+<div class="h-screen overflow-auto"><p class="sticky">Name</p></div>
 -- card.templ --
 package main
 
@@ -93,6 +95,9 @@ templ Page(names []string) {
 <div><div class="overflow-hidden {{.Class}}"><p class="sticky top-0">Name</p></div></div>
 <div><dialog class="overflow-hidden"><p class="sticky top-0">Name</p></dialog></div>
 <div><div class="overflow-hidden"><p class="sticky top-0">Find</p><ul class="max-h-60 overflow-y-auto"><li>1</li></ul></div></div>
+<div class="h-screen overflow-hidden"><nav class="sticky z-10">Only the rest scrolls</nav><main class="h-full overflow-auto">1</main></div>
+<header class="fixed inset-x-0 top-0"><nav class="sticky">Home</nav></header>
+<div class="static relative absolute fixed sticky">all that there is</div>
 <p class="sticky {{.Side}}">Name</p>
 <p class="sticky" style="top: 1rem">Name</p>
 -- shell.templ --
@@ -139,6 +144,8 @@ lines.html:2:2: "sticky" in lines 3 and 5 never sticks, because "overflow-hidden
 lines.html:2:2: "md:sticky" in line 6 never sticks, because "overflow-hidden" keeps it to this <div>, which never scrolls; write "overflow-clip" in its place
 side.html:1:1: "sticky" never sticks, because it has no side to stick to; add "top-0" or another one
 side.html:2:1: "md:sticky" never sticks, because it has no side to stick to; add "bottom-0" or another one
+side.html:3:41: "sticky" never sticks, because it has no side to stick to; add "top-0" or "left-0"
+side.html:4:37: "sticky" never sticks, because it has no side to stick to; add "top-0" or another one
 `
 	three := writeProject(t, pages+`
 -- in.css --
@@ -152,4 +159,44 @@ module.exports = { content: ["./**/*.{templ,html}"] }
 @import "tailwindcss";
 `)
 	want(t, problems(t, Options{Dir: four.Dir, Input: filepath.Join(four.Dir, "in.css")}, CheckOptions{}), wanted)
+}
+
+// TestCheckStickyNames checks that the classes to write are ones that the project has.
+func TestCheckStickyNames(t *testing.T) {
+	three := writeProject(t, `
+-- a.html --
+<div><section class="md:tw-overflow-auto"><p class="tw-sticky tw-top-[1rem]">Name</p></section></div>
+<div><div class="tw-flex"><section class="md:!tw-overflow-hidden"><p class="tw-sticky tw-top-[1rem]">Name</p></section></div></div>
+<div><section class="tw-max-h-[none] tw-overflow-y-auto"><p class="tw-sticky tw-top-[1rem]">Name</p></section></div>
+<div><section class="[overflow:hidden]"><p class="tw-sticky tw-top-[1rem]">Name</p></section></div>
+<div><table><tr><td class="tw-sticky">Name</td></tr></table></div>
+<footer class="tw-sticky">Name</footer>
+-- in.css --
+@tailwind base; @tailwind components; @tailwind utilities;
+-- tailwind.config.js --
+module.exports = { prefix: "tw-", content: ["*.html"], theme: { inset: {}, minWidth: {}, maxHeight: {} } }
+`)
+	want(t, problems(t, Options{Dir: three.Dir, Input: filepath.Join(three.Dir, "in.css")}, CheckOptions{}), `
+a.html:1:6: "tw-sticky" in line 1 never sticks on screens from 768px on, because "md:tw-overflow-auto" keeps it to this <section>, which has no height and never scrolls up or down; add "tw-max-h-[100vh]" or another height
+a.html:2:27: "tw-sticky" in line 2 never sticks on screens from 768px on, because "md:!tw-overflow-hidden" keeps it to this <section>, which never scrolls; write "md:!tw-overflow-clip md:tw-min-w-[0]" in its place
+a.html:3:6: "tw-sticky" in line 3 never sticks, because "tw-overflow-y-auto" keeps it to this <section>, which has no height and never scrolls up or down; write "tw-max-h-[100vh]" in place of "tw-max-h-[none]" or another height
+a.html:4:6: "tw-sticky" in line 4 never sticks, because "[overflow:hidden]" keeps it to this <section>, which never scrolls; write "[overflow:clip]" in its place
+a.html:5:17: "tw-sticky" never sticks, because it has no side to stick to; add "tw-top-[0]" or "tw-left-[0]"
+a.html:6:1: "tw-sticky" never sticks, because it has no side to stick to; add "tw-bottom-[0]" or another one
+`)
+	four := writeProject(t, `
+-- a.html --
+<div><section class="tw:md:overflow-auto"><p class="tw:sticky tw:top-0">Name</p></section></div>
+<div><div class="tw:grid"><section class="tw:md:overflow-hidden!"><p class="tw:sticky tw:top-0">Name</p></section></div></div>
+<div><section class="tw:max-h-none tw:md:overflow-y-auto"><p class="tw:sticky tw:top-0">Name</p></section></div>
+<p class="tw:sticky">Name</p>
+-- in.css --
+@import "tailwindcss" prefix(tw);
+`)
+	want(t, problems(t, Options{Dir: four.Dir, Input: filepath.Join(four.Dir, "in.css")}, CheckOptions{}), `
+a.html:1:6: "tw:sticky" in line 1 never sticks on screens from 768px on, because "tw:md:overflow-auto" keeps it to this <section>, which has no height and never scrolls up or down; add "tw:max-h-screen" or another height
+a.html:2:27: "tw:sticky" in line 2 never sticks on screens from 768px on, because "tw:md:overflow-hidden!" keeps it to this <section>, which never scrolls; write "tw:md:overflow-clip! tw:md:min-w-0" in its place
+a.html:3:6: "tw:sticky" in line 3 never sticks on screens from 768px on, because "tw:md:overflow-y-auto" keeps it to this <section>, which has no height and never scrolls up or down; write "tw:max-h-screen" in place of "tw:max-h-none" or another height
+a.html:4:1: "tw:sticky" never sticks, because it has no side to stick to; add "tw:top-0" or another one
+`)
 }
