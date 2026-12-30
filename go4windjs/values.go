@@ -28,6 +28,14 @@ func (e *engine) typeOf(v goja.Value) string {
 	return strings.ToLower(v.ToObject(e.vm).ClassName())
 }
 
+// toText is what JavaScript makes of v where it needs a text.
+func (e *engine) toText(v goja.Value) string {
+	if _, ok := v.(*goja.Symbol); ok {
+		panic(e.vm.NewTypeError("Cannot convert a Symbol value to a string"))
+	}
+	return v.String()
+}
+
 // flag is a bool for the attributes of a property.
 func flag(b bool) goja.Flag {
 	if b {

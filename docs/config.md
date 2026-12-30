@@ -8,7 +8,7 @@ One `go4wind` builds for both. It works out which version a project uses, and sa
 
     $ go4wind -i input.css -o static/app.css
     go4wind: Tailwind 4, because input.css has @import "tailwindcss"
-    go4wind: 12 files, 345 candidates
+    go4wind: 12 files, 345 candidates. Done in 24ms
 
 The input CSS tells it, or a stylesheet that it imports. The first of these that is there counts:
 
@@ -18,6 +18,7 @@ The input CSS tells it, or a stylesheet that it imports. The first of these that
 | `@tailwind base`, or `@import "tailwindcss/base"` | 3 |
 | Something else that only Tailwind 4 has, such as `@theme`, `@utility` or `@import "tailwindcss/utilities" layer(utilities)` | 4 |
 | `@layer base`, `@layer components` or `@layer utilities`, but nothing that loads Tailwind: Tailwind 3 stops there | 4 |
+| None of these, but the project's `package.json` asks for `tailwindcss` 4 (from version 1.2 on) | 4 |
 | None of these | 3 |
 
 Without an input CSS it is 3 if there is a [config](#config-for-tailwind-3), or a `package.json` that asks for `tailwindcss` 3, or if you use an option that is only for Tailwind 3, such as `-content`, or the pipeline `postcss` or `next`. Otherwise it is 4.
@@ -42,7 +43,7 @@ A stylesheet for Tailwind 4 has its config in it:
 
 - It scans all files in the current folder that git doesn't ignore, `.templ` and `.go` files too, and the [component libraries](go.md#component-libraries) that these import. `-cwd` names another folder. The stylesheet can add files with `@source "./node_modules/ui";` and leave files out with `@source not "./docs";`. What Go puts into a project is left out anyway: compiled programs, go4wind's own source in `vendor`, and Go's caches, which a CI job can have there. They are full of class names that no page uses.
 - If git doesn't ignore the file that `go4wind` writes, leave it out too, with `@source not "./static/app.css";`. Otherwise the variables of the theme that are in it stay in it, also when nothing else uses them any more. A source map in a file of its own has to stay out as well, because the names of hundreds of classes are in it. Tailwind's own command reads both files too.
-- `@import` finds files of the project, and packages in `node_modules`. From version 1.2 on, the two packages that themes of [shadcn/ui](https://ui.shadcn.com) import don't have to be there: `tw-animate-css` 1.5.0 and `shadcn/tailwind.css` 4.24.1 are part of go4wind. If your project has its own, it gets that. The stylesheet of any other package works without Node too: put the file next to yours, and import it by its path, such as `@import "./swiper.css";`.
+- `@import` finds files of the project, and packages in `node_modules`. From version 1.2 on, the two packages that themes of [shadcn/ui](https://ui.shadcn.com) import don't have to be there: `tw-animate-css` 1.5.0 and `shadcn/tailwind.css` 4.24.1 are part of go4wind. If your project has its own, it gets that. The stylesheet of any other package works without Node too: put the file next to yours, and import it by its path, such as `@import "./swiper.css";`. That of a Go module works [by its path in Go](go.md#the-stylesheet-of-a-library).
 - `@plugin` knows Tailwind's own plugins `@tailwindcss/typography`, `@tailwindcss/forms`, `@tailwindcss/aspect-ratio` and `@tailwindcss/container-queries`, `tailwindcss-animate`, and [daisyUI](https://daisyui.com) 5.8.3 with `daisyui` and `daisyui/theme`, all with their options. They are written in Go and don't have to be installed. From version 1.2 on, a project that has [another version](#another-version-of-a-plugin) of one gets that. From Go, `tailwind4.RegisterPlugin` adds others.
 - The files `daisyui.mjs` and `daisyui-theme.mjs`, which projects without Node download, work as well: `@plugin "./daisyui.mjs"` uses the daisyUI that is part of go4wind. From version 1.2 on, it uses the file if that has [another version](#another-version-of-a-plugin). The files don't even have to be there, but then there is a warning. If they are there, add `@source not "./daisyui{,*}.mjs";`. Otherwise all the class names in them count as used, as with Tailwind's own command, and a page with one button gets 355 KB of CSS in place of 22.
 - `@plugin` and `@config` can also name a package, or a file in JavaScript, TypeScript or JSON, if it is [plain enough to read](#what-it-reads-in-a-javascript-or-typescript-config). The plugin of [Flowbite](https://flowbite.com) is: `@plugin "flowbite/plugin"` when it is installed, or `@plugin "./flowbite.js"` with a copy of its `plugin.js` in the project. One that runs more code stops with an error. [`go4windjs`](#configs-that-run-code) builds with those.

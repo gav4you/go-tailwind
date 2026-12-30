@@ -15,15 +15,22 @@ import (
 // TestEmptyInput: an empty stylesheet stays empty, with a warning.
 func TestEmptyInput(t *testing.T) {
 	p := newProject(t, map[string]string{"page.html": "p-1"})
-	for css, isEmpty := range map[string]bool{"": true, "\n \n": true, "a { top: 0 }": false, "@import 'tailwindcss';": false} {
-		p.write("app.css", css)
-		res, err := Build(Options{Dir: p.dir, Input: p.path("app.css")})
+	for _, tt := range []struct {
+		version int
+		css     string
+		isEmpty bool
+	}{
+		{3, "", true}, {3, "\n \n", true}, {3, "a { top: 0 }", false}, {3, "@tailwind utilities;", false},
+		{4, "", true}, {4, "\n \n", true}, {4, "a { top: 0 }", false}, {4, "@import 'tailwindcss';", false},
+	} {
+		p.write("app.css", tt.css)
+		res, err := Build(Options{Dir: p.dir, Input: p.path("app.css"), Version: tt.version})
 		if err != nil {
 			t.Fatal(err)
 		}
 		warned := slices.ContainsFunc(res.Warnings, func(w string) bool { return strings.Contains(w, "app.css is empty, so the stylesheet is too.") })
-		if warned != isEmpty || isEmpty != (strings.TrimSpace(res.CSS) == "") {
-			t.Errorf("%q: warnings %q, CSS %q", css, res.Warnings, res.CSS)
+		if warned != tt.isEmpty || tt.isEmpty != (strings.TrimSpace(res.CSS) == "") {
+			t.Errorf("Tailwind %d, %q: warnings %q, CSS %q", tt.version, tt.css, res.Warnings, res.CSS)
 		}
 	}
 }

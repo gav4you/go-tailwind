@@ -46,7 +46,7 @@ Tailwind imports a plugin or a config with Node, and if that throws, once more w
 | | Node | jiti |
 |---|---|---|
 | `import "./a"` finds | only a file with that name | also `a.js`, `a.mjs`, `a.ts` and others, and the same in a folder `a` |
-| an import of JSON | needs `with { type: "json" }` | works |
+| an import of JSON | needs `with { type: "json" }` | works, and what the file has gets itself as its `default` if it has none. A number, a text or `true` alone is an error |
 | a name that the module does not export | an error, also for a type that TypeScript imports without `type` | `undefined` |
 | the default of an ES module without one | an error | all of its exports |
 | the default of a CommonJS module | all of `module.exports` | the same, but its `default` if jiti had to compile it, or if that is a function and the text of the file has `__esModule` |
@@ -58,7 +58,7 @@ jiti leaves to Node what it can: a file in CommonJS, with everything that this o
 
 `go4windjs/modules4.go` goes the same two ways. `internal/jsmodule` finds the files, for all three.
 
-Without an engine, `LoadModule` goes them too (`tailwind/jsreader.go`). First it reads the files as Node runs them. If every version of Node throws, it reads them as jiti does. But Node's versions differ in what they run. Where only some of them throw, it goes on with what Node and jiti agree on. They don't agree on `__esModule`, for example, or on the `default` of exports without one, or on whether two `require()` of a file give the same object. For these, and for a package with different files for the two, it returns a `*tailwind.UnsupportedError`. With `import * as colors from "tailwindcss/colors"`, only jiti finds `colors.red`. `LoadModule` reads `colors.red[500]`, because Node throws there and jiti runs the file. `colors.red` alone is undefined in Node, and an `UnsupportedError` here.
+Without an engine, `LoadModule` goes them too (`tailwind/jsreader.go`). First it reads the files as Node runs them. If every version of Node throws, it reads them as jiti does. But Node's versions differ in what they run. Where only some of them throw, it goes on with what Node and jiti agree on. They don't agree on `__esModule`, for example, or on the `default` of exports without one, or on whether two `require()` of a file give the same object. For these, for the text of everything that a file exports, and for a package with different files for the two, it returns a `*tailwind.UnsupportedError`. With `import * as colors from "tailwindcss/colors"`, only jiti finds `colors.red`. `LoadModule` reads `colors.red[500]`, because Node throws there and jiti runs the file. `colors.red` alone is undefined in Node, and an `UnsupportedError` here.
 
 ## How it is checked
 
@@ -119,6 +119,30 @@ These look for crashes and endless loops:
 A scan takes about as long as with the npm package: 45 ms for the 549 files of the Tailwind repository. It takes 9 ms when no file has changed. For the 269 files of this repository (`BenchmarkScan`) it is 170 ms against 140 ms, because one of them has 14 MB, which the npm package reads with several threads.
 
 For the project with templ files in `testdata/tailwind4/projects`, `go4wind` takes 9 ms and Tailwind's command 115 ms.
+
+## Shorter class names
+
+`Compiler.Canonicalizer` is a port of `canonicalize-candidates.ts`, which is behind `tailwindcss canonicalize`, the suggestions of Tailwind's extension for editors and a part of `@tailwindcss/upgrade`. [docs/canonicalize.md](../docs/canonicalize.md) says what it is for, and "Shorter class names in files" in the main `NOTES.md` what `go4wind` adds to it.
+
+- **How it works:** two class names mean the same when the CSS of both is the same in a form of its own, their *signature* (`canonicalize_signatures.go`): with the values of the theme in place of its variables, shorthands written out, what can be calculated calculated, and sorted. For each name `canonicalize_candidates.go` tries steps such as `mt-[0.5rem]` to `mt-2`, and keeps what has the same signature. `canonicalize_collapse.go` looks for one name with the signature of several.
+- **All names that it can suggest** (`allKnown`) are those that editors show, 20,000 with the default theme. Their signatures are made when the first list needs them, which takes about 0.8 of the 1.1 seconds that the command needs. Tailwind's command needs 3.1 on the same computer.
+- **It has seven changes that Tailwind made after 4.3.5:** #20697, #20698, #20715, #20719, #20720, #20737 and #20756. They were ported before the release that has them, so for now there is no npm package to compare with, only a checkout: `canonicalize.mjs` in `reference/tailwind4` says how to make it. After that release both scripts below take the release, and they belong into `engines.go` in `tools/releases` (`otherScripts` has them until then), so that each new version of Tailwind records them again.
+- **Recordings:**
+
+      node harvest-canonicalize.mjs CHECKOUT   # Tailwind's own tests: TestCanonicalizeUpstream
+      node canonicalize.mjs CHECKOUT           # random lists with five stylesheets: TestCanonicalize
+      node canonicalize.mjs CHECKOUT 7         # other lists, and more of them, see the script
+
+- **Compared on real lists** (28 December 2026): 145,554 lists of class names from the files of 372 stylesheets of public Go projects, each with its own stylesheet. 54,767 of them have a shorter form. 32 are not as in Tailwind, all of them because its result depends on earlier lists: 30 have `translate-x-[-50%] translate-y-[-50%]`, for which Tailwind gives `translate-[-50%]` or `-translate-[50%]`. Another 56 stylesheets were left out, because they need an npm package that wasn't installed, or run code of the project.
+- **All class names one by one:** the 80,062 that Tailwind suggests or that `class-lists.json.gz` has give the same.
+- **Not done:** no browser has compared how elements look before and after. The signatures, and the CSS of whole lists in `LooksSame`, are what tells that they look the same.
+- **What is different** is in `TestCanonicalizeBetter`:
+  - *The result doesn't depend on earlier lists.* Tailwind keeps an index of all names that it came across, and looks there for one name in place of several. So `overflow-x-auto overflow-y-auto` stays in a new process, and becomes `overflow-auto` after `p-1`. Here the index has all names from the start, and forgets those of a list when it is done. Of 3,900 random lists 78 give another result in Tailwind when they are turned around. The script leaves these out, and those for which Tailwind finds something shorter when it gets its own result.
+  - *`[&_&]:flex` stays.* Tailwind takes it for `in-[&]:flex`, which looks for another element around this one.
+  - *`[&:nth-last-of-type(2)]` is `nth-last-of-type-2`.* Tailwind's table has `nth-of-last-type` there, so nothing happens.
+  - *`[&[aria-foo~="true"]]` is `aria-[foo~="true"]`.* Tailwind writes `aria-[aria-foo~="true"]`, which looks for `aria-aria-foo`.
+  - *`theme()` without anything in it* is an error in Tailwind, and ends the command.
+  - *Many utilities of the project's own with the same properties* take time in Tailwind, which tries all combinations. Here only those are tried that can be one name together, and at most 12 names at once (`combinations`).
 
 ## Mistakes of Tailwind that are kept
 
@@ -182,7 +206,10 @@ Most files are named after the one they are a port of, and the functions are in 
 | `optimize_ast.go`, `nesting.go` | `optimizeAst` in `ast.ts` |
 | `css_utility.go` | `createCssUtility` in `utilities.ts` |
 | `core_utilities.go`, `fixed_utilities.css` | `createUtilities` in `utilities.ts` |
-| `classes.go` | `intellisense.ts`, without the modifiers |
+| `classes.go` | `intellisense.ts` |
+| `canonicalize_candidates.go`, `canonicalize_signatures.go`, `canonicalize_collapse.go` | `canonicalize-candidates.ts`, its steps in the order of the file, its caches, and `collapseCandidates` |
+| `calc.go`, `expand_declaration.go`, `print_candidate.go` | `constant-fold-declaration.ts` and `canonicalize-calc-expressions.ts`, `expand-declaration.ts`, `printCandidate` and `printVariant` in `candidate.ts` |
+| `class_order.go`, `../internal/cli/canonicalize.go` | `sort.ts` (see "Sorted class names" in the main `NOTES.md`), `packages/@tailwindcss-cli/src/commands/canonicalize/index.ts` |
 | `suggestions.go`, `suggestions.txt` | the calls of `suggest` in `createUtilities`: the values that editors show |
 | `arbitrary_value.go` | `decode-arbitrary-value.ts`, `math-operators.ts`, `is-valid-arbitrary.ts` |
 | `data_type.go` | `infer-data-type.ts`, `is-color.ts`, `dimensions.ts` |

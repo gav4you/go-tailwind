@@ -32,7 +32,10 @@ func (ds *designSystem) compileCandidates(classes []string, respectImportant boo
 	}
 
 	// The order of variants depends on all of them, so everything is parsed first
-	order := ds.variantOrder()
+	var order map[*variant]int
+	if len(valid) > 1 {
+		order = ds.variantOrder()
+	}
 
 	var rules []compiledRule
 	for _, class := range valid {

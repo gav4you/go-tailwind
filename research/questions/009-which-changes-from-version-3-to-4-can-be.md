@@ -9,9 +9,9 @@ from: first list
 opened: 2026-12-23
 closed: 2026-12-24
 because: answered
-decision: wait
-outcome: Nearly all of it could be, and better than Tailwind's own tool does it, which fails for 3 in 10 Go projects. But few need it. 63 public templ projects that still build with version 3 changed in 2026, and go4wind builds version 3 without Node, so nobody has to move. For now a page with the seven renames is enough.
-reopen: Three people ask for it here, or version 4 has all plugins in go4wind and nothing with a higher score is left.
+decision: build
+outcome: Nearly all of it, and better than Tailwind's own tool does it, which fails for 3 in 10 Go projects. Few projects need it, because go4wind builds version 3 without Node, so nobody has to move. Since 27 December 2026 go4wind is to have all that Tailwind has, so it is being built, on top of the tool that shortens class names.
+reopen: It turns out that a change is not safe for real projects, or that the tool can not name the classes that look different afterwards.
 ---
 
 ## Measured
