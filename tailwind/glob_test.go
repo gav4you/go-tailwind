@@ -127,6 +127,26 @@ func (g *globTree) check(t *testing.T) {
 	}
 }
 
+// TestGlobFilesOnce: a file is listed once, also if one pattern leads to it through a link, one
+// doesn't, and a third leaves out what is behind the link. Links to the folders that they are
+// in would give it a million paths.
+func TestGlobFilesOnce(t *testing.T) {
+	tree := globTree{Files: []string{"src/a.tsx"}, Links: map[string]string{"link": "src", "src/self": "../src", "src/up": ".."}}
+	root := filepath.ToSlash(tree.make(t))
+	for _, c := range []struct {
+		content []string
+		want    string
+	}{
+		{[]string{"./link/**/*.tsx", "./src/**/*.tsx"}, "/src/a.tsx"},
+		{[]string{"./link/**/*.tsx", "./src/**/*.tsx", "!./*nk/**"}, "/src/a.tsx"},
+		{[]string{"./**/*.tsx"}, "/link/a.tsx"},
+	} {
+		if got, err := GlobFiles(root, c.content); err != nil || !slices.Equal(got, []string{root + c.want}) {
+			t.Errorf("%q: got %q, %v, want %s", c.content, got, err, c.want)
+		}
+	}
+}
+
 func TestSplitQuestionMark(t *testing.T) {
 	for _, c := range []struct {
 		pattern, base string

@@ -5,7 +5,6 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -13,6 +12,7 @@ import (
 
 	"github.com/gav4you/go4wind/internal/filekind"
 	"github.com/gav4you/go4wind/internal/jsmodule"
+	"github.com/gav4you/go4wind/internal/workers"
 	"github.com/gav4you/go4wind/tailwind4"
 )
 
@@ -30,11 +30,7 @@ type walk struct {
 	inRepository bool      // only the ignore files of a git repository count
 	rulesIn      readRules // as the ignore files are now
 
-	// Folders are searched at the same time, as many as there are processors
-	others  chan struct{} // the goroutines besides the first
-	running sync.WaitGroup
-
-	mu      sync.Mutex // for what follows
+	mu      sync.Mutex // for what follows, since several folders are searched at the same time
 	files   []string
 	links   map[string]string      // the real paths of the files that have another one
 	folders map[string][]subfolder // what is in the folders that the walk went through
@@ -147,13 +143,11 @@ func (w *walk) search(base string) {
 		could := func(string) bool { return true } // w.read learns where new ones would count
 		files = w.enter(files, folder, could, base, relative(resolved, folder)+"/")
 	}
-	w.others = make(chan struct{}, runtime.GOMAXPROCS(0)-1)
-	w.folder(&folder{path: base, real: resolved, above: files})
-	w.running.Wait()
+	workers.Tree(&folder{path: base, real: resolved, above: files}, w.folder)
 }
 
-// folder goes through a folder.
-func (w *walk) folder(f *folder) {
+// folder looks at what is in a folder. It returns the folders to go on with.
+func (w *walk) folder(f *folder) (search []*folder) {
 	items, _ := os.ReadDir(f.path) // on an error it returns those that it could read
 	has := func(name string) bool {
 		_, found := slices.BinarySearchFunc(items, name, func(item os.DirEntry, name string) int {
@@ -164,7 +158,6 @@ func (w *walk) folder(f *folder) {
 	ignored := w.enter(f.above, f.path, has, f.path, "")
 
 	var files, circles []string
-	var search []*folder
 	links, subfolders := map[string]string{}, []subfolder{}
 	for _, item := range items {
 		path := filepath.Join(f.path, item.Name())
@@ -210,19 +203,7 @@ func (w *walk) folder(f *folder) {
 	w.circles = append(w.circles, circles...)
 	w.mu.Unlock()
 
-	for _, f := range search {
-		select {
-		case w.others <- struct{}{}:
-			w.running.Add(1)
-			go func() {
-				defer w.running.Done()
-				w.folder(f)
-				<-w.others
-			}()
-		default:
-			w.folder(f)
-		}
-	}
+	return search
 }
 
 // isIn tells whether a folder is this one or one that it is in, so that a link
