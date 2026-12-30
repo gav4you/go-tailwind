@@ -45,13 +45,14 @@ admin:flex { &:where([data-role="admin"] *) { display: flex; } }
 btn { display: inline-flex; padding: 0.5rem /* 8px */ 1rem /* 16px */; &:hover { opacity: 0.9; } }
   It is a class of the project, with rules in web/app.css
 
->> explain_classes {"classes": ["flexx", "text-brannd", "bg-red-5000", "something-else", "group", "group/menu", "h-[17px", "bg-[#f00"]}
+>> explain_classes {"classes": ["flexx", "text-brannd", "bg-red-5000", "something-else", "group", "group/menu", "form-group", "h-[17px", "bg-[#f00"]}
 flexx: there is no such class; did you mean "flex"?
 text-brannd: there is no such class; did you mean "text-brand"?
 bg-red-5000: there is no such class; did you mean "bg-red-950"?
 something-else: there is no such class, neither in Tailwind CSS nor in the project's stylesheets
 group: has no CSS of its own. It marks an element, so that others can have variants such as group-hover:
-group/menu: has no CSS of its own. It marks an element, so that others can have variants such as group-hover:
+group/menu: has no CSS of its own. It marks an element, so that others can have variants such as group-hover/menu:
+form-group: there is no such class, neither in Tailwind CSS nor in the project's stylesheets
 h-[17px: there is no such class; did you mean "h-[17px]"?
 bg-[#f00: there is no such class; did you mean "bg-[#f00]"?
 
@@ -295,14 +296,16 @@ module.exports = {
 <main class="tw-flex tw-p-gutter flex">
   {{ if .User }}<a class="btn tw-bg-brand-light">Home</a>{{ end }}
 </main>
->> explain_classes {"classes": ["tw-flex", "flex", "tw-bg-brand", "md:tw-p-gutter", "tw-btn", "btn", "tw-group"]}
+>> explain_classes {"classes": ["tw-flex", "flex", "tw-bg-brand", "md:tw-p-gutter", "tw-btn", "btn", "tw-group", "tw-peer/name", "group"]}
 tw-flex { display: flex; }
 flex: there is no such class; did you mean "tw-flex"?
 tw-bg-brand { background-color: #3f3cbb; }
 md:tw-p-gutter { @media (min-width: 768px) { padding: 18px; } }
 tw-btn: there is no such class; did you mean "btn"?
 btn { padding-left: 1rem /* 16px */; padding-right: 1rem /* 16px */; padding-top: 0.5rem /* 8px */; padding-bottom: 0.5rem /* 8px */; }
-tw-group: has no CSS of its own. It marks an element, so that others can have variants such as tw-group-hover:
+tw-group: has no CSS of its own. It marks an element, so that others can have variants such as group-hover:
+tw-peer/name: has no CSS of its own. It marks an element, so that others can have variants such as peer-hover/name:
+group: there is no such class; did you mean "tw-group"?
 
 >> find_classes {"query": "padding: 18px; background: #8583e0"}
 tw-bg-brand-light tw-p-gutter
@@ -765,11 +768,14 @@ module.exports = { content: ["*.html"], theme: { extend: { colors: { brand: "#12
 @theme { color: red; }
 -- docs/index.html --
 <p class="flex">Text</p>
->> explain_classes {"classes": ["tw:flex", "flex"]}
+>> explain_classes {"classes": ["tw:flex", "flex", "tw:group", "tw:peer/name", "group"]}
 For site/app.css. There are also admin/old/in.css, docs/app.css (which go4wind can't load): name a file to ask about its project.
 
 tw:flex { display: flex; }
 flex: there is no such class; did you mean "tw:flex"?
+tw:group: has no CSS of its own. It marks an element, so that others can have variants such as tw:group-hover:
+tw:peer/name: has no CSS of its own. It marks an element, so that others can have variants such as tw:peer-hover/name:
+group: there is no such class; did you mean "tw:group"?
 
 >> explain_classes {"classes": ["flex", "text-brand"], "file": "admin/old/index.html"}
 For admin/old/in.css.

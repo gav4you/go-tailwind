@@ -168,9 +168,15 @@ func (s *mcpServer) explainOne(p *editorProject, c *askedProject, class string) 
 		return class + ": the project excludes this class, so there is no CSS for it"
 	case c.c == nil:
 		return class + ": there is no such class in Tailwind CSS"
-	case isMark(class):
-		name, _, _ := strings.Cut(class, "/")
-		return class + ": has no CSS of its own. It marks an element, so that others can have variants such as " + name + "-hover:"
+	case system.IsMark(class):
+		mark, name, isNamed := strings.Cut(class, "/")
+		if system.Version == 3 { // tw-group is for group-hover:tw-flex, and tw:group for tw:group-hover:flex
+			mark = strings.TrimPrefix(mark, system.Prefix)
+		}
+		if mark += "-hover"; isNamed {
+			mark += "/" + name
+		}
+		return class + ": has no CSS of its own. It marks an element, so that others can have variants such as " + mark + ":"
 	case c.c.Exists(class):
 		return class + ": there is no CSS for this class itself, but the project's stylesheets, scripts or variants look for it"
 	}
@@ -190,12 +196,6 @@ func ownRule(system *intellisense.System, class, file string) string {
 		text, _ := jsmodule.FromDisk(file)
 		return ownRules(class, file, string(text))
 	})
-}
-
-// isMark reports whether a class is only there for the variants of other elements.
-func isMark(class string) bool {
-	name, _, _ := strings.Cut(class[strings.LastIndexByte(class, ':')+1:], "/")
-	return name == "group" || name == "peer" || strings.HasSuffix(name, "-group") || strings.HasSuffix(name, "-peer")
 }
 
 // shortened cuts off a long rule.

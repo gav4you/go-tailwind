@@ -159,6 +159,9 @@ type List struct {
 	Words []Word
 	// Applied says that it is in an @apply rule.
 	Applied bool
+	// InCode says that it is a string in code that has to do with classes by a name around it,
+	// as in Class: "p-4". It can be a text about them.
+	InCode bool
 	// Unsure says that it is only a text that can be a list of class names. It is one when
 	// Tailwind has some of them.
 	Unsure bool
@@ -191,7 +194,7 @@ func findLists(name, text string, settings *Settings) (lists []List) {
 		add(words, List{Applied: true})
 	}
 	for _, found := range settings.Find(name, text) {
-		add(found.Words, List{Unsure: found.Kind == classfind.Text || found.Kind == classfind.Loose})
+		add(found.Words, List{InCode: found.Kind == classfind.Code, Unsure: found.Kind == classfind.Text || found.Kind == classfind.Loose})
 	}
 	slices.SortStableFunc(lists, func(a, b List) int { return a.Words[0].Start - b.Words[0].Start })
 	return lists

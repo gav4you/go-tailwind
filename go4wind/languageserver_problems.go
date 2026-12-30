@@ -219,6 +219,7 @@ func (s *editorServer) diagnostic(d *editorDoc, p intellisense.Problem) lsp.Diag
 func (s *editorServer) reloaded(p *editorProject) {
 	s.finder.changed(p, 0)
 	s.lookAtAllOf(p)
+	s.otherColors()
 }
 
 // lookAtAllOf looks for problems in all documents of a project again, and in those that can be in
@@ -235,8 +236,12 @@ func (s *editorServer) lookAtAllOf(p *editorProject) {
 // these have rules for, see ownClasses.ruled. A mistake in a file that is not open is shown
 // there, because it stops all builds.
 func (s *editorServer) wasBuilt(p *editorProject, own map[string]string, err error) {
+	isNew := !maps.Equal(p.own, own)
 	if p.own = own; p.system != nil {
 		p.system.SetOwn(own)
+	}
+	if isNew {
+		s.otherColors()
 	}
 	was := p.wrong
 	p.wrong = ""
@@ -364,7 +369,7 @@ func (s *editorServer) actionsIn(d *editorDoc, p lsp.CodeActionParams) []lsp.Cod
 					add("Sort the class names", sortOne, one)
 				}
 			}
-			if wants(sortAll) && s.so.Wrap > 0 {
+			if wants(sortAll) && s.eo.Sort.Wrap > 0 {
 				add("Sort and wrap all class names", sortAll, all)
 			} else if wants(sortAll) {
 				add("Sort all class names", sortAll, all)
@@ -415,7 +420,7 @@ func (s *editorServer) unsorted(d *editorDoc) []sorting {
 	}
 	if d.unsorted.text != d.text || d.unsorted.by != p.sorter {
 		d.unsorted = outOfOrder{text: d.text, by: p.sorter}
-		p.sorter.Wrap = s.so.Wrap
+		p.sorter.Wrap = s.eo.Sort.Wrap
 		if name := s.document(d).Name; isWritten(name, []byte(d.text.Content)) {
 			var err error
 			d.unsorted.lists, err = p.sorter.lists(filepath.ToSlash(name), d.text.Content)

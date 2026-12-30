@@ -248,7 +248,7 @@ func (f *problemFinder) look(j *toLook) {
 	f.mu.Unlock()
 	const longest = 5 * time.Minute // others can change files too, as with git, and not all editors say so
 	if p.b == nil || isOld || j.isFirst && time.Since(p.loaded) > longest {
-		p.load(f.server.co)
+		p.load(f.server.eo.Check)
 		f.hasLoaded = true
 		var own map[string]string
 		if p.c != nil {

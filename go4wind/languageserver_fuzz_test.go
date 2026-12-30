@@ -444,7 +444,7 @@ func (p *changingProject) page(name string) string {
 // start starts a language server.
 func (s *editorSession) start() (c *editorClient, server *editorServer) {
 	c = connectEditorTo(s.t, s.dir, map[string]json.RawMessage{"tailwindCSS": json.RawMessage(s.settings)}, func(in io.Reader, out io.Writer) error {
-		server = newEditorServer(Options{}, CheckOptions{}, SortOptions{}, in, out)
+		server = newEditorServer(Options{}, EditorOptions{Fold: 20, Colors: true}, in, out)
 		return server.run()
 	})
 	s.t.Cleanup(c.stop)
@@ -688,7 +688,7 @@ func (s *editorSession) compare() {
 			return got
 		}
 		about := s.client.about(name)
-		for _, method := range []string{"textDocument/documentColor", "textDocument/documentLink", "textDocument/codeLens"} {
+		for _, method := range []string{"textDocument/documentColor", "textDocument/documentLink", "textDocument/codeLens", "textDocument/foldingRange", "textDocument/semanticTokens/full"} {
 			ask(method, about)
 		}
 		text := lsp.NewText(s.open[name].text, false)

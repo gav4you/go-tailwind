@@ -417,14 +417,14 @@ What people need and Tailwind doesn't give them, and whether go4wind does. Made 
 
 ## Editors and AI assistants
 
-**62.5%.** Wishes for the tools around Tailwind, beyond the ones that it has.
+**100%.** Wishes for the tools around Tailwind, beyond the ones that it has.
 
-### Editors: 50%
+### Editors: 100%
 
 | What people need | Tailwind | go4wind | How | Counts | Work | Source |
 |---|---|---|---|---:|---|---|
-| Hide or fold long class lists | No | no | Needs an extension of our own, or a part in a language server | 3 | medium | [discussion 7922](https://github.com/tailwindlabs/tailwindcss/discussions/7922), [tailwind-fold](https://github.com/stivoat/tailwind-fold), 65 votes, 135 stars |
-| Colors for the parts of a class name | No | no | Comes with a language server | 2 | medium | [discussion 10093](https://github.com/tailwindlabs/tailwindcss/discussions/10093), 25 votes |
+| Hide or fold long class lists | No | yes | `go4wind lsp -fold 60` tells the editor which lists are long, and Zed, Sublime Text, Emacs and Neovim can hide them | 3 |  | [discussion 7922](https://github.com/tailwindlabs/tailwindcss/discussions/7922), [tailwind-fold](https://github.com/stivoat/tailwind-fold), 65 votes, 135 stars |
+| Colors for the parts of a class name | No | yes | `go4wind lsp -colors`. A name that does not exist has no color | 2 |  | [discussion 10093](https://github.com/tailwindlabs/tailwindcss/discussions/10093), 25 votes |
 | Suggestions for your own classes in @layer | No | yes | `go4wind lsp` suggests them, and all others that a stylesheet of the project has | 2 |  | [discussion 7259](https://github.com/tailwindlabs/tailwindcss/discussions/7259), 30 votes |
 | A server that takes little memory | Up to 4 GB reported | yes | `go4wind lsp`: 90 MB in a small project, where Tailwind's takes 700, and 140 MB in one with 6,700 files | 1 |  | [intellisense 1553](https://github.com/tailwindlabs/tailwindcss-intellisense/issues/1553), 16 votes |
 | Suggestions sorted by size, not by letters | By letters since version 4 | yes | `go4wind lsp`, with the names that projects use most before the others | 1 |  | [intellisense 1181](https://github.com/tailwindlabs/tailwindcss-intellisense/issues/1181), 13 votes |
