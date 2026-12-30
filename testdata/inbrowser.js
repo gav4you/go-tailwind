@@ -4,12 +4,17 @@
 const { css, width, look, groups } = JSON.parse(document.querySelector('script').textContent)
 const long = 'longword '.repeat(400).trim() // some 29,000 pixels
 
-// The pieces are in a frame, which can have any width
-const frame = document.createElement('iframe')
-frame.style.cssText = `width: ${width}px; height: 900px; border: 0`
-document.body.append(frame)
-const { contentDocument: page, contentWindow: view } = frame
-page.write('<!doctype html><body>')
+/** Makes an empty page in a frame, which can have any width. */
+function newPage() {
+  const frame = document.createElement('iframe')
+  frame.style.cssText = `width: ${width}px; height: 900px; border: 0`
+  document.body.append(frame)
+  frame.contentDocument.write('<!doctype html><body>')
+  return frame
+}
+
+// The pieces are in this one
+const { contentDocument: page, contentWindow: view } = newPage()
 
 const sheetOf = (text) => {
   const sheet = new view.CSSStyleSheet()
@@ -131,7 +136,36 @@ function lookAt(some) {
   return some.map((group) => looks[look](sections.splice(0, group.length)))
 }
 
-/** The same for lists of classes, with the rules for them in the order of the list. */
+/**
+ * Names the first thing that looks different in a shadow root. That is in a page of its own,
+ * because the rules for `@property` of a page count in all shadow roots of it.
+ */
+function lookInShadowRoot() {
+  const other = newPage().contentDocument
+  other.body.style.margin = 0 // nobody takes that away in there
+  const root = other.body.appendChild(other.createElement('div')).attachShadow({ mode: 'open' })
+  root.innerHTML = '<style></style><div></div>'
+  root.firstChild.textContent = css
+  const places = [page.body.appendChild(page.createElement('div')), root.lastChild]
+  const difference = (e, there) => {
+    for (const pseudo of ['', '::before', '::after']) {
+      const [style, style2] = [e, there].map((one) => view.getComputedStyle(one, pseudo || null))
+      const name = properties.find((name) => style.getPropertyValue(name) !== style2.getPropertyValue(name))
+      if (name) return `<${e.localName}>${pseudo}: ${name} is ${style.getPropertyValue(name)}, and ${style2.getPropertyValue(name)} there`
+    }
+    for (let i = 0; i < e.children.length; i++) {
+      const text = difference(e.children[i], there.children[i])
+      if (text) return text
+    }
+    return ''
+  }
+  return groups.map((group) => {
+    for (const place of places) place.innerHTML = group.join('')
+    return group.map((_, i) => difference(...places.map((place) => place.children[i])))
+  })
+}
+
+/** The same as lookAt for lists of classes, with the rules for them in the order of the list. */
 function lookAtLists() {
   const own = sheetOf('')
   page.adoptedStyleSheets = [sheetOf(others.join('\n')), own]
@@ -215,6 +249,7 @@ async function pixels(pieces) {
 function answer() {
   if (look === 'lists') return lookAtLists()
   if (look === 'pixels') return lookAtPixels()
+  if (look === 'shadow root') return lookInShadowRoot()
   const answers = []
   for (let i = 0; i < groups.length; i += 50) answers.push(...lookAt(groups.slice(i, i + 50)))
   return answers

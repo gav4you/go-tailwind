@@ -358,14 +358,14 @@ What people need and Tailwind doesn't give them, and whether go4wind does. Made 
 
 ## Where the CSS is used
 
-**16.6%.** Places other than one page in a new browser.
+**26.6%.** Places other than one page in a new browser.
 
-### Inside other pages: 0%
+### Inside other pages: 60%
 
 | What people need | Tailwind | go4wind | How | Counts | Work | Source |
 |---|---|---|---|---:|---|---|
-| Shadows, rings and gradients inside a web component | Do not work there | no | Same as Tailwind. The values can be set in the component too | 3 | small, switch | [issue 15005](https://github.com/tailwindlabs/tailwindcss/issues/15005), [discussion 7217](https://github.com/tailwindlabs/tailwindcss/discussions/7217), [discussion 15556](https://github.com/tailwindlabs/tailwindcss/discussions/15556), 69 votes |
 | CSS without cascade layers, next to old stylesheets | No | no | A flattened stylesheet has to win by its selectors | 2 | medium, switch | [discussion 13188](https://github.com/tailwindlabs/tailwindcss/discussions/13188), 21 votes |
+| Shadows, rings and gradients inside a web component | Do not work there, and neither does a border | yes | With `@import "go4wind/shadow-root.css"` in the stylesheet, all of Tailwind's classes look as they do on a page | 3 |  | [issue 15005](https://github.com/tailwindlabs/tailwindcss/issues/15005), [discussion 7217](https://github.com/tailwindlabs/tailwindcss/discussions/7217), [discussion 15556](https://github.com/tailwindlabs/tailwindcss/discussions/15556), 69 votes |
 
 ### Mails, pictures and terminals: 0%
 

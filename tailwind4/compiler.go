@@ -181,10 +181,12 @@ func (o Options) compileWith(replaced map[int]*tailwind.PluginDef, ast []*node, 
 	for _, text := range texts {
 		budget.allow(text)
 	}
-	known := map[string]bool{}
+	known, isForShadowRoot := map[string]bool{}, false
 	load := func(id, base string) (sheet Stylesheet, err error) {
 		if css, name, ok := builtIn(id); ok {
 			sheet = Stylesheet{Content: css, Base: "tailwindcss", Path: name, isBuiltIn: true}
+		} else if strings.TrimSuffix(id, ".css") == shadowRoot {
+			isForShadowRoot = true
 		} else if o.LoadStylesheet == nil {
 			throw("No `LoadStylesheet` option to import `%s` with", id)
 		} else {
@@ -209,6 +211,9 @@ func (o Options) compileWith(replaced map[int]*tailwind.PluginDef, ast []*node, 
 	var unclosed []*Place
 	c = compile(ast, o.Base, loaders{load, o.LoadModule, o.BeforeModules, budget, replaced, nil, &unclosed}, polyfills)
 	c.unclosed = unclosed
+	if isForShadowRoot {
+		c.polyfills |= forShadowRoot
+	}
 	return c, use
 }
 
@@ -286,6 +291,10 @@ func (r *Root) clone() *Root {
 	root := *r
 	return &root
 }
+
+// shadowRoot is what a stylesheet imports to say that it goes into a shadow root, with or
+// without ".css". There is no such file. It only sets forShadowRoot.
+const shadowRoot = "go4wind/shadow-root"
 
 //go:embed css
 var packageCSS embed.FS

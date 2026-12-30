@@ -220,3 +220,35 @@ It can also `@import` other CSS files, and packages from `node_modules`. Their s
 Put the `@import url("https://…")` of a font at the top, above `@import "tailwindcss"` or `@tailwind base`. Browsers pass over it when other rules come before it. `go4wind` warns about that, with Tailwind 4 from version 1.2 on.
 
 End each `@import` with a semicolon. Without one, it goes on with the rule after it, and browsers pass over all that it imports. After `@import "tailwindcss"` that is all of Tailwind's CSS, so the page has no styles. From version 1.2 on, `go4wind` warns about that too, also with Tailwind 3.
+
+## In a web component
+
+A [shadow root](https://developer.mozilla.org/en-US/docs/Web/API/Web_components/Using_shadow_DOM) keeps the styles of a web component, a browser extension or a widget for other people's pages apart from those of the page. Almost a third of Tailwind 4's classes do nothing in there, such as `border`, `shadow-lg`, `ring-2`, `translate-x-4` and those for gradients. They start from values that the stylesheet defines with `@property`, and [browsers pass over that rule in a shadow root](https://github.com/tailwindlabs/tailwindcss/issues/15005). From version 1.2 on, a second line in the stylesheet gives them these values in another way:
+
+```css
+@import "tailwindcss";
+@import "go4wind/shadow-root.css";
+```
+
+Each class then looks as it does on a page, also with [a Node build](front-ends.md#in-a-node-build) and in [a stylesheet that your app makes](go.md#build-it-inside-your-app). There is no file of that name. `go4wind` knows what the line means. npm's Tailwind stops at it, and so does its plugin for Prettier, so give that one a stylesheet without the line. If Vite runs the plugin for PostCSS, write `@reference` in place of this `@import`, because Vite looks for the file before the plugin does. With Tailwind 3, all classes work in a shadow root without the line.
+
+A template can write a shadow root without any JavaScript:
+
+```html
+<my-card>
+  <template shadowrootmode="open">
+    <link rel="stylesheet" href="/static/card.css">
+    <div class="rounded-lg border p-4 shadow-lg"><slot></slot></div>
+  </template>
+  The text in the card
+</my-card>
+```
+
+Some things are different in there, with npm's Tailwind too:
+
+- **Variables of your own** need `:root, :host { … }`. A `:root` alone is only for the page. Those in `@theme` are there already.
+- **Dark mode with a class,** such as `<html class="dark">`, doesn't reach into a shadow root. The class can be on the component itself, with `@custom-variant dark (&:where(.dark, .dark *, :host(.dark) *));`. Without a `@custom-variant` for it, `dark:` goes by the settings of the device, and that works.
+- **Sizes** such as `p-4` and `text-sm` are in `rem`, and that is the font size of the page. On one with `html { font-size: 62.5% }` a `p-4` has 10 pixels in place of 16. Sizes in pixels stay the same on every page: `@theme { --spacing: 4px; --text-sm: 14px; }`.
+- **Fonts:** Chrome and Firefox don't load a font whose `@font-face` is in there. Put that rule into the page.
+- **Gradients** change their colors at once, and don't fade with `transition`. They do fade if the page has the stylesheet too.
+- **Classes on the component itself,** as in `:host { @apply border; }`, lose against the base styles of a page with Tailwind, and against this stylesheet when the component is in another one. Put them on an element inside.
