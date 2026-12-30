@@ -67,6 +67,8 @@
 < ["p-[1px]","flex!","bg-brand"]
 > canonicalize {"id": 1, "classes": ["mt-1", "mb-1"], "collapse": true, "rem": 16, "logicalToPhysical": true}
 < ["my-1"]
+> canonicalize {"id": 1, "classes": ["mt-1", "mb-1", "!flex"], "collapse": true, "each": true}
+< [["mt-1"],["mb-1"],["flex!"]]
 > themeValue {"id": 1, "path": "--color-brand"}
 < "var(--color-brand)"
 > themeValue {"id": 1, "path": "--color-brand", "inline": true}

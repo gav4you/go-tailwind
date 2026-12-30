@@ -58,6 +58,9 @@ export async function startRegistry(folder) {
     }
     const all = structuredClone(packages.get(name))
     for (const { dist } of Object.values(all.versions)) dist.tarball = `${address}/-files/${dist.tarball}`
+    // pnpm asks for the dates with its setting resolution-mode, and looks for no other package that
+    // is newer than those of the project. These are old, so that they don't change what it finds
+    all.time = Object.fromEntries(['created', 'modified', ...Object.keys(all.versions)].map((name) => [name, '2020-01-01T00:00:00.000Z']))
     response.setHeader('content-type', 'application/json')
     response.end(JSON.stringify(all))
   })

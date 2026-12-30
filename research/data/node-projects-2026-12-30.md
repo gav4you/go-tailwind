@@ -2,7 +2,7 @@
 
 Measured on 29 and 30 December 2026 for Q133, with the branch `node-package`, Tailwind 4.3.5 and 3.4.19, Node 22 and 24, on Linux with 4 processors.
 
-**22 of 22 small apps, one for each common tool, get the same CSS when only their `package.json` changes, and 21 of them build faster. So do 11 of 12 programs that people use next to Tailwind, 47 of 47 ways to call the command of version 3, and 5,735 recorded builds with their configs run in Node. 895 of 908 packages on npm find all that they load of Tailwind. No real Node project was built yet: their packages and their code weren't ours to run without asking.**
+**22 of 22 small apps, one for each common tool, get the same CSS when only their `package.json` changes, and 21 of them build faster. So do 11 of 12 programs that people use next to Tailwind, 47 of 47 ways to call the command of version 3, and 5,735 recorded builds with their configs run in Node. 895 of 908 packages on npm find all that they load of Tailwind. [Eight real projects](real-node-projects-2026-12-30.md) came after that, once the owner had agreed to run their packages and their code.**
 
 ## What packages on npm take from Tailwind
 
@@ -79,5 +79,4 @@ The builds that were recorded with Tailwind for the tests in Go ran again, with 
 
 ## Not measured
 
-- **Real projects,** and Tailwind's own tests of whole builds. Both need packages that their own files list, and run their code.
 - **Windows and Macs.** The packages for them are built, and nobody has installed them there. [A job for GitHub](../../reference/npm/jobs.yml) that does so on Windows is ready.

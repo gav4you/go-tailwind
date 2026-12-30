@@ -13,7 +13,7 @@ An area is something to work on for a while and then leave behind at 100%, or as
 
 <!-- scores -->
 
-### Matching Tailwind: 79.5%
+### Matching Tailwind: 79.6%
 
 | Area | Score | Before | With what waits | Weakest section |
 |---|---:|---:|---:|---|
@@ -23,12 +23,12 @@ An area is something to work on for a while and then leave behind at 100%, or as
 | [Configs and plugins](matching.md#configs-and-plugins) | 94.4% | 94.5% |  | Plugins from npm, version 3, 91.7% |
 | [Real projects](matching.md#real-projects) | 97.8% | 97.8% |  | Without a change in the command, 96.8% |
 | [Command and watch mode](matching.md#command-and-watch-mode) | 84.4% | 84.4% |  | Options and commands, 79.3% |
-| [Builds with Node](matching.md#builds-with-node) | 95.2% | 99.7% |  | Programs next to Tailwind, 91.6% |
+| [Builds with Node](matching.md#builds-with-node) | 95.3% | 99.7% |  | Programs next to Tailwind, 91.6% |
 | [Tailwind's other tools](matching.md#tailwinds-other-tools) | 19.5% | 12.6% |  | Upgrade from version 3 to 4, 0% |
 | [Keeping up](matching.md#keeping-up) | 60% | 60% | 87.2% | Corrections that wait for a release, 46% |
 | [Tests](matching.md#tests) | 94.1% | 71.5% |  | Code of the add-on go4windjs, 92.1% |
 | [Getting and using it](matching.md#getting-and-using-it) | 32.6% | 32.6% |  | Installing, 0% |
-| [Speed and memory](matching.md#speed-and-memory) | 75.9% | 75% |  | In Node builds and with icon sets, 62.5% |
+| [Speed and memory](matching.md#speed-and-memory) | 77% | 75% |  | In Node builds and with icon sets, 62.5% |
 
 ### Beating Tailwind: 30.5%
 

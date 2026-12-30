@@ -313,9 +313,12 @@
 				},
 				{
 					"name": "Real Node projects",
-					"counts": "projects that are built with npm's packages of go4wind",
-					"not_measured": "Their packages and their code have to run for that, which the owner has to agree to first",
-					"how": "[Question 133](../questions/133-can-node-projects-use-go4wind-in-place-of-tailwind.md)"
+					"counts": "large projects that are built with npm's packages of go4wind",
+					"have": 8,
+					"of": 8,
+					"full": "Every one gets the same CSS files, and its linters say the same",
+					"how": "`reference/npm/projects.mjs`, with [these results](../data/real-node-projects-2026-12-30.md). It installs and runs what the projects name, so the owner has to agree for others",
+					"measured": "2026-12-30"
 				},
 				{
 					"name": "Programs next to Tailwind",
@@ -578,13 +581,11 @@
 				{
 					"name": "Tailwind's tests of whole builds",
 					"counts": "tests, with those that a loop makes",
-					"have": 206,
+					"have": 207,
 					"of": 207,
-					"full": "Each passes with go4wind in place of Tailwind's package",
-					"missing": "In one a plugin writes a line with `console.log()`, which only go4windjs shows",
-					"work": "small",
+					"full": "Each passes with go4wind's packages from npm in place of Tailwind's",
 					"how": "`reference/tailwind4/whole-builds.mjs`. It changes what ten of them expect, where go4wind differs [on purpose](../../NOTES.md#tailwinds-tests-of-whole-builds)",
-					"measured": "2026-12-29"
+					"measured": "2026-12-30"
 				},
 				{
 					"name": "Planted mistakes",
@@ -682,6 +683,15 @@
 					"missing": "Next.js with resolveConfig in its pages, 1% to 4% slower, because each process starts the program for it",
 					"work": "small",
 					"how": "`RUNS=5 node reference/npm/apps.mjs`",
+					"measured": "2026-12-30"
+				},
+				{
+					"name": "In real Node projects",
+					"counts": "first builds and edits of a main stylesheet that are as fast or faster",
+					"have": 24,
+					"of": 24,
+					"full": "In every one",
+					"how": "`RUNS=5 node reference/npm/projects-css.mjs`, with [these results](../data/real-node-projects-2026-12-30.md#tailwinds-own-part)",
 					"measured": "2026-12-30"
 				},
 				{

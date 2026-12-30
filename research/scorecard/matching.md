@@ -96,7 +96,7 @@ How much of what Tailwind has go4wind has too. [How the scores are made](README.
 
 ## Builds with Node
 
-**95.2%.** Vite, webpack, Next.js, PostCSS and programs in Node, with go4wind behind them.
+**95.3%.** Vite, webpack, Next.js, PostCSS and programs in Node, with go4wind behind them.
 
 | Section | Score | Counted | What is missing | Work |
 |---|---:|---|---|---|
@@ -104,7 +104,7 @@ How much of what Tailwind has go4wind has too. [How the scores are made](README.
 | Whole front ends | 99.6% | 315 of 316 front ends of real projects | One reads a compiled program with npm's plugin, which go4wind leaves out on purpose | small |
 | In development | 100% | 277 of 277 front ends without a fault after eleven steps each |  |  |
 | Installed in place of Tailwind | 100% | 22 of 22 small apps, one for each common tool, with only their package.json changed |  |  |
-| Real Node projects | not measured | projects that are built with npm's packages of go4wind | Their packages and their code have to run for that, which the owner has to agree to first | |
+| Real Node projects | 100% | 8 of 8 large projects that are built with npm's packages of go4wind |  |  |
 | Programs next to Tailwind | 91.6% | 11 of 12 programs that say the same: for Prettier, linters, editors, mail and React Native | twin.macro uses the inside of Tailwind's compiler | large |
 | What other packages load | 98.5% | 895 of 908 packages on npm that find all that they load of Tailwind | 13 load more files of the inside of version 3, most of them rarely used | medium |
 | Answers to programs in Node | 100% | 118,778 of 118,778 calls of Tailwind's functions with the same answer |  |  |
@@ -116,7 +116,7 @@ How much of what Tailwind has go4wind has too. [How the scores are made](README.
 - **Whole front ends** is at 100% when: every one writes the same CSS files. Measured on 2026-12-26. How: [Question 85](../questions/085-do-the-front-ends-of-real-go-projects-build-the.md).
 - **In development** is at 100% when: none shows a fault after a step. Measured on 2026-12-26. How: [Question 85](../questions/085-do-the-front-ends-of-real-go-projects-build-the.md).
 - **Installed in place of Tailwind** is at 100% when: every one gets the same CSS. Measured on 2026-12-30. How: `reference/npm/apps.mjs`.
-- **Real Node projects:** measure it with [Question 133](../questions/133-can-node-projects-use-go4wind-in-place-of-tailwind.md).
+- **Real Node projects** is at 100% when: every one gets the same CSS files, and its linters say the same. Measured on 2026-12-30. How: `reference/npm/projects.mjs`, with [these results](../data/real-node-projects-2026-12-30.md). It installs and runs what the projects name, so the owner has to agree for others.
 - **Programs next to Tailwind** is at 100% when: every one says the same. Measured on 2026-12-30. How: `reference/npm/programs.mjs`.
 - **What other packages load** is at 100% when: every one finds all. Measured on 2026-12-30. How: `reference/npm/survey.mjs`.
 - **Answers to programs in Node** is at 100% when: every answer is the same, or better on purpose, as six are. Measured on 2026-12-30. How: `reference/npm/calls.mjs`.
@@ -176,13 +176,13 @@ How much of what Tailwind has go4wind has too. [How the scores are made](README.
 | go4wind's own code | 94.8% | 63,927 of 67,432 statements that run in the tests | Most of it is in the small tools and the examples. The two engines have 97.8 and 94.5% | medium |
 | Code of the add-on go4windjs | 92.1% | 5,511 of 5,982 statements that run in the tests | 471, spread over all of it. Most stand in for parts of Node, PostCSS and `Intl` that no plugin in the tests asks for, or write rare configs with `migrate` | medium |
 | Tailwind's tests of stylesheets | 96% | 1,517 of 1,579 tests | 62, mostly about the order of class names and the inside of the compiler | small |
-| Tailwind's tests of whole builds | 99.5% | 206 of 207 tests, with those that a loop makes | In one a plugin writes a line with `console.log()`, which only go4windjs shows | small |
+| Tailwind's tests of whole builds | 100% | 207 of 207 tests, with those that a loop makes |  |  |
 | Planted mistakes | 98% | 51 of 52 small mistakes in the two engines and the minifier that a test notices | One in the estimate of how much memory a plugin takes | small |
 
 - **go4wind's own code** is at 100% when: every statement runs in a test. Measured on 2026-12-28. How: `go test -coverpkg=./... -coverprofile=c.out ./...`, then `go run ./scorecard cover c.out`.
 - **Code of the add-on go4windjs** is at 100% when: every statement runs in a test. Measured on 2026-12-28. How: The same in `go4windjs`, which has modules of its own to download, see [how](README.md#measure-it-again).
 - **Tailwind's tests of stylesheets** is at 100% when: each runs here as well. Measured on 2026-12-28. How: `node count-tests.mjs` for version 4, 983 of 1,034. For version 3, 534 of 545, the names in `testdata/tailwind3/tests.json.gz` against the tests in its repository.
-- **Tailwind's tests of whole builds** is at 100% when: each passes with go4wind in place of Tailwind's package. Measured on 2026-12-29. How: `reference/tailwind4/whole-builds.mjs`. It changes what ten of them expect, where go4wind differs [on purpose](../../NOTES.md#tailwinds-tests-of-whole-builds).
+- **Tailwind's tests of whole builds** is at 100% when: each passes with go4wind's packages from npm in place of Tailwind's. Measured on 2026-12-30. How: `reference/tailwind4/whole-builds.mjs`. It changes what ten of them expect, where go4wind differs [on purpose](../../NOTES.md#tailwinds-tests-of-whole-builds).
 - **Planted mistakes** is at 100% when: every one that changes something is noticed. Measured on 2026-12-28. How: `research/mutate` with 60 changes and the seed 20261228. Seven did not compile, and one changes nothing.
 
 ## Getting and using it
@@ -203,18 +203,20 @@ How much of what Tailwind has go4wind has too. [How the scores are made](README.
 
 ## Speed and memory
 
-**75.9%.** At least as fast as Tailwind, with no more memory.
+**77%.** At least as fast as Tailwind, with no more memory.
 
 | Section | Score | Counted | What is missing | Work |
 |---|---:|---|---|---|
 | Whole builds | 100% | 8 of 8 cases where go4wind is as fast or faster |  |  |
 | In Node builds and with icon sets | 62.5% | 10 of 16 cases where go4wind is as fast or faster | Plugins that run in the add-on, whole icon sets, and edits with version 3, by hundredths of a second | large |
 | With go4wind from npm | 95.4% | 21 of 22 small apps that build as fast or faster | Next.js with resolveConfig in its pages, 1% to 4% slower, because each process starts the program for it | small |
+| In real Node projects | 100% | 24 of 24 first builds and edits of a main stylesheet that are as fast or faster |  |  |
 | Memory | 100% | 8 of 8 cases where go4wind takes as much or less |  |  |
 
 - **Whole builds** is at 100% when: in every case. Measured on 2026-12-28. How: Both commands, small and large projects, versions 3 and 4, with and without minify.
 - **In Node builds and with icon sets** is at 100% when: in every case. Measured on 2026-12-26. How: Tables in [NOTES.md](../../NOTES.md), and [question 83](../questions/083-can-a-first-build-with-icon-sets-be-as-fast-as.md).
 - **With go4wind from npm** is at 100% when: in every one. Measured on 2026-12-30. How: `RUNS=5 node reference/npm/apps.mjs`.
+- **In real Node projects** is at 100% when: in every one. Measured on 2026-12-30. How: `RUNS=5 node reference/npm/projects-css.mjs`, with [these results](../data/real-node-projects-2026-12-30.md#tailwinds-own-part).
 - **Memory** is at 100% when: in every case. Measured on 2026-12-28. How: Both commands, as above.
 
 ## Left out
