@@ -45,8 +45,8 @@ var (
 	fieldTagRe  = lazyregexp.New(`<(input|select|textarea)[\s/]`)
 	fieldTypeRe = lazyregexp.New(`[\s"'}]type\s*=\s*(?:["']([\w-]*)["']|(.))`)
 	classIsRe   = lazyregexp.New(`[\s"'}]class(?:Name)?\s*=\s*(?:"([^"{}$<]*)"|'([^'{}$<]*)')`)
-	// boundRe matches what can change the classes or the type: :class="...", {...props}
-	boundRe = lazyregexp.New(`[\s"'}](?::|x-bind:|v-bind:|\[|ng-|data-)(?:class|type|ngClass)\]?\s*=|[\s"'}]class:|\{\s*\.\.\.`)
+	// boundRe matches what can change the classes or the type: :class="...", class:open={open}
+	boundRe = lazyregexp.New(`[\s"'}](?::|x-bind:|v-bind:|\[|ng-|data-)(?:class|type|ngClass)\]?\s*=|[\s"'}]class:`)
 	// attrsRe is for templ's { attrs... }. Of two attributes a browser takes the first.
 	attrsRe = lazyregexp.New(`\.\.\.\s*\}`)
 )
@@ -76,7 +76,7 @@ func (t *fields) look(c *checker, d *doc, lists []list) {
 	for _, at := range fieldTagRe.FindAllStringSubmatchIndex(src, -1) {
 		tag := tagFrom(src, at[0])
 		attr := classIsRe.FindAllStringSubmatchIndex(tag, -1)
-		if len(attr) != 1 || boundRe.MatchString(tag) || attrsRe.MatchString(tag[:attr[0][0]]) {
+		if len(attr) != 1 || canChange(tag) || attrsRe.MatchString(tag[:attr[0][0]]) {
 			continue
 		}
 		f := &field{doc: d, tag: src[at[2]:at[3]]}
@@ -105,6 +105,31 @@ func (t *fields) add(c *checker, f *field) {
 	t.all = append(t.all, f)
 	for _, w := range all {
 		t.names[w.Text] = true
+	}
+}
+
+// canChange reports whether something in a start tag can change the classes or the type of the
+// element, such as :class="..." and {...props}.
+func canChange(tag string) bool { return boundRe.MatchString(tag) || hasSpread(tag) }
+
+// hasSpread reports whether an element gets the attributes that an object has: {...props}. A
+// copy of an object looks the same, but it is part of a value, and no class comes with it:
+//
+//	onChange={(e) => setForm({ ...form, name: e.target.value })}
+func hasSpread(tag string) bool {
+	const spaces = " \t\r\n\f"
+	for at := 0; ; at += len("...") {
+		next := strings.Index(tag[at:], "...")
+		if next < 0 {
+			return false
+		}
+		at += next
+		before, isFirst := strings.CutSuffix(strings.TrimRight(tag[:at], spaces), "{")
+		before = strings.TrimRight(before, spaces)
+		isValue := strings.HasSuffix(before, "return") || before != "" && strings.IndexByte("([{,:=?&|", before[len(before)-1]) >= 0
+		if isFirst && !isValue {
+			return true
+		}
 	}
 }
 
