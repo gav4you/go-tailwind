@@ -3,8 +3,10 @@ package templpages
 import (
 	"fmt"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -1232,24 +1234,77 @@ var widths = map[string]string{"big": "w-9 mx-2", "": "w-8 mx-2"}`
 
 var classRe = regexp.MustCompile(`^[a-z][\w-]*`)
 
-// FuzzPages reads any text as a file of templ.
-func FuzzPages(f *testing.F) {
-	src, err := os.ReadFile("templpages_test.go") // the components of the other tests
-	if err != nil {
-		f.Fatal(err)
-	}
-	for _, text := range strings.Split(string(src), "`") {
-		if strings.Contains(text, "\ntempl ") {
-			f.Add("package a\n" + text)
+// examples returns the projects of the other tests, in the way of pagesOf.
+func examples(t testing.TB) (all []string) {
+	for file, head := range map[string]string{
+		"templpages_test.go": "-- a.templ --\npackage a\n",
+		"details_test.go":    "-- a.templ --\npackage a\n",
+		"made_test.go":       views + inMain,
+	} {
+		src, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
 		}
-	}
-	f.Fuzz(func(t *testing.T, text string) {
-		read := func(name string) ([]byte, error) {
-			if filepath.Base(name) == "a.templ" {
-				return []byte(text), nil
+		for _, text := range strings.Split(string(src), "`") {
+			switch {
+			case !strings.Contains(text, "\ntempl ") && !strings.Contains(text, "\nfunc ") && !strings.Contains(text, "\nvar ") || text == views:
+			case strings.HasPrefix(text, "\n-- "):
+				all = append(all, text)
+			default:
+				all = append(all, head+text)
 			}
-			return nil, os.ErrNotExist
 		}
-		New([]string{filepath.Join("none", "a.templ")}, read).Pages(func(p *Page) { check(t, p, read) })
-	})
+	}
+	slices.Sort(all)
+	return all
+}
+
+// readAny goes through any text as pagesOf does, without files.
+func readAny(t testing.TB, text string) {
+	files := map[string]string{}
+	var names []string
+	for _, part := range strings.Split("\n"+text, "\n-- ") {
+		name, src, ok := strings.Cut(part, " --\n")
+		if !ok {
+			name, src = "a.templ", part
+		}
+		name = filepath.Join("none", filepath.FromSlash(path.Clean("/"+name)))
+		if _, ok := files[name]; !ok {
+			names = append(names, name)
+		}
+		files[name] = src
+	}
+	read := func(name string) ([]byte, error) {
+		if src, ok := files[name]; ok {
+			return []byte(src), nil
+		}
+		return nil, os.ErrNotExist
+	}
+	New(names, read).Pages(func(p *Page) { check(t, p, read) })
+}
+
+// TestUnfinished has the examples as they are while somebody types them.
+func TestUnfinished(t *testing.T) {
+	before := ""
+	for _, text := range examples(t) {
+		same := 0 // so much is in the one before it too
+		for same < min(len(before), len(text)) && before[same] == text[same] {
+			same++
+		}
+		before = text
+		t.Run("", func(t *testing.T) {
+			t.Parallel()
+			for end := same; end < len(text); end++ {
+				readAny(t, text[:end])
+			}
+		})
+	}
+}
+
+// FuzzPages reads any text as the files of a project.
+func FuzzPages(f *testing.F) {
+	for _, text := range examples(f) {
+		f.Add(text)
+	}
+	f.Fuzz(func(t *testing.T, text string) { readAny(t, text) })
 }
