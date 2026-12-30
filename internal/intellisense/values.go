@@ -16,6 +16,10 @@ type Values struct {
 	// hyphens. It is nil with Tailwind 3, which has none.
 	Variable func(name string) (value string, ok bool)
 
+	// Others returns the values that a variable has in parts of the page, such as black for
+	// "dark" with `@theme dark`. It is nil if there are none.
+	Others func(name string) []OtherValue
+
 	// inUse says what a value is with the variables that the project's stylesheet sets, or "".
 	// It is nil if the reader has that at hand.
 	inUse func(value string) string
@@ -27,6 +31,9 @@ type Values struct {
 	Pixels bool    // whether sizes in rem get their pixels
 	Root   float64 // how many pixels a rem has, usually 16
 }
+
+// OtherValue is the value of a variable for a variant.
+type OtherValue struct{ Variant, Value string }
 
 // comment is one that goes into a text.
 type comment struct {
@@ -114,15 +121,22 @@ func (v *Values) themeComments(value string) (comments []comment) {
 	if v.Variable == nil {
 		return nil
 	}
-	add := func(at int, of string) bool {
+	with := func(of string) string {
 		same := v.inPixels(of)
 		if same == of {
 			same = known(of)
 		}
 		if same != of {
-			comments = append(comments, comment{at, of + " = " + same})
+			of += " = " + same
 		}
-		return same != of
+		return of
+	}
+	add := func(at int, of string) bool {
+		text := with(of)
+		if text != of {
+			comments = append(comments, comment{at, text})
+		}
+		return text != of
 	}
 	var done [][2]int // where the comment for calc() says it all
 	replaceCalc(value, func(expression string, start, end int) (string, bool) {
@@ -151,7 +165,20 @@ func (v *Values) themeComments(value string) (comments []comment) {
 			return "", false
 		}
 		value, ok := v.Variable(r.name)
-		if !ok || add(r.end+1, value) {
+		if !ok {
+			return "", false
+		}
+		if v.Others != nil {
+			if others := v.Others(r.name); len(others) > 0 {
+				text := with(value)
+				for _, o := range others {
+					text += ", " + o.Variant + ": " + with(o.Value)
+				}
+				comments = append(comments, comment{r.end + 1, text})
+				return "", false
+			}
+		}
+		if add(r.end+1, value) {
 			return "", false
 		}
 		value = replaceCalc(value, func(expression string, _, _ int) (string, bool) {

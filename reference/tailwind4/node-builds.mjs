@@ -167,8 +167,9 @@ export function check(name, want, got) {
   // Tailwind made
   if (want.error && got.error?.startsWith(`go4wind: ${want.error}, in "`)) [want.error, want.at] = [got.error, got.at]
   // npm prints most of what its minifier leaves out to the console, in other words, and
-  // says nothing about a ( that nothing closes and an @import that nothing ends
-  got.warnings = got.warnings?.filter((text) => !/: (left out `|Missing closing \), so |a semicolon is missing at the end of this rule)/.test(text))
+  // says nothing about a ( that nothing closes, an @import that nothing ends and the name of
+  // a variant behind @theme
+  got.warnings = got.warnings?.filter((text) => !/: (left out `|Missing closing \), so |a semicolon is missing at the end of this rule)|^Tailwind passes over the word `/.test(text))
   const problems = []
   for (const key of new Set([...Object.keys(want), ...Object.keys(got)])) {
     // Half of a character, as in a name that npm cuts, is none in Go

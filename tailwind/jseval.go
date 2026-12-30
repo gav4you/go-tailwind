@@ -443,20 +443,35 @@ func errorValue(code string) *jsHost {
 
 // catch runs f and gives the mistake that a catch gets, if there is one.
 func (r *jsRun) catch(f func()) (thrown *posError) {
+	thrown, other := r.stopped(f)
+	if other != nil {
+		panic(other) // With Go 1.24 it takes minutes to do that in thousands of deferred functions
+	}
+	return thrown
+}
+
+// stopped runs f, and returns what has stopped it: a mistake that a catch gets, or another one.
+func (r *jsRun) stopped(f func()) (thrown *posError, other error) {
 	level := r.level - r.base
 	r.tries++
 	defer func() {
 		r.tries--
-		if e := recover(); e != nil {
-			ok := false
-			if thrown, ok = e.(*posError); !ok || thrown.final {
-				panic(e)
+		switch e := recover().(type) {
+		case nil:
+		case *posError:
+			if e.final {
+				other = e
+				return
 			}
-			r.level = r.base + level
+			thrown, r.level = e, r.base+level
+		case *UnsupportedError:
+			other = e
+		default:
+			panic(e)
 		}
 	}()
 	f()
-	return nil
+	return nil, nil
 }
 
 // count stops a config that runs for too long, or that keeps more and more.

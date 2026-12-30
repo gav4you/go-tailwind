@@ -105,33 +105,19 @@ func (ds *designSystem) compile(c *candidate, respectImportant bool) []compiledR
 }
 
 func (ds *designSystem) compileCandidate(c *candidate, respectImportant bool) (rules []compiledRule) {
-	selector := "." + escape(c.raw)
-	for _, nodes := range ds.utilities.compile(c) {
-		size := treeSize(nodes, math.MaxInt64)
-		ds.budget.spend(max(size-maxUtilitySize, 0))
+	all, others := ds.compileFor(c)
+	for i, nodes := range all {
 		properties, count := propertySort(nodes)
-		if c.important || ds.important && respectImportant {
-			applyImportant(nodes)
-		}
-		n := styleRule(selector, nodes...)
-		// One variant only makes too much when it is a long one, such as `[&,&,&,…]`
-		isLimited := len(c.variants) > 1 || len(c.variants) == 1 && len(c.raw) > maxShortClass
-		most := ds.budget.left() + size
-		if isLimited {
-			most = maxClassSize + maxCopies*(size+int64(len(c.raw)))
-		}
-		made := size
-		for _, v := range c.variants {
-			if !ds.variants.applyVariant(n, v, 0) {
-				return nil
-			}
-			if made = treeSize(n.nodes, most); isLimited && made > most {
-				return nil
-			}
-		}
-		ds.budget.spend(n.size() + made - size) // what the variants add
-		if isLimited && !n.checkSelectors(len(c.raw)) {
+		n := ds.makeRule(c, nodes, respectImportant)
+		if n == nil {
 			return nil
+		}
+		if others != nil {
+			for _, v := range others[i] {
+				if r := ds.makeRule(c, v.nodes, respectImportant); r != nil {
+					n.nodes = append(n.nodes, v.around(r.nodes)...)
+				}
+			}
 		}
 		rules = append(rules, compiledRule{node: n, properties: properties, count: count})
 	}
@@ -162,6 +148,37 @@ func (ds *designSystem) compileCandidate(c *candidate, respectImportant bool) (r
 		addSource([]*node{r.node}, ds.source)
 	}
 	return rules
+}
+
+// makeRule makes the rule of a candidate, with its variants in it. It returns nil when it is
+// not valid.
+func (ds *designSystem) makeRule(c *candidate, nodes []*node, respectImportant bool) *node {
+	size := treeSize(nodes, math.MaxInt64)
+	ds.budget.spend(max(size-maxUtilitySize, 0))
+	if c.important || ds.important && respectImportant {
+		applyImportant(nodes)
+	}
+	n := styleRule("."+escape(c.raw), nodes...)
+	// One variant only makes too much when it is a long one, such as `[&,&,&,…]`
+	isLimited := len(c.variants) > 1 || len(c.variants) == 1 && len(c.raw) > maxShortClass
+	most := ds.budget.left() + size
+	if isLimited {
+		most = maxClassSize + maxCopies*(size+int64(len(c.raw)))
+	}
+	made := size
+	for _, v := range c.variants {
+		if !ds.variants.applyVariant(n, v, 0) {
+			return nil
+		}
+		if made = treeSize(n.nodes, most); isLimited && made > most {
+			return nil
+		}
+	}
+	ds.budget.spend(n.size() + made - size) // what the variants add
+	if isLimited && !n.checkSelectors(len(c.raw)) {
+		return nil
+	}
+	return n
 }
 
 // applyImportant makes every declaration `!important`, except those that go to
