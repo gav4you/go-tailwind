@@ -193,7 +193,7 @@ async function addFiles(plugin) {
  * Saves files while a page is open that has, or had, a mistake, and files that other stylesheets have classes from. The page
  * has the stylesheet from a script, as a text in one, or from a link. Returns what Vite tells the page after each save.
  */
-async function mendFiles(plugin, kind) {
+async function mendFiles(plugin, kind, wanted) {
   const css = '@import "tailwindcss" source("..");'
   const script = { script: 'import "./app.css"', text: 'import "./other.css"; import css from "./app.css?inline"', link: '' }[kind]
   const folder = write({ 'web/main.js': script, 'web/app.css': `${css}\n.x { @apply nothing-here }`, 'web/other.css': '@import "tailwindcss" source("..");', 'views/home.templ': '' })
@@ -209,6 +209,7 @@ async function mendFiles(plugin, kind) {
   const told = [], watched = [], out = [`at first the page ${await load()}`]
   client.hot.send = ({ type, path, updates }) => type !== 'error' && told.push(updates?.map(({ path }) => path) ?? `${type} ${path}`)
   server.watcher.add = (files) => watched.push(...[files].flat().map(shortener(folder)))
+  const all = () => told.toSorted().join(', ') || 'nothing'
   const steps = [
     ['web/app.css', css], // until now it always had a mistake
     ['web/app.css', `${css}\n@import "./part.css"; @import "./new.css";`],
@@ -225,12 +226,12 @@ async function mendFiles(plugin, kind) {
     const file = path.join(folder, name), event = fs.existsSync(file) ? 'change' : 'add'
     fs.writeFileSync(file, text)
     if (event === 'change' || name.startsWith('web')) server.watcher.emit(event, vite.normalizePath(file))
-    for (const end = Date.now() + 1000; !told.length && Date.now() < end; ) await sleep(20)
-    await sleep(100)
-    const before = told.splice(0).sort().join(', ') || 'nothing'
-    watched.length = 0
-    const has = await load()
-    out.push(`${name}: ${before}, ${has}${told.length ? `, then ${told.splice(0).sort().join(', ')}` : ''}${watched.includes('views/new.templ') ? ', watched' : ''}`)
+    const [, first, second = 'nothing'] = wanted[out.length].match(/: (.*?), has .*?(?:, then (.*?))?(?:, watched)?$/)
+    const before = await until(first, all)
+    told.length = watched.length = 0
+    const has = await load(), then = await until(second, all)
+    told.length = 0
+    out.push(`${name}: ${before}, ${has}${then === 'nothing' ? '' : `, then ${then}`}${watched.includes('views/new.templ') ? ', watched' : ''}`)
   }
   client.moduleGraph.invalidateAll()
   const [file, main] = ['views/home.templ', 'web/main.js'].map((name) => vite.normalizePath(path.join(folder, name)))
@@ -321,7 +322,7 @@ function svelte(waits) {
  * of App are the main stylesheet. In the steps, load and update are how long the plugin for components takes for that.
  * After a step with isFollowed the next save comes as soon as the styles of this one are read.
  */
-async function saveComponents(plugin, components, query, steps) {
+async function saveComponents(plugin, wanted, components, query, steps) {
   const ext = components.name
   const main = `<style>@import "tailwindcss" source(none); @source "./App.${ext}"; @source "./*.{js,txt}";`
   const styles = (css) => `<style>@reference "tailwindcss"; .x { ${css} }`
@@ -358,17 +359,19 @@ async function saveComponents(plugin, components, query, steps) {
       for (const end = Date.now() + LONGEST; !waits.isRead && Date.now() < end; ) await sleep(5)
       continue
     }
-    await sleep(1000)
-    while (loading) await sleep(20)
-    out.push(`${name}: ${told.splice(0).join('; ')}. The page has ${has.get(app)} and ${has.get(part)}`)
+    const line = () => `${name}: ${told.join('; ')}. The page has ${has.get(app)} and ${has.get(part)}`
+    await until(wanted[out.length], line)
+    while (loading) await sleep(20) // an older answer can come last
+    out.push(line())
+    told.length = 0
   }
   await server.close()
   fs.rmSync(folder, { recursive: true })
   return out
 }
 
-const saveVue = (plugin) =>
-  saveComponents(plugin, vue, 'vue&type=style&index=0&lang.css', (main, styles) => [
+const saveVue = (plugin, wanted) =>
+  saveComponents(plugin, wanted, vue, 'vue&type=style&index=0&lang.css', (main, styles) => [
     ['App.vue', `m-1${main}`],
     ['Part.vue', '<style>@import "tailwindcss/utilities" source(none); @source inline("m-[{1..30000}px]"); .x { top: 2px }', { isFollowed: true }],
     ['Part.vue', styles('top: 3px')], // the answer for this one comes first
@@ -381,8 +384,8 @@ const saveVue = (plugin) =>
     ['Part.vue', '', { isSameTime: true }],
   ])
 
-const saveSvelte = (plugin) =>
-  saveComponents(plugin, svelte, 'svelte&type=style&lang.css', (main, styles) => [
+const saveSvelte = (plugin, wanted) =>
+  saveComponents(plugin, wanted, svelte, 'svelte&type=style&lang.css', (main, styles) => [
     ['App.svelte', `m-1${main}`],
     ['Part.svelte', styles('top: 2px'), { update: 50 }], // the page asks before the new ones are read, because of another file
     ['new.txt', 'm-2'],
@@ -399,8 +402,15 @@ function save(file, text) {
   fs.writeFileSync(file, text.padEnd(size), { flag: fs.constants.O_WRONLY | fs.constants.O_CREAT })
 }
 
-/** How long a new file can take to lead to a build: the plugin looks for it at least every ten seconds. */
-const LONGEST = 15000
+/** How long something can take that has to come. The plugin looks for a new file at least every ten seconds, and a computer can have much to do. */
+const LONGEST = 30000
+
+/** Waits until a function returns what it should, and then a little for what should not come. Returns what it has in the end. */
+async function until(wanted, get) {
+  for (const end = Date.now() + LONGEST; get() !== wanted && Date.now() < end; ) await sleep(20)
+  await sleep(200)
+  return get()
+}
 
 /** Runs `vite build --watch` in a folder where git ignores nothing, and returns the builds and classes after each save. */
 async function buildAndWatch(plugin) {
@@ -495,11 +505,12 @@ async function buildBothAndWatch(plugin, isSvelteKit) {
 
 /**
  * Runs `vite build --watch` while something happens of which no version of Vite hears: a stylesheet is saved while the first
- * build still reads files, and a folder comes and goes that has nothing in it. Returns the builds and classes after each.
+ * build still reads files, a file comes that it imports, and a folder comes and goes that has nothing in it. Returns the builds
+ * and classes after each. The stylesheet has a date in the future, as from another computer, which must not lead to more builds.
  */
 async function buildAndMiss(plugin) {
   const folder = write({ 'main.js': 'import "./app.css"\nimport "virtual.css"', 'app.css': '.first { color: red }' }), sub = path.join(folder, 'sub')
-  const css = '@import "tailwindcss/utilities" source("./sub");\n.second { color: red }'
+  const css = '@import "./part.css"; @import "tailwindcss/utilities" source("./sub");\n.second { color: red }'
   let builds = 0, isWrong = false, isLate = false
   const late = {
     name: 'late',
@@ -510,6 +521,7 @@ async function buildAndMiss(plugin) {
       isLate = true
       await sleep(50)
       save(path.join(folder, 'app.css'), css)
+      fs.utimesSync(path.join(folder, 'app.css'), new Date(), new Date(Date.now() + 3600000))
     },
   }
   const output = { assetFileNames: 'app.css' }
@@ -519,7 +531,8 @@ async function buildAndMiss(plugin) {
     builds += code === 'END'
   })
   const out = []
-  const steps = [['start'], ['the save'], ['a folder', () => fs.mkdirSync(sub)], ['nothing'], ['no folder', () => fs.rmdirSync(sub)], ['nothing']]
+  const part = () => save(path.join(folder, 'part.css'), '.part { color: red }')
+  const steps = [['start'], ['the save'], ['nothing'], ['a file', part], ['a folder', () => fs.mkdirSync(sub)], ['nothing'], ['no folder', () => fs.rmdirSync(sub)], ['nothing']]
   for (const [name, step] of steps) {
     step?.()
     for (const end = Date.now() + (name === 'nothing' ? 1500 : LONGEST); !builds && Date.now() < end; ) await sleep(20)
@@ -628,10 +641,13 @@ if (parts) {
     `in Vite 5: ${modules}`,
   ]
   const kinds = { script: ['/app.css'], text: ['full-reload *', '/other.css, full-reload *', 'main.js,other.css,app.css'], link: ['/app.css?direct'] }
-  for (const [kind, told] of Object.entries(kinds)) check(`files in the dev server, for a page with the stylesheet from a ${kind}`, mended(...told), await mendFiles(go4wind(), kind))
+  const mending = Object.entries(kinds).map(async ([kind, told]) => [kind, mended(...told), await mendFiles(go4wind(), kind, mended(...told))])
+  for (const [kind, wanted, got] of await Promise.all(mending)) check(`files in the dev server, for a page with the stylesheet from a ${kind}`, wanted, got)
   const missed = [
     'start: 1 build, .first',
     'the save: 1 build, a mistake',
+    'nothing: 0 build, a mistake',
+    'a file: 1 build, a mistake', // another one
     'a folder: 1 build, .second',
     'nothing: 0 build, .second',
     'no folder: 1 build, a mistake',
@@ -660,8 +676,8 @@ if (parts) {
   ]
   const [added, vueComponents, svelteComponents, watched, watchedMore, ...watchedBoth] = await Promise.all([
     addFiles(go4wind()),
-    saveVue(go4wind()),
-    saveSvelte(go4wind()),
+    saveVue(go4wind(), savedVue),
+    saveSvelte(go4wind(), savedSvelte),
     buildAndWatch(go4wind()),
     buildAndMiss(go4wind()),
     buildBothAndWatch(go4wind(), false),
