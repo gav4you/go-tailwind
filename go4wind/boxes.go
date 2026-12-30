@@ -261,12 +261,15 @@ func (c *checker) addNames(names map[string]bool, b *box) {
 }
 
 // hasWideStyle reports whether the style attribute of an element can say how wide it gets.
-func hasWideStyle(tag string) bool {
+func hasWideStyle(tag string) bool { return hasStyle(tag, wideRe) }
+
+// hasStyle reports whether the style attribute of an element can have one of these properties.
+func hasStyle(tag string, props *lazyregexp.Regexp) bool {
 	if !strings.Contains(tag, "style") {
 		return false
 	}
 	style := styleIsRe.FindStringSubmatch(tag)
-	return style != nil && (!strings.Contains(style[1], ":") || wideRe.MatchString(style[1]))
+	return style != nil && (!strings.Contains(style[1], ":") || props.MatchString(style[1]))
 }
 
 var (

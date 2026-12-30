@@ -38,7 +38,8 @@ type doc struct {
 	file    string // as realSlashPath has it; the name of a page is one that no file has
 	src     string
 	page    *templpages.Page
-	isApart bool // it is a test, or in a folder such as docs
+	isApart bool     // it is a test, or in a folder such as docs
+	toggled []string // see toggles
 }
 
 // spot is a place in a file of the project.
@@ -502,6 +503,7 @@ func (c *checker) lookAtPages(all []*doc) error {
 			c.cuts.look(c, d)
 			c.hovers.look(c, d)
 			c.tabs.look(c, d)
+			c.sticks.look(c, d)
 		}
 	}
 	return nil

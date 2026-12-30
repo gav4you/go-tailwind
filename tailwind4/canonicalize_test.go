@@ -164,6 +164,44 @@ func TestCanonicalizeMany(t *testing.T) {
 	}
 }
 
+// A list can have all the names that a script uses. Then most of them hide each other, and it
+// has to be right without trying what Tailwind tries.
+func TestCanonicalizeLong(t *testing.T) {
+	compiler, err := Compile(`@import "tailwindcss";`, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	z := compiler.Canonicalizer(CanonicalizeOptions{Collapse: true, LogicalToPhysical: true})
+	var all []string
+	for color := range strings.FieldsSeq("red orange amber yellow lime green emerald teal cyan sky blue indigo violet purple fuchsia pink rose slate gray zinc neutral stone") {
+		for shade := range strings.FieldsSeq("50 100 200 300 400 500 600 700 800 900 950") {
+			for name := range strings.FieldsSeq("bg text border hover:bg") {
+				all = append(all, name+"-"+color+"-"+shade)
+			}
+		}
+	}
+	for n := range 1000 {
+		all = append(all, fmt.Sprint("p-", n))
+	}
+	for _, c := range []struct{ classes, want string }{
+		{strings.Join(all, " "), "bg-zinc-950 text-zinc-950 border-zinc-950 p-999 hover:bg-zinc-950"},
+		// p-3 px-3 is p-3, but then px-3 would no longer hide a part of p-8
+		{"p-1 p-2 p-3 p-4 p-5 p-6 p-7 p-8 px-1 px-2 px-3 px-4 px-5", "p-8 px-5"},
+		{"p-1 p-2 p-3 p-4 p-5 p-6 p-7 p-8 px-1 px-2 px-3 px-4 px-5 py-5", "p-5"},
+		// p-9 pb-9 is p-9, but then py-8 would hide it
+		{"px-12 py-1 px-2 p-7 p-8 px-1 px-8 px-6 p-6 py-2 pt-8 pb-9 p-1 py-8 p-9", "px-12 pt-8 pb-9 py-8 p-9"},
+	} {
+		names := strings.Fields(c.classes)
+		got := z.Classes(names)
+		if strings.Join(got, " ") != c.want {
+			t.Errorf("%d names that end with %s: got %s, want %s", len(names), names[len(names)-1], strings.Join(got, " "), c.want)
+		}
+		if !z.LooksSame(names, got) {
+			t.Errorf("%s don't look like the %d names that end with %s", got, len(names), names[len(names)-1])
+		}
+	}
+}
+
 func TestLooksSame(t *testing.T) {
 	compiler, err := Compile(`@import "tailwindcss" prefix(tw);`, Options{})
 	if err != nil {
@@ -198,8 +236,10 @@ func TestLooksSame(t *testing.T) {
 		}
 	}
 	// Those that are not Tailwind's
-	if !z.LooksSame([]string{"card", "tw:flex"}, []string{"tw:flex", "card"}) || z.LooksSame([]string{"card"}, nil) || z.LooksSame([]string{"card"}, []string{"box"}) {
-		t.Error("the names of the project count")
+	for _, own := range []string{"card", "tw:text-card"} {
+		if !z.LooksSame([]string{own, "tw:mt-2", "tw:mb-2"}, []string{"tw:my-2", own}) || z.LooksSame([]string{own}, nil) || z.LooksSame([]string{own}, []string{"tw:text-box"}) {
+			t.Errorf("%q is a name of the project, and counts", own)
+		}
 	}
 }
 

@@ -51,18 +51,23 @@ type Builder struct {
 	all     bool               // Tailwind 3 has no config, so find looks in all files
 	bundled bool               // the program that asks for the CSS has to know which files it is made from
 	sheet   *nodeSheet         // the stylesheet for Tailwind 4 when a Node build has it, or nil
+	modules loadedModules      // the plugins and configs of the stylesheet for Tailwind 4
 	loaded  []string           // the files that the stylesheet for Tailwind 4 names, but none of an installed plugin
 	names   []named            // what is in it instead of their paths
 	inGo    *goFiles           // finds what the stylesheet for Tailwind 4 names by its path in Go
 	lost    []string           // warnings about sources that it doesn't find
 	scan    *scanner.Search    // the last search of Tailwind 4's scanner, or nil
+	noRoot  string             // the folder that the stylesheet names with `source(…)`, if it is not there, or ""
 	libs    libraryTracker     // the component libraries that content files import
+	ahead   *aheadReader       // for the first build, or nil
 	files   map[string]*source // the content files, libraries included
 	content content            // their candidates
 	syntax  syntax             // what content was read with
 	unused  string             // a config that no @config names, for Tailwind 4, or ""
 	listed  time.Time          // when loadContent last began
 	renewed bool               // the input CSS or the config was loaded since then
+
+	unsaved func(path string) (text string, ok bool) // the stylesheets that an editor has open, or nil
 
 	stale     bool                // something changed since the last build
 	engine    engine              // for cfg and css, nil when either changed
@@ -126,7 +131,7 @@ func NewBuilder(o Options) *Builder {
 			*p = abs
 		}
 	}
-	return &Builder{o: o, changed: map[string]int{}}
+	return &Builder{o: o, modules: loadedModules{}, changed: map[string]int{}}
 }
 
 // Build brings the stylesheet up to date with the files on disk and returns
@@ -282,15 +287,27 @@ func (b *Builder) loadInput() error {
 		return b.cssErr
 	}
 	b.input, b.engine, b.stale = deps{}, nil, true
-	if b.css, b.cssErr = b.o.loadInput(b.input.read); b.cssErr != nil {
+	if b.css, b.cssErr = b.o.loadInput(b.readSheet); b.cssErr != nil {
 		return b.cssErr
 	}
-	at, err := tailwind.AtConfig(b.css, b.o.engineOptions().From, b.input.read)
+	at, err := tailwind.AtConfig(b.css, b.o.engineOptions().From, b.readSheet)
 	if err == nil && at != b.at {
 		b.at, b.config = at, nil
 	}
 	b.cssErr = err
 	return err
+}
+
+// readSheet reads a file that the stylesheet is made from, as it is in an editor that has it
+// open.
+func (b *Builder) readSheet(path string) ([]byte, error) {
+	data, err := b.input.read(path)
+	if b.unsaved != nil {
+		if text, ok := b.unsaved(path); ok {
+			return []byte(text), nil
+		}
+	}
+	return data, err
 }
 
 // loadConfig also says whether the config is a new one.
@@ -384,6 +401,14 @@ func (b *Builder) loadContent(l *listing) (failed error) {
 			b.content.Remove(path)
 		}
 	}
+	if b.ahead != nil {
+		for path := range b.ahead.files {
+			if b.files[path] == nil {
+				b.content.Remove(path)
+			}
+		}
+		b.ahead = nil
+	}
 	return failed
 }
 
@@ -404,6 +429,9 @@ func (b *Builder) read(files []entry, reads map[string]*reading) {
 			continue
 		}
 		r := &reading{source: b.files[e.path]}
+		if r.source == nil && b.ahead != nil {
+			r.source = b.ahead.files[e.path]
+		}
 		if r.source == nil {
 			r.source = &source{}
 		}
@@ -417,11 +445,7 @@ func (b *Builder) read(files []entry, reads map[string]*reading) {
 		var text []byte
 		text, r.changed, r.err = r.refresh(e)
 		if r.err == nil && r.changed {
-			if text = jsmodule.FromUTF16(text); (b.all || b.sheet != nil && len(b.sheet.loaded) > 0) && bytes.IndexByte(text, 0) >= 0 {
-				text = nil // it is no text, but a program or a picture for example
-			}
-			r.source.loads3 = b.isGuess() && !filekind.IsDocument(e.path) && bytes.Contains(text, []byte("cdn.tailwindcss.com"))
-			r.source.err = guard(func() error { return b.content.Set(e.path, string(text)) })
+			b.setNames(b.content, r.source, text)
 		}
 	}
 	if b.syntax.functions {
@@ -431,6 +455,15 @@ func (b *Builder) read(files []entry, reads map[string]*reading) {
 		return
 	}
 	parallel(len(list), one)
+}
+
+// setNames gives content the text of a file.
+func (b *Builder) setNames(content content, file *source, text []byte) {
+	if text = jsmodule.FromUTF16(text); (b.all || b.sheet != nil && len(b.sheet.loaded) > 0) && bytes.IndexByte(text, 0) >= 0 {
+		text = nil // it is no text, but a program or a picture for example
+	}
+	file.loads3 = b.isGuess() && !filekind.IsDocument(file.path) && bytes.Contains(text, []byte("cdn.tailwindcss.com"))
+	file.err = guard(func() error { return content.Set(file.path, string(text)) })
 }
 
 func (b *Builder) build(content []entry) error {
@@ -487,7 +520,7 @@ func (b *Builder) build(content []entry) error {
 	}
 	e, _ := b.engine.(*tailwind4Engine)
 	if e != nil {
-		b.noClasses = b.sheet == nil && e.last.HasUtilities() && !e.last.HasClasses() && len(b.sources(e.last)) > 0
+		b.noClasses = b.sheet == nil && e.last.HasUtilities() && !e.last.HasClasses() && len(b.sources(e.last.Root(), e.last.Sources())) > 0
 	}
 	if b.noClasses && b.o.Candidates == nil && !b.hasNoPatterns() {
 		found := slices.DeleteFunc(slices.Clone(b.found.files), func(file string) bool { return b.files[file] == nil }) // it is gone

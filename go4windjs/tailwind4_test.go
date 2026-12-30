@@ -10,6 +10,7 @@ import (
 	"github.com/gav4you/go4wind/go4wind"
 	"github.com/gav4you/go4wind/go4windjs"
 	"github.com/gav4you/go4wind/internal/recorded"
+	"github.com/gav4you/go4wind/tailwind4"
 )
 
 // TestPackages builds stylesheets for Tailwind 4 with npm packages of plugins.
@@ -199,26 +200,124 @@ func TestBuilder4(t *testing.T) {
 	}
 }
 
-// TestBuilderLists has a plugin that lists a folder. Nobody sees that change, so the
-// plugin has to run each time that a page changes.
+// TestBuilderLists has a plugin that lists a folder, and runs again when a file is new
+// there.
 func TestBuilderLists(t *testing.T) {
+	const plugin = "const fs = require('fs')\nmodule.exports = ({ addUtilities }) => { for (const name of fs.readdirSync(__dirname + '/icons')) addUtilities({ [`.icon-${name}`]: { content: name } }) }"
+	for name, o := range map[string]go4wind.Options{"Tailwind 3": {Version: 3, ReadConfig: go4windjs.ReadConfig}, "Tailwind 4": {Version: 4, LoadModule: go4windjs.LoadModule}} {
+		t.Run(name, func(t *testing.T) {
+			o.Dir = write(t, map[string]string{
+				"app.css":            "@plugin './icons.js'; @tailwind utilities;",
+				"index.html":         "icon-a icon-b",
+				"icons.js":           plugin,
+				"icons/a":            "",
+				"tailwind.config.js": "module.exports = { content: ['*.html'], plugins: [require('./icons.js')] }",
+			})
+			if o.Version == 3 {
+				writeTo(t, o.Dir, map[string]string{"app.css": "@tailwind utilities;"})
+			}
+			o.Input = filepath.Join(o.Dir, "app.css")
+			b := go4wind.NewBuilder(o)
+			for _, isThere := range []bool{false, true, false} {
+				if isThere {
+					writeTo(t, o.Dir, map[string]string{"icons/b": ""})
+				} else if err := os.RemoveAll(filepath.Join(o.Dir, "icons", "b")); err != nil {
+					t.Fatal(err)
+				}
+				res, err := b.Build()
+				if err != nil {
+					t.Fatal(err)
+				}
+				if !strings.Contains(res.CSS, ".icon-a {") || strings.Contains(res.CSS, ".icon-b {") != isThere {
+					t.Errorf("with icons/b: %v, but the stylesheet is\n%s", isThere, res.CSS)
+				}
+			}
+		})
+	}
+}
+
+// TestBuilderKeeps: a plugin stays loaded while nothing has changed that it looked at,
+// also when the stylesheet changes. Its function only runs again with the stylesheet.
+func TestBuilderKeeps(t *testing.T) {
+	const plugin = `const fs = require('fs')
+let runs = 0
+module.exports = ({ addUtilities }) => {
+  const there = fs.existsSync(__dirname + '/late.txt') + fs.statSync(__dirname + '/text.txt').size
+  addUtilities({ '.look': { order: ++runs, content: fs.readFileSync(__dirname + '/text.txt', 'utf8') + there + fs.readdirSync(__dirname + '/icons') } })
+}
+`
 	folder := write(t, map[string]string{
-		"app.css":    "@plugin './icons.js'; @tailwind utilities;",
-		"index.html": "icon-a icon-b",
-		"icons.js":   "const fs = require('fs')\nmodule.exports = ({ addUtilities }) => { for (const name of fs.readdirSync(__dirname + '/icons')) addUtilities({ [`.icon-${name}`]: { content: name } }) }",
-		"icons/a":    "",
+		"app.css": "@plugin './plugin.js'; @tailwind utilities;", "index.html": "look", "plugin.js": plugin, "text.txt": "a", "icons/a.svg": "",
 	})
-	b := go4wind.NewBuilder(go4wind.Options{Dir: folder, Input: filepath.Join(folder, "app.css"), LoadModule: go4windjs.LoadModule})
-	for _, isThere := range []bool{false, true} {
-		if isThere {
-			writeTo(t, folder, map[string]string{"icons/b": "", "index.html": "icon-a icon-b and only words"})
-		}
+	loaded := 0
+	b := go4wind.NewBuilder(go4wind.Options{Dir: folder, Input: filepath.Join(folder, "app.css"), LoadModule: func(r tailwind4.ModuleRequest) (tailwind4.Module, error) {
+		loaded++
+		return go4windjs.LoadModule(r)
+	}})
+	for _, edit := range []struct {
+		file, text   string
+		loaded, runs int
+		content      string
+	}{
+		{"index.html", "look", 1, 1, "a1a.svg"},
+		{"index.html", "look p-[1px]", 1, 1, "a1a.svg"},
+		{"index.html", "look p-[2px]", 1, 1, "a1a.svg"},
+		{"app.css", "@plugin './plugin.js'; @tailwind utilities; .a { top: 0 }", 1, 2, "a1a.svg"},
+		{"icons/a.svg", "it only has the name of this one", 1, 2, "a1a.svg"},
+		{"text.txt", "b", 2, 1, "b1a.svg"},
+		{"icons/b.svg", "", 3, 1, "b1a.svg,b.svg"},
+		{"late.txt", "", 4, 1, "b2a.svg,b.svg"},
+		{"late.txt", "it only knows that it is there", 5, 1, "b2a.svg,b.svg"},
+		{"plugin.js", plugin + "// changed", 6, 1, "b2a.svg,b.svg"},
+	} {
+		writeTo(t, folder, map[string]string{edit.file: edit.text})
 		res, err := b.Build()
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !strings.Contains(res.CSS, ".icon-a {") || strings.Contains(res.CSS, ".icon-b {") != isThere {
-			t.Errorf("with icons/b: %v, but the stylesheet is\n%s", isThere, res.CSS)
+		want := fmt.Sprintf(".look {\n  order: %d;\n  content: %s;\n}", edit.runs, edit.content)
+		if !strings.Contains(res.CSS, want) || loaded != edit.loaded {
+			t.Errorf("%s: loaded %d times, not %d, or no %q in\n%s", edit.file, loaded, edit.loaded, want, res.CSS)
+		}
+	}
+}
+
+// TestRepeatable: a plugin that asks for the time, or for something else that can change
+// without a file, is loaded again for each stylesheet.
+func TestRepeatable(t *testing.T) {
+	folder := write(t, map[string]string{"text.txt": "a"})
+	if err := os.Symlink("text.txt", filepath.Join(folder, "link.txt")); err != nil {
+		t.Log(err) // Windows may not allow it
+	}
+	const steady, changes = true, false
+	for code, want := range map[string]bool{
+		"1": steady, "new Date(0)": steady, "new Date(2026, 1, 2)": steady, "Date.UTC(2026, 1)": steady, "Date.parse('2026-01-02')": steady,
+		"Date.now()": changes, "new Date()": changes, "Date()": changes, "Math.random()": changes, "performance.now()": changes,
+		"process.hrtime()": changes, "process.env.HOME": steady,
+		"fs.existsSync('no.txt')": steady, "fs.readFileSync('text.txt')": steady, "fs.statSync('text.txt').size": steady,
+		"fs.statSync('text.txt').isFile()": steady, "fs.statSync('text.txt').mtimeMs": changes, "fs.statSync('text.txt').mtime": changes,
+		"fs.readdirSync('.')": steady, "fs.readdirSync('.', { withFileTypes: true })": steady, "fs.lstatSync('text.txt')": steady,
+		"fs.lstatSync('link.txt').isFile()": changes, "fs.realpathSync('link.txt')": changes,
+	} {
+		if strings.Contains(code, "link.txt") {
+			if _, err := os.Lstat(filepath.Join(folder, "link.txt")); err != nil {
+				continue
+			}
+		}
+		text := "const fs = require('fs')\nmodule.exports = () => { " + strings.NewReplacer("('text", "(__dirname + '/text", "('link", "(__dirname + '/link", "('no", "(__dirname + '/no", "('.'", "(__dirname").Replace(code) + " }"
+		writeTo(t, folder, map[string]string{"plugin.js": text})
+		m, err := go4windjs.LoadModule(tailwind4.ModuleRequest{Kind: tailwind4.PluginModule, ID: "./plugin.js", Base: folder})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !m.Repeatable() {
+			t.Errorf("%s: it is not repeatable before it runs", code)
+		}
+		if _, err := tailwind4.Compile("@plugin './plugin.js';", tailwind4.Options{LoadModule: func(tailwind4.ModuleRequest) (tailwind4.Module, error) { return m, nil }}); err != nil {
+			t.Errorf("%s: %v", code, err)
+		}
+		if got := m.Repeatable(); got != want {
+			t.Errorf("%s: repeatable: %v, want %v", code, got, want)
 		}
 	}
 }

@@ -92,6 +92,25 @@ func (z *Canonicalizer) Canonical(class string) string {
 	return z.class(class)
 }
 
+// Variant returns a variant in its shortest form, such as nth-3 for [&:nth-child(3)]. It can be
+// two: *:data-open for [&>[data-open]].
+func (z *Canonicalizer) Variant(variant string) string {
+	defer z.start()()
+	short := variant
+	z.try(func() {
+		v := z.ds.parseVariant(variant)
+		if v == nil {
+			return
+		}
+		var names []string
+		for _, v := range z.variants(v) {
+			names = append(names, printVariant(v))
+		}
+		short = strings.Join(names, ":")
+	})
+	return short
+}
+
 // start makes the design system one that keeps the variables of an inline theme:
 // `max-w-(--breakpoint-md)` is not `max-w-3xl`, although both are 48rem. It returns the
 // function that changes it back.
@@ -797,7 +816,19 @@ func (z *Canonicalizer) allKnown() *knownUtilities {
 	}
 	k := &knownUtilities{bySignature: map[string][]string{}, byProperty: map[int][]int{}}
 	z.known = k
+
+	// There are more than 20,000 of them. What they are made of takes 100 MB, and nobody
+	// asks for most of it again
+	parsed, compiled := z.ds.parsed, z.ds.compiled
+	z.ds.parsed, z.ds.compiled = map[string][]*candidate{}, map[compiledKey][]compiledRule{}
+	defer func() { z.ds.parsed, z.ds.compiled = parsed, compiled }()
+	const most = 1000
+
 	add := func(name string) {
+		if len(z.ds.parsed) > most {
+			clear(z.ds.parsed)
+			clear(z.ds.compiled)
+		}
 		s := z.utility(name)
 		if !s.valid {
 			return

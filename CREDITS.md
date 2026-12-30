@@ -4,7 +4,7 @@ go4wind is a Go port. The code in `tailwind/` and `internal/` translates the fol
 
 | Project | Version | Copyright | Ported into |
 |---|---|---|---|
-| [tailwindcss](https://github.com/tailwindlabs/tailwindcss) | 3.4.19 | Tailwind Labs, Inc. | the whole engine; `static_plugins.json` and `default_config.json` (exported data), `colornames.go` |
+| [tailwindcss](https://github.com/tailwindlabs/tailwindcss) | 3.4.19 | Tailwind Labs, Inc. | the whole engine; `static_plugins.json` and `default_config.json` (exported data), `internal/culori/names.go` |
 | [Preflight](https://github.com/tailwindlabs/tailwindcss/tree/v3.4.19/src/css), the base styles in tailwindcss | as shipped with it | Nicolas Gallagher, Jonathan Neal, Sindre Sorhus, Adam Wathan, Jonathan Reinink | `preflight.css` (verbatim); the one in `tailwind4/css/` is a later version of it |
 | [postcss-selector-parser](https://github.com/postcss/postcss-selector-parser) | as shipped with that tailwindcss | Ben Briggs | `selector.go`, `selectorerrors.go`, `spparser.go`, `unesc`; `jsselector.go` (6.1.6 and 7.2.1, for plugins) |
 | [cssesc](https://mths.be/cssesc) (vendored in postcss-selector-parser) | 3.0.0 | Mathias Bynens | `cssescIdentifier` in `util.go` |
@@ -45,10 +45,12 @@ go4wind is a Go port. The code in `tailwind/` and `internal/` translates the fol
 | [@tailwindcss/line-clamp](https://github.com/tailwindlabs/tailwindcss-line-clamp) | 0.4.4 | Tailwind Labs | `lineClampPlugin` in `plugins.go` |
 | [@tailwindcss/aspect-ratio](https://github.com/tailwindlabs/tailwindcss-aspect-ratio) | 0.4.2 | Tailwind Labs | `aspectratio.go` |
 | [@tailwindcss/container-queries](https://github.com/tailwindlabs/tailwindcss-container-queries) (the npm package has no licence file; the text is from its repository) | 0.1.1 | Tailwind Labs | `containerqueries.go` |
+| [@tailwindcss/language-service](https://github.com/tailwindlabs/tailwindcss-intellisense) | 0.16.0 | Tailwind Labs, Inc. | `internal/intellisense/`, for what an editor shows; its settings and its own requests in `go4wind/languageserver.go` |
+| [@csstools/css-calc](https://github.com/csstools/postcss-plugins/tree/main/packages/css-calc) | 2.1.2 | Romain Menke, Antonio Laguna | `internal/intellisense/calc.go` |
 | [tailwindcss-animate](https://github.com/jamiebuilds/tailwindcss-animate) | 1.0.7 | Jamie Kyle | `animate.go` |
 | [Flowbite](https://github.com/themesberg/flowbite) | 2.5.2 | Bergside Inc. | `flowbite/plugin.js` (verbatim), `flowbite/classes.txt` (the classes in its scripts, listed by `reference/export-flowbite.cjs`) |
 | [daisyUI](https://github.com/saadeghi/daisyui) | 4.12.24 | Pouya Saadeghi | `daisyui.go`; `daisyui/*.json` (its styles and themes, exported by `reference/export-daisyui.cjs`) |
-| [culori](https://github.com/Evercoder/culori) | 3.3.0 | Dan Burzo | `daisyuicolors.go`, `jsculori.go` |
+| [culori](https://github.com/Evercoder/culori) | 3.3.0 | Dan Burzo | `internal/culori/culori.go`, `jsculori.go` |
 | [css-selector-tokenizer](https://github.com/css-modules/css-selector-tokenizer) | 0.8.0 | Tobias Koppers | `daisyuiEscape` in `daisyui.go` |
 | [lodash](https://github.com/lodash/lodash) | 4.18.1 | OpenJS Foundation and other contributors; Jeremy Ashkenas, DocumentCloud and Investigative Reporters & Editors | `lodash.go` (the functions that plugins use); its minified file in `testdata/random/programs.json.gz` |
 | [mini-svg-data-uri](https://github.com/tigt/mini-svg-data-uri) | 1.4.4 | Taylor Hunt | `svgToDataURI` in `forms.go` |
@@ -100,6 +102,8 @@ The packages `tailwind4/` and `tailwind4/scanner/` are a Go port of the compiler
 | [fast-glob](https://github.com/shulaoda/fast-glob) (the Rust library; `fast-glob-rust.txt`) | 0.4.3 | Devon Govett, shulaoda | `scanner/match.go` |
 
 Its other plugins are those in `tailwind/`, see above.
+
+`css/go4wind/extra.css` was written for go4wind. The names of its classes for the safe areas of a phone, such as `pb-safe-or-4`, are those of [tailwindcss-safe-area](https://github.com/mvllow/tailwindcss-safe-area) (MIT, mvllow), and `corner-*`, `content-visibility-*`, `interpolate-size-*`, `text-stable` and `standalone` are named as in open pull requests of tailwindcss. The CSS is not from there.
 
 Tailwind's scanner also uses the Rust library [bexpand](https://crates.io/crates/bexpand) (MPL-2.0) for patterns with braces. No code of it was read for this port: `scanner/braces.go` was written from what the scanner returns for such patterns.
 

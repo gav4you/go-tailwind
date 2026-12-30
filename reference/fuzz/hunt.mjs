@@ -26,7 +26,8 @@ const root = path.join(here, '../..')
 // which migrates the configs.) Those with builders have scripts in place of
 // the test, which build the recorded cases in Node with go4wind's plugins and the real ones.
 // With a seed, the Go test makes the cases itself, from the seed in that variable, and has a
-// browser judge them, or compares two ways to write the same page. The others are Go fuzz
+// browser judge them, or compares two ways to write the same page. Those with walks have a
+// program that goes through front ends for a minute, while they change. The others are Go fuzz
 // tests, which mostly look for crashes. minimize is how much Go does to make each new input
 // shorter: by default it spends up to a minute.
 const HUNTS = {
@@ -57,6 +58,9 @@ const HUNTS = {
   browser: { title: 'go4wind check: what a browser says', pkg: 'go4wind', test: 'TestInBrowser', seed: 'BROWSER_SEED' },
   components: { title: 'go4wind check: pages cut into components', pkg: 'go4wind', test: 'TestCheckComponents', seed: 'COMPONENTS_SEED' },
   live: { title: 'Live reload: pages of an app that changes', pkg: 'go4windhttp', test: 'TestLiveInBrowser', seed: 'LIVE_SEED' },
+  vite: { title: "Vite's dev server: pages of a front end that changes", walks: 'reference/tailwind4/dev-server.mjs' },
+  watching: { title: 'Builds that watch a front end that changes', walks: 'reference/tailwind4/watched-builds.mjs', tools: ['webpack', 'webpack-postcss', 'rspack', 'rspack-postcss'] },
+  bun: { title: "Bun's development server: pages of a front end that changes", walks: 'reference/tailwind4/bun-server.mjs', needs: 'reference/bun' },
   build: { title: 'Crashes: Tailwind 3', pkg: 'tailwind', test: 'FuzzBuild' },
   config: { title: 'Crashes: tailwind.config.js', pkg: 'tailwind', test: 'FuzzReadConfig' },
   minify: { title: 'Crashes: minifier', pkg: 'internal/lightningcss', test: 'FuzzRun' },
@@ -77,6 +81,7 @@ const [, , what, minutes, seed, folder] = process.argv
 const end = Date.now() + minutes * 60e3
 const results = what.split(',').map((name) => ({ name, title: HUNTS[name].title, compared: 0, differences: [] }))
 const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'hunt-'))
+process.on('exit', () => fs.rmSync(temp, { recursive: true, force: true, maxRetries: 5 }))
 fs.mkdirSync(folder, { recursive: true })
 
 /**
@@ -158,6 +163,33 @@ function judge(result, seed) {
   result.differences.push({ different: count('wrong, ') || 1, repeat: `${driver}${variable}=${seed} go test -run ${test} ./${pkg}`, output: lines.slice(0, 5000) })
 }
 
+const walked = {}
+/** One round of walks. What `npm ci` has installed takes turns: the versions of Vite, and for builds that watch the other tools. */
+function walk(result, seed) {
+  const { walks, needs: own, tools = [] } = HUNTS[result.name]
+  const installed = (name) => (fs.existsSync(path.join(root, name, 'node_modules')) ? fs.readdirSync(path.join(root, name, 'node_modules')) : [])
+  const vite = tools.length ? { TOOL: 'vite' } : {}
+  const turns = [{ needs: own, env: vite }]
+  for (const name of own ? [] : installed('reference/vite')) {
+    if (/^vite\d+$/.test(name)) turns.push({ needs: 'reference/vite', env: { ...vite, VITE: `reference/vite/node_modules/${name}` } })
+  }
+  if (installed('reference/webpack').length) for (const TOOL of tools) turns.push({ needs: 'reference/webpack', env: { TOOL } })
+  walked[result.name] = (walked[result.name] ?? -1) + 1
+  const { needs, env } = turns[walked[result.name] % turns.length]
+
+  const { ok, output } = run('node', [walks, 1, seed], { env, memory: 0 })
+  const [, compared, wrong] = output.match(/(\d+) compared, (\d+) wrong/) ?? []
+  const variables = Object.entries(env).map(([name, value]) => `${name}=${value} `).join('')
+  const repeat = `${needs ? `npm ci --prefix ${needs} && ` : ''}${variables}node ${walks} 1 ${seed}`
+  if (!compared) throw new Error(`${repeat}\n${output}`)
+  result.compared += +compared
+  if (ok) return
+  fs.writeFileSync(path.join(folder, `${result.name}-${seed}.txt`), output)
+  // The log of a walk can be long, and what happened last matters most
+  const [first] = output.split('\n\n')
+  result.differences.push({ different: +wrong, repeat, output: first.length > 5000 ? `${first.slice(0, 1000)}\n…\n${first.slice(-4000)}` : first })
+}
+
 /** Has Go look for input that crashes a program, for some milliseconds. */
 function fuzz(result, time) {
   const { pkg, test, minimize = '1000x' } = HUNTS[result.name]
@@ -174,7 +206,7 @@ function fuzz(result, time) {
   result.differences.push({ different: 1, repeat: `go test -run ${test}/${path.basename(input)} ./${pkg}`, output: `${pkg}/${input}:\n${text}\n${found}` })
 }
 
-const comparisons = results.filter(({ name }) => HUNTS[name].script || HUNTS[name].seed)
+const comparisons = results.filter(({ name }) => HUNTS[name].script || HUNTS[name].seed || HUNTS[name].walks)
 const fuzzers = results.filter((result) => !comparisons.includes(result))
 fuzzers.forEach((result, i) => fuzz(result, (end - Date.now()) / (fuzzers.length - i + comparisons.length)))
 
@@ -182,7 +214,8 @@ for (let round = 0, longest = 0, failed = 0; failed < ENOUGH && Date.now() + lon
   const open = comparisons.filter(({ differences }) => differences.length < ENOUGH)
   if (!open.length) break
   const start = Date.now()
-  const result = open[round % open.length], once = HUNTS[result.name].seed ? judge : compare
+  const result = open[round % open.length], { seed: own, walks } = HUNTS[result.name]
+  const once = own ? judge : walks ? walk : compare
   try {
     once(result, +seed + round)
   } catch (error) {

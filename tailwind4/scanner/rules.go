@@ -3,6 +3,7 @@ package scanner
 import (
 	"slices"
 	"strings"
+	"sync"
 	"unicode"
 	"unicode/utf8"
 )
@@ -50,9 +51,28 @@ func once(read readFile) readFile {
 	}
 }
 
-// readRules reads an ignore file. One that cannot be read has no rules, and
+// A readRules returns the rules of an ignore file. It can be called by several
+// goroutines, and reads each file only the first time.
+type readRules = func(file string) rules
+
+func rulesOnce(read readFile) readRules {
+	files := map[string]rules{}
+	var mu sync.Mutex
+	return func(file string) rules {
+		mu.Lock()
+		defer mu.Unlock()
+		r, ok := files[file]
+		if !ok {
+			r = rulesIn(file, read)
+			files[file] = r
+		}
+		return r
+	}
+}
+
+// rulesIn reads an ignore file. One that cannot be read has no rules, and
 // lines that are not valid are skipped.
-func readRules(file string, read readFile) rules {
+func rulesIn(file string, read readFile) rules {
 	content, err := read(file)
 	if err != nil {
 		return nil

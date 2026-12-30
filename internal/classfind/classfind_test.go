@@ -235,6 +235,52 @@ func TestBuilt(t *testing.T) {
 	}
 }
 
+// TestFindAlso has a project with names of its own for what takes classes.
+func TestFindAlso(t *testing.T) {
+	also := Also{
+		Functions:  func(name string) bool { return name == "styles" || name == "ui.look" },
+		Attributes: func(name string) bool { return name == "enter-from" || strings.HasSuffix(name, "Look") },
+	}
+	for _, c := range []struct{ file, src, want string }{
+		{"a.vue", `<T enter-from="opacity-0 p-2" leave="a b-c">`, "attr: opacity-0 p-2 | text: a b-c"},
+		{"a.vue", `<T :enter-from="on ? 'opacity-0' : 'p-2'">`, "attr: opacity-0 | attr: p-2"},
+		{"a.html", `<p [ngLook]="{'flex p-2': on}" (ngLook)="x" ngLook = 'm-2'>`, "attr: flex p-2 | attr: m-2"},
+		{"a.html", `<p x-t:enter-from="'flex'" x-t:enter-from-x="a b-c">`, "attr: flex | text: a b-c"},
+		{"a.tsx", `<T a="b c-d" titleLook="flex" e={titleLook == "g h-i"} />`, "text: b c-d | attr: flex | text: g h-i"},
+		{"a.go", `w("<p enter-from=\"flex\">")`, "attr: flex"},
+		{"a.tsx", "<T enter-from={on ? 'flex' : `p-2 ${x}`} />", "attr: flex | attr: p-2"},
+		{"a.tsx", `<T enter-from-x="a-b" xenter-from="a-b" enter-from>`, ""},
+		{"a.vue", `enter-from="flex"`, ""}, // no element has it
+		{"a.vue", ` enter-from`, ""},
+		{"a.vue", ` enter-from=`, ""},
+		{"a.ts", "const a = styles('flex', { 'p-2': on }), b = ui.look('m-2'), c = look('h-2'), d = other.styles('w-2')", "code: flex | code: p-2 | code: m-2"},
+		{"a.ts", "const a = styles`flex ${b} p-2`, b = look`m-2`", "code: flex p-2"},
+		{"a.templ", `<p class="flex" { styles("p-2")... }>`, "attr: flex | code: p-2"},
+	} {
+		if got := show(FindAlso(c.file, c.src, also)); got != c.want {
+			t.Errorf("%s:\n got %s\nwant %s", c.src, got, c.want)
+		}
+	}
+}
+
+func TestStyleElements(t *testing.T) {
+	const src = `<style>.a {}</style><p></p><style lang="sass" scoped>
+.b
+  color: red
+</style><script>const s = 1</script><STYLE lang="postcss"></STYLE>`
+	var got []string
+	for _, e := range StyleElements(src) {
+		text := src[e.Start:e.End]
+		if e.Indented {
+			text += "indented"
+		}
+		got = append(got, text)
+	}
+	if want := []string{".a {}", "\n.b\n  color: red\nindented", ""}; !slices.Equal(got, want) {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
 // TestFindBroken has 60 KB of code in which nothing is ever closed. That takes
 // some 60 times as long as closed code, on any machine. Without limits on what
 // is read it takes over a minute, 3,000 times as long, or all memory.
