@@ -626,6 +626,10 @@ func isClassFunc(name string) bool {
 	case "clsx", "classnames", "cn", "Cn", "CN", "cx", "cva", "tv", "tw", "twMerge", "twJoin", "TwMerge", "TwJoin", "KV", "ClassIf", "ClassX":
 		return true
 	case "Merge", "Join":
+		switch pkg {
+		case "styles", "Styles", "merger", "Merger": // of go4windhttp and go4windmerge, as the documentation calls them
+			return name == "Merge"
+		}
 		return strings.HasPrefix(pkg, "tw") || strings.HasPrefix(pkg, "tailwind")
 	case "add", "remove", "toggle", "replace", "contains":
 		return pkg == "classList"
@@ -704,7 +708,7 @@ func (f *finder) callFrame(name string) frame {
 		return frame{inherit: true, first: true}
 	case "append", "Sprint", "Join", "TrimSpace", "String", "join", "trim", "filter", "concat":
 		return frame{inherit: true}
-	case "Merge": // styles.Merge, of go4windmerge
+	case "Merge": // app.css.Merge, of go4windmerge
 		return frame{inherit: true, when: Unsure}
 	case "if": // Elixir's if(on, do: "flex", else: "grid")
 		return frame{inherit: f.hashes}

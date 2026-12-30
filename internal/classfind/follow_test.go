@@ -50,6 +50,32 @@ var sizes = map[Size]string{
 templ A(size Size) {
 	<p class={ "flex", sizes[size] }></p>
 }`, "a.templ text-sm | text-lg p-2"},
+		{"struct as a key", `
+-- a.templ --
+var both = map[look]string{
+	{Small, Red}: "font-bold",
+	look{Size: Large}: "italic",
+}
+
+templ A(size Size, color Color) {
+	<p class={ both[look{size, color}] }></p>
+}`, "a.templ font-bold | italic"},
+		{"method of a struct in a list", `
+-- a.templ --
+var all = []string{look{Small, Red}.text(), "italic"}
+
+func (l look) text() string { return "font-bold" }
+
+templ A(i int) {
+	<p class={ all[i] }></p>
+}`, "a.templ font-bold | italic"},
+		{"code that merges", `
+-- a.go --
+var sizes = map[Size]string{Small: "text-sm"}
+
+func (l Look) Attrs() string {
+	return styles.Merge("flex", sizes[l.Size], l.More)
+}`, "a.go text-sm"},
 		{"array in another file", `
 -- ui/a.templ --
 templ A(p Props) {
@@ -261,6 +287,11 @@ const color = (list) => {
   return "text-red-500"
 }
 const A = () => <p className={color(1)} />`, ""},
+		{"values of an enum as keys", `
+-- a.tsx --
+const sizes: Record<Size, string> = { [Size.Small]: "text-sm", ["big"]: "text-lg", [name(1)] : "p-1" }
+const lists = [["m-1"], [on ? "m-2" : ""]]
+const A = (p) => <p className={cn(sizes[p.size], lists[0])} />`, "a.tsx text-sm | text-lg | p-1 | m-1 | m-2"},
 		{"names that other files don't have, or more than one", `
 -- a.tsx --
 import { sizes, color } from "./b"
