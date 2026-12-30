@@ -2,6 +2,8 @@
 // active, and each has another build. The commands are those of the project, without what has
 // nothing to do with the CSS, such as downloads of other programs.
 const NODE24 = process.env.NODE24 ?? '/opt/node24/bin' // the folder of Node 24, which some of them want
+// The folder of Node 26, which Supabase wants. npm has it as the package node-linux-x64.
+const NODE26 = process.env.NODE26 ?? NODE24
 
 export const projects = {
   // SvelteKit with Vite 5, and Tailwind as a PostCSS plugin
@@ -31,6 +33,10 @@ export const projects = {
     packages: ['web/package.json', 'docs/package.json'],
     prepare: [['pnpm --filter @immich/sdk build']],
     apps: [{ name: 'web', dir: 'web', build: 'pnpm run build', out: 'build', caches: ['.svelte-kit/output'] }],
+    checks: [
+      { name: 'eslint', dir: 'web', command: 'npx eslint . --concurrency 2' }, // with better-tailwindcss
+      { name: 'types', dir: 'web', command: 'npx tsc --noEmit' },
+    ],
   },
   // Next.js on Vite, with the plugin for Vite and icons from a plugin for Tailwind
   dify: {
@@ -39,6 +45,7 @@ export const projects = {
     node: NODE24,
     packages: [],
     apps: [{ name: 'web', dir: 'web', build: 'pnpm run build', out: 'dist' }],
+    checks: [{ name: 'lint:tailwind', dir: '.', command: 'pnpm run lint:tailwind' }], // class names in their shortest form
   },
   // Vite with Tailwind as a PostCSS plugin and presets of its own, for the pages of a shop's owner
   medusa: {
@@ -70,12 +77,13 @@ export const projects = {
     packages: ['apps/v4/package.json'],
     prepare: [['npx fumadocs-mdx', 'apps/v4'], ['pnpm registry:build', 'apps/v4']],
     apps: [{ name: 'v4', dir: 'apps/v4', build: 'npx next build', out: '.next/static', caches: ['.next'] }],
+    checks: [{ name: 'prettier', dir: 'apps/v4', command: 'npx prettier --check "**/*.{ts,tsx,mdx}"' }], // with the plugin that sorts classes
   },
   // TanStack Start with Vite, and Next.js with Turbopack and with webpack
   supabase: {
     folder: 'supabase/supabase',
     manager: 'pnpm',
-    node: NODE24,
+    node: NODE26,
     packages: ['apps/studio/package.json'],
     prepare: [
       ["npx turbo run build --filter='studio^...' --filter='design-system^...' --filter='ui-library^...' --filter='learn^...' --filter='www^...'"],
@@ -83,7 +91,7 @@ export const projects = {
       ['pnpm run content:build:core', 'apps/www'],
     ],
     apps: [
-      { name: 'studio', dir: 'apps/studio', build: 'NODE_OPTIONS=--max-old-space-size=10240 npx vite build --mode production', out: 'dist' },
+      { name: 'studio', dir: 'apps/studio', build: 'NODE_OPTIONS="$NODE_OPTIONS --max-old-space-size=10240" npx vite build --mode production', out: 'dist' },
       { name: 'design-system', dir: 'apps/design-system', build: 'npx velite build --strict && npx next build --turbopack', out: '.next/static', caches: ['.next'] },
       { name: 'ui-library', dir: 'apps/ui-library', build: 'npx velite build --strict && npx next build --turbopack', out: '.next/static', caches: ['.next'] },
       { name: 'learn', dir: 'apps/learn', build: 'npx velite build --strict && npx next build --turbopack', out: '.next/static', caches: ['.next'] },
@@ -91,6 +99,8 @@ export const projects = {
     ],
   },
   // Next.js with Turbopack, and a package of components with its own PostCSS plugins
+  // Its install asks turbo to run Prisma, which gets its programs from the network. Where that needs
+  // a certificate of one's own, run `prisma version` in packages/prisma first: turbo hides the certificate.
   'cal.com': {
     folder: 'calcom/cal.com',
     manager: 'yarn',

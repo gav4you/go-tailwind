@@ -1,5 +1,6 @@
 // Builds real projects with Tailwind and with go4wind's packages in its place, with their own
-// builds, and compares all CSS that comes out. Only the versions of Tailwind's packages
+// builds, and compares all CSS that comes out, and what their linters and other checks say
+// that ask Tailwind for something. Only the versions of Tailwind's packages
 // change: for the first build to the newest that go4wind matches, for the second to go4wind.
 //
 //   go run ./tools/npm -version 1.2.0 -systems host -o /tmp/npm
@@ -152,12 +153,16 @@ function stylesheets(dir) {
  */
 const toCompare = (all) => JSON.stringify(Object.values(all).map((text) => text.replace(/\bsvelte-[a-z0-9]{5,7}\b/g, 'svelte-')).sort())
 
+/** What a check says, without how long it took. */
+const saysOf = (file) => fs.readFileSync(file, 'utf8').replace(/\x1b\[[\d;]*m/g, '').replace(/\b\d+(\.\d+)?\s?(ms|s|seconds)\b/g, 'TIME')
+
 const middle = (times) => Math.round(times.toSorted((a, b) => a - b)[times.length >> 1])
 let isSame = true
 for (const [name, project] of Object.entries(projects)) {
   if (names.length && !names.includes(name)) continue
   const dir = path.join(folder, project.folder ?? name)
   const env = { ...base, PATH: `${path.join(dir, 'node_modules/.bin')}:${project.node ? `${project.node}:` : ''}${base.PATH}`, ...project.env }
+  if (project.env?.NODE_OPTIONS && process.env.NODE_OPTIONS) env.NODE_OPTIONS = `${process.env.NODE_OPTIONS} ${project.env.NODE_OPTIONS}`
   const times = {}
   let failed = ''
   for (const kind of process.env.STEPS === 'compare' ? [] : kinds) {
@@ -194,6 +199,13 @@ for (const [name, project] of Object.entries(projects)) {
       }
       console.log(`${name}: ${kind} built ${app.name} in ${Math.round(middle(all) / 100) / 10} s`)
     }
+    for (const { name: what, dir: cwd, command } of failed ? [] : (project.checks ?? [])) {
+      const log = path.join(to, `check-${what}.log`)
+      const { code, time } = await run(command, path.join(dir, cwd), env, log)
+      fs.appendFileSync(log, `\nends with ${code}\n`)
+      ;(times[what] ??= {})[kind] = Math.round(time)
+      console.log(`${name}: ${kind} did the check ${what} in ${Math.round(time / 100) / 10} s`)
+    }
     if (failed) break
   }
   if (failed) {
@@ -212,6 +224,12 @@ for (const [name, project] of Object.entries(projects)) {
     isSame &&= same
     const { tailwind, go4wind } = times[app.name] ?? {}
     console.log(`${same ? 'same  ' : 'OTHER '} ${name}, ${app.name}: ${Object.keys(theirs).length} files, ${size} bytes; ${tailwind ? `${tailwind} ms with Tailwind, ${go4wind} ms with go4wind` : ''}`)
+  }
+  for (const { name: what } of project.checks ?? []) {
+    const [theirs, ours] = ['tailwind', 'go4wind'].map((kind) => saysOf(path.join(results, name, kind, `check-${what}.log`)))
+    isSame &&= theirs === ours
+    const { tailwind, go4wind } = times[what] ?? {}
+    console.log(`${theirs === ours ? 'same  ' : 'OTHER '} ${name}, the check ${what}: ${theirs.split('\n').length} lines${tailwind ? `; ${tailwind} ms with Tailwind, ${go4wind} ms with go4wind` : ''}`)
   }
 }
 close()
