@@ -31,19 +31,13 @@ func testWidePages(t *testing.T, program string, seed uint64) {
 	}
 	css := wideStyles(t)
 	t.Run("hint", func(t *testing.T) { testHint(t, b, css) })
-	t.Run("random", func(t *testing.T) {
-		pages := 150
-		if isSafari(program) {
-			pages = 50
-		}
-		testRandomPages(t, b, css, seed, pages)
-	})
+	t.Run("random", func(t *testing.T) { testRandomPages(t, b, css, seed) })
 }
 
 // testRandomPages follows the hints in random pages, without the two times two seconds that it takes
 // each of them to show. Scrollbars take no room, as on a phone: where one box that scrolls is in
 // another, it depends on what was there before whether Chrome makes room for one.
-func testRandomPages(t *testing.T, b *driver, css string, seed uint64, pages int) {
+func testRandomPages(t *testing.T, b *driver, css string, seed uint64) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/" {
 			http.NotFound(w, r)
@@ -58,7 +52,7 @@ func testRandomPages(t *testing.T, b *driver, css string, seed uint64, pages int
 	only, err := strconv.Atoi(os.Getenv("LIVE_PAGE"))
 	isOne := err == nil
 	compared, wrong, named := 0, 0, 0
-	for i := range pages {
+	for i := range 150 {
 		if isOne && i != only {
 			continue
 		}
@@ -247,6 +241,11 @@ var (
 // Whoever is writing in a field goes on writing, and a browser can take a moment to find that the field
 // is gone. In Safari they never look while someone is, so there it is a button that has the focus. The
 // clock stands still, because the functions stop when they take too long.
+//
+// When something is not back in its place, they draw the page from nothing. That is rare, so in every
+// second step <body> says that it has moved. Then the page also has animations, some endless and some
+// that have ended, and all that is new fades in. Nothing of that may begin again. In Safari only this
+// counts then, and not where the boxes are: some heights are others there after each change of a color.
 var wideLook = func() string {
 	_, code, _ := strings.Cut(liveJS, "  const isSafari = ")
 	code, _, _ = strings.Cut(code, "  function connect()")
@@ -255,24 +254,37 @@ var wideLook = func() string {
 			const isSafari = ` + code + `
 			return [isSafari, whyWide];
 		})();
-		const [body, dir, isNew] = arguments, view = document.scrollingElement;
+		const [body, dir, step] = arguments, view = document.scrollingElement, isFromNothing = step % 2;
 		document.adoptedStyleSheets = []; // Safari keeps the one from the step before
 		document.body.outerHTML = body;
 		view.dir = dir;
-		view.className = 'transition-all duration-1000 **:transition-all **:duration-1000';
+		view.className = '` + wideSlow + `' + (isFromNothing ? ' ` + wideMoves + `' : '');
 		const look = async () => {
 			document.querySelector(isSafari ? 'button' : 'input, button')?.focus({ preventScroll: true });
 			for (const e of document.querySelectorAll('.overflow-x-auto')) e.scrollLeft = dir ? -7 : 7;
 			view.scrollLeft = dir ? -5 : 5;
-			const all = [...document.querySelectorAll('*')];
-			const state = () => [isSafari || document.adoptedStyleSheets.length, 'focus on ' + document.activeElement.id, view.outerHTML, ...all.map((e) => {
-				const { x, y, width, height } = e.getBoundingClientRect();
-				return e.id + ': ' + [x, y, width, height, e.scrollLeft].map(Math.round);
-			})];
+			const animations = () => document.getAnimations();
+			for (const a of animations()) {
+				if (a.transitionProperty || a.effect.getTiming().iterations === 1) a.finish();
+				else a.currentTime = 1e5;
+			}
+			let x = 0;
+			if (isFromNothing) document.body.getBoundingClientRect = () => new DOMRect(x++, 0, 9, 9);
+			const boxes = isSafari && isFromNothing ? [] : [...document.querySelectorAll('*')];
+			const state = () => [
+				isSafari || document.adoptedStyleSheets.length,
+				'focus on ' + document.activeElement.id,
+				view.outerHTML,
+				animations().map((a) => [a.transitionProperty ?? a.animationName, a.effect.target.id, Math.round(a.currentTime / 1e4)].join(' ')).sort().join(),
+				...boxes.map((e) => {
+					const { x, y, width, height } = Element.prototype.getBoundingClientRect.call(e);
+					return e.id + ': ' + [x, y, width, height, e.scrollLeft].map(Math.round);
+				}),
+			];
 			const before = state();
 			const width = view.scrollWidth, window = view.clientWidth;
 			const hint = width > window + 1 ? whyWide(view) ?? 'nobody can move it' : '';
-			if (isNew) await new Promise((done) => setTimeout(done, 50));
+			if (step === 1) await new Promise((done) => setTimeout(done, 50));
 			const after = state();
 			return { hint, width, window, changed: before.flatMap((s, i) => (after[i] === s ? [] : s + ' → ' + after[i])).join('; ') };
 		};
@@ -296,7 +308,7 @@ func (p *widePage) run() error {
 		page := p.body.html()
 		p.log = append(p.log, strings.TrimSpace(p.dir+" "+page))
 		var s wideShown
-		if err := p.browser.eval(wideLook, &s, page, p.dir, p.steps == 1); err != nil {
+		if err := p.browser.eval(wideLook, &s, page, p.dir, p.steps); err != nil {
 			return err
 		}
 		p.log = append(p.log, fmt.Sprintf("%v of %v pixels: %q", s.Width, s.Window, s.Hint))
@@ -413,15 +425,20 @@ var wideLater = []string{
 	"w-{full,fit,screen,64,72,96,120,200,[600px],[50rem]}", "min-w-{full,64,120,160,[600px]}", "grid-cols-{1,2,3,5,12}", "truncate",
 }
 
+// wideSlow has the classes with which every change takes a second, and wideMoves those for what moves.
+const (
+	wideSlow  = "transition-all **:transition-all duration-1000 **:duration-1000"
+	wideMoves = "**:starting:opacity-0 **:nth-3:animate-pulse **:nth-4:animate-[pulse_1s]"
+)
+
 // wideStyles returns a stylesheet of Tailwind 4 with all of them.
 func wideStyles(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
 	var input strings.Builder
 	fmt.Fprintln(&input, `@import "tailwindcss" source(none);`)
-	for _, c := range slices.Concat(wideClasses, wideLater, []string{
+	for _, c := range slices.Concat(wideClasses, wideLater, strings.Fields(wideSlow+" "+wideMoves), []string{
 		"min-w-0", "max-w-full", "whitespace-normal", "break-words", "wrap-anywhere",
-		"{,**:}transition-all", "{,**:}duration-1000",
 	}) {
 		fmt.Fprintf(&input, "@source inline(\"%s\");\n", c)
 	}

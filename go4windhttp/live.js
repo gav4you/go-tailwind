@@ -301,6 +301,7 @@
       const edge = direction === 'rtl' ? width - left - scrollX : right + scrollX;
       let far = edge, i = 0;
       for (const child of e.children) {
+        if (isLate()) break;
         index.set(child, ++i);
         far = Math.max(far, measure(child));
       }
@@ -316,6 +317,7 @@
     };
     const isBox = (s) => !/inline$|contents/.test(s.display);
     measure(body);
+    if (isLate()) return '';
 
     // Two stylesheets for the time of the look: in one is what always counts, in the other what is tried.
     // After a change of a stylesheet Safari reads all of the page's CSS again, and that takes much longer
@@ -327,9 +329,12 @@
     still.replaceSync(`${all(isSafari ? ':root[data-go4wind]' : ':root')} { transition: none !important }
       ${all(':root[data-go4wind=anew]')} { align-self: start !important; align-items: start !important }`);
     trial.replaceSync('');
-    document.adoptedStyleSheets = [...sheets, still, trial];
     const mark = (name, value) => (value === undefined ? root.removeAttribute(name) : root.setAttribute(name, value));
-    if (isSafari) mark('data-go4wind', '');
+    const begin = () => {
+      document.adoptedStyleSheets = [...sheets, still, trial];
+      if (isSafari) mark('data-go4wind', '');
+    };
+    begin();
     const numbers = new Map();
     const learn = (rules) => {
       for (const r of rules) {
@@ -415,9 +420,6 @@
       const rest = (c) => (c.isFirst ? -1 : c.now >> 1);
       best = find(false).sort((a, b) => rest(a) - rest(b))[0] ?? find(true)[0];
     };
-    const back = () => {
-      for (const [e, left, top] of places) e.scrollTo({ left, top, behavior: 'instant' });
-    };
     const isMoved = ([e, was]) => {
       const is = e.getBoundingClientRect();
       return Math.abs(is.x - was.x) + Math.abs(is.y - was.y) + Math.abs(is.width - was.width) + Math.abs(is.height - was.height) > 0.1;
@@ -436,22 +438,27 @@
       if (isLate()) return path.length > 1 ? nameOf(path[0]) : '';
       return nameOf(path[0]) + (css(path[0]).position === 'absolute' ? '\n\nNothing makes room for it, because it is absolute.' : '');
     } finally {
-      set([]); // so that all is back in its place before anything moves slowly again
       const end = () => {
-        mark('data-go4wind-try');
-        mark('data-go4wind');
-        back();
+        if (isSafari) {
+          mark('data-go4wind-try');
+          mark('data-go4wind');
+        } else {
+          document.adoptedStyleSheets = sheets;
+        }
+        for (const [e, left, top] of places) e.scrollTo({ left, top, behavior: 'instant' });
       };
-      if (!isSafari) document.adoptedStyleSheets = sheets;
+      set([]); // so that all is back in its place before anything moves slowly again
       end();
-      if (isSafari && [...boxes].some(isMoved)) { // by something that it still keeps, until it draws the page from nothing
-        const animations = () => document.getAnimations().filter((a) => a.animationName);
-        const running = animations().map((a) => [a, a.currentTime]);
-        mark('data-go4wind', '');
+      if ([...boxes].some(isMoved)) { // by something that the browser still keeps, until it draws the page from nothing
+        const running = document.getAnimations().map((a) => [a, a.currentTime]);
+        begin();
         set([rule(':root', 'display: none')]);
-        end();
-        for (const a of animations()) { // they go on, and what has ended does not begin again
-          const old = running.find(([b]) => ['target', 'pseudoElement'].every((k) => a.effect[k] === b.effect[k]) && a.animationName === b.animationName);
+        end(); // after this no style may change, or Safari moves some of it again
+        for (const a of document.getAnimations()) {
+          if (running.some(([b]) => a === b)) continue; // it is a script's
+          // The others go on. What had ended does not begin again, and nothing fades in once more.
+          const old = running.find(([b]) => b.animationName && b.animationName === a.animationName &&
+            ['target', 'pseudoElement'].every((k) => a.effect[k] === b.effect[k]));
           if (old) a.currentTime = old[1];
           else a.cancel();
         }
