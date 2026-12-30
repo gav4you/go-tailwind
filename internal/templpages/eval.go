@@ -68,7 +68,8 @@ type object struct {
 	isShared bool            // it is behind a pointer
 	mayBeNil bool            // or there is nothing
 	marks    []*value        // of all those that it can be, for what can have several names
-	hasMarks bool            // a struct in it has some
+	hasMarks bool            // a struct in it has some, or open fields
+	open     map[string]bool // the fields that something else can change at any time
 	lacks    map[string]bool // the keys of a map that may not be there
 	kind     string          // the name of the type
 	folder   *folder
@@ -79,8 +80,24 @@ func (o *object) set(key text, v value) {
 	if _, ok := o.fields[name]; !ok {
 		o.keys = append(o.keys, key)
 	}
+	if o.open[name] {
+		v = nil
+	}
 	o.fields[name] = v
 	delete(o.lacks, name)
+}
+
+// mayLack reports whether a key of a map may not be there.
+func (o *object) mayLack(name string) bool {
+	_, has := o.fields[name]
+	return !has || o.lacks[name]
+}
+
+func (o *object) lack(name string) {
+	if o.lacks == nil {
+		o.lacks = map[string]bool{}
+	}
+	o.lacks[name] = true
 }
 
 // field returns a field, or what is in a map.
@@ -120,6 +137,21 @@ func hasWord(text, word string) bool {
 
 func newObject() *object { return &object{fields: map[string]value{}, isWhole: true} }
 
+// opened notes that something else can change these fields at any time from now on.
+func (o *object) opened(fields map[string]bool) {
+	if len(fields) == 0 {
+		return
+	}
+	o.open = maps.Clone(o.open)
+	if o.open == nil {
+		o.open = map[string]bool{}
+	}
+	for name := range fields {
+		o.open[name] = true
+		o.set(text{{s: name}}, nil)
+	}
+}
+
 // clone returns an object that can be changed. All others stay as they are.
 func (o *object) clone() *object {
 	c := *o
@@ -132,6 +164,14 @@ type call struct {
 	view     *view
 	scope    *scope
 	children value // that Go code gives it, or nil
+}
+
+// clone returns a component that can get something else. All others stay as they are.
+func (c *call) clone() *call {
+	n, s := *c, *c.scope
+	s.vars = maps.Clone(s.vars)
+	n.scope = &s
+	return &n
 }
 
 // either is a component that is one of these. nil stands for one that isn't known.
@@ -238,15 +278,24 @@ type scope struct {
 	file     *file
 	vars     map[string]value
 	up       *scope
-	children func() // writes what { children... } stands for
+	children *children // what { children... } stands for, or nil
 	of       *frame
 	depth    int             // of the calls
 	base     int             // where the expression starts in the file
 	isMaybe  bool            // it is for code that runs under a condition
+	isApart  bool            // what is loose in it isn't loose further out
+	isSame   bool            // it is for the rest of the same block of code
 	choice   choice          // for code that runs because of a condition that holds, or nil
 	isWhole  bool            // the conditions further out don't matter here
 	keeps    string          // the variable that is about to change, which has what it has in any case
 	loose    map[string]bool // the variables that something can change at any time
+}
+
+// children is what a component has in the brackets behind its call.
+type children struct {
+	at     uint64 // tells them from others
+	write  func()
+	forget func() // what its code changes
 }
 
 // frame is a call of a function.
@@ -316,6 +365,12 @@ func (s *scope) get(name string) (value, bool) {
 }
 
 func (s *scope) has(name string) bool { _, ok := s.get(name); return ok }
+
+// hasHere reports whether a variable is one of the same block, which := gives another value.
+func (s *scope) hasHere(name string) bool {
+	_, ok := s.vars[name]
+	return ok || s.isSame && s.up.hasHere(name)
+}
 
 // now returns what a variable has, or nil.
 func (s *scope) now(name string) value { v, _ := s.get(name); return v }
@@ -598,6 +653,7 @@ func oneObject(all []value) value {
 		}
 		out.isWhole, out.isShared, out.mayBeNil = out.isWhole && o.isWhole, out.isShared || o.isShared, out.mayBeNil || o.mayBeNil
 		out.hasMarks = out.hasMarks || o.hasMarks
+		out.opened(o.open)
 		for _, m := range o.marks {
 			if !slices.Contains(out.marks, m) {
 				out.marks = append(slices.Clip(out.marks), m)
@@ -614,11 +670,8 @@ func oneObject(all []value) value {
 		var values []value
 		for _, v := range all {
 			o := v.(*object)
-			if _, has := o.fields[name]; out.isMap && (!has || o.lacks[name]) {
-				if out.lacks == nil {
-					out.lacks = map[string]bool{}
-				}
-				out.lacks[name] = true
+			if out.isMap && o.mayLack(name) {
+				out.lack(name)
 			}
 			values = append(values, o.field(name))
 		}
@@ -698,13 +751,17 @@ func (t text) has(is func(piece) bool) bool {
 // evaluator works out values, with a limit for how long it takes.
 type evaluator struct {
 	*Project
-	left    int
-	made    *made    // for Go code that makes pages, or nil
-	touched []*value // the marks of what has changed
-	jumps   int      // how often it wasn't known whether a loop goes on
-	rounds  int      // how often a function has called itself too often
-	mayNot  bool     // whether what change is called for may not happen at all
-	lost    []*value // the marks of what has a name of which nothing is known
+	left     int
+	made     *made    // for Go code that makes pages, or nil
+	before   int      // how many of them there were
+	touched  []*value // the marks of what has changed
+	jumps    int      // how often it wasn't known whether a loop goes on
+	rounds   int      // how often a function has called itself too often
+	mayNot   bool     // whether what change is called for may not happen at all
+	opens    bool     // whether something else can change the field at any time from now on
+	lost     []*value // the marks of what has a name of which nothing is known
+	insides  []*value // the marks of what is in something else, and has a pointer to it
+	isInside bool     // whether it goes through a function that another one calls
 }
 
 const (
@@ -718,34 +775,44 @@ func (e *evaluator) isDone(s *scope) bool {
 	return e.left < 0 || s.depth > maxDepth
 }
 
-// code works out the expression in a file of templ.
-func (e *evaluator) code(c code, s *scope) value {
-	x, ok := e.parsed[c.text]
+// expr parses the expression in a file of templ.
+func (p *Project) expr(c code) ast.Expr {
+	x, ok := p.parsed[c]
 	if !ok {
 		x, _ = parser.ParseExpr(c.text)
-		e.parsed[c.text] = x
+		p.parsed[c] = x
 	}
-	return e.read(x, s.at(c.at))
+	return x
 }
 
-// args works out several, as in class={ "p-4", class }.
-func (e *evaluator) args(c code, s *scope) []value {
-	src := "f(" + c.text + ")"
-	x, ok := e.parsed[src]
+// exprs parses several, as in class={ "p-4", class }. They are what a call gets, or it is nil.
+func (p *Project) exprs(c code) *ast.CallExpr {
+	c.text = "f(" + c.text
+	x, ok := p.parsed[c]
 	if !ok {
-		if x, _ = parser.ParseExpr(src); x == nil {
-			x, _ = parser.ParseExpr("f(" + c.text + ",\n)") // Go wants a comma at the end of a line
+		if x, _ = parser.ParseExpr(c.text + ")"); x == nil {
+			x, _ = parser.ParseExpr(c.text + ",\n)") // Go wants a comma at the end of a line
 		}
-		e.parsed[src] = x
+		p.parsed[c] = x
 	}
-	f, ok := x.(*ast.CallExpr)
-	if !ok {
+	f, _ := x.(*ast.CallExpr)
+	return f
+}
+
+// code works out the expression in a file of templ.
+func (e *evaluator) code(c code, s *scope) value { return e.read(e.expr(c), s.at(c.at)) }
+
+// args works out several.
+func (e *evaluator) args(c code, s *scope) []value {
+	f := e.exprs(c)
+	if f == nil {
 		return []value{nil}
 	}
 	return e.values(f, s.at(c.at-len("f(")))
 }
 
 func (e *evaluator) values(x *ast.CallExpr, s *scope) (all []value) {
+	lost := len(e.lost)
 	for i, a := range x.Args {
 		v := e.read(a, s)
 		if i == len(x.Args)-1 && x.Ellipsis.IsValid() {
@@ -762,6 +829,11 @@ func (e *evaluator) values(x *ast.CallExpr, s *scope) (all []value) {
 		}
 		all = append(all, v)
 	}
+	if lost < len(e.lost) {
+		for i, v := range all {
+			all[i] = e.still(v, lost, s)
+		}
+	}
 	return all
 }
 
@@ -777,9 +849,11 @@ func (e *evaluator) global(f *folder, name string) value {
 		f.known[name] = nil // no value of Go needs itself
 		own := &evaluator{Project: e.Project, left: maxSteps}
 		v = own.eval(d.Expr, &scope{file: d.file})
-		for way := range e.Project.setBy(f)["/"+name] {
-			if e.isChanged(v, way) {
-				return nil
+		if v != nil && !f.fixed[name] {
+			for way := range e.Project.setBy(f, name) {
+				if e.isChanged(v, way) {
+					return nil
+				}
 			}
 		}
 		f.known[name] = v
@@ -805,18 +879,25 @@ func (e *evaluator) look(x ast.Expr, s *scope) value {
 		return nil
 	}
 	switch x := x.(type) {
+	case *ast.CallExpr, *ast.FuncLit:
+		if v, ok := e.result(x.(ast.Expr), s); ok {
+			return v
+		}
+	case *ast.BinaryExpr, *ast.IndexExpr, *ast.SliceExpr, *ast.CompositeLit:
+		if v, ok := e.result(x.(ast.Expr), s); ok {
+			return v
+		}
+		if x := x.(ast.Expr); !isPath(x) {
+			s = e.inOrder(x, s, false, x)
+		}
+	}
+	switch x := x.(type) {
 	case *ast.BasicLit:
 		return literal(x, s)
 	case *ast.ParenExpr:
 		return e.look(x.X, s)
 	case *ast.StarExpr:
-		v := e.look(x.X, s)
-		if o, ok := v.(*object); ok && o.isShared {
-			c := *o
-			c.isShared, c.mayBeNil = false, false
-			return own(&c)
-		}
-		return v
+		return pointedTo(e.look(x.X, s))
 	case *ast.UnaryExpr:
 		if x.Op == token.AND {
 			return e.pointer(x.X, s)
@@ -888,15 +969,72 @@ func (e *evaluator) look(x ast.Expr, s *scope) value {
 			return on.part(from, e.read(x.High, s), x.High == nil)
 		}
 	case *ast.CompositeLit:
-		return e.composite(x, s)
+		lost := len(e.lost)
+		return e.still(e.composite(x, declared{x.Type, s.file}, s), lost, s)
 	case *ast.BinaryExpr:
-		return binary(x.Op, e.read(x.X, s), e.read(x.Y, s))
+		if x.Op == token.LAND || x.Op == token.LOR {
+			return e.logical(x, s)
+		}
+		a, b := e.read(x.X, s), e.read(x.Y, s)
+		if nameOf(x.X) == "nil" && isBasicValue(b) || nameOf(x.Y) == "nil" && isBasicValue(a) {
+			return x.Op == token.NEQ // it is in an any, where not even "" is nil
+		}
+		return binary(x.Op, a, b)
 	case *ast.CallExpr:
 		return e.call(x, s)
 	case *ast.FuncLit:
 		e.literal(x, s)
 	}
 	return nil
+}
+
+func isBasicValue(v value) bool {
+	switch v.(type) {
+	case text, int, bool:
+		return true
+	}
+	return false
+}
+
+// into returns what something of a type has from a value. An any with a pointer in it that is
+// nil isn't nil itself, so nothing is known of that.
+func (e *evaluator) into(v value, t ast.Expr, f *file) value {
+	if v == (zero{}) && e.isAny(t, f, 0) {
+		return nil
+	}
+	return v
+}
+
+// intoField does that for a field of a struct.
+func (e *evaluator) intoField(v value, o *object, name string) value {
+	if o.folder == nil {
+		if v == (zero{}) { // the type of the field isn't known
+			return nil
+		}
+		return v
+	}
+	t := o.folder.fields[o.kind+"."+name]
+	return e.into(v, t.Expr, t.file)
+}
+
+// isAny reports whether something of a type can have different types in it.
+func (e *evaluator) isAny(t ast.Expr, f *file, depth int) bool {
+	var in declared
+	switch t := t.(type) {
+	case *ast.InterfaceType:
+		return true
+	case *ast.Ident:
+		f.folder.readAll(e.Project)
+		if in = f.folder.types[t.Name]; in.Expr == nil {
+			return t.Name == "any"
+		}
+	case *ast.SelectorExpr:
+		if to := e.imported(f, nameOf(t.X)); to != nil {
+			to.readAll(e.Project)
+			in = to.types[t.Sel.Name]
+		}
+	}
+	return in.Expr != nil && depth < maxNested && e.isAny(in.Expr, in.file, depth+1)
 }
 
 func literal(x *ast.BasicLit, s *scope) value {
@@ -918,15 +1056,16 @@ func literal(x *ast.BasicLit, s *scope) value {
 // is 0 if it isn't known.
 func (e *evaluator) typed(t ast.Expr, f *file) (o *object, kind typeKind) {
 	o = newObject()
-	switch t := t.(type) {
+	switch t := generic(t).(type) {
 	case *ast.ArrayType:
 		return o, listType
 	case *ast.MapType:
 		return o, mapType
 	case *ast.StructType:
+		if slices.ContainsFunc(t.Fields.List, func(one *ast.Field) bool { return one.Names == nil }) {
+			return o, 0 // the fields of the struct in it have two names, which only a type with a name tells
+		}
 		return o, structType
-	case *ast.IndexExpr:
-		return e.typed(t.X, f)
 	case *ast.Ident:
 		o.kind, o.folder = t.Name, f.folder
 	case *ast.SelectorExpr:
@@ -979,6 +1118,28 @@ func (e *evaluator) structOf(f *folder, kind string, depth int) (*ast.StructType
 	}
 	o, _ := e.typed(t.Expr, t.file) // type Props = button.Props
 	return e.structOf(o.folder, o.kind, depth+1)
+}
+
+// fieldsOf returns the names of the fields of a struct in order, or nil if they aren't known.
+func (e *evaluator) fieldsOf(t ast.Expr, f *file) (names []string) {
+	in, isHere := t.(*ast.StructType)
+	if !isHere {
+		o, _ := e.typed(t, f)
+		in, f = e.structOf(o.folder, o.kind, 0)
+	}
+	if in == nil {
+		return nil
+	}
+	for _, one := range in.Fields.List {
+		for _, name := range one.Names {
+			names = append(names, name.Name)
+		}
+		if one.Names == nil {
+			o, _ := e.typed(plain(one.Type), f)
+			names = append(names, o.kind)
+		}
+	}
+	return names
 }
 
 // through returns the struct in a struct that has a field which it doesn't have itself, as
@@ -1045,6 +1206,9 @@ func (e *evaluator) field(o *object, name string) value {
 	case !ok:
 		return nil
 	case in == "":
+		if t := o.folder.fields[o.kind+"."+name]; e.isNumber(t.Expr, t.file) {
+			return 0
+		}
 		return zero{}
 	}
 	switch v := e.field(o, in).(type) {
@@ -1061,32 +1225,31 @@ func (e *evaluator) declared(t ast.Expr, s *scope) value {
 	if o, kind := e.typed(t, s.file); kind == structType {
 		return o
 	}
-	if t := e.arrayOf(t, s.file); t != nil {
-		return e.filled(nil, t, s)
+	if of := e.under(declared{t, s.file}); isFixed(of) {
+		return e.filled(nil, of, s)
+	}
+	if e.isNumber(t, s.file) {
+		return 0
 	}
 	return zero{}
 }
 
-// arrayOf returns the array that a type is, or nil.
-func (e *evaluator) arrayOf(t ast.Expr, f *file) *ast.ArrayType {
-	if name, ok := t.(*ast.Ident); ok {
-		t = f.folder.types[name.Name].Expr // of another package, there is hardly any
-	}
-	if t, ok := t.(*ast.ArrayType); ok && t.Len != nil {
-		return t
-	}
-	return nil
-}
+// isFixed reports whether a type is an array, such as [2]string.
+func isFixed(t declared) bool { a, ok := t.Expr.(*ast.ArrayType); return ok && a.Len != nil }
 
 // filled returns an array, which has as many in it as its type says.
-func (e *evaluator) filled(all []value, t *ast.ArrayType, s *scope) value {
-	if _, ok := t.Len.(*ast.Ellipsis); !ok {
-		n, ok := e.read(t.Len, s).(int)
+func (e *evaluator) filled(all []value, t declared, s *scope) value {
+	if t.file != s.file {
+		s = &scope{file: t.file}
+	}
+	of := t.Expr.(*ast.ArrayType)
+	if _, ok := of.Len.(*ast.Ellipsis); !ok {
+		n, ok := e.read(of.Len, s).(int)
 		if !ok || n > maxBranches {
 			return nil
 		}
 		for len(all) < n {
-			all = append(all, e.declared(t.Elt, s))
+			all = append(all, e.declared(of.Elt, s))
 		}
 	}
 	l := newList(all...)
@@ -1117,81 +1280,142 @@ func (e *evaluator) unread(x *ast.CompositeLit, s *scope) value {
 }
 
 // composite returns the value of Props{Class: "w-64"}, []string{"w-64"} or map[string]bool{"w-64": isOpen}.
-func (e *evaluator) composite(x *ast.CompositeLit, s *scope) value {
-	if x.Type == nil && len(x.Elts) > 0 && !isPair(x.Elts[0]) { // in a list whose type isn't here
-		return e.unread(x, s)
+func (e *evaluator) composite(x *ast.CompositeLit, t declared, s *scope) value {
+	o, kind := e.typed(t.Expr, t.file)
+	switch of := e.under(t); kind {
+	case listType:
+		return e.listOf(x, of, s)
+	case mapType:
+		return e.mapOf(x, o, of, s)
 	}
-	o, kind := e.typed(x.Type, s.file)
-	var inner ast.Expr // the type of what is in it
-	switch t := x.Type.(type) {
-	case *ast.ArrayType:
-		inner = t.Elt
-	case *ast.MapType:
-		inner = t.Value
-	}
-	in := func(x ast.Expr) value {
-		lit, ok := x.(*ast.CompositeLit)
-		if !ok || lit.Type != nil || inner == nil {
-			return e.eval(x, s)
-		}
-		c := *lit
-		if star, ok := inner.(*ast.StarExpr); ok {
-			c.Type = star.X
-			return behind(e.composite(&c, s))
-		}
-		c.Type = inner
-		return e.composite(&c, s)
-	}
-	if o.isMap = kind == mapType; o.isMap {
-		o.marks = []*value{new(value)}
-	}
-	var all []value
-	at := 0
-	for _, one := range x.Elts {
-		p, isPair := one.(*ast.KeyValueExpr)
-		if kind == listType {
-			if isPair { // {Small: "text-sm", Big: "text-lg"}
-				n, ok := e.read(p.Key, s).(int)
-				if !ok || n > maxBranches {
-					return e.unread(x, s)
-				}
-				one, at = p.Value, n
+	var names []string // of the fields
+	for i, one := range x.Elts {
+		if pair, ok := one.(*ast.KeyValueExpr); ok {
+			if name, ok := pair.Key.(*ast.Ident); ok {
+				e.give(o, name.Name, e.eval(pair.Value, s), s)
 			}
-			for len(all) <= at {
-				all = append(all, e.declared(inner, s))
-			}
-			all[at] = in(one)
-			at++
 			continue
 		}
-		switch {
-		case !isPair:
-			return e.unread(x, s) // the fields have no names here
-		case o.isMap:
-			if key := asText(e.read(p.Key, s)); key.isSure() {
-				o.set(key, in(p.Value))
-			} else {
-				o.isWhole = false
-				e.gone(reached(in(p.Value), true, nil), s)
-			}
-		default:
-			if name, ok := p.Key.(*ast.Ident); ok {
-				o.set(text{{s: name.Name}}, e.eval(p.Value, s))
-			}
+		if names == nil && kind == structType {
+			names = e.fieldsOf(t.Expr, t.file)
 		}
-	}
-	if t := e.arrayOf(x.Type, s.file); t != nil {
-		return e.filled(all, t, s)
-	}
-	if kind == listType {
-		l := newList(all...)
-		l.isFull = true
-		return l
+		if len(names) != len(x.Elts) {
+			return e.unread(x, s)
+		}
+		e.give(o, names[i], e.eval(one, s), s)
 	}
 	return o
 }
 
-func isPair(x ast.Expr) bool { _, ok := x.(*ast.KeyValueExpr); return ok }
+// listOf returns the value of []string{"w-64"}, or [4]string{2: "w-64"}.
+func (e *evaluator) listOf(x *ast.CompositeLit, t declared, s *scope) value {
+	item := itemOf(t)
+	var all []value
+	at := 0
+	for _, one := range x.Elts {
+		if pair, ok := one.(*ast.KeyValueExpr); ok {
+			n, ok := e.read(pair.Key, s).(int)
+			if !ok || n > maxBranches {
+				return e.unread(x, s)
+			}
+			one, at = pair.Value, n
+		}
+		for len(all) <= at {
+			all = append(all, e.declared(item.Expr, &scope{file: item.file}))
+		}
+		all[at] = e.within(one, item, s)
+		at++
+	}
+	if isFixed(t) {
+		return e.filled(all, t, s)
+	}
+	l := newList(all...)
+	l.isFull = true
+	return l
+}
+
+const literalMap = "map" // the name of a map while it is made, which nothing in the code can have
+
+// mapOf returns the value of map[string]bool{"w-64": isOpen}. Go sets one key after the
+// other, so what is in the map already can change while the rest is worked out.
+func (e *evaluator) mapOf(x *ast.CompositeLit, o *object, t declared, s *scope) value {
+	o.isMap, o.marks = true, []*value{new(value)}
+	isQuiet := e.isQuiet(x, s)
+	if !isQuiet {
+		s = s.inner()
+		s.let(literalMap, o)
+	}
+	for _, one := range x.Elts {
+		pair, ok := one.(*ast.KeyValueExpr)
+		if !ok {
+			return e.unread(x, s)
+		}
+		in := e.inOrder(pair, s, false, pair.Key, pair.Value)
+		key, v := asText(e.asKey(pair.Key, in)), e.within(pair.Value, itemOf(t), in)
+		if !isQuiet {
+			if o, ok = s.now(literalMap).(*object); !ok {
+				return e.unread(x, s)
+			}
+		}
+		if key.isSure() {
+			o.set(key, v)
+		} else {
+			o.isWhole = false
+			e.gone(reached(v, true, nil), s)
+		}
+	}
+	return o
+}
+
+// itemOf returns the type of what is in a list or a map, if it is known.
+func itemOf(t declared) declared {
+	switch of := t.Expr.(type) {
+	case *ast.ArrayType:
+		return declared{of.Elt, t.file}
+	case *ast.MapType:
+		return declared{of.Value, t.file}
+	}
+	return declared{}
+}
+
+// within returns the value of what is in the literal of a list or a map. There a literal can
+// leave out its type.
+func (e *evaluator) within(x ast.Expr, t declared, s *scope) value {
+	lit, ok := x.(*ast.CompositeLit)
+	if !ok || lit.Type != nil {
+		return e.into(e.eval(x, s), t.Expr, t.file)
+	}
+	if to, ok := t.Expr.(*ast.StarExpr); ok {
+		return behind(e.composite(lit, declared{to.X, t.file}, s))
+	}
+	return e.composite(lit, t, s)
+}
+
+// give sets a field of a new struct. Since Go 1.27, a literal can also name one of a struct in it.
+func (e *evaluator) give(o *object, name string, v value, s *scope) {
+	in, _, ok := e.through(o.folder, o.kind, name, 0)
+	if in == "" {
+		if t, _ := e.structOf(o.folder, o.kind, 0); t != nil && !ok {
+			o.isWhole = false // it is of a struct in it that isn't known
+		}
+		o.set(text{{s: name}}, e.intoField(v, o, name))
+		return
+	}
+	of, isIn := o.fields[in].(*object)
+	if !isIn {
+		t := o.folder.fields[o.kind+"."+in]
+		of, _ = e.typed(t.Expr, t.file)
+	}
+	e.give(of, name, v, s)
+	o.set(text{{s: in}}, of)
+}
+
+// asKey returns what a map gets as a key. A pointer that is one can come out of it anywhere.
+func (e *evaluator) asKey(x ast.Expr, s *scope) value {
+	v := e.eval(x, s)
+	e.gone(reached(v, true, nil), s)
+	return v
+}
 
 // isTrue returns the bool that a value is, if that is known.
 func isTrue(v value) (is, ok bool) {

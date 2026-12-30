@@ -2,6 +2,7 @@ package templpages
 
 import (
 	"go/ast"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -76,7 +77,7 @@ func marksIn(v value) []*value {
 
 // structIn returns the struct that a value is, if there is a pointer to it, or into it.
 func structIn(v value) *object {
-	if o, ok := v.(*object); ok && !o.isShared && !o.isMap && (o.marks != nil || o.hasMarks) {
+	if o, ok := v.(*object); ok && !o.isShared && !o.isMap && (o.marks != nil || o.hasMarks || o.open != nil) {
 		return o
 	}
 	return nil
@@ -86,7 +87,7 @@ func structIn(v value) *object {
 func own(v value) value {
 	if o := structIn(v); o != nil {
 		c := *o
-		if c.marks = nil; c.hasMarks {
+		if c.marks, c.open = nil, nil; c.hasMarks {
 			c = *c.clone()
 			c.hasMarks = false
 			for name, one := range c.fields {
@@ -105,6 +106,16 @@ func own(v value) value {
 			c.isArray = true
 			return c
 		}
+	}
+	return v
+}
+
+// pointedTo returns what a value is if it is no pointer, and what it points to if it is one.
+func pointedTo(v value) value {
+	if o, ok := v.(*object); ok && o.isShared {
+		c := *o
+		c.isShared, c.mayBeNil = false, false
+		return own(&c)
 	}
 	return v
 }
@@ -153,7 +164,10 @@ func (e *evaluator) pointer(x ast.Expr, s *scope) value {
 			c.marks = append(c.marks, abroad)
 		}
 		in := c
-		switch x := plain(x).(type) {
+		if x = plain(x); holder(x) != x {
+			e.insides = append(e.insides, c.marks[0])
+		}
+		switch x := x.(type) {
 		case *ast.Ident:
 			if s.has(x.Name) {
 				s.set(x.Name, &in)
@@ -192,25 +206,30 @@ func (e *evaluator) lose(x ast.Expr, s *scope) {
 	}
 }
 
-// loosen notes that something can give a variable another value at any time from now on.
+// loosen notes that something can give a variable, or what is in one, another value at any time
+// from now on.
 func (e *evaluator) loosen(x ast.Expr, s *scope) {
-	name, ok := plain(x).(*ast.Ident)
-	if !ok {
-		e.spoil(x, s)
-		return
+	x = plain(x)
+	was := e.look(x, s) // which it may still have, and others may have a pointer to it
+	e.gone(reached(was, true, nil), s)
+	switch x := x.(type) {
+	case *ast.Ident:
+		s.loosen(x.Name)
+	case *ast.SelectorExpr:
+		e.opens = true
+		e.change(x.X, text{{s: x.Sel.Name}}, false, nil, s)
+		e.opens = false
+	case *ast.IndexExpr: // there are no pointers into a map
+		e.lose(x.X, s)
 	}
-	if was, _ := s.get(name.Name); structIn(was) != nil {
-		e.gone(marksIn(was), s) // for those that have a pointer to it
-	}
-	s.loosen(name.Name)
 }
 
 func (s *scope) loosen(name string) {
 	for ; s != nil; s = s.up {
-		if _, ok := s.vars[name]; !ok {
+		if _, ok := s.vars[name]; !ok && !(s.isApart && s.up.has(name)) {
 			continue
 		}
-		if s.vars[name] = nil; !s.isMaybe {
+		if s.let(name, nil); !s.isMaybe || s.isApart {
 			if s.loose == nil {
 				s.loose = map[string]bool{}
 			}
@@ -224,7 +243,7 @@ func isArray(v value) bool { l, ok := v.(list); return ok && l.isArray }
 
 func (s *scope) isLoose(name string) bool {
 	for ; s != nil; s = s.up {
-		if _, ok := s.vars[name]; ok && !s.isMaybe {
+		if _, ok := s.vars[name]; ok && (!s.isMaybe || s.loose[name]) {
 			return s.loose[name]
 		}
 	}
@@ -241,7 +260,11 @@ func (e *evaluator) spoil(x ast.Expr, s *scope) {
 	switch x := x.(type) {
 	case *ast.Ident:
 		if s.has(x.Name) {
-			s.set(x.Name, nil)
+			var now value
+			if t := e.typeOf(x, s); t.file != nil {
+				now = e.unknown(t.Expr, t.file)
+			}
+			s.set(x.Name, now)
 		}
 	case *ast.IndexExpr:
 		if _, ok := e.look(x.X, s).(list); ok {
@@ -277,6 +300,9 @@ func (e *evaluator) used(x ast.Expr, recv value, s *scope) {
 
 // put gives a variable another value.
 func (e *evaluator) put(name string, v value, s *scope) {
+	if s.isLoose(name) {
+		e.gone(reached(v, true, nil), s)
+	}
 	was, _ := s.get(name)
 	s.set(name, e.over(was, v, s))
 }
@@ -298,6 +324,10 @@ func (e *evaluator) over(was, now value, s *scope) value {
 			c.hasMarks = true
 		}
 	}
+	for _, name := range slices.Sorted(maps.Keys(old.open)) {
+		e.gone(reached(c.field(name), true, nil), s) // it is there now, but isn't seen
+	}
+	c.opened(old.open)
 	if c.marks = old.marks; c.marks != nil {
 		e.changed(c.marks, c, s)
 	}
@@ -307,16 +337,30 @@ func (e *evaluator) over(was, now value, s *scope) value {
 // change sets a field of an object, or what a map has for a key.
 func (e *evaluator) change(on ast.Expr, key text, isMap bool, v value, s *scope) {
 	on = plain(on)
+	opens := e.opens
+	e.opens = false
 	was := e.look(on, s)
+	if was == nil {
+		e.leak(on, s)
+	}
 	var now value
 	o, ok := was.(*object)
 	if was == (zero{}) {
 		o, ok = newObject(), true
+		if t := e.typeOf(on, s); !isMap {
+			o.isWhole = false
+			if t.file != nil {
+				if of, kind := e.typed(plain(t.Expr), t.file); kind == structType {
+					o = of
+				}
+			}
+		}
 		o.isMap, o.mayBeNil = isMap, true
 	}
 	if ok && !isMap {
 		in, _, isKnown := e.through(o.folder, o.kind, key.String(), 0)
 		if in != "" {
+			e.opens = opens
 			e.change(&ast.SelectorExpr{X: on, Sel: ast.NewIdent(in)}, key, false, v, s)
 			return
 		}
@@ -345,9 +389,20 @@ func (e *evaluator) change(on ast.Expr, key text, isMap bool, v value, s *scope)
 	if ok {
 		o = o.clone()
 		o.mayBeNil = o.mayBeNil && e.mayNot // Go would have stopped
-		if key.isSure() {
-			v = e.over(o.fields[key.String()], v, s)
-			o.set(key, v)
+		if name := key.String(); key.isSure() {
+			was, mayLack := o.fields[name], isMap && e.mayNot && o.mayLack(name)
+			v = e.over(was, e.intoField(v, o, name), s)
+			if o.open[name] {
+				defer e.gone(reached(v, true, nil), s) // it is there now, but isn't seen
+			} else if opens {
+				o.opened(map[string]bool{name: true})
+			}
+			if o.set(key, v); mayLack {
+				o.lack(name)
+			}
+			if e.mayNot {
+				defer e.gone(lostIn(v, []value{was}), s)
+			}
 			o.hasMarks = o.hasMarks || structIn(v) != nil
 		} else {
 			o.isWhole = false
@@ -449,7 +504,7 @@ func (e *evaluator) written(l list, s *scope) bool {
 
 // changeItem sets what a list has at a place.
 func (e *evaluator) changeItem(l list, at text, now value, s *scope) {
-	r, given := &replacer{marks: l.marks}, now
+	r, given := &replacer{marks: l.marks, mayNot: e.mayNot}, now
 	if i, err := strconv.Atoi(at.String()); err == nil && at.isSure() && i >= 0 && i < l.known() {
 		if now = e.over(l.all[i], now, s); marksOf(l.all[i]) != nil && structIn(l.all[i]) != nil {
 			return // it is in its place now
@@ -489,8 +544,38 @@ func (e *evaluator) gone(marks []*value, s *scope) {
 func (e *evaluator) touch(r *replacer, s *scope) {
 	if len(r.marks) > 0 {
 		e.touched = append(e.touched, r.marks...)
-		r.replace(s)
+		e.replace(r, s)
 	}
+}
+
+func (e *evaluator) replace(r *replacer, s *scope) {
+	r.replace(s)
+	if e.made != nil {
+		for i, c := range e.made.all[e.before:] { // it may be changed before the page is written, or after
+			if now, isNew := r.in(c, 0); isNew {
+				e.made.all[e.before+i] = oneCall([]*call{c, now.(*call)})
+			}
+		}
+	}
+	if len(r.dropped) > 0 {
+		e.gone(unique(r.dropped), s)
+	}
+}
+
+// still returns what is left of a value that has no name yet, if others have got one since of
+// which nothing is known. lost says how many of those there were.
+func (e *evaluator) still(v value, lost int, s *scope) value {
+	for lost < len(e.lost) {
+		r := &replacer{marks: e.lost[lost:], isGone: true, lists: map[place]value{}}
+		lost = len(e.lost)
+		if now, isNew := r.in(v, 0); isNew {
+			v = now
+		}
+		if len(r.dropped) > 0 {
+			e.gone(unique(r.dropped), s)
+		}
+	}
+	return v
 }
 
 func (r *replacer) replace(s *scope) {
@@ -529,7 +614,15 @@ type replacer struct {
 	from    int             // and from which place on
 	isItem  bool            // only there, and now is what it has there
 	isOther bool            // the places can be others in other lists
+	mayNot  bool            // it may stay what it was
+	isPart  bool            // for has: only in its place, and not behind a pointer
+	isKnown bool            // for has: only if something is known of it
+	dropped []*value        // the marks of what was in others, and may still be there
+	calls   map[*call]*call // what each of them is now
 }
+
+// drop notes that a value isn't known any more, except for what is in now.
+func (r *replacer) drop(was, now value) { r.dropped = append(r.dropped, lostIn(now, []value{was})...) }
 
 // place tells a list from all others.
 type place struct {
@@ -552,6 +645,12 @@ func (r *replacer) item(l list) list {
 		to = from + 1
 	}
 	for i := from; i < to; i++ {
+		if _, isText := c.all[i].(text); !isIt && !isText && slices.Contains(c.all[:i], value(andMore{})) {
+			continue // it only says what else can be there
+		}
+		if !isIt || r.mayNot {
+			r.drop(c.all[i], nil)
+		}
 		switch {
 		case isIt:
 			c.all[i] = r.now
@@ -564,10 +663,35 @@ func (r *replacer) item(l list) list {
 	return c
 }
 
+// has reports whether there is something in a value that has one of the marks.
+func (r *replacer) has(v value) bool {
+	switch v := v.(type) {
+	case *call:
+		for _, one := range v.scope.vars {
+			if r.has(one) {
+				return true
+			}
+		}
+		return r.has(v.children)
+	case either:
+		return slices.ContainsFunc(v, r.has)
+	case *object:
+		isIt := slices.ContainsFunc(v.marks, func(m *value) bool { return slices.Contains(r.marks, m) })
+		if r.isPart && v.isShared || r.isKnown && len(v.keys) == 0 && !v.isWhole {
+			isIt = false
+		}
+		return isIt || slices.ContainsFunc(v.values(), r.has)
+	case list:
+		isIt := slices.ContainsFunc(v.marks, func(m *value) bool { return slices.Contains(r.marks, m) })
+		return isIt && !(r.isKnown && len(v.all) == 0) || slices.ContainsFunc(v.all, r.has)
+	}
+	return false
+}
+
 // emptied returns an object of which nothing is known any more. The pointers into it still
 // lead there.
 func (o *object) emptied() *object {
-	c := &object{fields: map[string]value{}, isMap: o.isMap, isShared: o.isShared, marks: o.marks, hasMarks: o.hasMarks, kind: o.kind, folder: o.folder}
+	c := &object{fields: map[string]value{}, isMap: o.isMap, isShared: o.isShared, mayBeNil: o.mayBeNil, marks: o.marks, hasMarks: o.hasMarks, open: o.open, kind: o.kind, folder: o.folder}
 	for _, key := range o.keys {
 		if in := structIn(o.fields[key.String()]); o.hasMarks && in != nil {
 			c.set(key, in.emptied())
@@ -579,23 +703,67 @@ func (o *object) emptied() *object {
 // in returns what a value is with the new one in it.
 func (r *replacer) in(v value, depth int) (value, bool) {
 	if depth > maxNested {
-		return v, false
+		if !r.has(v) {
+			return v, false
+		}
+		r.drop(v, nil)
+		return nil, true
 	}
 	switch v := v.(type) {
+	case *call: // a component reads what it has got when it is written
+		if now, ok := r.calls[v]; ok {
+			return now, now != v
+		}
+		c := v
+		change := func(one value, set func(value)) {
+			if one, isNew := r.in(one, depth+1); isNew {
+				if c == v {
+					c = v.clone()
+				}
+				set(one)
+			}
+		}
+		for name, one := range v.scope.vars {
+			change(one, func(now value) { c.scope.vars[name] = now })
+		}
+		change(v.children, func(now value) { c.children = now })
+		if r.calls == nil {
+			r.calls = map[*call]*call{}
+		}
+		r.calls[v] = c
+		return c, c != v
+	case either:
+		var out either
+		for i, one := range v {
+			if one, isNew := r.in(one, depth+1); isNew {
+				if out == nil {
+					out = slices.Clone(v)
+				}
+				out[i] = one
+			}
+		}
+		if out != nil {
+			return out, true
+		}
 	case *object:
 		if slices.ContainsFunc(v.marks, func(m *value) bool { return m != abroad && slices.Contains(r.marks, m) }) {
 			if r.isGone {
+				r.drop(v, nil)
 				return nil, true
 			}
 			c := v.emptied()
 			if now, ok := r.now.(*object); ok && isOne(v.marks) && isOne(r.marks) {
 				*c = *now
+			} else {
+				r.drop(v, c)
+				r.drop(r.now, nil)
 			}
 			c.marks, c.isShared, c.mayBeNil = v.marks, v.isShared, v.mayBeNil
 			return c, true
 		}
 		if len(v.keys) > 0 && slices.Contains(v.marks, abroad) && slices.Contains(r.marks, abroad) {
 			c := v.emptied()
+			r.drop(v, c)
 			for _, key := range c.keys {
 				if one, isNew := r.in(v.fields[key.String()], depth+1); isNew {
 					c.fields[key.String()] = one
@@ -621,6 +789,7 @@ func (r *replacer) in(v value, depth int) (value, bool) {
 		}
 		isIn := slices.ContainsFunc(v.marks, func(m *value) bool { return slices.Contains(r.marks, m) })
 		if isIn && r.isGone {
+			r.drop(v, nil)
 			return nil, true
 		}
 		at := place{&v.all[0], len(v.all)}
@@ -682,7 +851,7 @@ func (e *evaluator) lentUnknown(x *ast.CallExpr, all []value, s *scope) {
 // isPath reports whether an expression only names something, as p.Items[0] does.
 func isPath(x ast.Expr) bool {
 	switch x := plain(x).(type) {
-	case *ast.BasicLit, *ast.Ident:
+	case *ast.BasicLit, *ast.Ident, *ast.BadExpr:
 		return true
 	case *ast.SelectorExpr:
 		return isPath(x.X)
@@ -697,13 +866,19 @@ func isWrite(name string) bool {
 	return name == "WriteString" || name == "WriteByte" || name == "WriteRune"
 }
 
-// isPure reports whether a function leaves alone what it gets.
+// isPure reports whether a function of Go's library, or of templ, leaves alone what it gets.
 func isPure(on, name string) bool {
 	switch on {
-	case "templ", "fmt", "strings", "cmp", "strconv", "log", "slog", "utf8":
+	case "templ", "strings", "cmp":
 		return true
+	case "strconv", "utf8":
+		return !strings.HasPrefix(name, "Append")
+	case "fmt":
+		return !strings.HasPrefix(name, "Append") && !strings.HasPrefix(name, "Fprint") && !strings.Contains(strings.ToLower(name), "scan")
+	case "log", "slog": // log.New(&out, "", 0)
+		return !strings.HasPrefix(name, "New") && !strings.HasPrefix(name, "Set")
 	case "slices", "maps":
-		for _, one := range [...]string{"Compact", "Copy", "Delete", "Insert", "Replace", "Reverse", "SortFunc", "SortStable"} {
+		for _, one := range [...]string{"AppendSeq", "Compact", "Copy", "Delete", "Insert", "Replace", "Reverse", "SortFunc", "SortStable"} {
 			if strings.HasPrefix(name, one) {
 				return false
 			}
@@ -716,6 +891,50 @@ func isPure(on, name string) bool {
 		}
 	}
 	return false
+}
+
+// isPrint reports whether a function changes only the first thing that it gets.
+func isPrint(on, name string) bool { return on == "fmt" && strings.HasPrefix(name, "Fprint") }
+
+// lends returns how many of the arguments of a call a function of Go's library can change.
+// The others come behind these.
+func (e *evaluator) lends(on, name string, x *ast.CallExpr, s *scope) int {
+	n := len(x.Args)
+	switch {
+	case isPrint(on, name):
+		return min(n, 1)
+	case !isPure(on, name):
+		return n
+	case n > 1 && (on == "slices" || on == "maps") && strings.HasSuffix(name, "Func") && e.canChangeItems(x.Args[n-1], s):
+		return n - 1
+	}
+	return 0
+}
+
+// canChangeItems reports whether a function changes what it gets that one of Go's library
+// calls with the items of a list.
+func (e *evaluator) canChangeItems(fun ast.Expr, s *scope) bool {
+	var fn *function
+	switch fun := fun.(type) {
+	case *ast.FuncLit:
+		if fn = e.literals[fun]; fn == nil {
+			fn = &function{file: s.file, params: paramsOf(fun.Type), body: fun.Body.List, from: int(fun.Pos()) - 1, start: int(fun.Body.Pos()) - 1, end: int(fun.End()) - 1}
+			e.literals[fun] = fn
+		}
+	case *ast.Ident:
+		if !s.has(fun.Name) {
+			fn = s.file.folder.function(e.Project, fun.Name)
+		}
+	case *ast.SelectorExpr:
+		if id, ok := fun.X.(*ast.Ident); ok && !s.has(id.Name) && s.file.imports[id.Name] != "" {
+			to := e.imported(s.file, id.Name)
+			if to == nil { // strings.Compare
+				return !isPure(id.Name, fun.Sel.Name)
+			}
+			fn = to.function(e.Project, fun.Sel.Name)
+		}
+	}
+	return fn == nil || slices.ContainsFunc(fn.params, func(p param) bool { return len(e.setIn(fn)[p.name]) > 0 })
 }
 
 // canChange reports whether a method can change what it is on.

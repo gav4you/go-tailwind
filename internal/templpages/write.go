@@ -25,9 +25,10 @@ type writer struct {
 	known  map[*file]int
 	stack  []*view
 	seen   map[uint64]bool // the components in a place with what they got
+	times  map[uint64]int  // how often one is in this page with that, in any place
 	open   []uint64        // the elements around, each one with those around it
 	in     int             // the innermost one of them in Tags, or -1
-	unsure int             // in how many branches of a tag that may not be the one
+	unsure int             // in how many places of a tag or a component that may not be there, or several times
 	ways   way             // that the code can have taken in this round of a loop, or in this component
 	doubts int             // how often it wasn't sure whether it goes on
 }
@@ -120,11 +121,11 @@ func ifAt(i, n int) string {
 const (
 	maxViews  = 40 // one in the other
 	maxCopies = 20 // of what is in a loop
+	maxPlaces = 20 // in a page for the same component with the same in it, as in each branch of a switch
 )
 
-// view writes a component. children writes what is in the brackets behind the call, and is
-// nil without them.
-func (w *writer) view(c *call, children func()) {
+// view writes a component, which may have children.
+func (w *writer) view(c *call, in *children) {
 	n := 0
 	for _, v := range w.stack {
 		if v == c.view {
@@ -138,29 +139,51 @@ func (w *writer) view(c *call, children func()) {
 	c.view.isDone = true
 	h := fnv.New64a()
 	fmt.Fprint(h, c.view.file.name, c.view.name)
+	sign(h, c.scope.vars, 0)
+	if in != nil {
+		fmt.Fprint(h, in.at)
+	}
+	same := h.Sum64()
 	if len(w.open) > 0 {
 		fmt.Fprint(h, w.open[len(w.open)-1])
 	}
-	sign(h, c.scope.vars, 0)
-	if children == nil && w.seen[h.Sum64()] {
+	here := h.Sum64()
+	if w.times[same]++; in == nil && w.seen[here] || w.times[same] > maxPlaces {
 		w.buf.WriteString(c.view.name + "\n")
 		return
 	}
-	w.seen[h.Sum64()] = true
+	w.seen[here] = true
 	s := *c.scope
 	s.vars = maps.Clone(s.vars)
-	outer := w.stack
-	w.stack = append(slices.Clip(outer), c.view)
-	if children != nil {
-		s.children = func() {
-			inner := w.stack
-			w.stack = outer
-			w.apart(children)
-			w.stack = inner
-		}
+	outer, unsure := w.stack, w.unsure
+	w.stack, w.unsure = append(slices.Clip(outer), c.view), 0
+	if in != nil {
+		s.children = &children{at: in.at, forget: in.forget, write: func() {
+			inner, here := w.stack, w.unsure
+			w.stack, w.unsure = outer, unsure+here
+			if here > 0 {
+				w.mayWrite(in)
+			} else {
+				w.apart(in.write)
+			}
+			w.stack, w.unsure = inner, here
+		}}
 	}
 	w.apart(func() { w.nodes(c.view.body, &s) })
-	w.stack = outer
+	w.stack, w.unsure = outer, unsure
+}
+
+func hashOf(all ...any) uint64 {
+	h := fnv.New64a()
+	fmt.Fprint(h, all...)
+	return h.Sum64()
+}
+
+// mayWrite writes children that may not be there, or be there several times.
+func (w *writer) mayWrite(in *children) {
+	in.forget()
+	w.apart(in.write)
+	in.forget()
 }
 
 // apart writes something that a return in it only ends itself.
@@ -209,8 +232,12 @@ func sign(h io.Writer, v value, depth int) {
 	io.WriteString(h, ";")
 }
 
-func (w *writer) nodes(all []node, s *scope) {
-	s = s.inner()
+// nodes writes what is in a block of code of its own.
+func (w *writer) nodes(all []node, s *scope) { w.inBlock(all, s.inner()) }
+
+// inBlock writes what is in the same block as what comes behind it. An element is no block:
+// a variable that is made in it is there behind it too.
+func (w *writer) inBlock(all []node, s *scope) {
 	for i, n := range all {
 		if w.buf.Len() > w.most || w.left < 0 {
 			w.buf.WriteString("{{.}}\n") // the rest
@@ -234,7 +261,9 @@ func (w *writer) nodes(all []node, s *scope) {
 func (w *writer) maybe(s *scope, write func(*scope)) {
 	out := s.inner()
 	out.isMaybe = true
+	w.unsure++
 	write(out.inner())
+	w.unsure--
 	w.join(s, []*scope{out}, false)
 }
 
@@ -254,39 +283,34 @@ func (w *writer) node(n node, s *scope) {
 	case aView:
 		w.from(s.file, n.start, false)
 		v := w.code(n.code, s)
-		var children func()
+		var in *children
 		if n.name != "" {
-			children = func() { w.nodes(n.nodes, s) }
-			if n.hasCode { // which can run several times, or never
-				w.forget(n.nodes, s)
-				children = func() { w.maybe(s, func(s *scope) { w.nodes(n.nodes, s) }) }
+			in = &children{at: hashOf(s.file.name, n.start), write: func() { w.nodes(n.nodes, s) }, forget: func() { w.forget(s, n.nodes...) }}
+			if s.children != nil { // which can be in these
+				in.at = hashOf(in.at, s.children.at)
 			}
 		}
-		touched := len(w.touched)
-		defer func() {
-			if marks := w.touched[touched:]; len(marks) > 0 {
-				(&replacer{marks: marks}).replace(s) // which it may have through a pointer
-			}
-		}()
-		_, isOneOf := v.(either)
+		_, isList := v.(list)
 		switch c, ok := v.(*call); {
-		case ok && children != nil:
-			w.view(c, children)
-		case ok || isOneOf && children == nil:
+		case ok && in != nil:
+			w.view(c, in)
+		case in == nil && (isView(v) || isList && hasView(v)):
 			w.value(v)
-		case strings.HasPrefix(n.code.text, "templ.Fragment(") || strings.HasSuffix(n.code.text, ".Once()"):
-			w.apart(children)
-		case children != nil: // it is in another module, or in a variable
+		case strings.HasPrefix(n.code.text, "templ.Fragment("):
+			w.apart(in.write)
+		case strings.HasSuffix(n.code.text, ".Once()"):
+			w.mayWrite(in)
+		case in != nil: // it is in another module, or in a variable
 			start := w.start("")
 			w.buf.WriteString("<div " + other(n.code) + ">")
-			w.inside(start, func() { w.apart(children) })
+			w.inside(start, func() { w.mayWrite(in) })
 			w.buf.WriteString("</div>\n")
 		default:
 			w.buf.WriteString(other(n.code) + "\n")
 		}
 	case theChildren:
 		if s.children != nil {
-			s.children()
+			s.children.write()
 		} else {
 			w.buf.WriteString("{{.}}\n")
 		}
@@ -310,20 +334,20 @@ func other(c code) string {
 // inFunction is what makes a file of Go from statements.
 const inFunction = "package p\nfunc _() {\n"
 
-func (e *evaluator) statements(text string) []ast.Stmt {
-	all, ok := e.stmts[text]
+func (e *evaluator) statements(c code) []ast.Stmt {
+	all, ok := e.stmts[c]
 	if !ok {
-		if f, err := parser.ParseFile(token.NewFileSet(), "", inFunction+text+"\n}", parser.SkipObjectResolution); err == nil {
+		if f, err := parser.ParseFile(token.NewFileSet(), "", inFunction+c.text+"\n}", parser.SkipObjectResolution); err == nil {
 			all = f.Decls[0].(*ast.FuncDecl).Body.List
 		}
-		e.stmts[text] = all
+		e.stmts[c] = all
 	}
 	return all
 }
 
 // goAlong runs the code in {{ }}.
 func (w *writer) goAlong(c code, s *scope) {
-	all := w.statements(c.text)
+	all := w.statements(c)
 	s = s.at(c.at - len(inFunction))
 	jumps := w.jumps
 	_, how := w.steps(all, s)
@@ -394,6 +418,7 @@ func (w *writer) forgetCode(all []ast.Stmt, s *scope) {
 	unknown := func(x ast.Expr) {
 		if name, ok := x.(*ast.Ident); ok {
 			s.let(name.Name, nil)
+			s.noteValue(name, nil, 0)
 		}
 	}
 	for _, one := range all {
@@ -422,7 +447,7 @@ func (w *writer) branches(all []branch, isSwitch bool, c code, s *scope, write f
 	s = s.inner()
 	var on value = true
 	if init, tag, ok := strings.Cut(c.text, ";"); ok { // switch size := sizeOf(p); size {
-		w.steps(w.statements(init), s)
+		w.steps(w.statements(code{init, c.at, c.file}), s)
 		c.text, c.at = tag, c.at+len(init)+1
 	}
 	if isSwitch && strings.TrimSpace(c.text) != "" {
@@ -439,7 +464,8 @@ func (w *writer) branches(all []branch, isSwitch bool, c code, s *scope, write f
 	var open []one
 	isSure := false
 	for _, b := range all {
-		in := s.inner().inner() // what changes for the code behind it is in the outer one
+		in := s.inner().inner()       // what changes for the code behind it is in the outer one
+		in.up.isMaybe = len(open) > 0 // its condition runs only if the ones before it don't hold
 		is, ok := true, true
 		switch {
 		case b.isElse:
@@ -452,10 +478,13 @@ func (w *writer) branches(all []branch, isSwitch bool, c code, s *scope, write f
 			ok = ok || is
 		default:
 			if init, cond, has := strings.Cut(b.code.text, ";"); has { // if class := classOf(p); class != "" {
-				w.steps(w.statements(init), in.at(b.code.at-len(inFunction)))
+				w.steps(w.statements(code{init, b.code.at, b.code.file}), in.at(b.code.at-len(inFunction)))
 				b.code.text, b.code.at = cond, b.code.at+len(init)+1
 			}
 			is, ok = isTrue(w.code(b.code, in))
+		}
+		if in.up.isMaybe {
+			w.join(s, []*scope{in.up}, false)
 		}
 		if ok && !is {
 			continue
@@ -515,13 +544,15 @@ func btoi(is bool) int {
 func (w *writer) loop(n node, s *scope) {
 	var key, item ast.Expr
 	var on value
+	var from []ast.Expr
 	isNew := true // the variables are the loop's own ones
-	all := w.statements("for " + n.code.text + " {}")
+	all := w.statements(code{"for " + n.code.text + " {}", n.code.at, n.code.file})
 	if len(all) == 1 {
 		switch one := all[0].(type) {
 		case *ast.RangeStmt:
 			key, item, isNew = one.Key, one.Value, one.Tok != token.ASSIGN
 			on = w.look(one.X, s.at(n.code.at-len(inFunction+"for ")))
+			from = []ast.Expr{&ast.UnaryExpr{Op: token.RANGE, X: one.X}}
 		case *ast.ForStmt:
 			if set, ok := one.Init.(*ast.AssignStmt); ok {
 				key, isNew = set.Lhs[0], set.Tok == token.DEFINE
@@ -532,6 +563,7 @@ func (w *writer) loop(n node, s *scope) {
 	set := func(x ast.Expr, v value, s *scope) {
 		if name, ok := x.(*ast.Ident); ok && isNew {
 			s.let(name.Name, own(v))
+			s.noteValue(x, from, btoi(x == item))
 		} else if x != nil && !ok {
 			w.spoil(x, s)
 		} else if ok {
@@ -554,7 +586,7 @@ func (w *writer) loop(n node, s *scope) {
 	isSure, isBack := true, false
 	for i, one := range roundsOf(on) {
 		if isSure && (one.open != "" || i == maxCopies || ways&(behindLoop|behindView) != 0) {
-			defer w.forgetLoop(all, n, s)()
+			defer w.forget(s, n)()
 			isSure = false
 		}
 		if i == maxCopies {
@@ -631,58 +663,20 @@ func roundsOf(on value) (all []round) {
 	return all
 }
 
-// forgetLoop forgets all that a loop changes. all is its head. What it returns has to be
-// called behind the loop.
-func (w *writer) forgetLoop(all []ast.Stmt, n node, s *scope) (after func()) {
-	body := &ast.BlockStmt{List: w.codeOf(n.nodes)}
-	if len(all) == 1 {
-		switch one := all[0].(type) {
-		case *ast.RangeStmt:
-			in := *one
-			in.Body = body
-			return w.forgetChanged(&in, false, s)
-		case *ast.ForStmt:
-			in := *one
-			in.Body = body
-			return w.forgetChanged(&in, false, s)
-		}
+// forget forgets all that the code in some nodes changes. If that runs in a loop, what it
+// returns has to be called behind that.
+func (w *writer) forget(s *scope, all ...node) (after func()) {
+	if s.children != nil && haveChildren(all) {
+		s.children.forget()
 	}
-	return func() {}
+	return w.forgetChanged(&ast.BlockStmt{List: w.statements(code{text: asGo(all)})}, false, s)
 }
 
-// forget forgets all that the code in some nodes changes.
-func (w *writer) forget(all []node, s *scope) {
-	w.forgetChanged(&ast.BlockStmt{List: w.codeOf(all)}, false, s)
-}
-
-// codeOf returns the code in some nodes.
-func (w *writer) codeOf(all []node) (code []ast.Stmt) {
-	for _, n := range all {
-		switch n.kind {
-		case someCode:
-			code = append(code, w.statements(n.code.text)...)
-		case aFor:
-			for _, one := range w.statements("for " + n.code.text + " {}") {
-				body := &ast.BlockStmt{List: w.codeOf(n.nodes)}
-				switch one := one.(type) {
-				case *ast.RangeStmt:
-					in := *one
-					in.Body = body
-					code = append(code, &in)
-				case *ast.ForStmt:
-					in := *one
-					in.Body = body
-					code = append(code, &in)
-				}
-			}
-			continue
-		}
-		code = append(code, w.codeOf(n.nodes)...)
-		for _, b := range n.branches {
-			code = append(code, w.codeOf(b.nodes)...)
-		}
-	}
-	return code
+// haveChildren reports whether there is { children... } in some nodes.
+func haveChildren(all []node) bool {
+	return slices.ContainsFunc(all, func(n node) bool {
+		return n.kind == theChildren || haveChildren(n.nodes) || slices.ContainsFunc(n.branches, func(b branch) bool { return haveChildren(b.nodes) })
+	})
 }
 
 // place returns what stands for the elements around the tag that starts at a place.
@@ -735,7 +729,7 @@ func (w *writer) element(n node, s *scope) {
 	w.buf.WriteString(">")
 	w.inside(tag, func() {
 		if n.name != "svg" { // whose parts have nothing to do with the others
-			w.nodes(n.nodes, s)
+			w.inBlock(n.nodes, s)
 		}
 	})
 	if !voids[strings.ToLower(n.name)] {
@@ -754,7 +748,7 @@ func (w *writer) attrs(all []attr, s *scope) {
 		case a.name == "?":
 			w.others()
 		case a.name == "":
-			w.spread(w.code(code{strings.TrimSuffix(a.code.text, "..."), a.code.at}, s), s.file, a.start)
+			w.spread(w.code(code{strings.TrimSuffix(a.code.text, "..."), a.code.at, a.code.file}, s), s.file, a.start)
 		case a.code.text == "": // class="p-4"
 			w.buf.WriteByte(' ')
 			at := w.buf.Len()
@@ -832,31 +826,33 @@ func (w *writer) spread(v value, f *file, at int) {
 		}
 		return
 	}
-	for _, key := range o.keys {
-		name := key.String()
-		switch v := o.fields[name].(type) {
-		case bool:
-			if v {
-				w.buf.WriteString(" " + name)
-			}
+	for _, name := range slices.Sorted(maps.Keys(o.fields)) { // as templ does it
+		v := o.fields[name]
+		if v == false {
+			continue
+		}
+		isClass := strings.EqualFold(name, "class")
+		mayLack := v == nil && !isClass || v == (zero{}) || o.lacks[name] // it can be false too, which writes nothing
+		if mayLack {
+			w.unsure++
+			w.buf.WriteString("{{if .}}")
+		}
+		switch {
+		case v == true:
+			w.buf.WriteString(" " + name)
+		case isClass:
+			w.classes(words([]value{v}), f, at, at)
 		default:
-			if strings.EqualFold(name, "class") {
-				w.classes(words([]value{v}), f, at, at)
-				continue
-			}
 			if strings.Contains(name, "class") { // as in :class
 				w.Tags[len(w.Tags)-1].IsMixed = true
-			}
-			mayLack := v == nil || v == (zero{}) // false writes nothing
-			if mayLack {
-				w.buf.WriteString("{{if .}}")
 			}
 			w.buf.WriteString(" " + name + `="`)
 			w.text(asText(v), f, at, inAttr)
 			w.buf.WriteString(`"`)
-			if mayLack {
-				w.buf.WriteString("{{end}}")
-			}
+		}
+		if mayLack {
+			w.unsure--
+			w.buf.WriteString("{{end}}")
 		}
 	}
 	if !o.isWhole {
@@ -875,13 +871,29 @@ func (w *writer) value(v value) {
 		}
 		w.buf.WriteString("{{end}}\n")
 		w.unsure--
-	case *call:
-		var children func()
-		if v.children != nil {
-			children = func() { w.value(v.children) }
+	case list: // of templ.Join
+		for _, one := range roundsOf(v) {
+			if one.open == "" {
+				w.value(one.value)
+				continue
+			}
+			w.unsure++
+			w.buf.WriteString(one.open)
+			w.value(one.value)
+			w.buf.WriteString("{{end}}\n")
+			w.unsure--
 		}
-		w.view(v, children)
+	case *call:
+		w.view(v, w.childrenOf(v))
 	case nil:
 		w.buf.WriteString("{{.}}\n")
 	}
+}
+
+// childrenOf returns the children that Go code gives a component, or nil.
+func (w *writer) childrenOf(c *call) *children {
+	if c.children == nil {
+		return nil
+	}
+	return &children{at: hashOf(key(c.children, 0)), write: func() { w.value(c.children) }, forget: func() {}}
 }

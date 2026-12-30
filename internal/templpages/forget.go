@@ -43,7 +43,8 @@ type get struct {
 type use struct {
 	x       ast.Expr
 	what    useOf
-	method  string // the one that changes it, or ""
+	method  string          // the one that changes it, or ""
+	ways    func() []string // returns the ways to what changes in it. It is nil if that can be anything.
 	isLater bool
 }
 
@@ -67,8 +68,15 @@ func anything(value) value { return nil }
 
 func moreText(was value) value { return append(slices.Clone(asText(was)), more...) }
 
-func (f *forgetter) use(x ast.Expr, what useOf) {
-	f.uses = append(f.uses, use{x: x, what: what, isLater: f.isLater})
+func (f *forgetter) use(x ast.Expr, what useOf) { f.add(use{x: x, what: what}) }
+
+// add notes a use. Of code that runs later it is taken that it changes all that it gets. To
+// find out more would take most of the time in large projects, and hardly any page needs it.
+func (f *forgetter) add(one use) {
+	if one.isLater = f.isLater; f.isLater {
+		one.method, one.ways = "", nil
+	}
+	f.uses = append(f.uses, one)
 }
 
 func (f *forgetter) visit(code ast.Node) {
@@ -93,10 +101,14 @@ func (f *forgetter) visit(code ast.Node) {
 		case *ast.IncDecStmt:
 			f.set(n.X, anything)
 		case *ast.RangeStmt:
+			item := &ast.IndexExpr{X: n.X, Index: &ast.BadExpr{}}
 			if n.Value != nil {
-				f.assign(n.Value, &ast.IndexExpr{X: n.X, Index: &ast.BadExpr{}}, n.Tok)
+				f.assign(n.Value, item, n.Tok)
 			}
-			if n.Key != nil && n.Tok == token.ASSIGN {
+			if n.Key != nil && !f.hasPlainKeys(n.X) { // for item := range slices.Values(menu)
+				f.assign(n.Key, item, n.Tok)
+				f.assign(n.Key, n.X, n.Tok)
+			} else if n.Key != nil && n.Tok == token.ASSIGN {
 				f.set(n.Key, anything)
 			}
 		case *ast.SendStmt:
@@ -122,6 +134,33 @@ func (f *forgetter) visit(code ast.Node) {
 	})
 }
 
+// hasPlainKeys reports whether what a loop has first in each round is a number or a text.
+func (f *forgetter) hasPlainKeys(x ast.Expr) bool {
+	if x, ok := x.(*ast.CallExpr); ok {
+		on, name := f.callee(x.Fun)
+		if on == "slices" || on == "maps" {
+			return name == "Backward" || name == "All"
+		}
+	}
+	w := f.setterOf(&function{})
+	t := w.under(f.typeOf(x, f.s))
+	switch t := t.Expr.(type) {
+	case *ast.ArrayType, *ast.Ellipsis:
+		return true
+	case *ast.MapType:
+		return w.isFlat(declared{t.Key, w.under(f.typeOf(x, f.s)).file}, 0)
+	case *ast.Ident:
+		return isBasic(t.Name)
+	case nil:
+		if isPath(x) {
+			v := f.look(x, f.s)
+			o, isObject := v.(*object)
+			return v != nil && (!isObject || o.isWhole)
+		}
+	}
+	return false
+}
+
 func (f *forgetter) keepAll(all []ast.Expr) {
 	for _, x := range all {
 		f.use(x, keeps)
@@ -129,6 +168,9 @@ func (f *forgetter) keepAll(all []ast.Expr) {
 }
 
 func (f *forgetter) assign(to, from ast.Expr, how token.Token) {
+	if at, ok := to.(*ast.IndexExpr); ok { // the key of a map can be a pointer
+		f.use(at.Index, keeps)
+	}
 	if name, ok := to.(*ast.Ident); ok {
 		f.gets = append(f.gets, get{name.Name, from})
 	}
@@ -157,13 +199,18 @@ func (f *forgetter) set(to ast.Expr, longer func(was value) value) {
 }
 
 func (f *forgetter) call(x *ast.CallExpr) {
-	if f.view(x.Fun, f.s) != nil {
+	if v := f.view(x.Fun, f.s); v != nil {
+		fn := v.function()
+		if fun, ok := x.Fun.(*ast.SelectorExpr); ok && fn.recv.name != "" {
+			f.add(use{x: fun.X, what: changes, ways: func() []string { return f.waysIn(fn, fn.recv.name) }})
+		}
+		f.gives(x, fn)
 		return
 	}
 	on, name := f.callee(x.Fun)
 	if fun, ok := x.Fun.(*ast.SelectorExpr); ok && on == aMethod && isPath(fun.X) {
 		if !isWrite(name) {
-			f.uses = append(f.uses, use{fun.X, changes, name, f.isLater})
+			f.add(use{x: fun.X, what: changes, method: name})
 		} else if marksOf(f.look(fun.X, f.s)) == nil { // of a strings.Builder
 			f.set(fun.X, moreText)
 		}
@@ -172,27 +219,36 @@ func (f *forgetter) call(x *ast.CallExpr) {
 	case on == "" && name == "append" && len(x.Args) > 1:
 		f.longer = append(f.longer, x.Args[0])
 		f.keepAll(x.Args[1:])
-	case !isPure(on, name):
+	default:
 		var fn *function
 		if on == "" {
 			fn = f.s.file.folder.function(f.Project, name)
 		} else if to := f.imported(f.s.file, on); to != nil {
 			fn = to.function(f.Project, name)
 		}
-		for i, one := range x.Args {
-			if fn == nil || len(f.setIn(fn)[fn.param(i)]) > 0 {
-				f.use(one, lends)
-			}
+		if fn != nil {
+			f.gives(x, fn)
+			return
+		}
+		for _, one := range x.Args[:f.lends(on, name, x, f.s)] {
+			f.use(one, lends)
 		}
 	}
 }
 
-// param returns the name of what a function has for the argument at a place.
-func (fn *function) param(i int) string {
-	if len(fn.params) == 0 {
-		return ""
+// gives notes what a function can change in what it gets.
+func (f *forgetter) gives(x *ast.CallExpr, fn *function) {
+	for i, one := range x.Args {
+		f.add(use{x: one, what: lends, ways: func() []string { return f.waysIn(fn, fn.param(i).name) }})
 	}
-	return fn.params[min(i, len(fn.params)-1)].name
+}
+
+// param returns what a function has for the argument at a place.
+func (fn *function) param(i int) param {
+	if len(fn.params) == 0 {
+		return param{}
+	}
+	return fn.params[min(i, len(fn.params)-1)]
 }
 
 // lookUp finds what the variables of the code can be. It can need several rounds, as for
@@ -248,6 +304,17 @@ func (f *forgetter) forget() {
 		}
 		isOutside := !one.isLater && f.s.has(rootOf(one.x))
 		all, others := f.of(one.x)
+		if one.ways != nil {
+			if one.what == lends && others == nil && pointersIn(one.x) == nil && !slices.ContainsFunc(all, func(v value) bool { return v != nil && canShare(v) }) {
+				continue // whatever changes, nothing is known of it, and finding out can take long
+			}
+			ways := one.ways()
+			if ways == nil || others == nil && !slices.ContainsFunc(all, func(v value) bool {
+				return v == nil || slices.ContainsFunc(ways, func(way string) bool { return f.isChanged(v, way) })
+			}) {
+				continue
+			}
+		}
 		switch one.what {
 		case fills:
 			if *marks = f.holders(holder(one.x), *marks); isOutside {
@@ -300,6 +367,7 @@ func (f *forgetter) forget() {
 			f.loosen(one.name, f.s)
 		} else if was, ok := f.s.get(one.name.Name); ok {
 			f.put(one.name.Name, one.longer(was), f.s)
+			f.gone(lostIn(f.s.now(one.name.Name), []value{was}), f.s) // it may still be that
 		}
 	}
 }
@@ -412,7 +480,7 @@ type local struct {
 func copied(v value) value {
 	if o := structIn(v); o != nil {
 		c := o.clone()
-		c.marks, c.hasMarks = nil, false
+		c.marks, c.hasMarks, c.open = nil, false, nil
 		for name, one := range c.fields {
 			c.fields[name] = copied(one)
 		}
@@ -493,6 +561,8 @@ func (f *sharer) of(x ast.Expr) (all []value, marks []*value) {
 			f.roots[x.Name] = true
 		}
 		switch {
+		case one == nil && !ok: // setBy finds out what changes in a variable of the package
+			return []value{nil}, nil
 		case one == nil:
 			return []value{f.look(x, f.s)}, nil
 		case ok && v != nil:
@@ -507,7 +577,7 @@ func (f *sharer) of(x ast.Expr) (all []value, marks []*value) {
 		return all, slices.Clip(one.marks)
 	case *ast.SelectorExpr:
 		if name, ok := x.X.(*ast.Ident); ok && !f.s.has(name.Name) && f.names[name.Name] == nil && f.s.file.imports[name.Name] != "" {
-			return []value{f.look(x, f.s)}, nil // a variable of another package
+			return []value{nil}, nil // a variable of another package
 		}
 		on, marks := f.of(x.X)
 		for _, v := range on {
@@ -599,13 +669,7 @@ const aMethod = "." // in place of the package that a function is of
 // callee returns the name of a function, and that of the package if it is one of another
 // package.
 func (f *sharer) callee(fun ast.Expr) (on, name string) {
-	switch in := fun.(type) {
-	case *ast.IndexExpr:
-		fun = in.X
-	case *ast.IndexListExpr:
-		fun = in.X
-	}
-	switch fun := fun.(type) {
+	switch fun := generic(fun).(type) {
 	case *ast.Ident:
 		if !f.s.has(fun.Name) && f.names[fun.Name] == nil {
 			return "", fun.Name
@@ -633,26 +697,43 @@ func (e *evaluator) isPlain(f *folder, kind, field string) bool {
 		o, _ := e.typed(plain(t.Expr), t.file)
 		return e.isPlain(o.folder, o.kind, field)
 	}
+	switch name := e.basic(t); name {
+	case "string", "bool", "time.Time", "time.Duration":
+		return true
+	default:
+		return strings.HasPrefix(name, "float") || isWhole(name)
+	}
+}
+
+// isNumber reports whether a type is one of the whole numbers.
+func (e *evaluator) isNumber(t ast.Expr, f *file) bool { return isWhole(e.basic(declared{t, f})) }
+
+func isWhole(name string) bool {
+	return strings.HasPrefix(name, "int") || strings.HasPrefix(name, "uint") || name == "byte" || name == "rune"
+}
+
+// basic returns the name of the type of Go that a type is, or "".
+func (e *evaluator) basic(t declared) string {
 	for range maxNested {
 		switch x := t.Expr.(type) {
 		case *ast.Ident:
 			next, ok := t.file.folder.types[x.Name]
 			if !ok {
-				return strings.HasPrefix(x.Name, "int") || strings.HasPrefix(x.Name, "uint") || strings.HasPrefix(x.Name, "float") || x.Name == "string" || x.Name == "bool" || x.Name == "byte" || x.Name == "rune"
+				return x.Name
 			}
 			t = next
 		case *ast.SelectorExpr:
 			in := e.imported(t.file, nameOf(x.X))
 			if in == nil {
-				return nameOf(x) == "time.Time" || nameOf(x) == "time.Duration"
+				return nameOf(x)
 			}
 			in.readAll(e.Project)
 			t = in.types[x.Sel.Name]
 		default:
-			return false
+			return ""
 		}
 	}
-	return false
+	return ""
 }
 
 // isType reports whether an expression is a type, as in any(x).

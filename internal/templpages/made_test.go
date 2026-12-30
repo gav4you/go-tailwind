@@ -57,6 +57,10 @@ templ Rows(all ...templ.Component) {
 	</ul>
 }
 
+templ Card(d *Data) {
+	<p>{ d.Title }</p>
+}
+
 templ Names(d Data) {
 	if len(d.Names) == 0 {
 		<i>none</i>
@@ -89,6 +93,20 @@ func home(w http.ResponseWriter, r *http.Request) {
 }`, `<main class="grid"><h1 class="truncate">Ada</h1></main>`},
 		{"in a field", `
 var about = views.Page(views.Data{Kind: "dark", Content: views.About()})`, `<main class="block dark"><h2></h2></main>`},
+		{"in a variable", `
+var about = views.About()
+
+func show1() { show(views.Layout("", about)) }`, `<main class="flex"><h2></h2></main>`},
+		{"in a struct", `
+type widget struct{ body templ.Component }
+
+func framed(all []widget) templ.Component { return views.Layout("", all[0].body) }
+
+func show1() { show(framed([]widget{{views.About()}})) }`, `<main class="flex"><h2></h2></main>`},
+		{"of any type", `
+func framed[T templ.Component](content T) templ.Component { return views.Layout("", content) }
+
+func show1() { show(framed[templ.Component](views.About())) }`, `<main class="flex"><h2></h2></main>`},
 		{"one in the other", `
 func home() templ.Component { return views.Layout("", views.Page(views.Data{Content: views.About()})) }`,
 			`<main class="flex"><main class="block"><h2></h2></main></main>`},
@@ -166,6 +184,42 @@ func user(id int) *views.User {
 	}
 	return &views.User{ID: id}
 }`, `<main class="flex"><b>Ada</b>{{if .}}<u></u>{{end}}</main>`},
+		{"a field that is set under a condition", `
+func names(id int) {
+	data := views.Data{Names: []string{"Ada"}}
+	if id > 0 {
+		data.User = &views.User{ID: id}
+	}
+	show(views.Layout("", views.Names(data)))
+}`, `<main class="flex"><b>Ada</b>{{if .}}<u></u>{{end}}</main>`},
+		{"methods with the same name", `
+type about struct{}
+
+func (about) content() templ.Component { return views.About() }
+
+type home struct{ name string }
+
+func (h *home) content() templ.Component { return views.Home(h.name) }
+
+func pages(a about, r *http.Request) {
+	show(views.Layout("", a.content()))
+	h := &home{name: "Ada"}
+	show(views.Page(views.Data{Kind: "dark", Content: h.content()}))
+}`, `
+<main class="flex"><h2></h2></main>
+<main class="block dark"><h1 class="truncate">Ada</h1></main>`},
+		{"a variable that changes", `
+var menu = []string{"Ada", "Bob"}
+
+var names = []string{"Ada", "Bob"}
+
+func init() { slices.Reverse(menu) }
+
+func show1() { show(views.Page(views.Data{Content: views.Names(views.Data{Names: menu})})) }
+
+func show2() { show(views.Layout("", views.Names(views.Data{Names: names}))) }`, `
+<main class="block">{{if .}}<i>none</i>{{end}}{{range .}}<b>{{.}}</b>{{end}}</main>
+<main class="flex"><b>Ada</b><b>Bob</b></main>`},
 		{"data that is read", `
 func names(w http.ResponseWriter, r *http.Request) {
 	var data views.Data
@@ -174,6 +228,123 @@ func names(w http.ResponseWriter, r *http.Request) {
 	}
 	show(views.Layout("", views.Names(data)))
 }`, unknownNames},
+		{"in a handler", `
+func routes(mux *http.ServeMux, isNew bool) {
+	name, other, user := "Ada", "Ada", &views.User{ID: 1}
+	mux.HandleFunc("/a", func(w http.ResponseWriter, r *http.Request) { show(views.Layout("", views.Home(name))) })
+	mux.HandleFunc("/b", func(w http.ResponseWriter, r *http.Request) { show(views.Layout("", views.Home("b" + other))) })
+	mux.HandleFunc("/c", func(w http.ResponseWriter, r *http.Request) {
+		show(views.Layout("", views.Names(views.Data{Names: []string{"c"}, User: user})))
+	})
+	if isNew {
+		other, user = "Bob", nil
+	}
+}`, `
+<main class="flex"><h1 class="truncate">{{if .}}Ada{{else}}b{{.}}{{end}}</h1></main>
+<main class="flex"><b>c</b>{{if .}}<u></u>{{end}}</main>`},
+		{"in handlers in a loop", `
+func routes(mux *http.ServeMux) {
+	last := "none"
+	for _, name := range []string{"Ada", "Bob"} {
+		mux.HandleFunc("/"+name, func(w http.ResponseWriter, r *http.Request) {
+			show(views.Layout("", views.Names(views.Data{Names: []string{name, last}})))
+		})
+		last = name
+	}
+}`, `<main class="flex"><b>{{if .}}Ada{{else}}Bob{{end}}</b><b>{{.}}</b></main>`},
+		{"data that changes before it is written", `
+func card(ctx context.Context, w io.Writer) {
+	data := &views.Data{Title: "a", Names: []string{"Ada"}}
+	page := views.Layout("", views.Card(data))
+	data.Title = "b"
+	page.Render(ctx, w)
+}`, `<main class="flex"><p>{{if .}}a{{else}}b{{end}}</p></main>`},
+		{"a list that changes before it is written", `
+func names(ctx context.Context, w io.Writer) {
+	all := []string{"Ada"}
+	names := views.Names(views.Data{Names: all})
+	all[0] = "Bob"
+	views.Layout("", names).Render(ctx, w)
+}`, `<main class="flex"><b>Bob</b></main>`},
+		{"one of several that changes before it is written", `
+func card(ctx context.Context, w io.Writer, isNew bool) {
+	data := &views.Data{Title: "a"}
+	one := views.Card(data)
+	if isNew {
+		one = views.Home("Ada")
+	}
+	page := views.Layout("", one)
+	data.Title = "b"
+	page.Render(ctx, w)
+}`, `<main class="flex">{{if .}}<p>{{if .}}a{{else}}b{{end}}</p>{{else}}<h1 class="truncate">Ada</h1>{{end}}</main>`},
+		{"several as one", `
+func several(isNew bool, others []templ.Component) {
+	all := []templ.Component{views.About(), nil}
+	if isNew {
+		all = []templ.Component{views.Home("Ada")}
+	}
+	show(views.Layout("", templ.Join(all...)))
+	show(views.Page(views.Data{Content: templ.Join(others...)}))
+	show(views.Page(views.Data{Kind: "dark", Content: templ.Join(views.Row("a"), views.Row("b"))}))
+}`, `
+<main class="flex">{{if .}}<h2></h2>{{else}}<h1 class="truncate">Ada</h1>{{end}}{{range .}}{{.}}{{end}}{{if .}}{{end}}</main>
+<main class="block dark"><li>a</li><li>b</li></main>`},
+		{"in what can hold one", `
+type box[T any] struct{ in T }
+
+type pair[A, B any] struct {
+	a A
+	b (B)
+}
+
+type tabs map[string]templ.Component
+
+func boxed(b box[templ.Component]) templ.Component { return views.Layout("a", b.in) }
+
+func paired(p pair[string, templ.Component]) templ.Component { return views.Layout("b", p.b) }
+
+func tabbed(all tabs, name string) templ.Component { return views.Layout("c", all[name]) }
+
+func show1() {
+	show(boxed(box[templ.Component]{views.About()}))
+	show(paired(pair[string, templ.Component]{"x", views.Home("Ada")}))
+	show(tabbed(tabs{"a": views.Home("Bob")}, "a"))
+}`, `
+<main class="flex"><h2></h2></main>
+<main class="flex"><h1 class="truncate">{{if .}}Ada{{else}}Bob{{end}}</h1></main>`},
+		{"on its way to somewhere", `
+func feed(out chan<- templ.Component, isNew bool) {
+	name := "Ada"
+	{
+		out <- views.Layout("", views.Home(name))
+	}
+	select {
+	case out <- views.Layout("", views.About()):
+	default:
+	}
+	for {
+		if isNew {
+			go func() { out <- views.Page(views.Data{Kind: "dark", Content: views.Home(name)}) }()
+			break
+		}
+	}
+}`, `
+<main class="flex"><h1 class="truncate">Ada</h1></main>
+<main class="flex"><h2></h2></main>
+<main class="block dark"><h1 class="truncate">Ada</h1></main>`},
+		{"data out of a map", `
+func names() {
+	all := map[string][]string{"x": {"Ada"}, "y": {"Bob"}}
+	show(views.Layout("", views.Names(views.Data{Names: all["x"]})))
+	delete(all, "x")
+	show(views.Page(views.Data{Content: views.Names(views.Data{Names: all["x"]})}))
+	list := []string{"Ada", "Bob"}
+	copy(list, all["y"])
+	show(views.Rows(views.Names(views.Data{Names: list})))
+}`, `
+<main class="flex">{{if .}}<i>none</i>{{end}}{{range .}}<b>{{.}}</b>{{end}}</main>
+<main class="block">{{if .}}<i>none</i>{{end}}{{range .}}<b>{{.}}</b>{{end}}</main>
+<ul><b>{{.}}</b><b>{{.}}</b></ul>`},
 		{"data that isn't", `
 func names(w http.ResponseWriter, r *http.Request) {
 	data := views.Data{Names: []string{"Ada"}}

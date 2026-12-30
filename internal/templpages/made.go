@@ -1,11 +1,11 @@
 package templpages
 
 import (
-	"bytes"
 	"go/ast"
 	"go/parser"
 	"go/token"
 	"io/fs"
+	"iter"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -49,60 +49,166 @@ func hasView(v value) bool {
 	return false
 }
 
+// makers tells which code can put a component into another one. Most code that calls a
+// component only writes it, and going through all of that would take most of the time.
+type makers struct {
+	views  map[string]bool // the names of components, and of functions that return one
+	takers map[string]bool // the names of what can put a component that it gets into another one
+	vars   map[string]bool // the names of variables of packages with a component in them
+}
+
+// canMake reports whether some code calls one of the takers, and has a component for it.
+func (m *makers) canMake(code string) bool {
+	all, views, takers := 0, 0, 0
+	for name := range called(code) {
+		isView, isTaker := m.views[name], m.takers[name]
+		if isView {
+			views++
+		}
+		if isTaker {
+			takers++
+		}
+		if isView || isTaker {
+			all++
+		}
+	}
+	if takers == 0 || views > 0 && all > 1 {
+		return takers > 0
+	}
+	for name := range m.vars {
+		if strings.Contains(code, name) {
+			return true
+		}
+	}
+	return false
+}
+
 // inGo returns the calls of components that the Go code makes with others in them.
 func (p *Project) inGo() []*call {
-	names := map[string]bool{} // of components, and of functions that return one
-	for _, v := range p.views {
-		names[v.name] = true
+	m := &makers{map[string]bool{}, map[string]bool{"WithChildren": true}, map[string]bool{}}
+	canHold := func(f *file, params []param) bool {
+		return slices.ContainsFunc(params, func(one param) bool { return p.canHold(declared{one.typ, f}, map[ast.Expr]bool{}) })
 	}
-	type source struct{ name, text string }
-	var all []source
-	for _, m := range slices.Clone(p.modules) {
-		for _, name := range goFiles(m.folder) {
-			src, err := p.read(name)
-			if err != nil || len(src) > maxFile {
-				continue
-			}
-			all = append(all, source{name, string(src)})
-			if folder := filepath.Dir(name); !p.about[folder] && bytes.Contains(src, []byte("templ.Component")) {
+	for _, v := range p.views {
+		m.views[v.name] = true
+		if !m.takers[v.name] && canHold(v.file, v.params) {
+			m.takers[v.name] = true
+		}
+	}
+	var all []string       // the names of the files
+	var takers []*function // that are one if they call another one
+	for _, in := range slices.Clone(p.modules) {
+		for _, name := range goFiles(in.folder) {
+			all = append(all, name)
+			if folder := filepath.Dir(name); !p.about[folder] && strings.Contains(p.source(name), "templ.Component") {
 				p.about[folder] = true
 				for _, fn := range p.folder(folder).functions(p) {
 					if fn.isView {
-						names[fn.name] = true
+						m.views[fn.name] = true
+					}
+					if canHold(fn.file, fn.params) {
+						takers = append(takers, fn)
 					}
 				}
 			}
 		}
 	}
-	var files []string // that can have a call of one
-	for _, f := range all {
-		if calls(f.text, names) && p.usesViews(filepath.Dir(f.name), f.text) {
-			files = append(files, f.name)
+	for n := -1; n != len(m.takers); {
+		n = len(m.takers)
+		for _, fn := range takers {
+			if !m.takers[fn.name] && calls(fn.text(), m.takers) {
+				m.takers[fn.name] = true
+			}
 		}
 	}
-	made := &made{}
-	for _, name := range files {
+	var files []*file // that can have a call of one
+	for _, name := range all {
+		src := p.source(name)
+		if !calls(src, m.views) && !calls(src, m.takers) || !p.usesViews(filepath.Dir(name), src) {
+			continue
+		}
 		folder := p.folder(filepath.Dir(name))
 		folder.readAll(p)
 		for _, f := range folder.files {
-			if f.name != name {
-				continue
+			if f.name == name {
+				files = append(files, f)
 			}
-			for _, fn := range f.funcs {
-				if calls(f.src[fn.start:fn.end], names) {
-					e := &evaluator{Project: p, left: maxSteps, made: made}
-					e.explore(fn)
-				}
+		}
+	}
+	for _, f := range p.folders {
+		for name, one := range f.values {
+			if x := one.Expr; !f.fixed[name] && calls(one.file.src[x.Pos()-1:x.End()-1], m.views) {
+				m.vars[name] = true
 			}
-			for _, x := range f.vars {
-				if calls(f.src[x.Pos()-1:x.End()-1], names) {
-					e := &evaluator{Project: p, left: maxSteps, made: made}
-					e.eval(x, &scope{file: f})
-				}
+		}
+	}
+	made := &made{}
+	for _, f := range files {
+		for _, fn := range f.funcs {
+			if m.canMake(fn.text()) {
+				e := &evaluator{Project: p, left: maxSteps, made: made, before: len(made.all)}
+				e.explore(fn)
+			}
+		}
+		for _, x := range f.vars {
+			if m.canMake(f.src[x.Pos()-1 : x.End()-1]) {
+				e := &evaluator{Project: p, left: maxSteps, made: made, before: len(made.all)}
+				e.eval(x, &scope{file: f})
 			}
 		}
 	}
 	return made.pages()
+}
+
+// text returns the code of a function.
+func (fn *function) text() string { return fn.file.src[fn.start:fn.end] }
+
+// canHold reports whether there can be a component in what has a type. seen has the types
+// with a name that it has looked at.
+func (p *Project) canHold(t declared, seen map[ast.Expr]bool) bool {
+	in := func(x ast.Expr) bool { return p.canHold(declared{x, t.file}, seen) }
+	of := func(f *folder, name string) bool {
+		to := f.types[name]
+		if to.Expr == nil || seen[to.Expr] {
+			return false
+		}
+		seen[to.Expr] = true
+		return p.canHold(to, seen)
+	}
+	switch x := t.Expr.(type) {
+	case *ast.ParenExpr:
+		return in(x.X)
+	case *ast.StarExpr:
+		return in(x.X)
+	case *ast.Ellipsis:
+		return in(x.Elt)
+	case *ast.ArrayType:
+		return in(x.Elt)
+	case *ast.MapType:
+		return in(x.Value)
+	case *ast.StructType:
+		return slices.ContainsFunc(x.Fields.List, func(one *ast.Field) bool { return in(one.Type) })
+	case *ast.IndexExpr:
+		return in(x.X) || in(x.Index)
+	case *ast.IndexListExpr:
+		return in(x.X) || slices.ContainsFunc(x.Indices, in)
+	case *ast.FuncType, *ast.ChanType: // it isn't known what comes out of them
+		return false
+	case *ast.Ident:
+		if t.file.folder.readAll(p); t.file.folder.kinds[x.Name] != 0 {
+			return of(t.file.folder, x.Name)
+		}
+		return !isBasic(x.Name) // any, or a type that the caller chooses
+	case *ast.SelectorExpr:
+		name := nameOf(x.X)
+		if to := p.imported(t.file, name); to != nil {
+			to.readAll(p)
+			return of(to, x.Sel.Name)
+		}
+		first, _, _ := strings.Cut(t.file.imports[name], "/")
+		return x.Sel.Name == "Component" || name != "templ" && (first == "" || strings.Contains(first, ".")) // not in Go's library
+	}
+	return true
 }
 
 // functions returns the functions of a package.
@@ -135,20 +241,44 @@ func (p *Project) usesViews(dir, src string) bool {
 
 // calls reports whether there is a call of something with one of these names in some code.
 func calls(code string, names map[string]bool) bool {
-	for at := 0; ; {
-		n := strings.IndexByte(code[at:], '(')
-		if n < 0 {
-			return false
-		}
-		end := at + n
-		start := end
-		for start > 0 && isWordByte(code[start-1]) {
-			start--
-		}
-		if names[code[start:end]] {
+	for name := range called(code) {
+		if names[name] {
 			return true
 		}
-		at = end + 1
+	}
+	return false
+}
+
+// called goes through the names of what some code calls.
+func called(code string) iter.Seq[string] {
+	return func(yield func(string) bool) {
+		for at := 0; ; {
+			n := strings.IndexByte(code[at:], '(')
+			if n < 0 {
+				return
+			}
+			end := at + n
+			at = end + 1
+			if end > 0 && code[end-1] == ']' { // Table[User](users)
+				for depth, first := 0, max(0, end-maxWay); end > first; {
+					if end--; code[end] == ']' {
+						depth++
+					} else if code[end] == '[' {
+						depth--
+					}
+					if depth == 0 {
+						break
+					}
+				}
+			}
+			start := end
+			for start > 0 && isWordByte(code[start-1]) {
+				start--
+			}
+			if start < end && !yield(code[start:end]) {
+				return
+			}
+		}
 	}
 }
 
@@ -289,29 +419,58 @@ func (e *evaluator) literal(x *ast.FuncLit, s *scope) {
 	if e.made == nil {
 		return
 	}
-	out := s.inner()
+	later := s.inner() // what is known whenever it runs
+	later.isMaybe, later.isApart = true, true
+	lost := len(e.lost)
+	if s.of != nil {
+		e.forgetChanged(&ast.BlockStmt{List: following(s.of.fn.body, x)}, true, later)
+	}
+	added := len(e.lost)
+	out := later.inner()
 	out.isMaybe = true
 	in := out.inner()
 	in.depth++
 	for _, one := range x.Type.Params.List {
 		for _, n := range one.Names {
 			in.let(n.Name, e.unknown(one.Type, s.file))
+			in.note(n.Name, one.Type)
 		}
 	}
-	in.of = &frame{fn: &function{file: s.file}, up: s.of}
+	in.of = &frame{fn: &function{file: s.file, body: x.Body.List}, up: s.of}
 	e.steps(x.Body.List, in)
+	e.lost = slices.Delete(e.lost, lost, added)
 	e.join(s, []*scope{out}, false)
+}
+
+// following returns what of a function can run after some code in it: what follows, and all of
+// a loop that has it in it.
+func following(body []ast.Stmt, code ast.Node) (all []ast.Stmt) {
+	for _, one := range body {
+		if one.Pos() >= code.End() {
+			all = append(all, one)
+		}
+		if one.Pos() >= code.End() || one.End() <= code.Pos() {
+			continue
+		}
+		parts, _ := branches(one)
+		if block, ok := one.(*ast.BlockStmt); ok {
+			parts = [][]ast.Stmt{block.List}
+		}
+		i := slices.IndexFunc(parts, func(part []ast.Stmt) bool {
+			return len(part) > 0 && part[0].Pos() <= code.Pos() && code.End() <= part[len(part)-1].End()
+		})
+		if i < 0 {
+			all = append(all, one)
+		} else {
+			all = append(all, following(parts[i], code)...)
+		}
+	}
+	return all
 }
 
 // other works out a call in Go code that makes pages, of something that is no component.
 func (e *evaluator) other(x *ast.CallExpr, s *scope) value {
-	fun := x.Fun
-	switch f := fun.(type) {
-	case *ast.IndexExpr:
-		fun = f.X
-	case *ast.IndexListExpr:
-		fun = f.X
-	}
+	fun := generic(x.Fun)
 	name := nameOf(fun)
 	args := e.values(x, s)
 	var recv value
@@ -337,8 +496,8 @@ func (e *evaluator) other(x *ast.CallExpr, s *scope) value {
 			if name == "delete" || name == "copy" || name == "clear" {
 				e.spoil(x.Args[0], s)
 			}
-			if !isPure("", name) && !e.isType(f, s) {
-				e.lent(x, args, s)
+			if n := e.lends("", name, x, s); n > 0 && !e.isType(f, s) {
+				e.lent(x, args[:min(n, len(args))], s)
 			}
 			return e.known("", name, args, s)
 		}
@@ -350,9 +509,10 @@ func (e *evaluator) other(x *ast.CallExpr, s *scope) value {
 				in(to, f.Sel.Name)
 			case name == "templ.WithChildren" && len(args) == 2:
 				return given{args[1]}
-			case name == "templ.Join":
-				return newList(args...)
 			case id.Name == "templ" || id.Name == "fmt" || id.Name == "strings" || id.Name == "cmp" || name == "maps.Copy":
+				if n := e.lends(id.Name, f.Sel.Name, x, s); n > 0 && name != "maps.Copy" {
+					e.lent(x, args[:min(n, len(args))], s)
+				}
 				return e.known(id.Name, f.Sel.Name, args, s)
 			}
 			break
@@ -372,13 +532,14 @@ func (e *evaluator) other(x *ast.CallExpr, s *scope) value {
 			if on != f.X {
 				recv = e.look(on, s)
 			}
-		} else if e.canChange(recv, f.Sel.Name) {
+		} else if (e.isInside || e.canLose(recv, s)) && e.canChange(recv, f.Sel.Name) {
 			defer e.used(f.X, recv, s)
 		}
 	}
 	if fn == nil {
 		if e.isType(fun, s) && len(args) == 1 {
-			return args[0]
+			_, kind := e.typed(plain(fun), s.file)
+			return converted(args[0], kind)
 		}
 		e.lent(x, args, s)
 		return nil
@@ -386,6 +547,25 @@ func (e *evaluator) other(x *ast.CallExpr, s *scope) value {
 	v := e.run(fn, recv, args, s)
 	e.lentUnknown(x, args, s)
 	return v
+}
+
+// canLose reports whether a change in a value can change something that is known. That is rare
+// in what a function does besides making a page, and finding out whether a method changes
+// something can take long.
+func (e *evaluator) canLose(v value, s *scope) bool {
+	marks := reached(v, true, nil)
+	if marks == nil {
+		return true
+	}
+	r := &replacer{marks: marks, isKnown: true}
+	for one := s; one != nil; one = one.up {
+		for _, v := range one.vars {
+			if r.has(v) {
+				return true
+			}
+		}
+	}
+	return slices.ContainsFunc(e.made.all[e.before:], func(c *call) bool { return r.has(c) })
 }
 
 // fresh returns what make or new does.

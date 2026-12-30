@@ -33,27 +33,41 @@ import (
 // Project is the code of a project.
 type Project struct {
 	read     func(name string) ([]byte, error)
+	sources  map[string]string // the texts of files of Go
 	views    []*view
 	folders  map[string]*folder
 	names    map[string]string // of the packages, by their folders
 	modules  []module
 	searched map[string]bool // for a go.mod
 	byPath   map[string]*folder
-	parsed   map[string]ast.Expr
-	stmts    map[string][]ast.Stmt
+	parsed   map[code]ast.Expr
+	stmts    map[code][]ast.Stmt
 	choices  map[ast.Stmt]choice
+	calls    map[ast.Node][]ast.Expr // see inOrder
+	results  map[ast.Expr]string     // the names of what they give back
+	quiet    map[ast.Expr]bool
 	about    map[string]bool // the folders whose code has templ.Component in it
 	methods  map[string][]*view
+	embeds   map[string]bool             // see folder
+	types    map[*ast.CallExpr]*function // see typeOfCall
+	runs     map[*ast.CallExpr]callees
+	flat     map[*ast.StructType]bool
+	literals map[*ast.FuncLit]*function
+	open     []*function // see setIn
+	low      int
+	looked   *function
 	files    int
 }
 
 // New reads the components in the files of a project. read returns the text of a file.
 func New(files []string, read func(name string) ([]byte, error)) *Project {
 	p := &Project{
-		read:    read,
+		read: read, sources: map[string]string{},
 		folders: map[string]*folder{}, names: map[string]string{}, searched: map[string]bool{},
-		byPath: map[string]*folder{}, parsed: map[string]ast.Expr{}, stmts: map[string][]ast.Stmt{}, choices: map[ast.Stmt]choice{}, about: map[string]bool{},
-		methods: map[string][]*view{},
+		byPath: map[string]*folder{}, parsed: map[code]ast.Expr{}, stmts: map[code][]ast.Stmt{}, choices: map[ast.Stmt]choice{},
+		calls: map[ast.Node][]ast.Expr{}, results: map[ast.Expr]string{}, quiet: map[ast.Expr]bool{}, about: map[string]bool{},
+		methods: map[string][]*view{}, embeds: map[string]bool{}, flat: map[*ast.StructType]bool{}, literals: map[*ast.FuncLit]*function{},
+		types: map[*ast.CallExpr]*function{}, runs: map[*ast.CallExpr]callees{},
 	}
 	for _, name := range files {
 		if !strings.HasSuffix(name, ".templ") {
@@ -168,12 +182,8 @@ func (p *Project) Pages(visit func(*Page)) {
 	left := maxText
 	seen := map[uint64]bool{}
 	write := func(c *call) {
-		w := &writer{Page: &Page{}, evaluator: evaluator{Project: p, left: maxSteps}, known: map[*file]int{}, seen: seen, most: min(left, maxPage), in: -1}
-		var children func()
-		if c.children != nil {
-			children = func() { w.value(c.children) }
-		}
-		w.view(c, children)
+		w := &writer{Page: &Page{}, evaluator: evaluator{Project: p, left: maxSteps}, known: map[*file]int{}, seen: seen, times: map[uint64]int{}, most: min(left, maxPage), in: -1}
+		w.view(c, w.childrenOf(c))
 		if w.Text = w.buf.String(); w.Text != "" {
 			left -= len(w.Text)
 			visit(w.Page)
@@ -233,8 +243,14 @@ func (p *Project) findCalls(v *view) {
 		}
 		ast.Inspect(x, func(n ast.Node) bool {
 			if c, ok := n.(*ast.CallExpr); ok {
-				if to := e.view(c.Fun, s); to != nil && to != v {
-					to.isPart = true
+				var all []*view
+				if to := e.view(c.Fun, s); to != nil {
+					all = append(all, to)
+				} else if f, ok := c.Fun.(*ast.SelectorExpr); ok { // of the item of a loop, for example
+					all = p.methods[f.Sel.Name]
+				}
+				for _, to := range all {
+					to.isPart = to.isPart || to != v
 				}
 			}
 			return true
