@@ -307,8 +307,8 @@ func (ds *designSystem) themePlaces(v *themeVariant) (places []themePlace) {
 			throw("`@theme` can't have values for the variant `%s`.", name)
 		}
 	}
-	ds.substituteFunctions(&n.nodes)
-	ds.substituteVariants(&n.nodes)
+	ds.substituteFunctions(&n.nodes, nil)
+	ds.substituteVariants(&n.nodes, nil)
 
 	walk(&n.nodes, func(n *node, at *visit[*node]) nodeAction {
 		if n.kind == atRootNode {

@@ -1560,6 +1560,17 @@
 		{
 			"area": "check",
 			"section": "Pages that some people cannot use",
+			"need": "A field at which an iPhone makes the whole page larger",
+			"tailwind": "No",
+			"go4wind": "yes",
+			"how": "In the page itself, in the live preview, when somebody taps the field: with the class to write",
+			"projects": [194, 482],
+			"sources": ["Q136"],
+			"checked": "research"
+		},
+		{
+			"area": "check",
+			"section": "Pages that some people cannot use",
 			"need": "A button without a name on a phone",
 			"tailwind": "No",
 			"go4wind": "no",

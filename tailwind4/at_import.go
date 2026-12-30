@@ -19,6 +19,7 @@ type Stylesheet struct {
 
 	isBuiltIn bool   // it is a part of this package
 	rebaseTo  string // the folder that addresses in url(…) have to start from, or ""
+	goesOn    bool   // see cssText
 }
 
 // IsBuiltIn reports whether the stylesheet is a part of this package. Then Path is only
@@ -35,7 +36,9 @@ func (s Stylesheet) parse(imported *Place) ([]*node, *Place) {
 			file.imported = imported
 		}
 	}
-	nodes, unclosed := newCSSText(s.Content, file).parse()
+	text := newCSSText(s.Content, file)
+	text.goesOn = s.goesOn
+	nodes, unclosed := text.parse()
 	if s.rebaseTo != "" {
 		rebaseURLs(nodes, s.Base, s.rebaseTo)
 	}

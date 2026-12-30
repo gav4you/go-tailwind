@@ -54,7 +54,7 @@ func newMCPServer(o Options, co CheckOptions) *mcpServer {
 		maps.DeleteFunc(s.checked, func(p *editorProject, _ *askedProject) bool { return !slices.Contains(all, p) })
 	}
 	s.onLoad = func(p *editorProject) {
-		if p.err == nil {
+		if !p.isBefore {
 			p.system.Sheet = p.b.withoutPages
 			p.system.Used = func(name string) int {
 				if c := s.checked[p]; c != nil {
@@ -278,7 +278,7 @@ func (s *mcpServer) project(file string) (p *editorProject, about string, err er
 			for _, other := range s.projects {
 				if other != p && len(others) < 10 {
 					name := s.nameOf(other.main())
-					if other.err != nil && !other.looked.IsZero() { // seen for this question, not an earlier one
+					if other.isBefore && !other.looked.IsZero() { // seen for this question, not an earlier one
 						name += " (which go4wind can't load)"
 					}
 					others = append(others, name)
@@ -296,8 +296,11 @@ func (s *mcpServer) project(file string) (p *editorProject, about string, err er
 		}
 		about += ".\n\n"
 	}
-	if p.err != nil {
+	switch {
+	case p.isBefore:
 		about += "There is a mistake in the project now, so this is from before it: " + s.said(p.err) + "\n\n"
+	case p.err != nil:
+		about += "There is a mistake in the project now: " + s.said(p.err) + "\n\n"
 	}
 	return p, about, nil
 }
@@ -319,7 +322,7 @@ func (s *mcpServer) main() *editorProject {
 		return cmp.Or(far(a)-far(b), cmp.Compare(a.main(), b.main()))
 	})
 	for _, p := range nearest {
-		if s.load(p); p.err == nil {
+		if s.load(p); !p.isBefore {
 			return p
 		}
 	}

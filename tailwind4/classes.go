@@ -23,7 +23,9 @@ func (c *Compiler) HasClass(class string) bool {
 	func() {
 		defer catch(&err)
 		has = slices.ContainsFunc(c.ds.parse(class), func(candidate *candidate) bool {
-			return slices.ContainsFunc(c.ds.compile(candidate, true), func(r compiledRule) bool { return r.count > 0 })
+			return slices.ContainsFunc(c.ds.compile(candidate, true), func(r compiledRule) bool {
+				return r.count > 0 || c.mistakes.first != nil && len(r.node.nodes) > 0 // one with the mistake
+			})
 		})
 	}()
 	return has && err == nil

@@ -70,6 +70,8 @@ type Builder struct {
 	renewed bool               // the input CSS or the config was loaded since then
 
 	unsaved func(path string) (text string, ok bool) // the stylesheets that an editor has open, or nil
+	goesOn  bool                                     // for an editor: after a mistake in the stylesheet, without the part that has it
+	mistake error                                    // which a build would stop at then, or nil
 
 	stale     bool                // something changed since the last build
 	engine    engine              // for cfg and css, nil when either changed

@@ -8,7 +8,9 @@
 //     fixed, and the page keeps its last good styles;
 //   - a page that is wider than the phone it is open on names the element that
 //     makes it so wide, and a class with which it fits, and one that a phone
-//     shows very small has the line that its <head> lacks.
+//     shows very small has the line that its <head> lacks;
+//   - when someone taps a field at which an iPhone would make the whole page
+//     larger, because its text is small, the page names a class against that.
 //
 // An app in development uses it in place of [go4windhttp.New], and everything
 // else stays the same:
