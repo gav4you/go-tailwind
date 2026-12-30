@@ -29,7 +29,7 @@ func TestNodeBuild(t *testing.T) {
 		name    string
 		project files
 		o       Options
-		want    string // version | input | node build | changes | other builds | template | Dockerfiles
+		want    string // version | input | node build | changes | other builds | template | Dockerfiles | config with nothing to do
 	}{
 		{"Vite", files{"web/package.json": vite, "web/vite.config.ts": viteFile, "web/src/app.css": base4}, Options{},
 			"4 | web/src/app.css | web/vite.config.ts makes web/src/app.css with " + vite4 + "web/go4wind.ts" + forVite + "'"},
@@ -79,7 +79,20 @@ func TestNodeBuild(t *testing.T) {
 		{"the package of 4, and the stylesheet of 3", files{"web/package.json": next, "web/postcss.config.mjs": postCSS4, "web/tailwind.config.js": config3, "web/a.css": base3}, Options{},
 			`4 | web/a.css | web/postcss.config.mjs makes web/a.css with @tailwindcss/postcss | -postcss-plugin -o web/go4wind.cjs | plugins: ["@tailwindcss/postcss"], > plugins: [process.cwd() + '/go4wind.cjs'],`},
 		{"two configs", files{"package.json": vite, "vite.config.js": viteFile, "postcss.config.cjs": postCSS3, "a.css": base4}, Options{},
-			"4 | a.css | vite.config.js makes a.css with " + vite4 + "go4wind.js" + forVite + ".js'"},
+			"4 | a.css | vite.config.js makes a.css with " + vite4 + "go4wind.js" + forVite + ".js' | | | | postcss.config.cjs"},
+		{"two configs for the same version", files{"package.json": vite, "vite.config.js": viteFile, "postcss.config.mjs": postCSS4, "a.css": base4}, Options{},
+			"4 | a.css | vite.config.js makes a.css with " + vite4 + "go4wind.js" + forVite + ".js' | | | | postcss.config.mjs"},
+		{"two configs, and the plugin for Vite is there", files{"web/package.json": vite, "web/vite.config.js": viteOwn, "web/postcss.config.mjs": postCSS4, "web/a.css": base4}, Options{},
+			"4 | web/a.css | web/vite.config.js makes web/a.css with web/go4wind.js | | | | | web/postcss.config.mjs"},
+		{"two configs, and both plugins are there", files{"web/package.json": vite, "web/vite.config.js": viteOwn, "web/postcss.config.js": strings.Replace(postCSS3, "tailwindcss:", postCSS+":", 1), "web/a.css": base4}, Options{},
+			"4 | web/a.css | web/vite.config.js makes web/a.css with web/go4wind.js | | | | | web/postcss.config.js"},
+		{"two configs, and SCSS", files{"web/package.json": vite, "web/vite.config.js": viteFile, "web/postcss.config.js": postCSS4, "web/a.scss": base4}, Options{},
+			"4: web/vite.config.js is for it | | web/vite.config.js makes something with " + vite4 + "web/go4wind.js" + forVite + ".js' | | | | web/postcss.config.js"},
+		{"two configs, and one is for another front end too", files{"ui/package.json": `{"name": "ui", "devDependencies": {"vite": "8"}}`, "ui/vite.config.js": viteFile, "ui/postcss.config.mjs": postCSS4, "ui/a.css": base4,
+			"web/package.json": `{"dependencies": {"next": "16", "ui": "*"}}`, "web/postcss.config.mjs": "export { default } from 'ui/postcss.config.mjs'\n", "app/package.json": `{"dependencies": {"next": "16", "ui": "*"}}`, "app/postcss.config.mjs": "export { default } from 'ui/postcss.config.mjs'\n"}, Options{},
+			"4 | ui/a.css | ui/postcss.config.mjs makes ui/a.css with @tailwindcss/postcss | -postcss-plugin -o ui/go4wind.cjs | plugins: [\"@tailwindcss/postcss\"], > plugins: [process.cwd() + '/../ui/go4wind.cjs'], | ui/vite.config.js"},
+		{"plugins for PostCSS in Vite's config, which reads no other then", files{"package.json": vite, "vite.config.js": "import tailwind from 'tailwindcss'\n\nexport default {\n  css: {\n    postcss: { plugins: [tailwind()] },\n  },\n}\n", "postcss.config.js": postCSS3, "tailwind.config.js": config3, "a.css": base3}, Options{},
+			"3 | a.css | vite.config.js makes a.css with tailwindcss | -postcss-plugin -o go4wind.cjs | import tailwind from 'tailwindcss' > import tailwind from './go4wind.cjs'; postcss.config.js: tailwindcss: {}, > " + postCSS + ": {},"},
 
 		// Without a stylesheet in CSS
 		{"SCSS", files{"web/package.json": vite, "web/vite.config.js": viteFile, "web/src/app.scss": base4}, Options{},
@@ -157,7 +170,7 @@ func checkNodeBuild(t *testing.T, name string, project files, o Options, want st
 		if strings.HasSuffix(r.Reason, ".js is for it") {
 			version += ": " + r.Reason
 		}
-		parts := []string{version, r.Input, "", "", "", "", strings.Join(r.Dockerfiles, ", ")}
+		parts := []string{version, r.Input, "", "", "", "", strings.Join(r.Dockerfiles, ", "), ""}
 		if b := r.Node; b != nil {
 			stylesheet := b.Stylesheet
 			if stylesheet == "" {
@@ -179,6 +192,9 @@ func checkNodeBuild(t *testing.T, name string, project files, o Options, want st
 			parts[3], parts[4] = strings.Join(changes, "; "), strings.Join(r.More, ", ")
 			if r.Template != "" {
 				parts[5] = r.Template + " " + r.Output
+			}
+			if b.Idle != nil {
+				parts[7] = b.Idle.Config
 			}
 		}
 		for parts[len(parts)-1] == "" {

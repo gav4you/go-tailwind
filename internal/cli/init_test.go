@@ -304,6 +304,25 @@ This loads it in a page, if the app serves the folder static:
 
 web/vite.config.js builds web/app.css with web/go4wind.js, so its CSS comes from go4wind already.
 `},
+		{"two configs", map[string]string{
+			"web/package.json":      `{"devDependencies": {"vite": "8"}}`,
+			"web/postcss.config.js": "export default { plugins: { '@tailwindcss/postcss': {} } }\n",
+			"web/vite.config.js":    "import tailwindcss from '@tailwindcss/vite'\n",
+			"web/app.css":           loads,
+		}, "", `go4wind: Tailwind 4, because web/app.css loads it
+go4wind: web/app.css already exists
+
+web/vite.config.js builds web/app.css with @tailwindcss/vite. This writes a file that takes its place:
+
+    go4wind -vite-plugin -o web/go4wind.js
+
+Then change this in web/vite.config.js:
+
+    - import tailwindcss from '@tailwindcss/vite'
+    + import tailwindcss from './go4wind.js'
+
+web/postcss.config.js names @tailwindcss/postcss too. Vite gives that the finished stylesheet, so it has nothing to do. Take it out there, unless another tool needs it.
+`},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Chdir(t.TempDir())

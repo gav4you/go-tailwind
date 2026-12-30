@@ -77,6 +77,7 @@ const HUNTS = {
   pattern: { title: 'Crashes: Tailwind 4 file patterns', pkg: 'tailwind4/scanner', test: 'FuzzPattern' },
   slow: { title: 'Texts that take too long', pkg: 'go4wind', test: 'FuzzSlowTexts', minimize: '0x' },
   edits: { title: 'Files that change while go4wind runs', pkg: 'go4wind', test: 'FuzzEdits', minimize: '0x' },
+  init: { title: 'Setting projects up: go4wind init', pkg: 'internal/cli', test: 'FuzzInit', minimize: '0x' },
 }
 const ENOUGH = 3 // rounds with a difference: more would mostly show the same again
 
