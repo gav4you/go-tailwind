@@ -70,7 +70,6 @@ Besides, the script that makes random folders, `reference/tailwind4/trees.mjs`, 
 ### 3. Known and not corrected
 
 - **`go4wind check` can pass on one computer and fail in a fresh copy.** It takes the classes of a stylesheet that git ignores, such as a finished one in `out/`, as proof that a class has CSS. Try it with a class that only such a file has.
-- **A range in a pattern for the content,** such as `{1..3}`, [stops with an error](docs/limits.md) that says what to write.
 - `list.split()` of PostCSS before about 8.4.19 treats escapes outside of quotes in another way.
 
 ### 4. After that
