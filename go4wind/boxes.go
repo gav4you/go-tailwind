@@ -242,7 +242,7 @@ func (b *box) read(tag string) {
 		return
 	}
 	start, end := max(attr[0][2], attr[0][4]), max(attr[0][3], attr[0][5])
-	for _, name := range strings.Fields(tag[start:end]) {
+	for _, name := range strings.FieldsFunc(tag[start:end], isSpaceRune) {
 		start += strings.Index(tag[start:end], name)
 		b.classes = append(b.classes, classfind.Word{Text: name, Pos: b.start + start})
 		start += len(name)
