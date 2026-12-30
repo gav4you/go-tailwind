@@ -321,10 +321,10 @@ go4wind: src/app.css already exists
 
 vite.config.ts builds src/app.css with @tailwindcss/vite. To let go4wind do it, change only this in package.json:
 
-    - "@tailwindcss/vite": "^4.1.0"
-    + "@tailwindcss/vite": "npm:@go4wind/vite@^4.3.5"
     - "tailwindcss": "^4.1.0"
     + "tailwindcss": "npm:@go4wind/tailwindcss@^4.3.5"
+    - "@tailwindcss/vite": "^4.1.0"
+    + "@tailwindcss/vite": "npm:@go4wind/vite@^4.3.5"
 
 Then run pnpm install. If other packages bring Tailwind along too, this is how to tell them:
 
@@ -345,7 +345,12 @@ web/postcss.config.js builds web/app.css with tailwindcss. To let go4wind do it,
     - "tailwindcss": "3"
     + "tailwindcss": "npm:@go4wind/tailwindcss@^3.4.19"
 
-Then run npm install. If other packages bring Tailwind along too, this is how to tell them:
+These commands do it. After a change by hand, npm would keep Tailwind's packages:
+
+    npm uninstall tailwindcss
+    npm install --save-dev tailwindcss@npm:@go4wind/tailwindcss@3
+
+If other packages bring Tailwind along too, this is how to tell them:
 
     https://github.com/gav4you/go4wind/blob/main/docs/node.md#in-place-of-tailwinds-packages
 `},
@@ -357,6 +362,21 @@ Then run npm install. If other packages bring Tailwind along too, this is how to
 go4wind: app.css already exists
 
 postcss.config.mjs builds app.css with @tailwindcss/postcss. By package.json, that is go4wind already.
+`},
+		{"changed by hand, and npm kept Tailwind", map[string]string{
+			"web/package.json":                            `{"dependencies": {"tailwindcss": "npm:@go4wind/tailwindcss@^4.3.5"}, "devDependencies": {"@tailwindcss/vite": "npm:@go4wind/vite@^4.3.5"}}`,
+			"web/vite.config.mjs":                         "import tailwindcss from '@tailwindcss/vite'\n",
+			"web/app.css":                                 loads,
+			"node_modules/tailwindcss/package.json":       `{"name": "tailwindcss", "version": "4.3.5"}`,
+			"node_modules/@tailwindcss/vite/package.json": `{"name": "@tailwindcss/vite", "version": "4.3.5"}`,
+		}, "", `go4wind: Tailwind 4, because web/app.css loads it
+go4wind: web/app.css already exists
+
+web/package.json names go4wind, but npm has kept Tailwind's own tailwindcss and @tailwindcss/vite, because the version is right. These commands change that, in the folder web:
+
+    npm uninstall tailwindcss @tailwindcss/vite
+    npm install tailwindcss@npm:@go4wind/tailwindcss@4
+    npm install --save-dev @tailwindcss/vite@npm:@go4wind/vite@4
 `},
 		{"Nuxt's module", map[string]string{
 			"package.json":       `{"devDependencies": {"@nuxtjs/tailwindcss": "6"}}`,

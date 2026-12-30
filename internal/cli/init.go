@@ -97,7 +97,7 @@ func runInit(o go4wind.Options, args []string, stdout, stderr io.Writer) int {
 	}
 
 	if r.Node == nil && isFromNPM() {
-		if s := setup.FindStandIns(r.Dir, r.Version); len(s.Changes) > 0 {
+		if s := setup.FindStandIns(r.Dir, r.Version); len(s.Changes) > 0 || len(s.Kept) > 0 {
 			fmt.Fprint(stdout, inPlaceOfPackages(s, "", "", ""))
 			return status
 		}
@@ -188,6 +188,23 @@ For templates outside %s, such as %s, this makes a stylesheet in the same design
 func inPlaceOfPackages(s setup.StandIns, config, stylesheet, name string) string {
 	const docs = "    https://github.com/gav4you/go4wind/blob/main/docs/node.md#in-place-of-tailwinds-packages\n"
 	text, file := new(strings.Builder), filepath.ToSlash(s.File)
+	run := func() {
+		in := ""
+		if dir := filepath.ToSlash(filepath.Dir(s.File)); dir != "." {
+			in = ", in the folder " + dir
+		}
+		switch {
+		case !s.ByNPM:
+			fmt.Fprintf(text, "\nThen run %s.", s.Commands[0])
+		case len(s.Changes) > 0:
+			fmt.Fprintf(text, "\nThese commands do it%s. After a change by hand, npm would keep Tailwind's packages:\n\n    %s\n\n", in, strings.Join(s.Commands, "\n    "))
+			return
+		default:
+			fmt.Fprintf(text, "%s:\n\n    %s\n", in, strings.Join(s.Commands, "\n    "))
+			return
+		}
+		text.WriteString(" ")
+	}
 	switch {
 	case len(s.Changes) > 0:
 		if config == "" {
@@ -198,7 +215,11 @@ func inPlaceOfPackages(s setup.StandIns, config, stylesheet, name string) string
 		for _, c := range s.Changes {
 			fmt.Fprintf(text, "    - %s\n    + %s\n", c.Old, c.New)
 		}
-		fmt.Fprintf(text, "\nThen run %s. If other packages bring Tailwind along too, this is how to tell them:\n\n%s", s.Install, docs)
+		run()
+		fmt.Fprintf(text, "If other packages bring Tailwind along too, this is how to tell them:\n\n%s", docs)
+	case len(s.Kept) > 0:
+		fmt.Fprintf(text, "\n%s names %s, but npm has kept Tailwind's own %s, because the version is right. These commands change that", file, command, setup.InWords(s.Kept))
+		run()
 	case s.Has:
 		fmt.Fprintf(text, "\n%s builds %s with %s. By %s, that is %s already.\n", config, stylesheet, name, file, command)
 	default:

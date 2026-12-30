@@ -59,6 +59,7 @@ export async function startRegistry(folder) {
 /** The settings with which the package managers use a registry. */
 export const settingsFor = (address) => ({
   npm_config_registry: address + '/',
+  pnpm_config_registry: address + '/', // from version 11 on
   YARN_NPM_REGISTRY_SERVER: address,
   YARN_UNSAFE_HTTP_WHITELIST: '127.0.0.1',
 })
