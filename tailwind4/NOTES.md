@@ -196,6 +196,15 @@ This is left:
 - When one component is in another, the outer stylesheet has a rule for `*` that wins against `:host` in the inner one, in any layer. So `:host { @apply shadow-lg; }` has no shadow there. The base styles of a page with Tailwind take the border away in the same way.
 - A gradient doesn't fade, because the browser doesn't know that its variables are colors.
 
+## A theme that can do more
+
+Tailwind 4 has nothing for some things that people ask of a theme ([the scorecard](../research/scorecard/gaps.md#themes-and-design) has the list). After `@import "go4wind/theme.css"` a `@theme` can do them, and [their page](../docs/themes.md) says how. Without the import all of these forms mean what they mean in Tailwind, which is mostly nothing.
+
+- **Why an import,** when each of these forms could be one that Tailwind stops at. That was the first idea, as in `@utility not float-*;`. But then Tailwind's language server, which most people have in Visual Studio Code, stops at it too: version 0.16.0 offers 19,227 classes for a stylesheet with `@import "tailwindcss"`, and none at all with such a line in it. It goes on without a stylesheet that it doesn't find, though, and passes over a form that is no mistake in Tailwind. So each form is one that Tailwind takes, and the import says that it means more. With `@theme dark { … }`, `--utility-float-*: initial` and the import, the server offers all classes, with the colors of the theme.
+- **How it is checked:** `TestThemeSwitchAlone` builds the stylesheets of Tailwind's own tests and ours with the import, and all classes that Tailwind has. These 4,267 builds are the same as npm's. `TestSwitchedOff` compares each form without the import with what npm's Tailwind makes of it (`reference/tailwind4/switched-off.mjs`).
+
+**Leaving utilities out** (`left_out.go`), as with `--utility-float-*: initial`. In [discussion 16132](https://github.com/tailwindlabs/tailwindcss/discussions/16132) people miss the `corePlugins` of version 3, mostly to have a `container` or a `ring` of their own. `@source not inline("container")` takes the name away for good, also from a `@utility container` of the project. Here the order counts, as for `--color-*: initial`: what is there already goes, and what comes after it stays. The line for a name is looked up when a class is built, so a stylesheet without one takes no more time than before.
+
 ## Next to another stylesheet
 
 People ask Tailwind for CSS without layers, because an older stylesheet in no layer wins against all classes ([discussion 13188](https://github.com/tailwindlabs/tailwindcss/discussions/13188)). Its own options are enough, so go4wind has none for it, and [the documentation](../docs/config.md#next-to-another-stylesheet) says which to take.
