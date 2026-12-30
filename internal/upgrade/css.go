@@ -48,7 +48,7 @@ type plugin struct {
 
 type option struct {
 	name  string
-	value any // a string, a number, true, false, nil or a list of those
+	value any // a string, a number, true, false, [tailwind.Null] or a list of those
 }
 
 // change makes a stylesheet one for version 4. Port of migrateContents.
@@ -65,6 +65,11 @@ func (s *sheet) change(o options) error {
 	s.addConfig(o)
 	s.keepBorders(o)
 	s.changeTheme(o)
+	if o.asTheTool {
+		// The tool prints the stylesheet here. From then on PostCSS remembers the spaces that
+		// it found, also when what they come from is no longer the first
+		tailwind.Format(s.root)
+	}
 	return nil
 }
 
@@ -229,7 +234,8 @@ var blankLine = lazyregexp.New(`\n[\s\x{0b}\x{85}\x{a0}\x{1680}\x{2000}-\x{200a}
 // a layer with thousands of classes that takes minutes. Here a copy has what is needed from
 // the start.
 func utilitiesOf(layer *tailwind.Node, o options) error {
-	splitSelectors(layer, o)
+	rest := layer.Clone()
+	splitSelectors(layer)
 
 	// The classes that a rule has, of those that can be an `@utility`
 	classes := map[*tailwind.Node][]string{}
@@ -283,14 +289,23 @@ func utilitiesOf(layer *tailwind.Node, o options) error {
 		})
 	}
 
-	rest := layer.Clone()
+	// The tool loses `h1` here if a rule is for `h1, .title`, and rules in other rules
+	isDone := func(selector string) bool {
+		found, _ := tailwind.SelectorClasses(selector)
+		return slices.ContainsFunc(found, func(name string) bool { return known[name] })
+	}
 	walkInto(rest, func(n *tailwind.Node) bool {
 		if n.Type != tailwind.RuleNode {
 			return true
 		}
-		found, _ := tailwind.SelectorClasses(n.Selector)
-		if slices.ContainsFunc(found, func(name string) bool { return known[name] }) {
+		selectors := []string{n.Selector}
+		if !o.asTheTool {
+			selectors = tailwind4.Segment(n.Selector, ',')
+		}
+		if left := slices.DeleteFunc(slices.Clone(selectors), isDone); len(left) == 0 {
 			n.Remove()
+		} else if len(left) < len(selectors) {
+			n.Selector = trim(strings.Join(left, ","))
 		}
 		return o.asTheTool
 	})
@@ -315,7 +330,7 @@ func utilitiesOf(layer *tailwind.Node, o options) error {
 }
 
 // splitSelectors makes a rule for each selector in a list.
-func splitSelectors(layer *tailwind.Node, o options) {
+func splitSelectors(layer *tailwind.Node) {
 	walkInto(layer, func(n *tailwind.Node) bool {
 		if n.Type != tailwind.RuleNode {
 			return true
@@ -649,7 +664,7 @@ func (s *sheet) pathTo(path string) string {
 // cssValue writes an option of a plugin.
 func cssValue(value any) string {
 	switch value := value.(type) {
-	case nil:
+	case tailwind.Null:
 		return "null"
 	case string:
 		return "'" + strings.NewReplacer(`\`, `\\`, `'`, `\'`).Replace(value) + "'"

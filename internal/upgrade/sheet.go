@@ -32,6 +32,20 @@ type connection struct {
 	layers []string
 }
 
+// parse reads a stylesheet.
+func parse(css string) (root *tailwind.Node, err error) {
+	defer func() {
+		switch e := recover().(type) {
+		case nil:
+		case *tailwind.BuildError:
+			err = e
+		default:
+			panic(e)
+		}
+	}()
+	return tailwind.ParseCSS(css), nil
+}
+
 func parents(s *sheet) []connection  { return s.parents }
 func children(s *sheet) []connection { return s.children }
 

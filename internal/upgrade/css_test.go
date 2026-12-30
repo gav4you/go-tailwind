@@ -1,8 +1,10 @@
 package upgrade
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
+	"os"
 	"slices"
 	"testing"
 
@@ -116,4 +118,104 @@ func configOf(t *testing.T, text []byte) *tailwind.Obj {
 		t.Fatal(err)
 	}
 	return config
+}
+
+// TestRandomStylesheets compares all changes to a stylesheet with what the tool makes of it.
+func TestRandomStylesheets(t *testing.T) {
+	var data struct {
+		Kinds []struct {
+			Design    *string
+			Config    json.RawMessage
+			NewPrefix string
+			Root, V4  bool
+			Migration *struct {
+				Sources []struct{ Base, Pattern string }
+				Plugins []struct {
+					Base, Path string
+					Options    json.RawMessage
+				}
+				CSS string
+			}
+		}
+		Layers [][]string
+		Cases  [][4]json.RawMessage
+	}
+	read(t, cmp.Or(os.Getenv("UPGRADE_STYLESHEETS"), "upgrade-stylesheets"), &data)
+
+	all := make([]options, len(data.Kinds))
+	for i, kind := range data.Kinds {
+		o := options{from3: !kind.V4, prefix: kind.NewPrefix, asTheTool: true, exists: func(string) bool { return false }}
+		uo := tailwind4.UpgradeOptions{From3: o.from3}
+		if kind.Config != nil {
+			o.hasConfig, o.config = true, "/project/tailwind.config.js"
+			uo.Config = configOf(t, kind.Config)
+			prefix, _ := uo.Config.Get("prefix")
+			uo.Prefix, _ = prefix.(string)
+		}
+		if kind.Design != nil {
+			c, err := tailwind4.Compile(*kind.Design, tailwind4.Options{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			o.u = c.Upgrader(uo)
+		}
+		if m := kind.Migration; m != nil {
+			o.css = &configCSS{css: m.CSS}
+			for _, source := range m.Sources {
+				o.css.sources = append(o.css.sources, tailwind4.Source{Base: source.Base, Pattern: source.Pattern})
+			}
+			for _, p := range m.Plugins {
+				values := plugin{path: p.Path, base: p.Base}
+				if string(p.Options) != "null" {
+					for name, value := range configOf(t, p.Options).All() {
+						values.options = append(values.options, option{name, value})
+					}
+				}
+				o.css.plugins = append(o.css.plugins, values)
+			}
+		}
+		all[i] = o
+	}
+
+	failed, wrong := 0, 0
+	for _, r := range data.Cases {
+		var input string
+		var kind, layers int
+		var want *string
+		for i, at := range []any{&input, &kind, &layers, &want} {
+			unmarshal(t, r[i], at)
+		}
+		s := &sheet{file: "/project/css/app.css", isRoot: data.Kinds[kind].Root}
+		if len(data.Layers[layers]) > 0 {
+			s.parents = []connection{{&sheet{}, data.Layers[layers]}}
+		}
+		o := all[kind]
+		var err error
+		if s.root, err = parse(input); err == nil {
+			err = s.change(o)
+		}
+		if err == nil {
+			err = s.arrange(o)
+		}
+		got := ""
+		if err == nil {
+			got = tailwind.Format(s.root)
+		}
+		switch {
+		case want == nil:
+			if failed++; err == nil && testing.Verbose() {
+				t.Logf("the tool fails, and this doesn't:\n%s", input)
+			}
+		case err != nil:
+			t.Errorf("%v\n%s", err, input)
+			wrong++
+		case got != *want:
+			t.Errorf("project %d, layers %v\n--- input\n%s\n--- got\n%s\n--- want\n%s", kind, data.Layers[layers], input, got, *want)
+			wrong++
+		}
+		if wrong > 20 {
+			t.Fatal("and more")
+		}
+	}
+	t.Logf("%d stylesheets, the tool fails for %d", len(data.Cases), failed)
 }

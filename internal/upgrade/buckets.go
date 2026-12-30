@@ -205,7 +205,11 @@ func (s *sheet) format(o options) error {
 	var texts []string
 	for _, b := range buckets {
 		text := trim(b.String())
-		text = text[strings.IndexByte(text, '{')+1 : strings.LastIndexByte(text, '}')]
+		// The tool writes `@tw-bucket` into the stylesheet if its first rule has the brace on
+		// a line of its own
+		if open := strings.IndexByte(text, '{'); !o.asTheTool || !strings.Contains(text[:open], "\n") {
+			text = text[open+1 : strings.LastIndexByte(text, '}')]
+		}
 		if b.Params != "user" {
 			formatted, err := format(text)
 			if err == nil {
