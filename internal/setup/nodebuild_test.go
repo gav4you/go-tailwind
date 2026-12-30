@@ -62,6 +62,10 @@ func TestNodeBuild(t *testing.T) {
 			"3 | web/a.css | web/nuxt.config.ts makes web/a.css with tailwindcss | -postcss-plugin -o web/go4wind.cjs | tailwindcss: {}, > " + postCSS + ": {},"},
 		{"Nuxt with Tailwind 4", files{"package.json": `{"devDependencies": {"nuxt": "4"}}`, "nuxt.config.ts": "export default defineNuxtConfig({\n  postcss: { plugins: { '@tailwindcss/postcss': {} } },\n  hooks: {\n    '@tailwindcss/postcss': () => {},\n  },\n})\n", "a.css": base4}, Options{},
 			"4 | a.css | nuxt.config.ts makes a.css with @tailwindcss/postcss | -postcss-plugin -o go4wind.cjs | postcss: { plugins: { '@tailwindcss/postcss': {} } }, > postcss: { plugins: { " + postCSS + ": {} } },"},
+		{"Nuxt, with a comment", files{"package.json": `{"devDependencies": {"nuxt": "4"}}`, "nuxt.config.ts": "export default defineNuxtConfig({\n  postcss: { // what Nuxt adds to the plugins that it has\n    plugins: {\n      tailwindcss: {},\n    },\n  },\n})\n", "tailwind.config.js": config3, "a.css": base3}, Options{},
+			"3 | a.css | nuxt.config.ts makes a.css with tailwindcss | -postcss-plugin -o go4wind.cjs | tailwindcss: {}, > " + postCSS + ": {},"},
+		{"Nuxt, with nothing before the option", files{"package.json": `{"devDependencies": {"nuxt": "4"}}`, "nuxt.config.ts": "export default defineNuxtConfig({\npostcss: { plugins: { tailwindcss: {} } },\n})\n", "tailwind.config.js": config3, "a.css": base3}, Options{},
+			"3 | a.css | nuxt.config.ts makes a.css with tailwindcss | -postcss-plugin -o go4wind.cjs | postcss: { plugins: { tailwindcss: {} } }, > postcss: { plugins: { " + postCSS + ": {} } },"},
 		{"Nuxt's module", files{"package.json": `{"devDependencies": {"nuxt": "4"}}`, "nuxt.config.ts": "export default defineNuxtConfig({\n  modules: ['@nuxtjs/tailwindcss'],\n  postcss: { plugins: { tailwindcss: {} } },\n})\n", "tailwind.config.js": config3, "a.css": base3}, Options{},
 			"3 | a.css | nuxt.config.ts makes a.css with @nuxtjs/tailwindcss | -postcss-plugin -o go4wind.cjs"},
 		{"names for the loader of PostCSS", files{"package.json": "{}", "webpack.config.js": "module.exports = { module: { rules: [{ test: /css$/, use: ['css-loader', {\n  loader: 'postcss-loader',\n  options: { postcssOptions: {\n    plugins: {\n      '@tailwindcss/postcss': {},\n    },\n  } },\n}] }] } }", "a.css": base4}, Options{},
@@ -82,6 +86,9 @@ func TestNodeBuild(t *testing.T) {
 			"4: web/vite.config.js is for it | | web/vite.config.js makes something with " + vite4 + "web/go4wind.js" + forVite + ".js'"},
 		{"SCSS, with Tailwind 3", files{"web/package.json": next, "web/postcss.config.js": postCSS3, "web/conf/tw.js": config3, "web/src/app.scss": base3}, Options{},
 			"3: web/postcss.config.js is for it | | web/postcss.config.js makes something with tailwindcss | -postcss-plugin -o web/go4wind.cjs | tailwindcss: {}, > " + postCSS + ": {},"},
+
+		{"SCSS, and the plugin for PostCSS is there", files{"package.json": next, "postcss.config.js": strings.Replace(postCSS3, "tailwindcss:", postCSS+":", 1), "conf/tw.js": config3, "app.scss": base3}, Options{},
+			"3 | | postcss.config.js makes something with go4wind.cjs"},
 
 		// Something else
 		{"the plugin is there", files{"web/package.json": vite, "web/vite.config.js": viteOwn, "web/app.css": base4}, Options{},
@@ -104,6 +111,8 @@ func TestNodeBuild(t *testing.T) {
 			"3 | in.css | postcss.config.js makes in.css with tailwindcss | -postcss-plugin -o go4wind.cjs | tailwindcss: {}, > " + postCSS + ": {},"},
 		{"another stylesheet too", files{"web/package.json": vite, "web/vite.config.js": viteFile, "web/src/app.css": base4, "views/app.css": base4}, Options{},
 			"4 | views/app.css | web/vite.config.js makes web/src/app.css with " + vite4 + "web/go4wind.js" + forVite + ".js'"},
+		{"a stylesheet that does not load it, in the second front end", files{"a/package.json": vite, "a/vite.config.js": viteFile, "a/app.css": base4, "web/package.json": vite, "web/vite.config.js": viteFile, "web/new.css": "a {}"}, Options{Input: "web/new.css"},
+			"4 | web/new.css | web/vite.config.js makes web/new.css with " + vite4 + "web/go4wind.js" + forVite + ".js' | a/vite.config.js"},
 		{"another one for React Native", files{"app/package.json": `{"dependencies": {"nativewind": "5"}}`, "app/global.css": base4, "web/package.json": vite, "web/vite.config.js": viteFile, "web/src/app.css": base4}, Options{},
 			"4 | web/src/app.css | web/vite.config.js makes web/src/app.css with " + vite4 + "web/go4wind.js" + forVite + ".js'"},
 		{"only that for React Native", files{"package.json": `{"dependencies": {"nativewind": "5"}}`, "global.css": base4}, Options{},

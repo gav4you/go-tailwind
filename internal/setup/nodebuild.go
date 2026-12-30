@@ -227,7 +227,7 @@ func (p *project) findNodeBuilds() {
 	}
 }
 
-// nodeBuild returns the first build for a version of Tailwind CSS, or nil.
+// nodeBuild returns the first build that can be for a version of Tailwind CSS, or nil.
 func (p *project) nodeBuild(version int) *NodeBuild {
 	for _, b := range p.builds {
 		if b.version == version || b.version == 0 {
@@ -235,6 +235,18 @@ func (p *project) nodeBuild(version int) *NodeBuild {
 		}
 	}
 	return nil
+}
+
+// configFor returns the config of the first build that is for this version of Tailwind CSS
+// and no other, or "". One that has the plugin of this command for PostCSS does not tell the
+// version, because that is for both.
+func (p *project) configFor(version int) string {
+	for _, b := range p.builds {
+		if b.version == version {
+			return b.Config
+		}
+	}
+	return ""
 }
 
 // nodeBuildFor returns the build to speak of when input is the stylesheet of the
