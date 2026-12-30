@@ -22,7 +22,7 @@ module.exports = { content: ['*.html'], theme: { extend: { colors: { cream: 'hsl
 -- input.css --
 @import "tailwindcss";
 
-@theme inline {
+@theme inline reference {
   --color-cream: hsl(var(--color-cream));
 }
 
@@ -32,7 +32,7 @@ module.exports = { content: ['*.html'], theme: { extend: { colors: { cream: 'hsl
   --color-gray-200: #e5e7eb;
 }
 
-@theme inline {
+@theme inline reference {
   /* The project has variables with these names, which are for something else */
   --spacing: 0.25rem;
   --radius-lg: 0.5rem;

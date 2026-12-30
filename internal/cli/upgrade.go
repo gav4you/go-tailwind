@@ -70,7 +70,8 @@ func runUpgrade(o go4wind.Options, args []string, stdout, stderr io.Writer) int 
 	if err != nil {
 		return fail(err)
 	}
-	if *writes {
+	isBroken := len(res.Broken) > 0 && !*force
+	if *writes && !isBroken {
 		if err := res.Write(*force); err != nil {
 			return fail(err)
 		}
@@ -93,6 +94,9 @@ func runUpgrade(o go4wind.Options, args []string, stdout, stderr io.Writer) int 
 		explain(stderr, res)
 	}
 	switch {
+	case isBroken:
+		fmt.Fprintf(stderr, "%s: the new stylesheet does not build, so nothing is changed without -write -force\n", command)
+		return 2
 	case len(res.Files) == 0:
 		fmt.Fprintf(stderr, "%s: there is nothing to change\n", command)
 		return 0
@@ -109,6 +113,12 @@ func explain(w io.Writer, res go4wind.UpgradeResult) {
 	if len(res.Notes) > 0 {
 		fmt.Fprintf(w, "\nTo look at (%d):\n", len(res.Notes))
 		for _, n := range res.Notes {
+			fmt.Fprintf(w, "  %s\n", n)
+		}
+	}
+	if len(res.Broken) > 0 {
+		fmt.Fprintf(w, "\nWhat Tailwind 4 can't build after this (%d):\n", len(res.Broken))
+		for _, n := range res.Broken {
 			fmt.Fprintf(w, "  %s\n", n)
 		}
 	}

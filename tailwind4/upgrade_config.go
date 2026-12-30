@@ -59,14 +59,14 @@ func (u *Upgrader) Config(config *tailwind.Obj) (result *UpgradedConfig, err err
 		var warnings []string
 		switch dark := darkSelectors(orNil(mode), func(text string) { warnings = append(warnings, text) }).(type) {
 		case string:
-			addVariant("dark (" + dark + ")")
+			addVariant("dark (" + u.withPrefix(dark) + ")")
 		case []any:
 			var nodes []*node
 			for _, selector := range dark {
-				nodes = append(nodes, inVariant(jsString(selector)))
+				nodes = append(nodes, inVariant(u.withPrefix(jsString(selector))))
 			}
 			if len(dark) == 1 && nodes[0].nodes[0].name == "@slot" {
-				addVariant("dark (" + jsString(dark[0]) + ")")
+				addVariant("dark (" + u.withPrefix(jsString(dark[0])) + ")")
 			} else if len(dark) > 0 {
 				addVariant("dark", nodes...)
 			}
@@ -158,6 +158,22 @@ func (u *Upgrader) Config(config *tailwind.Obj) (result *UpgradedConfig, err err
 	return result, nil
 }
 
+// withPrefix gives the classes in the selector for the dark mode the prefix of the config, as
+// Tailwind 3 does: a page with the prefix `tw-` is dark in an element with `class="tw-dark"`.
+func (u *Upgrader) withPrefix(selector string) string {
+	if u.options.Prefix == "" || u.options.LikeTailwind || strings.HasPrefix(selector, "@media (") {
+		return selector
+	}
+	return classInSelector.ReplaceAllStringFunc(selector, func(part string) string {
+		if part[0] != '.' {
+			return part // [data-mode="a.b"]
+		}
+		return "." + u.options.Prefix + part[1:]
+	})
+}
+
+var classInSelector = lazyregexp.New(`\[[^\]]*\]|\.[a-zA-Z_][\w-]*`)
+
 // inVariant returns a rule for a selector or an at-rule such as `@media print { & }` of a
 // variant, with `@slot` in it.
 func inVariant(selector string) *node {
@@ -231,8 +247,7 @@ func splitNumber(value string) (n float64, unit string, ok bool) {
 // themeCSS writes the theme as `@theme`. rules come after its variables.
 func (u *Upgrader) themeCSS(theme *tailwind.Obj, resets map[string]bool, rules []*node) string {
 	var sections [][]string
-	var inline []string
-	inlined := ""
+	var inline, taken []string
 	last, isDone := "", map[string]bool{}
 	add := func(section, line string) {
 		if len(sections) == 0 || section != last {
@@ -277,11 +292,16 @@ func (u *Upgrader) themeCSS(theme *tailwind.Obj, resets map[string]bool, rules [
 		if !strings.HasPrefix(name, "default-") {
 			reset(section, keys[0])
 		}
-		// drop-shadow() has a single shadow in it. Tailwind 4 writes one for each only when it
-		// knows the value, and not for a variable. And a variable of the project with the same
-		// name would count in place of this one
-		if !u.options.LikeTailwind && (keys[0] == "dropShadow" && len(segment(text, ',')) > 1 || u.isTaken("--"+name)) {
-			inline = append(inline, "  "+escape("--"+name)+": "+text+";\n")
+		line := "  " + escape("--"+name) + ": " + text + ";\n"
+		switch {
+		case u.options.LikeTailwind:
+		case u.isTaken("--" + name):
+			taken = append(taken, line)
+			return
+		// See isLate. And drop-shadow() has a single shadow in it: Tailwind 4 writes one for each
+		// only when it knows the value, and not for a variable
+		case strings.Contains(text, "var("), keys[0] == "dropShadow" && len(segment(text, ',')) > 1:
+			inline = append(inline, line)
 			return
 		}
 		add(section, escape("--"+name)+": "+text+";")
@@ -291,9 +311,14 @@ func (u *Upgrader) themeCSS(theme *tailwind.Obj, resets map[string]bool, rules [
 			}
 		}
 	})
+	var parts []string
 	if len(inline) > 0 {
-		inlined = "@theme inline {\n" + strings.Join(inline, "") + "}\n"
+		parts = append(parts, "@theme inline {\n"+strings.Join(inline, "")+"}\n")
 	}
+	if len(taken) > 0 { // without `reference`, the stylesheet would have a second value for it
+		parts = append(parts, "@theme inline reference {\n"+strings.Join(taken, "")+"}\n")
+	}
+	inlined := strings.Join(parts, "\n")
 	if len(sections) == 0 && len(rules) == 0 {
 		return inlined
 	}

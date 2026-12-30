@@ -92,7 +92,6 @@ mt-1x
   --breakpoint-md: 700px;
 
   --color-brand-500: #123456;
-  --color-brand-600: rgb(var(--brand));
 
   --font-sans: Inter, ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
 
@@ -115,6 +114,10 @@ mt-1x
       transform: rotate(3deg);
     }
   }
+}
+
+@theme inline {
+  --color-brand-600: rgb(var(--brand));
 }
 
 @theme {

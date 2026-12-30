@@ -33,6 +33,7 @@ type rule struct {
 	layer int // place in the layers, and one more than all of them without a layer
 	spec  [3]int
 	where string // its conditions, and which elements it is for, with & for the one with the class
+	full  string // the selector as Relation writes it
 	decls []declaration
 }
 
@@ -191,7 +192,7 @@ func (s *Sheet) add(in scope, decls []declaration) {
 		selectors = append(selectors, spread(selector)...)
 	}
 	for _, selector := range selectors {
-		r := &rule{at: s.count, layer: layer, spec: specificity(selector), decls: decls}
+		r := &rule{at: s.count, layer: layer, spec: specificity(selector), full: Relation(selector), decls: decls}
 		where := func(selector string) string {
 			return strings.Join(append(slices.Clone(in.conditions), Relation(selector)), " | ")
 		}
@@ -227,12 +228,15 @@ func spread(selector string) []string {
 	return all
 }
 
+// prefixedMarker is `group` or `peer` with a prefix, as in `.tw\:group:hover .tw\:group-hover\:flex`.
+var prefixedMarker = lazyregexp.New(`^[a-z]+:(?:group|peer)(?:/|$)`)
+
 // subject returns the class that a rule is for. In one for `group-hover:flex` or `dark:flex`
 // that is the class with the variant and not `group` or `dark`. It is false for a rule about
 // how several classes are arranged.
 func subject(classes []upgrade.ClassAt) (subject upgrade.ClassAt, ok bool) {
 	for _, class := range classes {
-		if strings.Contains(class.Name, ":") {
+		if strings.Contains(class.Name, ":") && !prefixedMarker.MatchString(class.Name) {
 			return class, true
 		}
 	}
@@ -350,6 +354,52 @@ func (s *Sheet) Rule(where string) map[string]Value {
 	values := map[string]Value{}
 	s.cascade(sets, where, func(prop string, value Value) { values[strings.TrimPrefix(prop, lead)] = value })
 	return values
+}
+
+// Beating returns the selectors, as Relation writes them, of the rules that win against one of
+// Rules where both are for the same element and set the same property.
+func (s *Sheet) Beating(where string) (all []string) {
+	sets := map[string]bool{}
+	for _, r := range s.others[where] {
+		for _, d := range r.decls {
+			for _, d := range expand(d) {
+				sets[d.prop] = true
+			}
+		}
+	}
+	add := func(rules []*rule) {
+		for _, r := range rules {
+			if !slices.Contains(all, r.full) && slices.ContainsFunc(s.others[where], func(loser *rule) bool {
+				return r != loser && r.layer == loser.layer && cmp.Or(slices.Compare(r.spec[:], loser.spec[:]), r.at-loser.at) > 0 && mayMeet(r.full, loser.full)
+			}) && slices.ContainsFunc(r.decls, func(d declaration) bool {
+				return slices.ContainsFunc(expand(d), func(d declaration) bool { return sets[d.prop] })
+			}) {
+				all = append(all, r.full)
+			}
+		}
+	}
+	for _, rules := range s.others {
+		add(rules)
+	}
+	for _, rules := range s.rules {
+		add(rules)
+	}
+	slices.Sort(all)
+	return all
+}
+
+var (
+	lastCompound = lazyregexp.New(`(?:^|[\s>+~])([^\s>+~]*)$`)
+	elementName  = lazyregexp.New(`^[a-zA-Z][\w-]*`)
+	fieldType    = lazyregexp.New(`\[type="?([\w-]+)"?\]`)
+)
+
+// mayMeet reports whether two selectors can be for the same element, by its name and its type.
+func mayMeet(a, b string) bool {
+	x, y := lastCompound.FindString(a), lastCompound.FindString(b)
+	nameA, nameB := elementName.FindString(strings.TrimLeft(x, " >+~")), elementName.FindString(strings.TrimLeft(y, " >+~"))
+	typeA, typeB := fieldType.FindStringSubmatch(x), fieldType.FindStringSubmatch(y)
+	return (nameA == "" || nameB == "" || strings.EqualFold(nameA, nameB)) && (typeA == nil || typeB == nil || typeA[1] == typeB[1])
 }
 
 type set struct {

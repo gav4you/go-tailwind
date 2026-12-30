@@ -1,0 +1,76 @@
+Values of the theme that name a variable, which has another value in a part of the page: with a
+class on <body>, a style or a state of a button.
+
+-- input.css --
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+@layer base { :root { --bg: 0 0% 100%; --fg: 0 0% 0% } .dark { --bg: 20 14% 4%; --fg: 0 0% 100% } }
+.own { color: theme('colors.back'); @apply bg-front/50; }
+-- tailwind.config.js --
+module.exports = { content: ['./*.html'], darkMode: 'class', theme: { extend: { colors: { back: 'hsl(var(--bg))', front: 'hsl(var(--fg) / <alpha-value>)', solid: '#123456' }, borderRadius: { box: 'var(--radius, 3px)' }, borderColor: { DEFAULT: 'var(--line, #00ff00)' }, ringColor: { DEFAULT: 'var(--ring)' }, boxShadow: { glow: '0 0 9px var(--ring)' }  } } }
+-- index.html --
+<body class="dark bg-back text-front"><p class="border bg-back text-solid">a</p><section class="light" style="--bg: 100 50% 50%; --radius: 9px"><p class="bg-back text-front/50 rounded-box ring shadow-glow">b</p></section></body>
+
+======== afterwards
+-- input.css --
+@import 'tailwindcss';
+
+@custom-variant dark (&:is(.dark *));
+
+@theme {
+  --color-solid: #123456;
+}
+
+@theme inline {
+  --color-back: hsl(var(--bg));
+  --color-front: hsl(var(--fg));
+  --radius-box: var(--radius, 3px);
+  --default-ring-color: var(--ring);
+  --shadow-glow: 0 0 9px var(--ring);
+}
+
+@theme {
+  /* What Tailwind 4 has other values for. Without a line, its new one counts */
+  --font-sans: ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+}
+
+@theme inline reference {
+  /* The project has variables with these names, which are for something else */
+  --radius: 0.25rem;
+}
+
+/*
+  In Tailwind 3 a border without a color was gray, and in Tailwind 4 it has the color of the
+  text. This keeps the gray ones. It can go once every border has a color.
+*/
+@layer base {
+  *,
+  ::after,
+  ::before,
+  ::backdrop,
+  ::file-selector-button {
+    border-color: var(--line, #00ff00);
+  }
+}
+
+@layer base {
+  :root {
+    --bg: 0 0% 100%;
+    --fg: 0 0% 0% ;
+  }
+  .dark {
+    --bg: 20 14% 4%;
+    --fg: 0 0% 100% ;
+  }
+}
+
+@layer utilities {
+  .own {
+    color: --theme(--color-back);
+    @apply bg-front/50;
+  }
+}
+-- tailwind.config.js is gone --
+-- index.html --
+<body class="dark bg-back text-front"><p class="border bg-back text-solid">a</p><section class="light" style="--bg: 100 50% 50%; --radius: 9px"><p class="bg-back text-front/50 rounded-box ring-3 shadow-glow">b</p></section></body>

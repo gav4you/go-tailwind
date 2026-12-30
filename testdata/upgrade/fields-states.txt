@@ -1,0 +1,82 @@
+The same for the states of fields, and for a rule in an @media.
+
+-- tailwind.config.js --
+module.exports = { content: ['./index.html'], plugins: [require('@tailwindcss/forms')] }
+-- app.css --
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+@layer base {
+  input[type="text"], textarea { @apply bg-white border-gray-300; }
+  input[type="text"]:disabled, textarea:disabled { @apply bg-gray-200 border-gray-500; }
+  input.wrong[type="text"] { @apply border-red-500; }
+  @media print { textarea { background: none } }
+}
+-- index.html --
+<input type="text" value="a" disabled><textarea disabled>b</textarea><input type="text" class="wrong"><input type="text">
+
+======== afterwards
+-- app.css --
+@import "tailwindcss";
+
+@plugin "@tailwindcss/forms";
+
+/*
+  Tailwind 4 has styles for hover only where there is a mouse. This keeps them for touch
+  screens too, where a tap sets them off.
+*/
+@custom-variant hover (&:hover);
+
+@theme {
+  /* What Tailwind 4 has other values for. Without a line, its new one counts */
+  --font-sans: ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+  --color-red-500: #ef4444;
+  --color-blue-600: #2563eb;
+  --color-gray-200: #e5e7eb;
+  --color-gray-300: #d1d5db;
+  --color-gray-500: #6b7280;
+}
+
+/*
+  In Tailwind 3 a border without a color was gray, and in Tailwind 4 it has the color of the
+  text. This keeps the gray ones. It can go once every border has a color.
+*/
+@layer base {
+  *,
+  ::after,
+  ::before,
+  ::backdrop,
+  ::file-selector-button {
+    border-color: var(--color-gray-200, currentcolor);
+  }
+}
+
+/*
+  Fields had the background that browsers give them in Tailwind 3. In Tailwind 4 one sees what is
+  behind them.
+*/
+@layer base {
+  input:where(:not([type="button"], [type="reset"], [type="submit"])),
+  select,
+  textarea {
+    background-color: revert;
+  }
+}
+
+@layer components {
+  input[type="text"], textarea {
+    @apply bg-white border-gray-300;
+  }
+  input[type="text"]:disabled, textarea:disabled {
+    @apply bg-gray-200 border-gray-500;
+  }
+  input.wrong[type="text"] {
+    @apply border-red-500;
+  }
+  @media print {
+    textarea {
+      background: none;
+    }
+  }
+}
+-- tailwind.config.js is gone --

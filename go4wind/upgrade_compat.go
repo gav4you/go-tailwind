@@ -67,7 +67,11 @@ func (u *upgrader) addCompatible(c *upgradeConfig) {
 	}
 	color := func(name, otherwise string) string {
 		if !u.uo.likeTailwind { // whose tool forgets the prefix, so that all borders lose their gray
-			if c.names.IsInline(name) && (c.rules.Config == nil || !strings.Contains(c.rules.Config.Theme, name+":")) {
+			plain := ""
+			if c.rules.Config != nil {
+				plain, _, _ = strings.Cut(c.rules.Config.Theme, "@theme inline")
+			}
+			if c.names.IsInline(name) && !strings.Contains(plain, name+":") {
 				return "--theme(" + name + ", " + otherwise + ")"
 			}
 			name = c.names.WithPrefix(name)
@@ -340,8 +344,12 @@ func (u *upgrader) addMissing(root *upgradeSheet, names *tailwind4.Upgrader) boo
 	if len(lines)+len(c.gradients) == 0 || s == nil {
 		return false
 	}
-	if len(lines) > 0 {
-		s.AddTheme("", append([]string{"/* What the config had in Tailwind 3, and does not have in Tailwind 4 */"}, lines...))
+	why := "/* What the config had in Tailwind 3, and does not have in Tailwind 4 */"
+	for _, isLate := range []bool{false, true} { // see isLate in tailwind4/upgrade_classes.go
+		some := slices.DeleteFunc(slices.Clone(lines), func(line string) bool { return strings.Contains(line, "var(") != isLate })
+		if len(some) > 0 {
+			s.AddTheme(map[bool]string{true: " inline"}[isLate], append([]string{why}, some...))
+		}
 	}
 	if len(c.gradients) > 0 {
 		s.AddGradients(c.gradients)
@@ -354,6 +362,78 @@ func (u *upgrader) addMissing(root *upgradeSheet, names *tailwind4.Upgrader) boo
 	u.texts[s.File].New = s.String()
 	return true
 }
+
+// sharedSizes are the sizes that have other names in Tailwind 4, with their sections in the config.
+var sharedSizes = []struct{ class, section, variable string }{
+	{"shadow", "boxShadow", "--shadow"},
+	{"rounded", "borderRadius", "--radius"},
+	{"drop-shadow", "dropShadow", "--drop-shadow"},
+	{"backdrop-blur", "backdropBlur", "--backdrop-blur"},
+	{"blur", "blur", "--blur"},
+}
+
+// addShared is for a stylesheet whose templates have got their names for another one, which has
+// other sizes: where shadow-sm is shadow-xs now, this one gets its shadow-sm under that name.
+func (u *upgrader) addShared(root *upgradeSheet, elements [][]upgrade.Pair) {
+	c := root.config
+	plain := func(class, separator string) string {
+		_, name := upgrade.CutVariants(class, separator)
+		return strings.Trim(name, "!")
+	}
+	var lines []string
+	isDone := map[string]bool{}
+	for _, element := range elements {
+		for _, pair := range element {
+			if len(strings.Fields(pair.New)) != 1 || c.names4.Class(pair.Old) == pair.New || isDone[pair.Old] {
+				continue
+			}
+			isDone[pair.Old] = true
+			old, ok := strings.CutPrefix(plain(pair.Old, c.cfg.Separator), c.cfg.Prefix)
+			now := plain(pair.New, ":")
+			for _, size := range sharedSizes {
+				was, isOld := sizeOf(old, size.class)
+				key, isNew := sizeOf(now, size.class)
+				value, _ := orDefault(objectOf(c.cfg.Theme, size.section), was, "").(string)
+				if !ok || !isOld || !isNew || value == "" {
+					continue
+				}
+				variable := size.variable
+				if key != "DEFAULT" {
+					variable += "-" + key
+				}
+				line := variable + ": " + value + ";"
+				if !look.IsSame(c.names4.Theme(variable), value) && !slices.ContainsFunc(lines, func(other string) bool { return strings.HasPrefix(other, variable+":") }) {
+					lines = append(lines, line)
+				}
+				break
+			}
+		}
+	}
+	s := root.themeSheet()
+	if len(lines) == 0 || s == nil {
+		return
+	}
+	slices.Sort(lines)
+	s.AddTheme(" inline reference", append([]string{"/* Another stylesheet is for the same pages, and there these sizes have the names of Tailwind 4 */"}, lines...))
+	u.texts[s.File].New = s.String()
+}
+
+// sizeOf returns the size in a class such as `shadow-sm` or `rounded-t`, or DEFAULT.
+func sizeOf(class, name string) (size string, ok bool) {
+	rest, ok := strings.CutPrefix(class, name)
+	if name == "rounded" {
+		rest = corner.ReplaceAllString(rest, "")
+	}
+	switch {
+	case !ok:
+		return "", false
+	case rest == "":
+		return "DEFAULT", true
+	}
+	return strings.CutPrefix(rest, "-")
+}
+
+var corner = lazyregexp.New(`^-(?:[trblse]|tl|tr|bl|br|ss|se|es|ee)\b`)
 
 // keepValues gives the variables of the theme that a project uses, by the CSS of its new
 // stylesheet, the values that they had in Tailwind 3. It reports whether there are any.
@@ -372,7 +452,12 @@ func (u *upgrader) keepValues(root *upgradeSheet, names *tailwind4.Upgrader, css
 			isUsed["--"+name] = true
 		}
 	}
-	inRules := variableLine.ReplaceAllString(css, "")
+	inRules := variableLine.ReplaceAllStringFunc(css, func(line string) string {
+		if name, ok := strings.CutPrefix(definedVariable.FindStringSubmatch(line)[1], lead); ok && names.Theme("--"+name) != "" {
+			return ""
+		}
+		return line // such as --tw-prose-body of the plugin for typography
+	})
 	var lines, shadows, taken []string
 	for _, v := range names.OldValues() {
 		line := v.Name + ": " + v.Old + ";"
@@ -408,7 +493,7 @@ func (u *upgrader) keepValues(root *upgradeSheet, names *tailwind4.Upgrader, css
 		s.AddTheme(" inline", shadows)
 	}
 	if len(taken) > 0 {
-		s.AddTheme(" inline", append([]string{"/* The project has variables with these names, which are for something else */"}, taken...))
+		s.AddTheme(" inline reference", append([]string{"/* The project has variables with these names, which are for something else */"}, taken...))
 	}
 	u.texts[s.File].New = s.String()
 	return true

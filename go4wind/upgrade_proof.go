@@ -100,7 +100,7 @@ type fileElements struct {
 // prove finds out which elements look different.
 func (u *upgrader) prove(root *upgradeSheet) {
 	c := root.config
-	if u.uo.likeTailwind || c.before == "" || len(c.elements) == 0 {
+	if u.uo.likeTailwind || c.before == "" || len(c.elements) == 0 || len(u.broken) > 0 {
 		return
 	}
 	p := &proof{u: u, c: c, seen: map[string]*LookChange{}, places: map[string]bool{}, variants: map[string]bool{}, checked: map[string]bool{}}
@@ -147,6 +147,9 @@ func (u *upgrader) prove(root *upgradeSheet) {
 	if c.daisyUI != nil {
 		before.CSS = daisyUIColors(before.CSS)
 	}
+	if prefix := c.cfg.Prefix; prefix != "" {
+		before.CSS = withoutPrefix(before.CSS, prefix, c.rules.Prefix)
+	}
 	p.old, p.now = look.New(before.CSS), look.New(after)
 	p.needsUtility = maps.Clone(u.applied)
 	for name := range olds {
@@ -174,6 +177,23 @@ func (u *upgrader) compile(root *upgradeSheet) (*tailwind4.Compiler, error) {
 	options := u.options(filepath.Dir(root.File))
 	options.From = root.File
 	return tailwind4.Compile(u.texts[root.File].New, options)
+}
+
+var marker = lazyregexp.New(`([.\w-]*)(group|peer|not-prose)(\\/|[^\w-])`)
+
+// withoutPrefix gives the classes that others go by the names of Tailwind 4 in the CSS of
+// Tailwind 3: tw:group for tw-group.
+func withoutPrefix(css, old, now string) string {
+	return marker.ReplaceAllStringFunc(css, func(text string) string {
+		m := marker.FindStringSubmatch(text)
+		switch {
+		case m[2] == "not-prose" && m[1] == old:
+			return m[2] + m[3]
+		case m[2] != "not-prose" && m[1] == "."+old:
+			return "." + now + `\:` + m[2] + m[3]
+		}
+		return text
+	})
 }
 
 type proof struct {
@@ -440,7 +460,15 @@ func (p *proof) ownRules(root *upgradeSheet, classes []string) {
 			if d.Old.Text == "" {
 				continue // the base styles have the same selector
 			}
-			p.u.losing.rules[where] = true
+			if !p.u.losing.rules[where] {
+				// Those that win against it have to go with it, such as `.dark input` against `input`
+				for all := []string{where}; len(all) > 0; all = all[1:] {
+					if !p.u.losing.rules[all[0]] {
+						p.u.losing.rules[all[0]] = true
+						all = append(all, p.old.Beating(all[0])...)
+					}
+				}
+			}
 			p.add(root.File, &LookChange{Selector: where, Property: d.Property, Before: d.Old.Text, After: d.New.Text}, 0)
 		}
 	}

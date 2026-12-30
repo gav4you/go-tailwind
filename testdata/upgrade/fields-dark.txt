@@ -1,0 +1,85 @@
+With the plugin for forms, rules for fields go to the layer for components, and those that win
+against them have to go along.
+
+-- tailwind.config.js --
+module.exports = { darkMode: 'class', content: ['./index.html'], plugins: [require('@tailwindcss/forms')] }
+-- app.css --
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+@layer base {
+  input[type="text"], textarea, select { @apply w-full px-3 py-2 bg-white border border-neutral-300 rounded-md shadow-sm; }
+  .dark input[type="text"], .dark textarea, .dark select { @apply bg-neutral-800 border-neutral-600 text-neutral-100; }
+  a { color: red }
+}
+-- index.html --
+<html class="dark"><body class="bg-neutral-900"><input type="text" value="a"><textarea>b</textarea><select><option>c</option></select></body></html>
+
+======== afterwards
+-- app.css --
+@import "tailwindcss";
+
+@plugin "@tailwindcss/forms";
+
+@custom-variant dark (&:is(.dark *));
+
+/*
+  Tailwind 4 has styles for hover only where there is a mouse. This keeps them for touch
+  screens too, where a tap sets them off.
+*/
+@custom-variant hover (&:hover);
+
+@theme {
+  /* What Tailwind 4 has other values for. Without a line, its new one counts */
+  --font-sans: ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+  --color-blue-600: #2563eb;
+  --color-gray-200: #e5e7eb;
+  --color-gray-500: #6b7280;
+  --color-neutral-100: #f5f5f5;
+  --color-neutral-300: #d4d4d4;
+  --color-neutral-600: #525252;
+  --color-neutral-800: #262626;
+  --color-neutral-900: #171717;
+}
+
+/*
+  In Tailwind 3 a border without a color was gray, and in Tailwind 4 it has the color of the
+  text. This keeps the gray ones. It can go once every border has a color.
+*/
+@layer base {
+  *,
+  ::after,
+  ::before,
+  ::backdrop,
+  ::file-selector-button {
+    border-color: var(--color-gray-200, currentcolor);
+  }
+}
+
+/*
+  Fields had the background that browsers give them in Tailwind 3. In Tailwind 4 one sees what is
+  behind them.
+*/
+@layer base {
+  input:where(:not([type="button"], [type="reset"], [type="submit"])),
+  select,
+  textarea {
+    background-color: revert;
+  }
+}
+
+@layer base {
+  a {
+    color: red;
+  }
+}
+
+@layer components {
+  input[type="text"], textarea, select {
+    @apply w-full px-3 py-2 bg-white border border-neutral-300 rounded-md shadow-xs;
+  }
+  .dark input[type="text"], .dark textarea, .dark select {
+    @apply bg-neutral-800 border-neutral-600 text-neutral-100;
+  }
+}
+-- tailwind.config.js is gone --

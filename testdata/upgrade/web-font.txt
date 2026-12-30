@@ -1,0 +1,67 @@
+An import of a web font before Tailwind, whose layer comes first then, and a --radius as shadcn/ui
+has it.
+
+-- tailwind.config.js --
+module.exports = {
+  darkMode: ["class"],
+  content: ['./index.html'],
+  theme: { extend: { colors: { background: "hsl(var(--background))" }, borderRadius: { lg: "var(--radius)", md: "calc(var(--radius) - 2px)", sm: "calc(var(--radius) - 4px)" } } },
+}
+-- app.css --
+@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;700&display=swap");
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+@layer base {
+  :root { --background: 0 0% 100%; --radius: 0.75rem; }
+}
+-- index.html --
+<div class="bg-background rounded-lg">lg</div><div class="rounded-md">md</div><div class="rounded-sm">sm</div><div class="rounded">plain</div>
+
+======== afterwards
+-- app.css --
+@layer theme, base, components, utilities;
+@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;700&display=swap") layer(base);
+@import "tailwindcss";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --color-background: hsl(var(--background));
+  --radius-lg: var(--radius);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-sm: calc(var(--radius) - 4px);
+}
+
+@theme {
+  /* What Tailwind 4 has other values for. Without a line, its new one counts */
+  --font-sans: ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+  --color-gray-200: #e5e7eb;
+}
+
+@theme inline reference {
+  /* The project has variables with these names, which are for something else */
+  --radius: 0.25rem;
+}
+
+/*
+  In Tailwind 3 a border without a color was gray, and in Tailwind 4 it has the color of the
+  text. This keeps the gray ones. It can go once every border has a color.
+*/
+@layer base {
+  *,
+  ::after,
+  ::before,
+  ::backdrop,
+  ::file-selector-button {
+    border-color: var(--color-gray-200, currentcolor);
+  }
+}
+
+@layer base {
+  :root {
+    --background: 0 0% 100%;
+    --radius: 0.75rem;
+  }
+}
+-- tailwind.config.js is gone --

@@ -1,0 +1,97 @@
+Two stylesheets for the same templates. The second one has sizes of its own, which are to be found
+under the names that the templates have now, and it keeps its shades too.
+
+-- css/a.css --
+@config "../a.config.js";
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+-- css/b.css --
+@config "../b.config.js";
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+-- a.config.js --
+module.exports = { content: ['./*.html'] }
+-- b.config.js --
+module.exports = { content: ['./*.html'], theme: { extend: { boxShadow: { sm: '0 0 1px red', DEFAULT: '0 0 9px red' }, borderRadius: { DEFAULT: '17px' }, colors: { brand: '#123' } } } }
+-- index.html --
+<div class="shadow-sm rounded bg-red-500 text-brand">x</div><div class="shadow hover:shadow-md rounded-sm">y</div>
+
+======== afterwards
+-- css/a.css --
+@import "tailwindcss";
+
+/*
+  Tailwind 4 has styles for hover only where there is a mouse. This keeps them for touch
+  screens too, where a tap sets them off.
+*/
+@custom-variant hover (&:hover);
+
+@theme {
+  /* What Tailwind 4 has other values for. Without a line, its new one counts */
+  --font-sans: ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+  --color-red-500: #ef4444;
+  --color-gray-200: #e5e7eb;
+}
+
+/*
+  In Tailwind 3 a border without a color was gray, and in Tailwind 4 it has the color of the
+  text. This keeps the gray ones. It can go once every border has a color.
+*/
+@layer base {
+  *,
+  ::after,
+  ::before,
+  ::backdrop,
+  ::file-selector-button {
+    border-color: var(--color-gray-200, currentcolor);
+  }
+}
+-- css/b.css --
+@import "tailwindcss";
+
+/*
+  Tailwind 4 has styles for hover only where there is a mouse. This keeps them for touch
+  screens too, where a tap sets them off.
+*/
+@custom-variant hover (&:hover);
+
+@theme {
+  --shadow-sm: 0 0 1px red;
+  --shadow: 0 0 9px red;
+
+  --radius: 17px;
+
+  --color-brand: #123;
+}
+
+@theme inline reference {
+  /* Another stylesheet is for the same pages, and there these sizes have the names of Tailwind 4 */
+  --shadow-xs: 0 0 1px red;
+}
+
+@theme {
+  /* What Tailwind 4 has other values for. Without a line, its new one counts */
+  --font-sans: ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+  --color-red-500: #ef4444;
+  --color-gray-200: #e5e7eb;
+}
+
+/*
+  In Tailwind 3 a border without a color was gray, and in Tailwind 4 it has the color of the
+  text. This keeps the gray ones. It can go once every border has a color.
+*/
+@layer base {
+  *,
+  ::after,
+  ::before,
+  ::backdrop,
+  ::file-selector-button {
+    border-color: var(--color-gray-200, currentcolor);
+  }
+}
+-- a.config.js is gone --
+-- b.config.js is gone --
+-- index.html --
+<div class="shadow-xs rounded bg-red-500 text-brand">x</div><div class="shadow hover:shadow-md rounded-xs">y</div>

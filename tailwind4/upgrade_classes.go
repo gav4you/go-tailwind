@@ -85,7 +85,7 @@ func NewUpgrader(css string, options Options, u UpgradeOptions) (*Upgrader, erro
 		old:     oldValues(),
 		names:   map[string]string{},
 	}
-	up.z.isTaken = up.isTaken
+	up.z.isTaken = func(name string) bool { return up.isTaken(name) || up.isLate(name) }
 	return up, nil
 }
 
@@ -516,6 +516,14 @@ func (u *Upgrader) OldValues() (values []OldValue) {
 // would count in its place.
 func (u *Upgrader) isTaken(name string) bool {
 	return !u.options.LikeTailwind && u.options.SetsVariable != nil && u.options.SetsVariable(u.ds.theme.prefixKey(name))
+}
+
+// isLate reports whether a variable of the theme names another one, as `hsl(var(--background))`
+// does. A variable for the whole page has the value that this one has there, and not the one that
+// it has in a part with `class="dark"`. So classes get the text of the value, as in Tailwind 3.
+func (u *Upgrader) isLate(name string) bool {
+	value, _ := u.ds.theme.get(name)
+	return !u.options.LikeTailwind && strings.Contains(value, "var(")
 }
 
 func prefixOf(ds *designSystem) string {

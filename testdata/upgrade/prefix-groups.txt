@@ -1,0 +1,104 @@
+With a prefix, Tailwind 3 looks for tw-group, tw-peer, tw-not-prose and tw-dark, and Tailwind 4 for
+tw:group, tw:peer, not-prose and what the variant for the dark mode says.
+
+-- input.css --
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+.btn { @apply tw-px-2 hover:tw-bg-red-500 !tw-rounded; }
+-- tailwind.config.js --
+module.exports = { prefix: 'tw-', darkMode: 'class', content: ['./*.html'], plugins: [require('@tailwindcss/typography')] }
+-- index.html --
+<div class="tw-group tw-peer tw-shadow tw-rounded tw-p-4 dark:tw-bg-black -tw-mt-2 tw-border">
+<p class="group-hover:tw-underline tw-text-gray-500">x</p><button class="btn tw-blur">b</button></div>
+<div class="peer-hover:tw-font-bold tw-space-x-4 tw-group/x"><i class="tw-ring group-hover/x:tw-flex">1</i><i class="tw-outline-none tw-not-prose">2</i></div>
+<div class="tw-prose tw-dark"><p class="tw-not-prose">3</p></div>
+
+======== afterwards
+-- input.css --
+@import "tailwindcss" prefix(tw);
+
+@plugin "@tailwindcss/typography";
+
+@custom-variant dark (&:is(.tw-dark *));
+
+/*
+  Tailwind 4 has styles for hover only where there is a mouse. This keeps them for touch
+  screens too, where a tap sets them off.
+*/
+@custom-variant hover (&:hover);
+
+@theme {
+  /* A ring without a color was blue in Tailwind 3 */
+  --default-ring-color: rgb(59 130 246 / 0.5);
+}
+
+@theme {
+  /* What Tailwind 4 has other values for. Without a line, its new one counts */
+  --font-sans: ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+  --color-red-500: #ef4444;
+  --color-gray-100: #f3f4f6;
+  --color-gray-200: #e5e7eb;
+  --color-gray-300: #d1d5db;
+  --color-gray-400: #9ca3af;
+  --color-gray-500: #6b7280;
+  --color-gray-600: #4b5563;
+  --color-gray-700: #374151;
+  --color-gray-800: #1f2937;
+  --color-gray-900: #111827;
+}
+
+/*
+  In Tailwind 3 a border without a color was gray, and in Tailwind 4 it has the color of the
+  text. This keeps the gray ones. It can go once every border has a color.
+*/
+@layer base {
+  *,
+  ::after,
+  ::before,
+  ::backdrop,
+  ::file-selector-button {
+    border-color: var(--tw-color-gray-200, currentcolor);
+  }
+}
+
+/* Buttons had the pointer of a link in Tailwind 3. */
+@layer base {
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
+}
+
+@layer utilities {
+  .btn {
+    @apply tw:px-2 tw:hover:bg-red-500 tw:rounded!;
+  }
+}
+-- tailwind.config.js is gone --
+-- index.html --
+<div class="tw:group tw:peer tw:shadow tw:rounded tw:p-4 tw:dark:bg-black tw:-mt-2 tw:border">
+<p class="tw:group-hover:underline tw:text-gray-500">x</p><button class="btn tw:blur">b</button></div>
+<div class="tw:peer-hover:font-bold tw:space-x-4 tw:group/x"><i class="tw:ring-3 tw:group-hover/x:flex">1</i><i class="tw:outline-hidden not-prose">2</i></div>
+<div class="tw:prose tw-dark"><p class="not-prose">3</p></div>
+look: index.html:4:13: & .tw-prose>:first-child:not([class~="not-prose"], [class~="not-prose"] *) | margin-top was 0 from tw-prose and is nothing now
+look: index.html:4:13: & .tw-prose>:last-child:not([class~="not-prose"], [class~="not-prose"] *) | margin-bottom was 0 from tw-prose and is nothing now
+look: index.html:4:13: & .tw-prose>ol>li>p:first-child:not([class~="not-prose"], [class~="not-prose"] *) | margin-top was 1.25em from tw-prose and is nothing now
+look: index.html:4:13: & .tw-prose>ol>li>p:last-child:not([class~="not-prose"], [class~="not-prose"] *) | margin-bottom was 1.25em from tw-prose and is nothing now
+look: index.html:4:13: & .tw-prose>ul>li p:not([class~="not-prose"], [class~="not-prose"] *) | margin-bottom was .75em from tw-prose and is nothing now
+look: index.html:4:13: & .tw-prose>ul>li p:not([class~="not-prose"], [class~="not-prose"] *) | margin-top was .75em from tw-prose and is nothing now
+look: index.html:4:13: & .tw-prose>ul>li>p:first-child:not([class~="not-prose"], [class~="not-prose"] *) | margin-top was 1.25em from tw-prose and is nothing now
+look: index.html:4:13: & .tw-prose>ul>li>p:last-child:not([class~="not-prose"], [class~="not-prose"] *) | margin-bottom was 1.25em from tw-prose and is nothing now
+look: index.html:4:13: & .tw/:prose>:first-child:not([class~="not-prose"], [class~="not-prose"] *) | margin-top was nothing and is 0 from tw:prose now
+look: index.html:4:13: & .tw/:prose>:last-child:not([class~="not-prose"], [class~="not-prose"] *) | margin-bottom was nothing and is 0 from tw:prose now
+look: index.html:4:13: & .tw/:prose>ol>li>p:first-child:not([class~="not-prose"], [class~="not-prose"] *) | margin-top was nothing and is 1.25em from tw:prose now
+look: index.html:4:13: & .tw/:prose>ol>li>p:last-child:not([class~="not-prose"], [class~="not-prose"] *) | margin-bottom was nothing and is 1.25em from tw:prose now
+look: index.html:4:13: & .tw/:prose>ul>li p:not([class~="not-prose"], [class~="not-prose"] *) | margin-bottom was nothing and is .75em from tw:prose now
+look: index.html:4:13: & .tw/:prose>ul>li p:not([class~="not-prose"], [class~="not-prose"] *) | margin-top was nothing and is .75em from tw:prose now
+look: index.html:4:13: & .tw/:prose>ul>li>p:first-child:not([class~="not-prose"], [class~="not-prose"] *) | margin-top was nothing and is 1.25em from tw:prose now
+look: index.html:4:13: & .tw/:prose>ul>li>p:last-child:not([class~="not-prose"], [class~="not-prose"] *) | margin-bottom was nothing and is 1.25em from tw:prose now
+look: index.html:4:13: & :not([class~="not-prose"], [class~="not-prose"] *)[class~="lead"] | color was #4b5563 from tw-prose and is #4a5565 from tw:prose now
+look: index.html:4:13: & figcaption:not([class~="not-prose"], [class~="not-prose"] *) | color was #6b7280 from tw-prose and is #6a7282 from tw:prose now
+look: index.html:4:13: & ol>li:not([class~="not-prose"], [class~="not-prose"] *)::marker | color was #6b7280 from tw-prose and is #6a7282 from tw:prose now
+look: index.html:4:13: & pre:not([class~="not-prose"], [class~="not-prose"] *) | background-color was #1f2937 from tw-prose and is #1e2939 from tw:prose now
+look: index.html:4:13: color was #374151 from tw-prose and is #364153 from tw:prose now

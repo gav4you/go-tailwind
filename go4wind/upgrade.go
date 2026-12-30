@@ -47,6 +47,9 @@ type UpgradeResult struct {
 	Files []UpgradedFile `json:"files"`
 	// Notes say what is left to do by hand, or worth a look.
 	Notes []UpgradeNote `json:"notes"`
+	// Broken are the stylesheets that Tailwind 3 can build, and Tailwind 4 can't after the
+	// upgrade, with its errors. Write changes nothing then, unless it is forced.
+	Broken []UpgradeNote `json:"broken,omitempty"`
 	// Looks are the classes that look different after the upgrade, of Compared elements with
 	// other classes each.
 	Looks    []LookChange `json:"looks"`
@@ -101,8 +104,12 @@ func (n UpgradeNote) String() string {
 
 // Write changes the files. Before that it makes sure that git can bring all of them back
 // as they are now. If it can't, nothing is changed, and the error is an [*UnsafeError] that
-// names the files. With force they are changed all the same.
+// names the files. It changes nothing either when a stylesheet does not build afterwards. With
+// force the files are changed all the same.
 func (r UpgradeResult) Write(force bool) error {
+	if len(r.Broken) > 0 && !force {
+		return fmt.Errorf("go4wind: nothing is changed, because Tailwind 4 can't build the new stylesheet: %s", r.Broken[0])
+	}
 	var files []edit.File
 	for _, f := range r.Files {
 		files = append(files, edit.File{Path: f.File, Old: f.Old, New: f.New, Removed: f.Removed})
@@ -170,7 +177,7 @@ func (l *losers) add(others losers) bool {
 // upgradeWith finds out what has to change when it is known what would lose. others can be from
 // a run before.
 func upgradeWith(o Options, uo UpgradeOptions, known losers, others otherFiles) (*upgrader, error) {
-	u := &upgrader{o: o, uo: uo, known: known, others: others, losing: losers{map[string]bool{}, map[string]bool{}}, sheets: map[string]*upgradeSheet{}, configs: map[string]*upgradeConfig{}, texts: map[string]*UpgradedFile{}}
+	u := &upgrader{o: o, uo: uo, known: known, others: others, losing: losers{map[string]bool{}, map[string]bool{}}, sheets: map[string]*upgradeSheet{}, elementsOf: map[string][][]upgrade.Pair{}, configs: map[string]*upgradeConfig{}, texts: map[string]*UpgradedFile{}}
 	return u, u.run()
 }
 
@@ -195,10 +202,11 @@ type upgrader struct {
 	ownNames, applied map[string]bool
 
 	texts                       map[string]*UpgradedFile
+	elementsOf                  map[string][][]upgrade.Pair // by file, as the first stylesheet for it had them renamed
 	changedSheets, changedFiles []string
 	others                      otherFiles
 	changedOthers               []string
-	notes                       []UpgradeNote
+	notes, broken               []UpgradeNote
 	looks                       []LookChange
 	compared                    int
 }
@@ -299,7 +307,7 @@ func (u *upgrader) result() (res UpgradeResult) {
 			res.Files = append(res.Files, *f)
 		}
 	}
-	res.Notes, res.Looks, res.Compared = u.notes, u.looks, u.compared
+	res.Notes, res.Broken, res.Looks, res.Compared = u.notes, u.broken, u.looks, u.compared
 	return res
 }
 
@@ -542,28 +550,51 @@ func (u *upgrader) upgradeTemplates(root *upgradeSheet) error {
 		names, err = tailwind4.NewUpgrader(u.texts[root.File].New, options, u.nameOptions(c))
 	}
 	if err != nil {
-		u.note(root.File, 0, 0, "Tailwind 4 can't build the new stylesheet: %v", err)
+		if c.before != "" && !u.uo.likeTailwind {
+			u.broken = append(u.broken, UpgradeNote{File: display(root.File), Message: err.Error()})
+		} else { // Tailwind 3 can't build it here either
+			u.note(root.File, 0, 0, "Tailwind 4 can't build the new stylesheet: %v", err)
+		}
 		names = c.names
 	}
 	c.names4 = names
 	own := &ownClasses{names: map[string]bool{}, prefix: c.cfg.Prefix, skipsBuilt: true}
 	t := &upgrade.Templates{Names: names, Loose: u.uo.likeTailwind}
 	if !u.uo.likeTailwind {
-		t.Keeps = own.has
+		t.Keeps = func(class string) bool {
+			// Tailwind 4 looks for tw:group, where Tailwind 3 looked for tw-group
+			name, isPrefixed := strings.CutPrefix(class, c.cfg.Prefix)
+			if name, _, _ = strings.Cut(name, "/"); c.cfg.Prefix != "" && isPrefixed && (name == "group" || name == "peer") {
+				return own.names[class]
+			}
+			return own.has(class)
+		}
 	}
-	t.Elements = u.elements(c)
+	if t.Elements = u.elements(c); c.cfg.Prefix != "" && !u.uo.likeTailwind {
+		t.Elements = append(t.Elements, &upgrade.NotProse{Prefix: c.cfg.Prefix, Has: c.old.has})
+	}
+	var shared [][]upgrade.Pair
 	for _, file := range c.files {
 		f := u.texts[file]
-		if f.New != f.Old {
-			continue // another stylesheet is for it too
+		if elements, ok := u.elementsOf[file]; ok {
+			// Another stylesheet is for it too, and says what the names are
+			if !slices.ContainsFunc(c.elements, func(e fileElements) bool { return e.file == file }) {
+				c.elements = append(c.elements, fileElements{file, elements})
+				shared = append(shared, elements...)
+			}
+			continue
 		}
 		changed := t.Upgrade(file, f.Old)
+		u.elementsOf[file] = changed.Elements
 		f.New = u.upgradeStyles(root, file, changed.Text)
 		for _, n := range changed.Notes {
 			line, column := position(f.Old, n.Pos)
 			u.note(file, line, column, "%s", n.Message)
 		}
 		c.elements = append(c.elements, fileElements{file, changed.Elements})
+	}
+	if len(shared) > 0 && !u.uo.likeTailwind {
+		u.addShared(root, shared)
 	}
 	return nil
 }

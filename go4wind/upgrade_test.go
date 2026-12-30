@@ -96,6 +96,9 @@ func newTexts(t *testing.T, dir string, res UpgradeResult) string {
 	for _, n := range res.Notes {
 		b.WriteString("note: " + relative.Replace(n.String()) + "\n")
 	}
+	for _, n := range res.Broken {
+		b.WriteString("broken: " + strings.ReplaceAll(relative.Replace(n.String()), "/"+filepath.ToSlash(dir), "") + "\n")
+	}
 	for _, l := range res.Looks {
 		b.WriteString("look: " + relative.Replace(l.String()) + "\n")
 	}
@@ -108,6 +111,26 @@ func TestUpgradeErrors(t *testing.T) {
 	}
 	o := writeProject(t, "\n-- a.css --\n.a { color: red }\n")
 	if _, err := Upgrade(Options{Dir: o.Dir}, UpgradeOptions{}); err == nil || !strings.Contains(err.Error(), "@tailwind base") {
+		t.Error(err)
+	}
+}
+
+// Nothing is written when the new stylesheet does not build, unless somebody says that this is fine.
+func TestUpgradeBroken(t *testing.T) {
+	b, err := os.ReadFile("../testdata/upgrade/broken.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	project, _, _ := strings.Cut(string(b), afterwards)
+	dir, res := upgradeProject(t, project)
+	if err := res.Write(false); err == nil || !strings.Contains(err.Error(), "nothing is changed") {
+		t.Fatal(err)
+	}
+	css, _ := os.ReadFile(filepath.Join(dir, "input.css"))
+	if !strings.Contains(string(css), "@tailwind base") {
+		t.Error("the stylesheet was changed")
+	}
+	if err := res.Write(true); err != nil {
 		t.Error(err)
 	}
 }

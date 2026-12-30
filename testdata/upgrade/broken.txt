@@ -1,0 +1,47 @@
+A class that no @utility can be named after, so that the @apply stops Tailwind 4.
+
+-- input.css --
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+@layer components { .A_B { color: red; } }
+.x { @apply A_B hover:A_B; }
+-- index.html --
+<p class="A_B x">text</p>
+
+======== afterwards
+-- input.css --
+@import "tailwindcss";
+
+/*
+  Tailwind 4 has styles for hover only where there is a mouse. This keeps them for touch
+  screens too, where a tap sets them off.
+*/
+@custom-variant hover (&:hover);
+
+/*
+  In Tailwind 3 a border without a color was gray, and in Tailwind 4 it has the color of the
+  text. This keeps the gray ones. It can go once every border has a color.
+*/
+@layer base {
+  *,
+  ::after,
+  ::before,
+  ::backdrop,
+  ::file-selector-button {
+    border-color: var(--color-gray-200, currentcolor);
+  }
+}
+
+@layer components {
+  .A_B {
+    color: red;
+  }
+}
+
+@layer utilities {
+  .x {
+    @apply A_B hover:A_B;
+  }
+}
+broken: input.css: input.css:31:12: Cannot apply unknown utility class `A_B`

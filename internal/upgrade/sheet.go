@@ -302,6 +302,7 @@ func (s *Sheet) Upgrade(names Names, r Rules, isRoot bool) string {
 		s.moveLate(r.IsLate)
 	}
 	s.replaceDirectives(r)
+	s.orderLayers()
 	s.sort()
 	if isRoot {
 		s.addConfig(r)
@@ -458,7 +459,12 @@ func (s *Sheet) moveLate(isLate func(selector string) bool) {
 				comments = append(comments, n)
 				continue
 			}
-			if n.Type == tailwind.RuleNode && slices.ContainsFunc(n.Selectors(), isLate) {
+			hasLate := false
+			n.Walk(func(n *tailwind.Node) bool { // n can be an `@media`
+				hasLate = hasLate || n.Type == tailwind.RuleNode && slices.ContainsFunc(n.Selectors(), isLate)
+				return !hasLate
+			})
+			if hasLate || n.Type == tailwind.RuleNode && slices.ContainsFunc(n.Selectors(), isLate) {
 				for _, n := range append(comments, n) {
 					n.Remove()
 					wrapper.Append(n)
@@ -647,6 +653,27 @@ func (s *Sheet) replaceDirectives(r Rules) {
 		s.prepend(statement("layer", "theme, components, utilities, base"))
 	} else if len(lines) > 1 || within != "" {
 		s.prepend(statement("layer", "theme, base, components, utilities"))
+	}
+}
+
+// orderLayers names the layers before an import that is in one of them: an `@import url(…)
+// layer(base)` before Tailwind would make base the first layer, and values of the theme would count
+// in place of those that the project gives to `:root`.
+func (s *Sheet) orderLayers() {
+	isLayered := false
+	for _, n := range s.root.Nodes {
+		switch {
+		case n.Type != tailwind.AtRuleNode:
+		case n.Name == "layer":
+			return // it has an order
+		case n.Name == "import" && isWhole(n):
+			if isLayered {
+				s.prepend(statement("layer", "theme, base, components, utilities"))
+			}
+			return
+		case n.Name == "import" && layerCall.MatchString(n.Params):
+			isLayered = true
+		}
 	}
 }
 
