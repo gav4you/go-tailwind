@@ -155,6 +155,8 @@ func (f *problemFinder) save(name, text string) {
 	f.saved = append(f.saved, savedPage{name, text})
 }
 
+var freeMemory = debug.FreeOSMemory // tests don't: they have many servers at once
+
 // run works until the server ends.
 func (f *problemFinder) run() {
 	const rest = time.Minute // without anything to do
@@ -174,7 +176,7 @@ func (f *problemFinder) run() {
 		}
 		if f.hasLoaded { // which leaves much to clean up
 			f.hasLoaded = false
-			debug.FreeOSMemory()
+			freeMemory()
 		}
 		isLast := hasNews && wait > rest
 		if isLast {
@@ -189,7 +191,7 @@ func (f *problemFinder) run() {
 				for _, p := range f.projects {
 					p.rest()
 				}
-				debug.FreeOSMemory()
+				freeMemory()
 			}
 		case <-f.server.stop:
 			return

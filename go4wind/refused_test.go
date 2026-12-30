@@ -144,7 +144,6 @@ func TestCheckValues(t *testing.T) {
 // TestCheckRightValues: there is no message about what a real stylesheet has, but for its own
 // mistakes, and for a variable that is right as [font-size:…].
 func TestCheckRightValues(t *testing.T) {
-	t.Parallel()
 	const mistakes = "[transition-duration:0] duration-[0] [transition-delay:0] delay-[0] text-[var(--microtip-font-size,_13px)]"
 	names := map[string]string{} // of Tailwind's classes, by property
 	for name := range strings.FieldsSeq(`w:width h:height min-w:min-width max-w:max-width min-h:min-height max-h:max-height m:margin mt:margin-top ml:margin-left p:padding pt:padding-top pl:padding-left gap:gap
@@ -158,6 +157,7 @@ func TestCheckRightValues(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Parallel()
 	var all [][]string
 	if err := json.Unmarshal(b, &all); err != nil {
 		t.Fatal(err)

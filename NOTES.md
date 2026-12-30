@@ -64,6 +64,12 @@ Before version 1.2.0 it was also compared with version 1.1.0, on 30 December 202
 - **What it builds:** 1,399 are the same, byte for byte, as they are and with `-minify`. The other 26 import `tw-animate-css`, which 1.1.0 didn't have. There it stops, and now it builds them. (Packages from npm were not installed in most of these projects, so this says nothing about those that have [another version of a plugin](docs/config.md#another-version-of-a-plugin).)
 - **What the check finds:** 1.1.0 can check 813 of these projects, and finds nothing in 320. In 78 of the 320 there is something now, because the check knows more mistakes. So the README says that a test with `go4wind check` can start to fail after an update.
 
+### How long the tests take
+
+Go stops the tests of a package after 10 minutes. On 30 December 2026 those of the package `go4wind` came to that on GitHub's Mac with a processor from Intel, and needed 457 s on its Windows machine. Now the long ones run side by side, one no longer goes through an endless loop until the reader of plugins gives up, and a language server that has ended doesn't stay in memory for a minute. On a machine with four processors they take 116 s in place of 187.
+
+A test with `t.Parallel()` can't change a variable of the package, such as `clock`, and can't use `t.Setenv` or `t.Chdir`. It also has to read what it needs from `../testdata` **before** that line, because `Stdio` changes the folder of the whole program while it builds in another test. If it reads something later, it fails only now and then. To find such a test, let the last one of those that run one after the other change the folder, with `os.Chdir(os.TempDir())`. That showed six such tests on that day.
+
 ## Diff metric (fixed)
 `go run ./cmd/twdiff reference.css output.css` flattens both sheets into leaf blocks (key = at-rule context + selector, body = declarations in order) and reports
 **total = missing + extra + changed + misordered** (misordered = shared blocks outside the longest common subsequence of the two orders), plus a byte-equal flag (a whitespace-only difference counts 1).

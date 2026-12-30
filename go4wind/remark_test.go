@@ -21,6 +21,7 @@ func spacings(kind string, n int) string {
 // TestCheckRemarks has files that are no pages and that most of the stylesheet
 // comes from. The line that the remark gives has to do what it says.
 func TestCheckRemarks(t *testing.T) {
+	t.Parallel()
 	list := spacings("p", 800)
 	inLine := strings.ReplaceAll(list, "\n", " ")
 	const plain = `@import "tailwindcss";`
@@ -108,6 +109,7 @@ func TestCheckRemarks(t *testing.T) {
 // TestCheckNoRemarks has files that are pages, that are there on purpose, or that
 // add little.
 func TestCheckNoRemarks(t *testing.T) {
+	t.Parallel()
 	list := spacings("p", 800)
 	const input = "\n-- in.css --\n@import \"tailwindcss\";"
 	smaller := "" // than 20 KB each

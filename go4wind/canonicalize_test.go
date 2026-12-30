@@ -29,6 +29,7 @@ func folderWith(t *testing.T, files map[string]string) string {
 
 // TestCanonicalizeFiles shortens the class names in pages, each with what is around them.
 func TestCanonicalizeFiles(t *testing.T) {
+	t.Parallel()
 	const loads = `@import "tailwindcss";`
 	pages := []struct{ name, file, before, after string }{
 		{"an attribute", "a.html", `<p class="mt-2 mb-2 flex-shrink-0">`, `<p class="my-2 shrink-0">`},
@@ -111,6 +112,7 @@ func TestCanonicalizeFiles(t *testing.T) {
 
 // What the rest of the project says about a class can keep it as it is.
 func TestCanonicalizeKeeps(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct{ name, css, page, want string }{
 		{"a selector for the end", `[class$="-shrink"] { color: red }`, `<p class="flex-shrink flex-grow">`, "flex-grow grow"},
 		{"one for the start", `[class^="flex-s"] { color: red }`, `<p class="flex-shrink flex-grow">`, "flex-grow grow"},
@@ -141,6 +143,7 @@ func TestCanonicalizeKeeps(t *testing.T) {
 
 // With other classes on the same element it matters where a rule is in the stylesheet.
 func TestCanonicalizeBesides(t *testing.T) {
+	t.Parallel()
 	dir := folderWith(t, map[string]string{"app.css": `@import "tailwindcss";`, "a.templ": `
 <p class={ "mt-[0.5rem]", templ.KV("mt-4", on) }>
 <p class={ "[margin-top:0.5rem]", templ.KV("mt-1", on) }>
@@ -163,6 +166,7 @@ func TestCanonicalizeBesides(t *testing.T) {
 }
 
 func TestCanonicalizeRem(t *testing.T) {
+	t.Parallel()
 	dir := folderWith(t, map[string]string{"app.css": `@import "tailwindcss" prefix(tw);`, "a.html": `<p class="tw:mt-[16px] mt-[16px]">`})
 	for rem, want := range map[float64]int{0: 0, 16: 1} {
 		res, err := Canonicalize(Options{Dir: dir}, CanonicalizeOptions{Rem: rem})
@@ -201,6 +205,7 @@ func TestCanonicalizeErrors(t *testing.T) {
 
 // Files that git could not bring back stay as they are.
 func TestCanonicalizeWrite(t *testing.T) {
+	t.Parallel()
 	files := map[string]string{"app.css": `@import "tailwindcss";`}
 	for i := range 12 {
 		files[fmt.Sprintf("%02d.html", i)] = `<p class="flex-grow">`
