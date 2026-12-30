@@ -165,7 +165,9 @@ func (r *jsRun) readConfig(name, abs string, src []byte) (user *Obj, err error) 
 	if !ok {
 		return nil, fmt.Errorf("%s: the config is not an object", name)
 	}
-	return r.config(o), nil
+	user = r.config(o)
+	r.flush()
+	return user, nil
 }
 
 // inFile, deferred, puts the file name in front of what the build reports.
@@ -239,6 +241,8 @@ type jsRun struct {
 	generators      map[*jsGen]bool // those that have started and not ended
 	blocks, called  []*jsScope      // that nothing uses any more, see free
 	waiting         int             // the levels of code that those keep which wait
+	said            []string        // see say
+	canSay          bool            // the same
 	warn            func(string)    // gets what the plugin that runs writes there, or nil
 	api             *PluginAPI      // what the plugin that runs got
 	apiValue        *Obj            // and that as a value

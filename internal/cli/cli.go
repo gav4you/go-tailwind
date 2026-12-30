@@ -33,6 +33,7 @@ import (
 // argument sets, and more are the commands that only this program has.
 func Main(name string, o go4wind.Options, more ...Command) {
 	command, others = name, more
+	tailwind.Console = os.Stderr
 	if node := nodejs.FromEnvironment(); node != nil && o.ReadConfig == nil && o.LoadModule == nil {
 		o.ReadConfig, o.LoadModule = node.ReadConfig, node.LoadModule
 		projectNode = node
