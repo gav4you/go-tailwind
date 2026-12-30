@@ -423,10 +423,7 @@ func alternatives(name string, sets []layer) source {
 			own[i][strings.Join(path, ".")] = token.values["$value"]
 		})
 	}
-	dark := make([]bool, len(sets))
-	for i, name := range names {
-		dark[i] = isDark(name) || slices.ContainsFunc(names, func(other string) bool { return isDarkOf(name, other) })
-	}
+	dark, rank := darkOnes(names), ranks(names)
 	// The usual sets are those that have the most tokens together. So a set that is there once counts,
 	// and not one of the five palettes that replace a part of it
 	size := make([]int, len(sets))         // of a set and all those that go with it
@@ -448,7 +445,7 @@ func alternatives(name string, sets []layer) source {
 		order[i] = i
 	}
 	slices.SortStableFunc(order, func(a, b int) int {
-		return cmp.Or(rank(names[a], names)-rank(names[b], names), size[b]-size[a])
+		return cmp.Or(rank[a]-rank[b], size[b]-size[a])
 	})
 
 	themes := make([]string, len(sets)) // of each set, or "" for the usual one
@@ -538,13 +535,22 @@ func saysTheme(name string, words ...string) bool {
 
 func isDark(name string) bool { return saysTheme(name, "dark") }
 
-// isDarkOf says if a name has dark where another one has light, or nothing, as dark-colors.json has with
-// light-colors.json and colors.json.
-func isDarkOf(name, other string) bool {
+// darkOnes says which of some sets are for the dark: also those that have dark where another one has light,
+// or nothing, as dark-colors.json has with light-colors.json and colors.json.
+func darkOnes(names []string) []bool {
 	without := func(name, word string) string {
 		return strings.Join(slices.DeleteFunc(strings.Split(kebab(name), "-"), func(w string) bool { return w == word }), "-")
 	}
-	return without(name, "dark") != kebab(name) && without(name, "dark") == without(other, "light")
+	others := map[string]bool{}
+	for _, name := range names {
+		others[without(name, "light")] = true
+	}
+	all := make([]bool, len(names))
+	for i, name := range names {
+		other := without(name, "dark")
+		all[i] = isDark(name) || other != kebab(name) && others[other]
+	}
+	return all
 }
 
 var modeRe = regexp.MustCompile(`(?i)(\w)[\s_-]*(?:mode|theme|scheme)$`)
@@ -552,33 +558,40 @@ var modeRe = regexp.MustCompile(`(?i)(\w)[\s_-]*(?:mode|theme|scheme)$`)
 // withoutMode returns Dark for "Dark mode" and "dark-theme".
 func withoutMode(name string) string { return modeRe.ReplaceAllString(name, "$1") }
 
-// rank says how likely it is that a theme is the usual one of some. The lowest number is the likeliest.
-func rank(name string, all []string) int {
-	switch {
-	case saysTheme(name, "light"):
-		return 0
-	case saysTheme(name, "default", "base", "standard", "normal"):
-		return 1
-	case isDark(name):
-		return 4
-	case slices.ContainsFunc(all, func(other string) bool {
-		return strings.HasPrefix(kebab(withoutEnd(name)), kebab(withoutEnd(other))+"-") // brand-ocean next to brand
-	}):
-		return 3
+// ranks says how likely it is for each of some themes that it is the usual one. The lowest number is the
+// likeliest.
+func ranks(names []string) []int {
+	starts := make([]string, len(names))
+	for i, name := range names {
+		starts[i] = kebab(withoutEnd(name)) + "-"
 	}
-	return 2
+	all := make([]int, len(names))
+	for i, name := range names {
+		switch {
+		case saysTheme(name, "light"):
+		case saysTheme(name, "default", "base", "standard", "normal"):
+			all[i] = 1
+		case isDark(name):
+			all[i] = 4
+		case slices.ContainsFunc(starts, func(other string) bool { return other != starts[i] && strings.HasPrefix(starts[i], other) }): // brand-ocean next to brand
+			all[i] = 3
+		default:
+			all[i] = 2
+		}
+	}
+	return all
 }
 
 // usualOf says which one of some themes counts if nobody chooses another one. If the file says that it is
 // the dark one, a light one still comes first: a page is light for Tailwind, and dark where dark: counts.
 func usualOf(names []string, usual string) int {
-	best := 0
-	for i, name := range names {
-		if rank(name, names) < rank(names[best], names) {
+	best, rank := 0, ranks(names)
+	for i := range names {
+		if rank[i] < rank[best] {
 			best = i
 		}
 	}
-	if i := slices.Index(names, usual); i >= 0 && usual != "" && (!isDark(usual) || rank(names[best], names) > 0) {
+	if i := slices.Index(names, usual); i >= 0 && usual != "" && (!isDark(usual) || rank[best] > 0) {
 		return i
 	}
 	return best
@@ -590,6 +603,7 @@ func readResolver(in folder, file string, o *object) (source, error) {
 	// step is a set of tokens, or some of which one counts.
 	type step struct {
 		layers   []layer
+		names    []string // of the contexts
 		contexts map[string][]layer
 		usual    string
 	}
@@ -652,7 +666,7 @@ func readResolver(in folder, file string, o *object) (source, error) {
 		var st step
 		var err error
 		if contexts := x.object("contexts"); contexts != nil && len(contexts.names) > 0 {
-			st.contexts = map[string][]layer{}
+			st.names, st.contexts = contexts.names, map[string][]layer{}
 			st.usual = contexts.names[usualOf(contexts.names, x.text("default"))]
 			for _, name := range contexts.names {
 				if st.contexts[name], err = layersOf(contexts.values[name], 0); err != nil {
@@ -671,7 +685,7 @@ func readResolver(in folder, file string, o *object) (source, error) {
 		for _, st := range steps {
 			layers = append(layers, st.layers...)
 			chosen := st.usual
-			for name := range st.contexts {
+			for _, name := range st.names {
 				if isOneOf(name, names) {
 					chosen = name
 				}
@@ -806,9 +820,9 @@ func renamed(o *object) *object {
 	n := newObject()
 	if o.has("value") {
 		n.set("$value", o.values["value"])
-		for from, to := range map[string]string{"type": "$type", "extensions": "$extensions", "$extensions": "$extensions"} {
-			if o.has(from) {
-				n.set(to, o.values[from])
+		for _, name := range []string{"type", "extensions", "$extensions"} {
+			if o.has(name) {
+				n.set("$"+strings.TrimPrefix(name, "$"), o.values[name])
 			}
 		}
 		return n

@@ -164,10 +164,7 @@ func (ts *tokens) addReference(t *token) {
 // colors.
 func findModes(all []*token) {
 	shared := sharedBy(all)
-	type group struct {
-		tokens, light, dark map[string]*token // by the rest of their names
-		places              []int
-	}
+	type group struct{ light, dark map[string]*token } // by the rest of their names
 	groups := map[string]*group{}
 	for _, t := range all {
 		for i, part := range t.place[:len(t.place)-1] {

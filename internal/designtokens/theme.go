@@ -865,7 +865,7 @@ func (r *reader) write(theme *Theme) {
 	}
 	// What a text is in another theme, where the variables in it have other values
 	in := func(t string, text *Text) *Text {
-		is := func(css, plain string) string {
+		is := func(css string) string {
 			return varRe.ReplaceAllStringFunc(css, func(v string) string {
 				if e := byName[v[len("var("):len(v)-1]]; e != nil && e.plain[t] != nil {
 					return e.plain[t].Plain
@@ -873,9 +873,9 @@ func (r *reader) write(theme *Theme) {
 				return v
 			})
 		}
-		now := &Text{Plain: is(text.CSS, text.Plain)}
+		now := &Text{Plain: is(text.CSS)}
 		for _, p := range text.With {
-			now.With = append(now.With, Part{Name: p.Name, Plain: is(p.CSS, p.Plain)})
+			now.With = append(now.With, Part{Name: p.Name, Plain: is(p.CSS)})
 		}
 		return now
 	}
