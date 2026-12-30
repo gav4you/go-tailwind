@@ -289,6 +289,8 @@ func (s *Sorter) lists(name, text string) ([]sorting, error) {
 	return slices.DeleteFunc(lists, func(l sorting) bool { return l.why != "" }), nil
 }
 
+// isSpaceRune reports whether r separates two class names. In a browser only these do. Others are
+// a part of a name, such as the no-break space in content-['\u00a0'].
 func isSpaceRune(r rune) bool { return r == ' ' || r == '\t' || r == '\n' || r == '\r' || r == '\f' }
 
 // isLast reports whether a name stands for more of them.

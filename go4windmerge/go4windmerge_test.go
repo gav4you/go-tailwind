@@ -455,6 +455,7 @@ func TestLists(t *testing.T) {
 		{[]string{"", "p-2", ""}, "p-2"},
 		{[]string{" p-2\n\t p-4 ", "", "mark"}, "p-4 mark"},
 		{[]string{"  mark  "}, "mark"},
+		{[]string{"content-['a\u00a0b']\n p-2", "a\u0085p-2\fp-4\r"}, "content-['a\u00a0b'] a\u0085p-2 p-4"}, // as in a browser
 	} {
 		if got := m.Merge(tt.lists...); got != tt.want {
 			t.Errorf("Merge(%q) = %q, want %q", tt.lists, got, tt.want)
