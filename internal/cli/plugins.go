@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -25,13 +26,20 @@ func withCommand(plugin, file string) string {
 }
 
 // howToRun returns what to type for this command: its name, or that after "go tool"
-// in a project that has it as a tool in go.mod, as it need not be installed there.
+// in a project that has it as a tool in go.mod, as it need not be installed there, or
+// after "npx" when it comes from npm.
 func howToRun() string {
 	if toolModule(".") != "" {
 		return "go tool " + command
 	}
+	if isFromNPM() {
+		return "npx " + command
+	}
 	return command
 }
+
+// isFromNPM reports whether the package for npm runs this command.
+func isFromNPM() bool { return os.Getenv("GO4WIND_NPM") != "" }
 
 // toolModule returns the folder of the go.mod for the folder dir if that has this
 // command as a tool, or "".

@@ -96,6 +96,13 @@ func runInit(o go4wind.Options, args []string, stdout, stderr io.Writer) int {
 		return status
 	}
 
+	if r.Node == nil && isFromNPM() {
+		if s := setup.FindStandIns(r.Dir, r.Version); len(s.Changes) > 0 {
+			fmt.Fprint(stdout, inPlaceOfPackages(s, "", "", ""))
+			return status
+		}
+	}
+
 	build := howToRun()
 	if r.Dir != "." {
 		build += " -cwd " + filepath.ToSlash(r.Dir)
@@ -131,6 +138,8 @@ func inNodeBuild(r *setup.Result) string {
 	config, stylesheet, plugin := filepath.ToSlash(b.Config), cmp.Or(filepath.ToSlash(b.Stylesheet), "the stylesheet"), filepath.ToSlash(b.Plugin)
 	if b.Package == "" {
 		fmt.Fprintf(text, "\n%s builds %s with %s, so its CSS comes from %s already.\n", config, stylesheet, plugin, command)
+	} else if isFromNPM() {
+		text.WriteString(inPlaceOfPackages(setup.FindStandIns(b.Folder, r.Version), config, stylesheet, b.Package))
 	} else {
 		fmt.Fprintf(text, `
 %s builds %s with %s. This writes a file that takes its place:
@@ -153,7 +162,7 @@ This is what to change in %s:
 	if len(r.More) > 0 {
 		fmt.Fprintf(text, "\nThe same goes for %s. With -cwd and the folder, this command says what to change there.\n", filepath.ToSlash(setup.InWords(r.More)))
 	}
-	if n := len(r.Dockerfiles); n > 0 {
+	if n := len(r.Dockerfiles); n > 0 && !isFromNPM() { // npm installs it there too
 		has := "has a stage"
 		if n > 1 {
 			has = "have stages"
@@ -170,6 +179,30 @@ For templates outside %s, such as %s, this makes a stylesheet in the same design
 
     %[3]s -frontend %[1]s -i %[4]s -o %[5]s
 `, filepath.ToSlash(b.Folder), filepath.ToSlash(r.Template), howToRun(), stylesheet, filepath.ToSlash(r.Output))
+	}
+	return text.String()
+}
+
+// inPlaceOfPackages says how a front end gets the packages of this command from npm. The
+// config is "" if none names Tailwind, as when a script runs its command.
+func inPlaceOfPackages(s setup.StandIns, config, stylesheet, name string) string {
+	const docs = "    https://github.com/gav4you/go4wind/blob/main/docs/node.md#in-place-of-tailwinds-packages\n"
+	text, file := new(strings.Builder), filepath.ToSlash(s.File)
+	switch {
+	case len(s.Changes) > 0:
+		if config == "" {
+			fmt.Fprintf(text, "\nTo let %s do what Tailwind does here, change only this in %s:\n\n", command, file)
+		} else {
+			fmt.Fprintf(text, "\n%s builds %s with %s. To let %s do it, change only this in %s:\n\n", config, stylesheet, name, command, file)
+		}
+		for _, c := range s.Changes {
+			fmt.Fprintf(text, "    - %s\n    + %s\n", c.Old, c.New)
+		}
+		fmt.Fprintf(text, "\nThen run %s. If other packages bring Tailwind along too, this is how to tell them:\n\n%s", s.Install, docs)
+	case s.Has:
+		fmt.Fprintf(text, "\n%s builds %s with %s. By %s, that is %s already.\n", config, stylesheet, name, file, command)
+	default:
+		fmt.Fprintf(text, "\n%s builds %s with %s, and another package than yours brings Tailwind along. This is what to write into %s, so that %s takes its place:\n\n%s", config, stylesheet, name, file, command, docs)
 	}
 	return text.String()
 }

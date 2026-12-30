@@ -15,6 +15,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/gav4you/go4wind/internal/setup"
 	"github.com/gav4you/go4wind/tailwind"
 	"github.com/gav4you/go4wind/tailwind4"
 )
@@ -187,8 +188,21 @@ func TestStandIns(t *testing.T) {
 		t.Fatal(err)
 	}
 	names := map[string]map[string]string{}
+	line := regexp.MustCompile(`(?m)^    "(.+)": ".+"$`)
 	for _, p := range packs {
 		a, files := checkPackage(t, p)
+		// go4wind init knows the package too
+		m := line.FindStringSubmatch(files["README.md"])
+		project, version := t.TempDir(), 4
+		if p.version == tailwind.Version {
+			version = 3
+		}
+		if err := os.WriteFile(filepath.Join(project, "package.json"), []byte(`{"dependencies": {"`+m[1]+`": "*"}}`), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if s := setup.FindStandIns(project, version); len(s.Changes) != 1 || s.Changes[0].New != strings.TrimSpace(m[0]) {
+			t.Errorf("%s: init says %q", m[0], s.Changes)
+		}
 		names[p.name+"@"+p.version] = files
 		if a.Dependencies["go4wind"] != "^1.2.0" {
 			t.Errorf("%s needs %v", p.name, a.Dependencies)

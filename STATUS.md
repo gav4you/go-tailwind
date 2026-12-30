@@ -64,10 +64,9 @@ The owner asked for them on 29 December 2026, as "the best measure" of go4wind, 
 
 1. **Compare them on real projects,** with their own builds. So far it is 22 small apps, 11 programs and the recorded builds. Real projects have packages of their own to install and run their own code while they build, so ask the owner before that.
 2. **Tailwind's own tests of whole builds,** which are such apps too. The same question comes first.
-3. **`npx go4wind init`** still writes a plugin into a file, as it does next to Go code. In a project that got go4wind from npm, it should name the lines in `package.json` instead. The variable `GO4WIND_NPM` tells it.
-4. **Plugins that change the theme while they run.** go4wind doesn't see that when they run in Node. `tailwind.Twins` is the way to do it, and `changesTheme` in `internal/nodejs/recorded_test.go` has the 59 cases.
-5. **The checks on GitHub.** [`reference/npm/jobs.yml`](reference/npm/jobs.yml) has the jobs for `node-builds.yml` that run all of this after each change, also on Windows. Put them there once 1.0.0 and 1.1.0 are out, because until then nothing in `.github/workflows` on `main` should change.
-6. **`resolveConfig` in a web page** needs [one other import](docs/node.md#in-a-page), because Go can't run there. The other way would be a part of Tailwind in JavaScript, which only the owner can decide.
+3. **Plugins that change the theme while they run.** go4wind doesn't see that when they run in Node. `tailwind.Twins` is the way to do it, and `changesTheme` in `internal/nodejs/recorded_test.go` has the 59 cases.
+4. **The checks on GitHub.** [`reference/npm/jobs.yml`](reference/npm/jobs.yml) has the jobs for `node-builds.yml` that run all of this after each change, also on Windows. Put them there once 1.0.0 and 1.1.0 are out, because until then nothing in `.github/workflows` on `main` should change.
+5. **`resolveConfig` in a web page** needs [one other import](docs/node.md#in-a-page), because Go can't run there. The other way would be a part of Tailwind in JavaScript, which only the owner can decide.
 
 ### 3. What the random tests found
 

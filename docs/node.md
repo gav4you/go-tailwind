@@ -21,7 +21,7 @@ Nothing but `package.json` changes. There are packages that stand in for Tailwin
    }
 ```
 
-So `vite.config.js`, your stylesheets, `import plugin from 'tailwindcss/plugin'` and the types in `tailwind.config.ts` go on to work, and so do other packages that look for Tailwind, such as its extension for editors, its plugin for Prettier, and linters. To go back, write the old lines again.
+So `vite.config.js`, your stylesheets, `import plugin from 'tailwindcss/plugin'` and the types in `tailwind.config.ts` go on to work, and so do other packages that look for Tailwind, such as its extension for editors, its plugin for Prettier, and linters. To go back, write the old lines again. `npx go4wind init` names the lines for your project.
 
 | Tailwind's | with `go4wind` |
 |---|---|

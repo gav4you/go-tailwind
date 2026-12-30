@@ -24,8 +24,6 @@ import (
 // It has the version of Tailwind that it stands in for, because other packages ask for
 // that in their peerDependencies.
 
-const version3 = "3.4.19"
-
 type standIn struct {
 	name, of string
 	about    []field
@@ -86,7 +84,7 @@ func (m *maker) standIns() ([]*pack, error) {
 	} {
 		version, tag, of := tailwind4.Version, "latest", s.of
 		if s.of == "tailwindcss 3" {
-			version, tag, of = version3, "v3", "tailwindcss"
+			version, tag, of = tailwind.Version, "v3", "tailwindcss"
 		}
 		p := &pack{name: "@go4wind/" + s.name, version: version, tag: tag}
 		p.about = append(always("Stands in for "+s.of+", with go4wind behind it, which is written in Go"), s.about...)
