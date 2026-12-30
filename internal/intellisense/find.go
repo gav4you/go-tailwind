@@ -35,47 +35,45 @@ type entry struct {
 	isExtra bool    // Tailwind has no names like it: btn, but not bg-brand
 	// ownValue is brand for bg-brand, one of Tailwind's names with a value of the project.
 	ownValue string
-	rule     string // see Found
-	rest     string // the properties that rule leaves out
-	text     string // the same in small letters, with a space before each property
-	uses     string // the variables in its CSS, in small letters and with a space around each
-	sets     settings
-	usual    settings              // see settingsOf
-	inParts  map[pagePart]settings // see doneIn
+	*meaning
+	inParts map[pagePart]settings // see doneIn
 }
 
-// everything returns what is known about all classes and variants. The first time takes about
-// as long as a build.
-func (s *System) everything() []entry {
+// meaning is what the CSS of a class or a variant says. It has only what somebody asked for.
+type meaning struct {
+	hasText bool
+	rule    string // see Found
+	text    string // the same in small letters, with a space before each property, and those that it leaves out
+	uses    string // the variables in its CSS, in small letters and with a space around each
+
+	hasSets     bool
+	sets, usual settings // see settingsOf
+}
+
+// everyName returns all classes and variants, without their meanings.
+func (s *System) everyName() []entry {
 	if s.entries != nil {
 		return s.entries
 	}
-	if s.made == nil {
-		s.made = map[string]entry{}
+	if s.meanings == nil {
+		s.meanings = map[string]*meaning{}
 	}
-	names, ranking, scorer, values := s.names(), s.ranking(AfterNothing), s.scorer(AfterNothing), s.asSet()
+	names, ranking, scorer := s.names(), s.ranking(AfterNothing), s.scorer(AfterNothing)
 	all := make([]entry, 0, len(names))
 	for i := range names {
 		n := &names[i]
-		k, ok := s.made[n.Name]
-		switch {
-		case n.kind == OwnClass:
-			k = entry{}
-		case n.kind == AVariant:
-			k = entry{rule: strings.Join(s.Selectors(*n.variant), ", ")}
-		case ok:
-		case s.isExcluded(s.written(n)):
-			continue
-		default:
-			if nodes := s.nested(s.written(n)); len(nodes) > 0 {
-				k = entry{rule: values.oneLine(nodes), rest: leftOut(nodes), uses: strings.ToLower(variablesIn(nodes))}
-				k.sets, k.usual = s.settingsOf(nodes)
+		k := entry{name: n, score: ranking.scores[i].alone, meaning: &meaning{}}
+		if n.kind == AClass {
+			if s.isExcluded(s.written(n)) {
+				continue
 			}
-			s.made[n.Name] = k
+			if known := s.meanings[n.Name]; known != nil {
+				k.meaning = known
+			}
+			s.meanings[n.Name] = k.meaning
 		}
-		k.name, k.score, k.text = n, ranking.scores[i].alone, strings.ToLower(k.rule+k.rest)
 		bare := strings.TrimPrefix(scorer.bare(n.Name), "-")
-		if k.isExtra, k.ownValue = !scorer.usual.names[bare], ""; k.isExtra {
+		if k.isExtra = !scorer.usual.names[bare]; k.isExtra {
 			if root := scorer.ownRoot(bare); root != "" {
 				k.isExtra, k.ownValue = false, strings.ToLower(bare[len(root)+1:])
 			}
@@ -84,6 +82,66 @@ func (s *System) everything() []entry {
 	}
 	s.entries = all
 	return all
+}
+
+// withText returns all classes and variants with the text of their CSS. The first time takes about
+// as long as a build.
+func (s *System) withText() []entry {
+	all := s.everyName()
+	values := s.asSet()
+	values.plains = map[string]string{}
+	s.once(func() {
+		for i := range all {
+			s.describe(&all[i], &values)
+		}
+	})
+	return all
+}
+
+func (s *System) describe(k *entry, values *Values) {
+	if k.hasText {
+		return
+	}
+	k.hasText = true
+	switch k.kind {
+	case AVariant:
+		k.rule = strings.Join(s.Selectors(*k.variant), ", ")
+		k.text = strings.ToLower(k.rule)
+	case AClass:
+		if nodes := s.nested(s.written(k.name)); len(nodes) > 0 {
+			k.rule = values.oneLine(nodes)
+			k.text, k.uses = strings.ToLower(k.rule+leftOut(nodes)), strings.ToLower(variablesIn(nodes))
+		}
+	}
+}
+
+// withSets returns all classes and variants with what they set. The first time takes about as long
+// as a build.
+func (s *System) withSets() []entry {
+	all := s.everyName()
+	s.inlined, s.hexes = map[string]string{}, map[string]withHexes{}
+	defer func() { s.inlined, s.hexes = nil, nil }()
+	s.once(func() {
+		for i := range all {
+			if k := &all[i]; !k.hasSets {
+				if k.hasSets = true; k.kind == AClass {
+					if nodes := s.nested(s.written(k.name)); len(nodes) > 0 {
+						k.sets, k.usual = s.settingsOf(nodes)
+					}
+				}
+			}
+		}
+	})
+	return all
+}
+
+// once calls a function that asks for the CSS of all classes.
+func (s *System) once(f func()) {
+	if s.four != nil {
+		s.four.Once(f)
+	} else {
+		f()
+	}
 }
 
 // HasName reports whether there is a class with this name, which has neither variants nor the
@@ -108,6 +166,8 @@ func (s *System) written(n *name) string {
 }
 
 func (s *System) found(k *entry) Found {
+	values := s.asSet()
+	s.describe(k, &values)
 	f := Found{Name: s.written(k.name), Rule: k.rule}
 	switch {
 	case k.kind == OwnClass:
@@ -122,7 +182,7 @@ func (s *System) found(k *entry) Found {
 // such as "brand", "rounded-t", "scroll-snap-type", "text center" or "--color-brand". It returns
 // those with the most of the words, at most a number of them.
 func (s *System) Find(words string, most int) Findings {
-	all := s.everything()
+	all := s.withText()
 	asked := strings.FieldsFunc(strings.ToLower(words), func(c rune) bool { return strings.ContainsRune(" \t\r\n,;:*\"'`", c) })
 	for i, word := range asked {
 		if name, ok := strings.CutPrefix(word, "var("); ok {
@@ -189,7 +249,7 @@ func (s *System) askedFor(variable string) string {
 	switch {
 	case sp == nil || name == "" || s.four == nil || !slices.ContainsFunc(s.four.Variables(), isIt):
 		return variable
-	case slices.ContainsFunc(s.everything(), func(k entry) bool { return k.isWith(variable) }):
+	case slices.ContainsFunc(s.withText(), func(k entry) bool { return k.isWith(variable) }):
 		return variable
 	case len(sp.as) == 1: // only classes such as rounded-% have it
 		return strings.Replace(sp.as[0], "%", name, 1)

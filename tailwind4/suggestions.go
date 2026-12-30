@@ -59,6 +59,13 @@ type suggestion struct {
 	modifiers []string // that it takes, such as `50` for a color
 }
 
+func (s suggestion) class(utility string) string {
+	if s.value == "" {
+		return utility
+	}
+	return utility + "-" + s.value
+}
+
 // suggest adds to what is offered for a utility.
 func (u *utilities) suggest(name string, values func() []suggestion) {
 	if u.suggestions == nil {

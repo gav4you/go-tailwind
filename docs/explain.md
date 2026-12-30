@@ -41,6 +41,12 @@ The examples are from a project with this stylesheet:
 
 You see the values of your theme, and next to them what they are in pixels. If a class doesn't exist, it says which one could be meant. A long rule gets a line for each declaration.
 
+With Tailwind 4 it also says when there is a shorter name for the same:
+
+    $ go4wind explain "p-[16px]"
+    p-[16px] { padding: 16px; }
+      "p-[16px]" can be written as "p-4"
+
 With `-` it reads from standard input. That can be class names, a page, or a part of one such as `<a class="btn px-4">`. Then it takes each element by itself to see which classes don't go together:
 
     go4wind explain - < page.html

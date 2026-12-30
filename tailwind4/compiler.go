@@ -107,6 +107,8 @@ type Compiler struct {
 	built      bool
 	tree       []*node // what the last build made, and its CSS
 	css        string
+
+	suggested []*suggestedClass // once somebody asked for them
 }
 
 // startOfBuilds is what a stylesheet has before the first build.

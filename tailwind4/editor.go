@@ -37,6 +37,10 @@ func (e *Editor) try(f func()) bool {
 	return err == nil
 }
 
+// Once calls a function that asks for the CSS of very many class names, such as all those that
+// Classes returns. The Editor does not keep what it finds out about them, which is a lot.
+func (e *Editor) Once(f func()) { e.ds.once(f) }
+
 // CSS returns the rules for a class name, with its variants and the prefix. It returns
 // nil for a name that is not Tailwind's or that the stylesheet excludes.
 func (e *Editor) CSS(class string) (rules []*TreeNode) {

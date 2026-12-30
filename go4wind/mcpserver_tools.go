@@ -106,17 +106,16 @@ func (s *mcpServer) explain(a mcp.Arguments) (string, error) {
 		}
 		b.WriteString(s.explainOne(p, c, class, longestRule) + "\n")
 	}
-	if len(classes) < 2 {
-		pieces = nil
-	}
+	before := "  "
 	for i, about := range s.together(p, c, pieces) {
-		if i == 0 {
+		if i == 0 && len(classes) > 1 {
 			b.WriteString("\nOn the same element:\n")
+			before = "- "
 		} else if b.Len() > longest {
 			b.WriteString("- …\n")
 			break
 		}
-		b.WriteString("- " + shortened(about, longestRule) + "\n")
+		b.WriteString(before + shortened(about, longestRule) + "\n")
 	}
 	return b.String(), nil
 }
@@ -154,7 +153,7 @@ func classesIn(texts []string) (classes, pieces []string) {
 			add(&names, name)
 		}
 	}
-	if len(names) > 1 {
+	if len(names) > 0 {
 		list := strings.Join(names, " ")
 		quote := `"`
 		if strings.Contains(list, quote) { // as in content-["x"]
