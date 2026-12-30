@@ -282,23 +282,7 @@ func (z *Canonicalizer) convertTheme(value string, hasRoom bool) (string, *modif
 		return value, nil
 	}
 	ast := parseValue(value)
-	uses, modifiers := 0, 0
-	walk(&ast, func(n *valueNode, _ *visit[*valueNode]) valueAction {
-		if n.isFunction("theme") {
-			uses++
-			for _, arg := range n.nodes {
-				if arg.kind == separatorValue && strings.Contains(arg.value, ",") {
-					break // the fallback
-				}
-				if arg.kind == wordValue && arg.value == "/" {
-					modifiers++
-					break
-				}
-			}
-		}
-		return valueAction{}
-	}, nil)
-
+	uses, modifiers := themeUses(ast)
 	switch {
 	case uses == 0:
 		return value, nil
@@ -332,6 +316,26 @@ func (z *Canonicalizer) convertTheme(value string, hasRoom bool) (string, *modif
 		return z.themeCall(path, fallback)
 	})
 	return text, m
+}
+
+// themeUses counts the `theme(…)` in a value, and those of them with an opacity.
+func themeUses(ast []*valueNode) (uses, modifiers int) {
+	walk(&ast, func(n *valueNode, _ *visit[*valueNode]) valueAction {
+		if n.isFunction("theme") {
+			uses++
+			for _, arg := range n.nodes {
+				if arg.kind == separatorValue && strings.Contains(arg.value, ",") {
+					break // the fallback
+				}
+				if arg.kind == wordValue && arg.value == "/" {
+					modifiers++
+					break
+				}
+			}
+		}
+		return valueAction{}
+	}, nil)
+	return uses, modifiers
 }
 
 // roundedPercentage returns a number as a percentage, without the noise in the last
