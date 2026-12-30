@@ -43,6 +43,10 @@ func TestCheckSticky(t *testing.T) {
 <div class="overflow-x-auto"><table><tr><th class="sticky">Name</th></tr></table></div>
 <div class="h-screen overflow-auto"><p class="sticky">Name</p></div>
 <table><tr><td class="sticky text-right">1</td></tr></table>
+-- theme.html --
+<html class="{{.Theme}}"><body class="flex min-h-screen flex-col">
+	<main class="flex-1 overflow-hidden"><p class="sticky top-0">Name</p></main>
+</body></html>
 -- card.templ --
 package main
 
@@ -155,6 +159,7 @@ side.html:2:1: "md:sticky" never sticks, because it has no side to stick to; add
 side.html:3:41: "sticky" never sticks, because it has no side to stick to; add "top-0" or "left-0"
 side.html:4:37: "sticky" never sticks, because it has no side to stick to; add "top-0" or another one
 side.html:5:12: "sticky" never sticks, because it has no side to stick to; add "top-0" or "left-0"
+theme.html:2:2: "sticky" in line 2 never sticks, because "overflow-hidden" keeps it to this <main>, which never scrolls; write "overflow-clip" in its place
 `
 	three := writeProject(t, pages+`
 -- in.css --

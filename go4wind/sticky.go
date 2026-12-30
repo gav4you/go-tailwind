@@ -283,7 +283,7 @@ func isOpen(chain []laid) bool {
 	case e.tag == "html":
 		return true
 	case len(chain) == 1 || chain[1].shape == nil:
-		return false
+		return e.tag == "body" // in <html class={ theme } nothing else is likely
 	}
 	up := chain[1]
 	isStretched := slices.Contains([]string{"", "auto", "normal", "stretch"}, cmp.Or(e.shape["align-self"], up.shape["align-items"]))
