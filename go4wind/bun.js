@@ -80,7 +80,7 @@ export const withOptions = (options = {}) => ({
 
       if (isServer) {
         if (!isWindows) signal ??= createSignal(dir)
-        sheets.set(file, { answer, request })
+        sheets.set(file, { css, answer, request, told: 0 })
         lookLater(500)
       }
       for (const warning of answer.warnings) if (!said.has(warning)) console.warn(`go4wind: warning: ${warning}`)
@@ -101,15 +101,18 @@ export const withOptions = (options = {}) => ({
 
     // Bun's development server builds a stylesheet again only when a file changes that a page
     // loads. So this looks for other CSS itself, which can come from a stylesheet that is
-    // imported in it or from the template of a Go program. Then it changes a file that the CSS
-    // imports, and Bun asks again for the stylesheets that are still in use. On Windows, Bun
-    // watches no file outside of the project, but there it also notices when only the times of
-    // the stylesheet are set
+    // imported in it or from the template of a Go program. On Windows and on a Mac, Bun also
+    // misses a save of the stylesheet itself if that comes right after another save. Then this
+    // changes a file that the CSS imports, and Bun asks again for the stylesheets that are still
+    // in use. On Windows, Bun watches no file outside of the project, but there it also notices
+    // when only the times of the stylesheet are set
     function lookLater(ms) {
       clearTimeout(nextLook)
       const look = setTimeout(async () => {
         const start = Date.now()
-        const isNews = await Promise.all([...sheets.values()].map(async ({ answer, request }) => {
+        const isNews = await Promise.all([...sheets].map(async ([file, { css: text, answer, request }]) => {
+          const saved = await fs.promises.readFile(file, 'utf8').catch(() => '')
+          if (saved && saved !== text) return true // an empty one is being saved right now
           const { css, error } = await request().catch(() => answer)
           return css !== answer.css || error?.reason !== answer.error?.reason
         }))
@@ -117,9 +120,10 @@ export const withOptions = (options = {}) => ({
         if (isNews.includes(true)) await new Promise((resolve) => setTimeout(resolve, 200)) // Bun can have noticed it as well
         if (nextLook !== look) return
         if (isNews.includes(true) && signal) change(signal)
-        for (const [i, file] of [...sheets.keys()].entries()) {
+        for (const [i, [file, sheet]] of [...sheets].entries()) {
           if (!isNews[i]) continue
-          sheets.delete(file)
+          // Bun can miss this too. If it doesn't ask for the stylesheet then either, no page has that any more
+          if (++sheet.told === 3) sheets.delete(file)
           if (isWindows) touch(file)
         }
         if (sheets.size) lookLater(Math.min(Math.max(500, 100 * time), 10000))

@@ -57,18 +57,11 @@ They are ports, so start from Tailwind's repository at the tag of the version th
 
 ### 2. What the random tests found
 
-[Issue 243](https://github.com/gav4you/go-tailwind/issues/243) has what the nights of 26 and 27 December found, each with the command that shows it again. The night of 28 December found nothing. What they found in how configs are read and how their files load is corrected. The most useful of the rest first:
-
-1. **A stylesheet for Tailwind 4 that stops the build** with "Custom media query … is not defined", where Tailwind builds it. It takes a `@custom-media` inside a rule, so it is rare.
-2. **`go4windjs migrate` stops** at some made-up plugins. #246 corrects that.
-3. **Only other bytes, with the same look:** source maps, a comment in an attribute selector, SVG images, a data URL with a letter that doesn't belong there, and rules for very old browsers.
-
-Besides, the script that makes random folders, `reference/tailwind4/trees.mjs`, stops at line 180 with the seed 16407. That ends the part "scanner" of the nightly run, without a difference in go4wind.
+[Issue 243](https://github.com/gav4you/go-tailwind/issues/243) has what the nights from 26 to 29 December found, each with the command that shows it again. With the open pull requests above all of it is corrected, or it was a matter of the comparison. ["Random input, every night"](NOTES.md#random-input-every-night) says what it was. A night that finds something new opens an issue like it.
 
 ### 3. Known and not corrected
 
 - **`go4wind check` can pass on one computer and fail in a fresh copy.** It takes the classes of a stylesheet that git ignores, such as a finished one in `out/`, as proof that a class has CSS. Try it with a class that only such a file has.
-- **A range in a pattern for the content,** such as `{1..3}`, [stops with an error](docs/limits.md) that says what to write.
 - `list.split()` of PostCSS before about 8.4.19 treats escapes outside of quotes in another way.
 
 ### 4. After that

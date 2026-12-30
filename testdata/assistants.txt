@@ -823,6 +823,8 @@ site/index.html:1:25: unknown class "tw:flexx"; did you mean "tw:flex"?
 .btn { @apply p-4 flexx; }
 -- index.html --
 <p class="btn p-4">Text</p>
+-- views/list.html --
+<p class="flexx">Text</p>
 >> explain_classes {"classes": ["btn", "p-4"]}
 error: go4wind can't load app.css: app.css:2:19: Cannot apply unknown utility class `flexx`. Did you mean `flex`?
 
@@ -835,6 +837,10 @@ error: go4wind can't load app.css: app.css:2:19: Cannot apply unknown utility cl
 >> check_files {"files": ["index.html"]}
 app.css:2:19: Cannot apply unknown utility class `flexx`. Did you mean `flex`?
 The class names in index.html can only be checked once that is corrected.
+
+>> check_files {"files": ["views"]}
+app.css:2:19: Cannot apply unknown utility class `flexx`. Did you mean `flex`?
+The class names in views can only be checked once that is corrected.
 
 >> check_files {"files": ["app.css"]}
 app.css:2:19: Cannot apply unknown utility class `flexx`. Did you mean `flex`?

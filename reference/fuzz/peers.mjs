@@ -47,16 +47,22 @@ export function mistaken(css, minified) {
   const simple = css.replace(/\\([\da-f]{1,6}\s?|[^])/gi, '_').replace(/\/\*[^]*?\*\/|\[[^\]]*\]/g, '')
   // Without comments and addresses. cssnano takes /*! a */ for three values
   const short = css.replace(/\/\*(?!!)[^]*?\*\//g, ' ').replace(/url\([^)]*\)/gi, 'url')
+  // Without the comments that stay, /*! a */
+  const others = minified.replace(/\/\*![^]*?\*\//g, '')
   let comment = false
   try {
     postcss.parse(minified).walkRules((rule) => {
       comment ||= ((rule.raws.selector?.raw ?? rule.selector) + rule.raws.between).includes('/*')
     })
-  } catch {} // Some class names make CSS that postcss can't read
+  } catch {
+    comment = others.includes('/*') // some class names make CSS that postcss can't read
+  }
   return (
     // A comment that stays in a selector can become one of its own, so that
     // browsers skip the rule
     comment ||
+    // The same in a rule with a selector such as @a, which can come first and make an at-rule of it
+    (/[^\s;{}]\s*@[^;{}]*\{/.test(simple) && /@[^;{}]*\/\*/.test(minified)) ||
     // Styles that a statement of the same name follows are lost: @layer a{b{c:d}}@layer a;
     rules(';').some((statement) => rules('{').includes(statement)) ||
     // A namespace that is empty, "|" in a class and the like, and zeros: |a, .b|c
@@ -65,8 +71,13 @@ export function mistaken(css, minified) {
     /\*\/\|(?!=)|\|\/\*/.test(css) ||
     // The third value and those after it are lost, which is invalid anyway
     /(?<![\w-])(-\w+-)?columns\s*:\s*([^\0-\x20;{}]+[\0-\x20]+){2}[^\0-\x20;{}!]/i.test(short) ||
+    // What is in parentheses behind an attribute is lost only at the end, so a comment there can keep
+    // a rule that is there twice: [a](b/**/)
+    /\]\s*\([^()]*\/\*/.test(css) ||
+    // An image with an unescaped ' in a string in '', which ends the string
+    /url\('data:image\/svg\+xml;charset=utf-8,(?:[^'\\]|\\[^])*'[^)]/.test(minified) ||
     // go4wind can't write hosts such as é.com in ASCII
-    /\/\/[^\s"'()/]*[^\x00-\x7f]/.test(css) ||
+    /\/\/[^\s()/]*[^\x00-\x7f]/.test(css) ||
     // Older versions of Node leave the ".." in http://a.b/c/.d/../e and file:///C:a/../b, and the "^" in //a.b/^
     (parseInt(process.versions.node) < 24 && /\/\.[^\s"'()/.][^\s"'()]*\/\.\.?(?![^\s"'()/?#])|file:\/*[a-z]:[^\s"'()/]|\/\/[^\s"'()?#]*\^/i.test(css)) ||
     // Attributes with a name of white space, and ratios of what are no numbers

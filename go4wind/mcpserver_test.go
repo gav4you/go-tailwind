@@ -88,20 +88,6 @@ func TestMCPServer(t *testing.T) {
 	}
 }
 
-// forget lets a server look at all files again, as it does after a while.
-func (s *mcpServer) forget() {
-	for _, p := range s.projects {
-		p.looked = time.Time{}
-	}
-	for _, c := range s.checked {
-		c.loaded = time.Time{}
-	}
-	for _, u := range s.used {
-		u.read = time.Time{}
-	}
-	s.searched = time.Time{}
-}
-
 // TestMCPServerAfterChanges: an assistant changes the files that it asks about.
 func TestMCPServerAfterChanges(t *testing.T) {
 	const sheet = "@import \"tailwindcss\";\n@theme { --color-brand: #112233; --color-main: #112233; }\n"
@@ -110,6 +96,8 @@ func TestMCPServerAfterChanges(t *testing.T) {
 `+sheet+`
 -- a.html --
 <p class="bg-main">One</p>
+-- tailwind.config.js --
+module.exports = { theme: { colors: { other: 'red' } } }
 `).Dir
 	s := newMCPServer(Options{Dir: dir}, CheckOptions{})
 	asks := func(tool, arguments, want string) {
@@ -128,23 +116,26 @@ func TestMCPServerAfterChanges(t *testing.T) {
 	asks(find, css, "bg-main\n\nbg-main { background-color: #112233; }\n  the same: bg-brand")
 
 	addFiles(t, dir, "\n-- app.css --\n"+strings.ReplaceAll(sheet, "112233", "445566")+"\n-- b.html --\n<p class=\"bg-brand\">\n-- c.html --\n<p class=\"hover:bg-brand/50\">")
-	s.forget()
 	asks(explain, class, "bg-brand { background-color: #445566; }")
 	asks(find, `{"query": "background: #445566"}`, "bg-brand\n\nbg-brand { background-color: #445566; }\n  the same: bg-main")
 
 	addFiles(t, dir, "\n-- b.html --\n<p class=\"bg-main\">\n-- c.html --\n<p class=\"hover:bg-main/50\">")
-	s.forget()
 	asks(find, `{"query": "background: #445566"}`, "bg-main\n\nbg-main { background-color: #445566; }\n  the same: bg-brand")
 
 	const mistake = "app.css:3:15: Cannot apply unknown utility class `flexx`. Did you mean `flex`?"
+	addFiles(t, dir, "\n-- a.html --\n<p class=\"flexx p-4 px-2\">")
+	asks("check_files", `{"files": ["a.html"]}`, `a.html:1:11: unknown class "flexx"; did you mean "flex"?`)
 	addFiles(t, dir, "\n-- app.css --\n"+sheet+".btn { @apply flexx; }")
-	s.forget()
+	if err := os.Remove(filepath.Join(dir, "tailwind.config.js")); err != nil { // which the check has looked at
+		t.Fatal(err)
+	}
 	asks(explain, class, "There is a mistake in the project now, so this is from before it: "+mistake+"\n\nbg-brand { background-color: #445566; }")
 	asks("check_files", `{}`, mistake+"\nThe class names can only be checked once that is corrected.")
 	asks("check_files", `{"files": ["a.html", "b.html"]}`, mistake+"\nThe class names in a.html, b.html can only be checked once that is corrected.")
+	addFiles(t, dir, "\n-- app.css --\n"+sheet+".btn { @apply flexx; }\n.box { @apply mt-2 mb-2 p-4 px-2; }")
+	asks("check_files", `{"files": ["app.css"]}`, mistake)
 
 	addFiles(t, dir, "\n-- app.css --\n"+sheet+".btn { @apply flex; }\n-- a.html --\n<p class=\"flexx bg-main btn\">")
-	s.forget()
 	asks(explain, `{"classes": ["bg-brand", "btn"]}`, "bg-brand { background-color: #112233; }\nbtn { display: flex; }\n  It is a class of the project, with rules in app.css")
 	asks("check_files", `{"files": ["a.html", "b.html"]}`, `a.html:1:11: unknown class "flexx"; did you mean "flex"?`)
 
@@ -152,10 +143,141 @@ func TestMCPServerAfterChanges(t *testing.T) {
 		t.Fatal(err)
 	}
 	addFiles(t, dir, "\n-- new.css --\n@import \"tailwindcss\" prefix(tw);")
-	s.forget()
 	asks(explain, `{"classes": ["bg-brand", "tw:flex"]}`, "bg-brand: there is no such class, neither in Tailwind CSS nor in the project's stylesheets\ntw:flex { display: flex; }")
-	if len(s.checked) != 1 || len(s.used) != 0 {
-		t.Errorf("it still has %d and %d projects", len(s.checked), len(s.used))
+	if len(s.checked) != 1 {
+		t.Errorf("it still has %d projects", len(s.checked))
+	}
+
+	// Files of the project that are in another folder. All have a time of their own that is long
+	// ago, and only that shows whether they have changed
+	dir = writeProject(t, "").Dir
+	at := time.Now().Add(-24 * time.Hour)
+	write := func(name, text string) {
+		t.Helper()
+		addFiles(t, dir, "\n-- "+name+" --\n"+text)
+		at = at.Add(time.Minute)
+		if err := os.Chtimes(filepath.Join(dir, filepath.FromSlash(name)), at, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const theme = "@theme { --color-brand: #112233; --color-main: #112233; }\n"
+	write("app/app.css", "@import \"tailwindcss\";\n@import \"../shared/theme.css\";\n@import \"../more.css\";\n@plugin \"../plugin.js\";\n@source \"../shared\";\n")
+	write("more.css", ".tray { top: 0 }")
+	write("plugin.js", "module.exports = () => {}")
+	write("app/site.css", "")
+	write("shared/theme.css", theme)
+	write("shared/a.html", `<p class="bg-main">`)
+	write("shared/b.html", `<p class="bg-navy">`)
+	write("shared/c.html", `<p class="bg-navy">`)
+	s = newMCPServer(Options{Dir: filepath.Join(dir, "app")}, CheckOptions{})
+	asks(find, css, "bg-main\n\nbg-main { background-color: #112233; }\n  the same: bg-brand")
+	write("shared/a.html", `<p class="bg-brand">`)
+	asks(find, css, "bg-brand\n\nbg-brand { background-color: #112233; }\n  the same: bg-main")
+	write("plugin.js", "module.exports = ({ addUtilities }) => addUtilities({ '.bg-navy': { 'background-color': '#112233' } })")
+	asks(find, css, "bg-navy\n\nbg-navy { background-color: #112233; }\n  the same: bg-brand bg-main")
+	const noCart = "cart: there is no such class, neither in Tailwind CSS nor in the project's stylesheets"
+	asks(explain, `{"classes": ["cart"]}`, noCart)
+	write("app/site.css", ".cart { top: 0 }")
+	asks(explain, `{"classes": ["cart"]}`, "cart { top: 0; }\n  It is a class of the project, with rules in site.css")
+	write("app/site.css", ".car { top: 0 }")
+	asks(explain, `{"classes": ["cart"]}`, noCart)
+	write("more.css", ".trays { top: 0 }")
+	asks(explain, `{"classes": ["tray"]}`, strings.Replace(noCart, "cart", "tray", 1))
+	write("shared/theme.css", theme+".cart { left: 0 }")
+	if answer, err := askServer(t, s, explain, `{"classes": ["cart"]}`); err != nil || !strings.HasPrefix(answer, "cart { left: 0; }\n") || !strings.HasSuffix(answer, "/shared/theme.css\n") {
+		t.Errorf("a class in another folder: got %s %v", answer, err)
+	}
+
+	// Another project that had a mistake when somebody asked about it
+	dir = writeProject(t, "\n-- app.css --\n@import \"tailwindcss\";\n-- docs/app.css --\n"+sheet+".btn { @apply flexx; }").Dir
+	s = newMCPServer(Options{Dir: dir}, CheckOptions{})
+	asks(explain, `{"classes": ["flex"], "file": "docs/app.css"}`, "error: go4wind can't load docs/app.css: docs/"+mistake)
+	addFiles(t, dir, "\n-- docs/app.css --\n"+sheet)
+	asks(explain, `{"classes": ["flex"]}`, "For app.css. There is also docs/app.css: name a file to ask about its project.\n\nflex { display: flex; }")
+}
+
+// TestMCPServerSlowLooks: where a look at the files takes long, there isn't one for each
+// question. But an assistant that has changed something can always ask about that.
+func TestMCPServerSlowLooks(t *testing.T) {
+	dir := writeProject(t, `
+-- one/app.css --
+@import "tailwindcss";
+@theme { --color-own: #111111; }
+-- one/a.html --
+<p class="card flexx text-own">
+`).Dir
+	s := newMCPServer(Options{Dir: dir}, CheckOptions{})
+	says := func(tool, arguments, want string) {
+		t.Helper()
+		answer, err := askServer(t, s, tool, arguments)
+		if err != nil {
+			answer = "error: " + err.Error()
+		}
+		if !strings.Contains(answer, want) {
+			t.Errorf("%s %s: no %q in\n%s", tool, arguments, want, answer)
+		}
+		s.took = time.Hour // as if it had taken so long each time
+		for _, c := range s.checked {
+			c.took = time.Hour
+		}
+	}
+	const card = `{"classes": ["card"]}`
+	says("explain_classes", card, "card: there is no such class")
+	addFiles(t, dir, "\n-- one/site.css --\n.card { top: 0 }\n-- two/app.css --\n@import \"tailwindcss\";\n@theme { --color-own: #222222; }")
+	says("explain_classes", card, "card: there is no such class") // from before
+	says("check_files", `{"files": ["one/a.html"]}`, "one/a.html:1:16: unknown class \"flexx\"")
+	says("explain_classes", card, "card { top: 0; }\n  It is a class of the project, with rules in one/site.css")
+	says("explain_classes", `{"classes": ["text-own"]}`, "text-own { color: #111111; }")
+	says("explain_classes", `{"classes": ["text-own"], "file": "two/app.css"}`, "For two/app.css.\n\ntext-own { color: #222222; }")
+
+	addFiles(t, dir, "\n-- three/app.css --\n@import \"tailwindcss\";\n@theme { --color-own: #333333; }\n-- three/c.html --\n<p class=\"blokc\">")
+	says("check_files", `{}`, "\nOf three/app.css:\n")
+	addFiles(t, dir, "\n-- one/a.html --\n<p class=\"hiden\">")
+	says("check_files", `{"files": ["one"]}`, `one/a.html:1:11: unknown class "hiden"`)
+	addFiles(t, dir, "\n-- four/app.css --\n@import \"tailwindcss\";\n@theme { color: red }")
+	says("check_files", `{"files": ["four/app.css"]}`, "four/app.css:2:10: `@theme` blocks must only contain custom properties")
+
+	// Later there is a new look
+	for _, name := range []string{"one", "two", "three", "four"} {
+		if err := os.RemoveAll(filepath.Join(dir, name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	addFiles(t, dir, "\n-- five/app.css --\n@import \"tailwindcss\";\n@theme { --color-own: #555555; }")
+	s.searched = s.searched.Add(-20 * time.Hour)
+	says("explain_classes", `{"classes": ["text-own"]}`, "text-own { color: #555555; }")
+}
+
+// TestMCPServerSameTime: two files that are saved one right after the other can have the same
+// time and size.
+func TestMCPServerSameTime(t *testing.T) {
+	dir := writeProject(t, `
+-- app.css --
+@import "tailwindcss";
+@theme { --color-one: #112233; --color-two: #112233; }
+`).Dir
+	s := newMCPServer(Options{Dir: dir}, CheckOptions{})
+	now := time.Now()
+	defer func(old func() time.Time) { clock = old }(clock)
+	clock = func() time.Time { return now }
+	for _, x := range []struct{ page, sheet, wantClass, wantCard string }{
+		{"bg-one", ".card { top: 0 }", "bg-one\n", "card { top: 0; }"},
+		{"bg-two", ".cart { top: 0 }", "bg-two\n", "card: there is no such class"},
+	} {
+		addFiles(t, dir, "\n-- a.html --\n<p class=\""+x.page+"\">\n-- site.css --\n"+x.sheet)
+		for _, name := range []string{"a.html", "site.css"} {
+			if err := os.Chtimes(filepath.Join(dir, name), now, now); err != nil {
+				t.Fatal(err)
+			}
+		}
+		for tool, asked := range map[string][2]string{
+			"find_classes":    {`{"query": "background: #112233"}`, x.wantClass},
+			"explain_classes": {`{"classes": ["card"]}`, x.wantCard},
+		} {
+			if answer, err := askServer(t, s, tool, asked[0]); err != nil || !strings.HasPrefix(answer, asked[1]) {
+				t.Errorf("%s in a page, %s: got %s %v, want %s", x.page, tool, answer, err, asked[1])
+			}
+		}
 	}
 }
 

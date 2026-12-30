@@ -73,6 +73,24 @@ func TestWrite(t *testing.T) {
 	}
 }
 
+// TestWriteStylesheet has stylesheets of two versions, and one that nobody built.
+func TestWriteStylesheet(t *testing.T) {
+	const from1, from2 = "/*! tailwindcss v4.3.4 | MIT License | https://tailwindcss.com */", "/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */"
+	path := filepath.Join(t.TempDir(), "app.css")
+	for _, step := range []struct {
+		css    string
+		wrote  bool
+		update string
+	}{
+		{"a{}", true, ""}, {from1, true, ""}, {from1, false, ""}, {from1 + "a{}", true, ""}, {from2, true, "was from Tailwind 4.3.4, and now it is from 4.3.5."}, {"a{}", true, ""},
+	} {
+		wrote, update, err := WriteStylesheet(path, step.css)
+		if wrote != step.wrote || !strings.Contains(update, step.update) || step.update == "" && update != "" || err != nil {
+			t.Errorf("%s: wrote %v, %q, %v", step.css, wrote, update, err)
+		}
+	}
+}
+
 // TestWritePipe writes to a pipe, as /dev/stdout can be. Reading what is there
 // already would take what it writes, or wait for that.
 func TestWritePipe(t *testing.T) {

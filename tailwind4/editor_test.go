@@ -66,3 +66,20 @@ func TestEditorBesideOthers(t *testing.T) {
 		t.Error(difference(got, want))
 	}
 }
+
+// TestEditorExcludes: only the stylesheet and a config exclude names. A build notes others, that it
+// finds nothing for.
+func TestEditorExcludes(t *testing.T) {
+	c, err := Compile(`@import "tailwindcss"; @source not inline("p-{1,2}");`, Options{LoadStylesheet: LoadFile, Base: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.Build([]string{"card", "flex", "p-1"}); err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range map[string]bool{"p-1": true, "p-2": true, "p-3": false, "card": false, "flex": false} {
+		if got := c.Editor().Excludes(name); got != want {
+			t.Errorf("%s is excluded: %v", name, got)
+		}
+	}
+}

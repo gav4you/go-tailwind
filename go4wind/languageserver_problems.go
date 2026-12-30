@@ -55,6 +55,7 @@ func (s *editorServer) look(d *editorDoc) {
 	if d.timer != nil {
 		d.timer.Stop()
 	}
+	d.sheets = nil
 	j := &toLook{doc: d, project: s.projectOf(d), text: d.text.Content, settings: s.settings.forDocs, severities: s.settings.Tailwind.Lint, root: cmp.Or(s.settings.Tailwind.RootFontSize, 16)}
 	if j.project == nil {
 		s.finder.drop(d)
@@ -70,21 +71,51 @@ func (s *editorServer) look(d *editorDoc) {
 	}
 	j.lookInside(parsed)
 	if filekind.IsStylesheet(j.name) && d.file != "" && !isPreprocessed(d.file) && j.project.sheets[realFile(d.file)] {
-		j.unsaved = map[string]string{}
-		for _, other := range s.docs {
-			if other.file != "" && filekind.IsStylesheet(other.file) {
-				j.unsaved[realFile(other.file)] = other.text.Content
-			}
-		}
+		d.sheets = s.openSheets()
+		j.unsaved = d.sheets
 	}
 	s.finder.want(j)
+	s.lookAtSheetsWith(d)
+}
+
+// openSheets returns the texts of the stylesheets that are open, by their real paths.
+func (s *editorServer) openSheets() map[string]string {
+	texts := map[string]string{}
+	for _, d := range s.docs {
+		if d.isSheet() {
+			texts[realFile(d.file)] = d.text.Content
+		}
+	}
+	return texts
+}
+
+// lookAtSheetsWith looks again at the stylesheets that are built together with this one, if it is
+// another one now. What somebody writes in the one can be a mistake in the other, also before it
+// is saved.
+func (s *editorServer) lookAtSheetsWith(d *editorDoc) {
+	if !d.isSheet() {
+		return
+	}
+	texts, file := s.openSheets(), realFile(d.file)
+	for _, other := range s.docs {
+		if other.sheets != nil && (other.project == d.project || other.project.sheets[file]) && !maps.Equal(other.sheets, texts) {
+			s.lookSoon(other, 0)
+		}
+	}
+}
+
+// isCurrent reports whether a look is at a document as it is, in the project that it is in now
+// and with the settings. If not, there will be another one.
+func (s *editorServer) isCurrent(j *toLook) bool {
+	d := j.doc
+	return s.docs[d.uri] == d && d.text.Content == j.text && d.project == j.project && j.settings == s.settings.forDocs
 }
 
 // foundSome takes the first problems of a look that takes longer.
 func (s *editorServer) foundSome(j *toLook, problems []intellisense.Problem) {
 	d := j.doc
-	if s.docs[d.uri] != d || d.text.Content != j.text {
-		return // there will be another look for the new text
+	if !s.isCurrent(j) {
+		return
 	}
 	d.problems = slices.DeleteFunc(slices.Concat(j.sure, problems), func(p intellisense.Problem) bool { return s.severity(p.Code) == 0 })
 	slices.SortStableFunc(d.problems, func(a, b intellisense.Problem) int { return cmp.Or(a.Start-b.Start, a.End-b.End) })
@@ -95,7 +126,7 @@ func (s *editorServer) foundSome(j *toLook, problems []intellisense.Problem) {
 func (s *editorServer) found(j *toLook, problems []intellisense.Problem) {
 	s.foundSome(j, problems)
 	d := j.doc
-	if s.docs[d.uri] != d || d.text.Content != j.text {
+	if !s.isCurrent(j) {
 		return
 	}
 	d.looked = d.text
@@ -190,10 +221,11 @@ func (s *editorServer) reloaded(p *editorProject) {
 	s.lookAtAllOf(p)
 }
 
-// lookAtAllOf looks for problems in all documents of a project again.
+// lookAtAllOf looks for problems in all documents of a project again, and in those that can be in
+// another one now.
 func (s *editorServer) lookAtAllOf(p *editorProject) {
 	for _, d := range s.docs {
-		if d.project == p {
+		if d.project == p || d.searches != s.searches {
 			s.lookSoon(d, 0)
 		}
 	}
