@@ -138,6 +138,7 @@ views/home.templ:6:26: "mt-3" is put together at run time, so Tailwind does not 
 
 // TestCheckPages has a page that the app uses and that Tailwind does not see.
 func TestCheckPages(t *testing.T) {
+	t.Parallel()
 	const project = `
 -- go.mod --
 module example.com/app

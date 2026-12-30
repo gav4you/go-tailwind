@@ -125,6 +125,7 @@ module.exports = { content: ["./*.html"], prefix: "tw-", corePlugins: { prefligh
 
 // TestCheckKeyboardOwn has CSS of the project's own, which can show the focus in another way.
 func TestCheckKeyboardOwn(t *testing.T) {
+	t.Parallel()
 	const page = `<nav class="menu"><button class="item text-sm outline-none" type="button"><b class="key">S</b>ave</button><i class="lamp"></i></nav>`
 	for name, tt := range map[string]struct {
 		css, files string

@@ -42,7 +42,10 @@ type editorClient struct {
 	isClosed bool
 }
 
-func init() { longestWait = time.Minute } // for slow computers
+func init() {
+	longestWait = time.Minute // for slow computers
+	freeMemory = func() {}    // it takes a quarter of a second next to other tests
+}
 
 // connectEditor starts a language server without saying anything to it.
 func connectEditor(t testing.TB, o Options, dir string, settings map[string]json.RawMessage, wrap ...int) *editorClient {
@@ -198,7 +201,7 @@ func (c *editorClient) nextProblems(name string) lsp.PublishDiagnosticsParams {
 	select {
 	case p := <-problems:
 		return p
-	case <-time.After(30 * time.Second):
+	case <-time.After(2 * time.Minute):
 		c.t.Fatalf("no problems of %s", name)
 		panic("not reached")
 	}
@@ -326,9 +329,17 @@ func ranged(r lsp.Range) [4]int {
 // is another one. Those are on purpose.
 func TestLanguageServerAsTailwinds(t *testing.T) {
 	const file = "../testdata/editors.txt"
+	want, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	projects := readEditors(t).Projects
+	if !*updateEditors {
+		t.Parallel()
+	}
 	var all strings.Builder
 	all.WriteString(aboutEditors)
-	for _, project := range readEditors(t).Projects {
+	for _, project := range projects {
 		c := startEditor(t, Options{}, project.write(t), allCapabilities, map[string]json.RawMessage{"tailwindCSS": project.Settings, "editor": json.RawMessage(`{"tabSize": 2}`)})
 		// A stylesheet with @reference is a project of its own, but only for itself
 		names := slices.SortedFunc(maps.Keys(project.Answers), func(a, b string) int {
@@ -347,10 +358,6 @@ func TestLanguageServerAsTailwinds(t *testing.T) {
 			t.Fatal(err)
 		}
 		return
-	}
-	want, err := os.ReadFile(file)
-	if err != nil {
-		t.Fatal(err)
 	}
 	if got := all.String(); got != string(want) {
 		t.Errorf("the answers are not as in %s:\n%s", file, changedLines(string(want), got))

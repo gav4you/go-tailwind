@@ -810,6 +810,7 @@ a.html:1:71: unknown class "shadow": only Tailwind's default theme has it`+curre
 
 // TestCheckParts has classes that are only in the rule of another class.
 func TestCheckParts(t *testing.T) {
+	t.Parallel()
 	o := writeProject(t, `
 -- a.html --
 <ul class="steps"><li class="step step-primary"></li></ul><p class="p-4 gap-2 mt-2 step stat stp"></p>
@@ -876,6 +877,7 @@ module.exports = { content: ["./*.html"], plugins: [({ addBase, addUtilities }) 
 
 // TestCheckDaisyUI has classes that only an older daisyUI has.
 func TestCheckDaisyUI(t *testing.T) {
+	t.Parallel()
 	const page = `
 -- a.templ --
 package a
@@ -1025,6 +1027,7 @@ a.html:2:67: unknown class "a-box-2"
 // TestCheckLanguages: the classes in the <style> of a page are known, whatever it is
 // written in.
 func TestCheckLanguages(t *testing.T) {
+	t.Parallel()
 	for _, ending := range strings.Fields("templ html tmpl gohtml template jet qtpl django pongo2 gsx vugu goht got ego ace amber pug haml slim") {
 		p := newProject(t, map[string]string{"input.css": "@import 'tailwindcss';", "a." + ending: `<style>.gp-4 { gap: 1px }</style>
 <p class="gp-4 flx p-4 gap-2"></p>`})
@@ -1038,6 +1041,7 @@ func TestCheckLanguages(t *testing.T) {
 // TestCheckEveryClass has each class of Tailwind on the elements that the rules look for, and
 // around them. Of those with numbers it has one of a kind, and of the colors one.
 func TestCheckEveryClass(t *testing.T) {
+	t.Parallel()
 	numberRe := regexp.MustCompile(`\d+`)
 	for _, version := range []int{3, 4} {
 		r := randomPages{version: version}
@@ -1064,6 +1068,7 @@ func TestCheckEveryClass(t *testing.T) {
 // TestCheckStops: Check has the error of a stylesheet that does not build, unless a
 // bundler could build it.
 func TestCheckStops(t *testing.T) {
+	t.Parallel()
 	for name, input := range map[string]string{
 		"Tailwind 3":                   "@tailwind utilities; .a { @apply bg-blu-500 }",
 		"Tailwind 3, in another file":  "@import './b.css'; @tailwind utilities;",

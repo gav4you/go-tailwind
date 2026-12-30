@@ -14,6 +14,7 @@ import (
 // TestApplyReasons: after the message of Tailwind about a class in @apply comes what
 // that class needs.
 func TestApplyReasons(t *testing.T) {
+	t.Parallel()
 	const (
 		theme3  = "module.exports = { theme: { fontSize: { body: '1rem' }, extend: { colors: { accent: { 500: 'red' } } } } }"
 		utility = "In Tailwind 4 `@apply` only takes utilities: write "

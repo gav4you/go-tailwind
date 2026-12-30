@@ -65,9 +65,9 @@ type editorServer struct {
 
 	asked    int // our own requests
 	answers  map[string]func(json.RawMessage)
-	isReady  bool // after initialize
-	isEnding bool // after shutdown
-	waits    bool // for the settings
+	isReady  bool        // after initialize
+	isEnding bool        // after shutdown
+	waits    *time.Timer // while there are no settings yet
 	early    []*lsp.Message
 	ended    error
 	hasEnded bool
@@ -152,7 +152,7 @@ func (s *editorServer) handle(m *lsp.Message) {
 			}
 		}
 		return
-	case s.waits && m.Method != "shutdown" && m.Method != "exit":
+	case s.waits != nil && m.Method != "shutdown" && m.Method != "exit":
 		s.early = append(s.early, m) // without the settings the answer can be a wrong one
 		return
 	case m.ID == nil:
@@ -346,15 +346,17 @@ func (s *editorServer) initialized() {
 	if len(registrations) > 0 {
 		s.ask("client/registerCapability", map[string]any{"registrations": registrations}, func(json.RawMessage) {})
 	}
-	s.waits = true
+	s.waits = time.AfterFunc(longestWait, func() { s.do(s.goOn) })
 	s.askSettings()
-	time.AfterFunc(longestWait, func() { s.do(s.goOn) })
 }
 
 // goOn does what came in while the server waited for the settings.
 func (s *editorServer) goOn() {
+	if s.waits != nil {
+		s.waits.Stop()
+	}
 	early := s.early
-	s.waits, s.early = false, nil
+	s.waits, s.early = nil, nil
 	for _, m := range early {
 		s.handle(m)
 	}
