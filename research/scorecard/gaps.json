@@ -2054,9 +2054,8 @@
 			"section": "Colors and tokens",
 			"need": "Values of the theme in a program, for charts and mails",
 			"tailwind": "Version 3 has a function for it, version 4 has none",
-			"go4wind": "no",
-			"how": "The engine has the values. A small function",
-			"work": "small",
+			"go4wind": "yes",
+			"how": "go4wind theme -o theme.go or theme.json writes them, and go4wind.Theme returns them, with the values for dark. Colors as #3f3cbb, as Chrome draws them",
 			"projects": [58, 950],
 			"sources": ["Q18"],
 			"checked": "docs"

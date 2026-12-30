@@ -569,6 +569,13 @@ func shortPaths(text string) string {
 	if err != nil {
 		return text
 	}
-	dir := strings.TrimSuffix(wd, string(filepath.Separator)) + string(filepath.Separator)
-	return regexp.MustCompile(`(^|[^\w./\\-])`+regexp.QuoteMeta(dir)+`([^\s:])`).ReplaceAllString(text, "$1$2")
+	real, err := filepath.EvalSymlinks(wd) // Tailwind 4 finds files by their real paths
+	if err != nil {
+		real = wd
+	}
+	for _, dir := range slices.Compact([]string{wd, real}) {
+		dir = strings.TrimSuffix(dir, string(filepath.Separator)) + string(filepath.Separator)
+		text = regexp.MustCompile(`(^|[^\w./\\-])`+regexp.QuoteMeta(dir)+`([^\s:])`).ReplaceAllString(text, "$1$2")
+	}
+	return text
 }

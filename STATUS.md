@@ -64,6 +64,7 @@ They are ports, so start from Tailwind's repository at the tag of the version th
 
 - **`go4wind check` can pass on one computer and fail in a fresh copy.** It takes the classes of a stylesheet that git ignores, such as a finished one in `out/`, as proof that a class has CSS. Try it with a class that only such a file has.
 - `list.split()` of PostCSS before about 8.4.19 treats escapes outside of quotes in another way.
+- **With `-minify` a color can be another one than without,** as with Tailwind's own command, because Lightning CSS works out `color-mix()` and `oklch(from …)` in another way than browsers. `color-mix(in oklab, #3f3cbb 50%, black)` is `#121146` in Chrome, and with `-minify` a much stronger blue. `oklch(from #3f3cbb80 l c h)` is no longer half transparent. It is only so where the color is there as a number and not as a variable. "The theme in a program" in [NOTES.md](NOTES.md#the-theme-in-a-program) says what is different, and `mixLikeBrowsers` has it right.
 
 ### 4. After that
 
