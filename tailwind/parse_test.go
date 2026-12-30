@@ -131,6 +131,8 @@ func dumpNode(n *Node) map[string]any {
 	}
 	if n.Type != RootNode {
 		m["at"] = strings.TrimPrefix(n.where(), "<css input>:")
+		_, _, end := n.Source()
+		set("end", end, end != 0)
 		set("before", n.Before, n.BeforeSet)
 	}
 	set("raw", n.RawText, n.RawText != "")

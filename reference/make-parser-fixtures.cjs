@@ -3,16 +3,19 @@
 // Run: node make-parser-fixtures.cjs
 //   reads  ../testdata/parser/cases.json    [css]
 //   writes ../testdata/parser/expected.json [root | "error"], with the raws
-//          of every node, "at" as its line:column, and "printed" for a root
-//          that postcss prints differently
+//          of every node, "at" as its line:column, "end" as the byte behind it,
+//          and "printed" for a root that postcss prints differently
 //   renews ../testdata/parser/selectors.json {selector: {classes, printed} | {error}},
 //          for the selectors that it has; "printed" as above
 const fs = require('fs'), path = require('path'), postcss = require('postcss');
 const td = path.join(__dirname, '..', 'testdata', 'parser');
+// With a free ";" behind a rule postcss 8.5.26 counts the spaces before it twice
+const end = ({ raws, source }) => source.end &&
+  Buffer.byteLength(source.input.css.slice(0, source.end.offset - (raws.ownSemicolon ? raws.ownSemicolon.length - 1 : 0)));
 const dump = n => {
   const r = n.raws, block = n.nodes && { semicolon: r.semicolon, after: r.after, nodes: n.nodes.map(dump) };
   if (n.type === 'root') return block;
-  const { line, column } = n.source.start, node = { at: `${line}:${column}`, before: r.before };
+  const { line, column } = n.source.start, node = { at: `${line}:${column}`, end: end(n), before: r.before };
   switch (n.type) {
     case 'comment': return { ...node, comment: r.left + n.text + r.right };
     case 'decl': return { ...node, prop: n.prop, between: r.between, value: n.value, raw: r.value?.raw, important: n.important && (r.important ?? ' !important') };

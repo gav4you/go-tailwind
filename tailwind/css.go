@@ -88,6 +88,7 @@ type Node struct {
 	ap     *apState // autoprefixer's per-node cache (node._autoprefixer*)
 	src    *cssSource
 	pos    int            // offset of a parsed node in src
+	end    int            // offset behind a parsed node in src, or 0: see Source
 	from   *Node          // the node of the input whose place it takes, if any
 	cache  map[string]any // rawCache of a root or orphan: raws inferred by Format
 	orphan bool           // postcss has no parent for it: see nestedClone

@@ -90,6 +90,17 @@ func (n *Node) SourceOffset() int {
 	return n.pos
 }
 
+// Source is the stylesheet that a parsed node comes from, and where in it the node begins
+// and ends. A declaration ends behind its semicolon. The end is 0 for the few nodes that
+// PostCSS has none for, such as an at-rule with nothing but its name behind which the
+// stylesheet ends. For a node that was not parsed all three are zero.
+func (n *Node) Source() (css string, start, end int) {
+	if n.src == nil {
+		return "", 0, 0
+	}
+	return n.src.css, n.pos, n.end
+}
+
 // comesFromRoot is for the rules of variants without `@tailwind variants`. They come
 // from the stylesheet as a whole.
 func (n *Node) comesFromRoot() bool { return n.from != nil && n.from.Type == RootNode }
@@ -133,6 +144,18 @@ type cssToken struct {
 }
 
 func (t cssToken) blank() bool { return t.kind == 's' || t.kind == '/' }
+
+func (t cssToken) end() int { return t.pos + len(t.text) }
+
+// endOf is where the last of the tokens ends that is no space, or 0.
+func endOf(tokens []cssToken) int {
+	for i := len(tokens) - 1; i >= 0; i-- {
+		if tokens[i].kind != 's' {
+			return tokens[i].end()
+		}
+	}
+	return 0
+}
 
 type cssTokenizer struct {
 	src      *cssSource
@@ -283,7 +306,7 @@ func (p *cssParser) parse() {
 		case '}':
 			p.end(tok)
 		case '/':
-			p.init(&Node{Type: CommentNode, Text: tok.text[2 : len(tok.text)-2]}, tok)
+			p.init(&Node{Type: CommentNode, Text: tok.text[2 : len(tok.text)-2], end: tok.end()}, tok)
 		case '@':
 			p.atRule(tok)
 		case '{':
@@ -335,6 +358,7 @@ func (p *cssParser) end(tok cssToken) {
 	if p.current.Parent == nil {
 		p.fail(tok.pos, "Unexpected }")
 	}
+	p.current.end = tok.end()
 	p.current = p.current.Parent
 	p.depth--
 }
@@ -343,6 +367,7 @@ func (p *cssParser) freeSemicolon(tok cssToken) {
 	p.spaces += tok.text
 	if prev := p.current.last(); prev != nil && prev.Type == RuleNode && prev.OwnSemicolon == "" {
 		prev.OwnSemicolon = p.spaces
+		prev.end = tok.end()
 		p.spaces = ""
 	}
 }
@@ -372,11 +397,13 @@ loop:
 			switch k {
 			case ';':
 				p.semicolon = true
+				n.end = tok.end()
 				break loop
 			case '{':
 				n.HasBody = true
 				break loop
 			case '}':
+				n.end = endOf(params)
 				p.end(tok)
 				break loop
 			}
@@ -393,6 +420,7 @@ loop:
 		n.AfterName = tokensText(params[:start])
 		n.Params = p.raw(n, params[start:], false)
 		if last {
+			n.end = endOf(params)
 			p.spaces, n.Open = n.Open, ""
 		}
 	}
@@ -471,7 +499,7 @@ func (p *cssParser) rule(tokens []cssToken) {
 }
 
 func (p *cssParser) decl(tokens []cssToken, custom bool) {
-	n := &Node{Type: DeclNode}
+	n := &Node{Type: DeclNode, end: endOf(tokens)}
 	p.init(n, tokens[0])
 	if last := len(tokens) - 1; tokens[last].kind == ';' {
 		p.semicolon = true

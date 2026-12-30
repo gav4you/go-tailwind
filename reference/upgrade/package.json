@@ -5,6 +5,9 @@
   "type": "module",
   "dependencies": {
     "@tailwindcss/upgrade": "4.3.5",
-    "esbuild": "0.28.2"
+    "emoji-regex": "10.6.0",
+    "esbuild": "0.28.2",
+    "get-east-asian-width": "1.6.0",
+    "narrow-emojis": "0.0.3"
   }
 }
