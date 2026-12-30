@@ -1968,11 +1968,10 @@
 			"section": "Classes of a component",
 			"need": "Sizes and colors of a component in one table",
 			"tailwind": "No, needs a package",
-			"go4wind": "no",
-			"how": "A small package for Go that also merges",
-			"work": "small",
+			"go4wind": "yes",
+			"how": "In plain Go: a type for each and a map with the classes, and `Merge` puts them together. The documentation has the example, and the build, the check and sorting know the classes in the maps",
 			"stars": 6930,
-			"sources": ["https://github.com/joe-bell/cva", "https://github.com/heroui-inc/tailwind-variants"],
+			"sources": ["https://github.com/joe-bell/cva", "https://github.com/heroui-inc/tailwind-variants", "Q6"],
 			"checked": "docs"
 		},
 		{
