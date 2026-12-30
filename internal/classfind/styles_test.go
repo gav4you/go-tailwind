@@ -21,6 +21,7 @@ func TestStyled(t *testing.T) {
 		{"sass", "a.sass", ".menu\n  .item\n    color: red", "menu item"},
 		{"variants and scopes", "a.css", "@custom-variant dark (&:where(.dark, .dark *));\n@scope (.card) to (.content) { img { x: y } }\n@import url(a.css);", "dark card content"},
 		{"built by Tailwind", "a.css", `/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */ .a svg:not([class*='size-']) { x: y }`, "a"},
+		{"no spaces", "a.css", `@import "a.css";.a{color:red;.b{x:y}}.c{}`, "a b c"},
 		{"unfinished", "a.css", ".a { .b { .c", "a b"},
 	}
 	for _, tt := range tests {
@@ -50,8 +51,8 @@ func TestInlineStyles(t *testing.T) {
 }
 
 func TestSelected(t *testing.T) {
-	got := Selected("el.closest('.menu-item'); $(\"ul > li.on.big, #a .x\"); fetch(url).then(f)\nfind(`.row`) hx-target=\".list\"")
-	if strings.Join(got, " ") != "menu-item on big x row list" {
+	got := Selected("el.closest('.menu-item'); $(\"ul > li.on.big, #a .x\"); fetch(url).then(f)\nfind(`.row`) hx-target=\".list\"; f('', '.last')")
+	if strings.Join(got, " ") != "menu-item on big x row list last" {
 		t.Errorf("got %q", got)
 	}
 }

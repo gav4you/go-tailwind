@@ -56,6 +56,12 @@ type Options struct {
 	// that need no JavaScript engine. The one in package go4windjs has an engine.
 	LoadModule func(ModuleRequest) (Module, error)
 
+	// BeforeModules, if it is set, is called before the first plugin or config is loaded,
+	// which can take seconds, with where to look for class names: what the Root and Sources
+	// of the Compiler will be, but for what a config adds. A program can begin to read the
+	// files then. It is not called for a stylesheet that has no use for class names.
+	BeforeModules func(root *Root, sources []Source)
+
 	// RebaseURLs makes the relative addresses in url(…) start from Base also in
 	// the stylesheets that this one imports, for programs that look there for the
 	// images and fonts. npm @tailwindcss/postcss and @tailwindcss/vite do so, but
@@ -75,12 +81,13 @@ type Options struct {
 
 // loaders are what a stylesheet is read with.
 type loaders struct {
-	stylesheet loadStylesheet
-	module     func(ModuleRequest) (Module, error)
-	budget     *budget
-	replaced   map[int]*tailwind.PluginDef // see usePort
-	open       *[]*Place                   // see Compiler.OpenImports
-	unclosed   *[]*Place                   // see Compiler.Unclosed
+	stylesheet    loadStylesheet
+	module        func(ModuleRequest) (Module, error)
+	beforeModules func(*Root, []Source)
+	budget        *budget
+	replaced      map[int]*tailwind.PluginDef // see usePort
+	open          *[]*Place                   // see Compiler.OpenImports
+	unclosed      *[]*Place                   // see Compiler.Unclosed
 }
 
 // Compiler makes the CSS for class names. It must not be used by more than one
@@ -92,13 +99,29 @@ type Compiler struct {
 	*stylesheet
 	unclosed []*Place
 
+	start      startOfBuilds
+	known      int                          // how many class names it had seen after the first build
 	candidates orderedMap[string, struct{}] // the class names so far
 	changed    bool                         // there are class names from the stylesheet
 	rules      int                          // how many rules the last build had for them
 	built      bool
 	tree       []*node // what the last build made, and its CSS
 	css        string
+
+	suggested []*suggestedClass // once somebody asked for them
 }
+
+// startOfBuilds is what a stylesheet has before the first build.
+type startOfBuilds struct {
+	variants int             // how many were read
+	invalid  map[string]bool // the class names that make nothing
+	budget   budget
+	rules    []*node // in place of those for class names
+}
+
+// maxRemembered is how many class names a Compiler remembers besides twice those of the
+// first build: while files are edited, there are others all the time.
+const maxRemembered = 10_000
 
 // Compile reads a stylesheet.
 func Compile(css string, options Options) (c *Compiler, err error) {
@@ -160,10 +183,12 @@ func (o Options) compileWith(replaced map[int]*tailwind.PluginDef, ast []*node, 
 	for _, text := range texts {
 		budget.allow(text)
 	}
-	known := map[string]bool{}
+	known, isForShadowRoot := map[string]bool{}, false
 	load := func(id, base string) (sheet Stylesheet, err error) {
 		if css, name, ok := builtIn(id); ok {
 			sheet = Stylesheet{Content: css, Base: "tailwindcss", Path: name, isBuiltIn: true}
+		} else if strings.TrimSuffix(id, ".css") == shadowRoot {
+			isForShadowRoot = true
 		} else if o.LoadStylesheet == nil {
 			throw("No `LoadStylesheet` option to import `%s` with", id)
 		} else {
@@ -186,8 +211,11 @@ func (o Options) compileWith(replaced map[int]*tailwind.PluginDef, ast []*node, 
 		polyfills = colorMixPolyfill
 	}
 	var unclosed []*Place
-	c = compile(ast, o.Base, loaders{load, o.LoadModule, budget, replaced, nil, &unclosed}, polyfills)
+	c = compile(ast, o.Base, loaders{load, o.LoadModule, o.BeforeModules, budget, replaced, nil, &unclosed}, polyfills)
 	c.unclosed = unclosed
+	if isForShadowRoot {
+		c.polyfills |= forShadowRoot
+	}
 	return c, use
 }
 
@@ -256,13 +284,19 @@ func (c *Compiler) OpenImports() []*Place { return slices.Clone(c.open) }
 
 // Root returns the folder that the stylesheet names to find class names in, or
 // nil when it names none.
-func (c *Compiler) Root() *Root {
-	if c.root == nil {
+func (c *Compiler) Root() *Root { return c.root.clone() }
+
+func (r *Root) clone() *Root {
+	if r == nil {
 		return nil
 	}
-	root := *c.root
+	root := *r
 	return &root
 }
+
+// shadowRoot is what a stylesheet imports to say that it goes into a shadow root, with or
+// without ".css". There is no such file. It only sets forShadowRoot.
+const shadowRoot = "go4wind/shadow-root"
 
 //go:embed css
 var packageCSS embed.FS
@@ -281,9 +315,11 @@ func builtIn(id string) (css, name string, ok bool) {
 	return string(text), "tailwindcss/" + file + ".css", err == nil
 }
 
-// otherPackages are the stylesheets of other npm packages that are built in, by their
-// names in an `@import`. The files are in css/.
+// otherPackages are the stylesheets of other npm packages that are built in, and the one
+// that go4wind has itself, by their names in an `@import`. The files are in css/.
 var otherPackages = map[string]string{
+	"go4wind/extra":         "go4wind/extra.css",
+	"go4wind/extra.css":     "go4wind/extra.css",
 	"shadcn/tailwind.css":   "shadcn/tailwind.css",
 	"tw-animate-css":        "tw-animate-css/tw-animate.css",
 	"tw-animate-css/prefix": "tw-animate-css/tw-animate-prefix.css",
@@ -294,16 +330,17 @@ var otherPackages = map[string]string{
 func PackageNames() []string {
 	var names []string
 	for _, file := range otherPackages {
-		name, _, _ := strings.Cut(file, "/")
-		names = append(names, name)
+		if name, _, _ := strings.Cut(file, "/"); name != "go4wind" {
+			names = append(names, name)
+		}
 	}
 	slices.Sort(names)
 	return slices.Compact(names)
 }
 
 // PackageStylesheet returns the stylesheet that is built in for an `@import` of an npm
-// package other than tailwindcss. LoadFile has it for projects without the package. ok
-// is false for all others.
+// package other than tailwindcss, or of "go4wind/extra.css", which has more classes than
+// Tailwind. LoadFile has it for projects without the package. ok is false for all others.
 func PackageStylesheet(id string) (sheet Stylesheet, ok bool) {
 	file, ok := otherPackages[id]
 	if !ok {
@@ -315,13 +352,22 @@ func PackageStylesheet(id string) (sheet Stylesheet, ok bool) {
 
 func compile(ast []*node, base string, load loaders, polyfills polyfills) *Compiler {
 	c := &Compiler{stylesheet: readStylesheet(ast, base, load, polyfills)}
+	c.start = startOfBuilds{variants: len(c.ds.parsedVariants.entries), invalid: maps.Clone(c.ds.invalid), budget: *c.ds.budget}
+	if c.utilities != nil {
+		c.start.rules = c.utilities.nodes
+	}
+	c.addInline()
+	return c
+}
+
+// addInline adds the class names from the stylesheet.
+func (c *Compiler) addInline() {
 	for _, class := range c.inline {
 		if !c.ds.invalid[class] {
 			c.candidates.set(class, struct{}{})
 			c.changed = true
 		}
 	}
-	return c
 }
 
 // Build returns the CSS for all class names that it was given so far. Names
@@ -349,6 +395,26 @@ func (c *Compiler) Build(classes []string) (css string, err error) {
 		c.built = true
 	}
 	return c.css, nil
+}
+
+// BuildOnly is like Build, but for these class names only: it forgets the ones that it was
+// given before. It returns what a new Compiler for the same stylesheet would, in less time.
+// Warnings still has those of earlier builds.
+func (c *Compiler) BuildOnly(classes []string) (css string, err error) {
+	if c.utilities != nil {
+		if c.known == 0 {
+			c.known = len(c.ds.parsed)
+		}
+		if len(c.ds.parsed) > 2*c.known+maxRemembered || c.ds.budget.made > c.ds.budget.max/2 {
+			c.ds.dropClasses()
+			*c.ds.budget, c.known = c.start.budget, 0
+		}
+		c.ds.forget(c.start.variants, maps.Clone(c.start.invalid))
+		c.candidates.clear()
+		c.utilities.nodes, c.rules, c.changed, c.built = c.start.rules, 0, false, false
+		c.addInline()
+	}
+	return c.Build(classes)
 }
 
 // update makes the rules for new class names, if there are any.

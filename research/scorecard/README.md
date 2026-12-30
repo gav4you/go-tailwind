@@ -13,7 +13,7 @@ An area is something to work on for a while and then leave behind at 100%, or as
 
 <!-- scores -->
 
-### Matching Tailwind: 78.3%
+### Matching Tailwind: 82.9%
 
 | Area | Score | Before | With what waits | Weakest section |
 |---|---:|---:|---:|---|
@@ -22,31 +22,31 @@ An area is something to work on for a while and then leave behind at 100%, or as
 | [Small files and older browsers](matching.md#small-files-and-older-browsers) | 100% | 100% |  | none |
 | [Configs and plugins](matching.md#configs-and-plugins) | 94.4% | 94.5% |  | Plugins from npm, version 3, 91.7% |
 | [Real projects](matching.md#real-projects) | 97.8% | 97.8% |  | Without a change in the command, 96.8% |
-| [Command and watch mode](matching.md#command-and-watch-mode) | 84.4% | 74.1% |  | Options and commands, 79.3% |
+| [Command and watch mode](matching.md#command-and-watch-mode) | 84.4% | 84.4% |  | Options and commands, 79.3% |
 | [Builds with Node](matching.md#builds-with-node) | 99.7% | 99.7% |  | Whole front ends, 99.6% |
-| [Tailwind's other tools](matching.md#tailwinds-other-tools) | 20.5% | 1.7% |  | In the browser, 0% |
-| [Keeping up](matching.md#keeping-up) | 64% | 49.4% | 88.2% | Corrections that wait for a release, 52% |
-| [Tests](matching.md#tests) | 71.5% | 71.5% |  | Tailwind's tests of whole builds, 55.7% |
+| [Tailwind's other tools](matching.md#tailwinds-other-tools) | 35.4% | 12.6% |  | In the browser, 0% |
+| [Keeping up](matching.md#keeping-up) | 64% | 60% | 88.2% | Corrections that wait for a release, 52% |
+| [Tests](matching.md#tests) | 94.1% | 71.5% |  | Code of the add-on go4windjs, 92.1% |
 | [Getting and using it](matching.md#getting-and-using-it) | 32.6% | 32.6% |  | Installing, 0% |
-| [Speed and memory](matching.md#speed-and-memory) | 75% | 75% |  | In Node builds and with icon sets, 62.5% |
+| [Speed and memory](matching.md#speed-and-memory) | 92.1% | 75% |  | In Node builds and with icon sets, 88.2% |
 
-### Beating Tailwind: 34.6%
+### Beating Tailwind: 50.8%
 
-222 gaps are on the list, made on 2026-12-28. go4wind fills 66 of them. The list can never be complete.
+226 gaps are on the list, made on 2026-12-28. go4wind fills 116 of them. The list can never be complete.
 
 | Area | Score | Before | With what waits | Weakest section |
 |---|---:|---:|---:|---|
-| [New CSS without classes](gaps.md#new-css-without-classes) | 0.8% | 0.8% |  | Layout and position, 0% |
+| [New CSS without classes](gaps.md#new-css-without-classes) | 39.6% | 0.8% |  | States and conditions, 14.2% |
 | [Tailwind's known mistakes](gaps.md#tailwinds-known-mistakes) | 5% | 5% |  | Colors, shadows and gradients, 0% |
 | [Finding class names](gaps.md#finding-class-names) | 62.5% | 62.5% | 73.6% | Files that should not be read, 50% |
-| [Telling you what is wrong](gaps.md#telling-you-what-is-wrong) | 52% | 52% |  | Pages that some people cannot use, 34.6% |
-| [Building and watching](gaps.md#building-and-watching) | 36.1% | 36.1% | 37.9% | What a build can write, 16.6% |
-| [Writing and sharing classes](gaps.md#writing-and-sharing-classes) | 12.5% | 12.5% |  | Shorter to write, 0% |
+| [Telling you what is wrong](gaps.md#telling-you-what-is-wrong) | 74.3% | 52% |  | Pages that some people cannot use, 63.3% |
+| [Building and watching](gaps.md#building-and-watching) | 44.2% | 36.1% | 45.4% | What a build can write, 16.6% |
+| [Writing and sharing classes](gaps.md#writing-and-sharing-classes) | 32.9% | 12.5% |  | Shorter to write, 27.2% |
 | [Themes and design](gaps.md#themes-and-design) | 2.7% | 2.7% |  | Colors and tokens, 0% |
-| [Where the CSS is used](gaps.md#where-the-css-is-used) | 16.6% | 16.6% |  | Inside other pages, 0% |
+| [Where the CSS is used](gaps.md#where-the-css-is-used) | 33.3% | 16.6% |  | Mails, pictures and terminals, 0% |
 | [Safe and everywhere](gaps.md#safe-and-everywhere) | 38.8% | 38.8% |  | Getting it, 12.5% |
-| [Editors and AI assistants](gaps.md#editors-and-ai-assistants) | 17.3% | 17.3% |  | Editors, 5% |
-| [Go apps](gaps.md#go-apps) | 83.9% | 83.9% |  | Building with Go, 83.3% |
+| [Editors and AI assistants](gaps.md#editors-and-ai-assistants) | 100% | 17.3% |  | none |
+| [Go apps](gaps.md#go-apps) | 89.2% | 83.9% |  | Serving and working, 85.7% |
 | [From one version to the next](gaps.md#from-one-version-to-the-next) | 87.5% | 25% |  | The step from 3 to 4, 83.3% |
 <!-- /scores -->
 
@@ -98,6 +98,11 @@ A score also goes down: when Tailwind has something new, when a new gap is found
    The test fails when a table is older than its data, when a score has changed and `history.csv` doesn't know it, and when a gap has no source.
 3. The question in [the log](../README.md), if there is one, with the new decision.
 
+Two pull requests that both change a score are in conflict here, in `README.md` and `history.csv`. When you merge `main` into your branch, take its version of both and make them new:
+
+    git checkout --theirs research/scorecard/README.md research/scorecard/history.csv
+    (cd research && go run ./scorecard record)
+
 `go run ./scorecard json` prints everything with its scores, for a page or another tool.
 
 ## Measure it again
@@ -118,7 +123,7 @@ A score also goes down: when Tailwind has something new, when a new gap is found
 
   On 28 December 2026 all of them passed, on Linux with Go 1.27.5 and without Node. [matching.md](matching.md#tests) has the numbers.
 - **Planted mistakes.** `go run ./mutate -n 20 -cover /tmp/cover.out COPY PACKAGE TESTS...` changes the code in 20 places, one at a time, and says which change no test notices. Look at each of those: some change nothing. [Question 95](../questions/095-would-the-tests-notice-a-mistake-in-one-of-the.md) has a longer run.
-- **Tailwind's own tests.** `reference/tailwind4/` and `reference/harvest-tailwind-tests.cjs` record the stylesheets in them. For version 4, `node scorecard/count-tests.mjs` counts the tests, with those that a loop makes, and how many of them are recorded; its first lines say what it needs. For version 3, count them in `tests/` of its repository, against the names in the record.
+- **Tailwind's own tests.** `reference/tailwind4/` and `reference/harvest-tailwind-tests.cjs` record the stylesheets in them. For version 4, `node scorecard/count-tests.mjs` counts the tests, with those that a loop makes, and how many of them are recorded; its first lines say what it needs. For version 3, count them in `tests/` of its repository, against the names in the record. Version 4's tests of whole builds are in `integrations/`, and `reference/tailwind4/whole-builds.mjs` runs them with `go4wind`. Its first lines say what it needs too.
 - **Corrections that wait for a release.** The part "Unreleased" in Tailwind's `CHANGELOG.md`, on the branch of version 4 and on that of version 3. Each entry comes with a test, and that is tried in go4wind.
 - **Speed and memory.** The same small project and one with 2,000 files, with both commands. The small one nine times and the large one three times, and the middle one counts. The CSS has to be the same.
 
@@ -136,7 +141,7 @@ A score also goes down: when Tailwind has something new, when a new gap is found
 
 ## What the scores don't show
 
-- **Rare differences.** The sections about CSS count recorded cases, and all of these are right. The random tests of each night try new ones, and find a difference now and then. [STATUS.md](../../STATUS.md#2-what-the-random-tests-found) and [issue 243](https://github.com/gav4you/go-tailwind/issues/243) have what is open.
+- **Rare differences.** The sections about CSS count recorded cases, and all of these are right. The random tests of each night try new ones, and find a difference now and then. [STATUS.md](../../STATUS.md#2-what-the-random-tests-found) has what is open.
 - **Gaps that nobody has reported.** A gap is on the list when there is a source for it.
 
 ## Decisions
@@ -145,4 +150,4 @@ A score also goes down: when Tailwind has something new, when a new gap is found
 - **Two sides, never added up** (27 December 2026), because they answer two questions: can I switch without losing anything, and what do I gain?
 - **What Tailwind corrects gets corrected here** (27 December 2026), for version 3 too. A correction comes out when Tailwind releases it, because until then the bytes would differ.
 - **Other CSS only with a switch** (27 December 2026), see [above](#how-the-scores-are-made).
-- **The weakest section counts for half of an area** (28 December 2026). An average alone would give "Tests" 87%, while 84 of Tailwind's 190 tests of whole builds have never been tried.
+- **The weakest section counts for half of an area** (28 December 2026). An average alone would have given "Tests" 87%, while 84 of Tailwind's 190 tests of whole builds had never been tried.

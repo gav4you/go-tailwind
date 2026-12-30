@@ -1,6 +1,6 @@
-// What make-postcss-fixtures.mjs, make-vite-fixtures.mjs and
-// make-webpack-fixtures.mjs share. They build projects with one of npm's plugins for
-// Node and with the one that go4wind has for the same build.
+// What make-postcss-fixtures.mjs, make-vite-fixtures.mjs, make-webpack-fixtures.mjs and
+// make-bun-fixtures.mjs share. They build projects with one of npm's plugins for Node and
+// with the one that go4wind has for the same build.
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -50,10 +50,20 @@ syncBuiltinESMExports()
 /** Builds go4wind, and has it write one of its plugins. */
 export function buildProgram(option, name) {
   const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'go4wind-'))
+  process.on('exit', () => remove(folder))
   const program = path.join(folder, 'go4wind.exe')
   childProcess.execFileSync('go', ['build', '-o', program, './cmd/go4wind'], { cwd: top, stdio: 'inherit' })
   childProcess.execFileSync(program, [option, '-o', path.join(folder, name)], { stdio: 'inherit' })
   return program
+}
+
+/** Removes a folder for temporary files. A search makes one for each round, which would fill the disk. */
+export function remove(folder) {
+  try {
+    fs.rmSync(folder, { recursive: true, force: true, maxRetries: 5 })
+  } catch {
+    // On Windows this can't remove the file of a program that still runs
+  }
 }
 
 /** Returns the file that version 1.1.0 writes. Projects keep it, so it has to work with every newer go4wind. */
@@ -150,7 +160,7 @@ export function check(name, want, got) {
   // first mistake. Which of the others it has reported by then varies, and with two
   // mistakes also which one it is. go4wind reads one stylesheet after the other, up to
   // the one with the mistake
-  if (want.error && got.error && want.error !== got.error && /@import.*@import/s.test(name)) Object.assign(want, got)
+  if (want.error && got.error && want.error !== got.error && /@(import|reference)\b.*@(import|reference)\b/s.test(name)) Object.assign(want, got)
   const wrong = String(got.at).replace(/:\d+:\d+$/, '')
   if (want.error && want.files?.every((file) => got.files.includes(file) || (file.endsWith('.css') && file !== wrong))) want.files = got.files
   // go4wind says at which rule the minifier stops. npm's place is one in the CSS that

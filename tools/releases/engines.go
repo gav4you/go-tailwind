@@ -72,6 +72,7 @@ var engines = []engine{
 		record: [][]script{
 			{{file: "harvest-tailwind-tests.cjs", source: true}},
 			{{file: "make-class-fixtures.cjs"}},
+			{{file: "make-order-fixtures.cjs"}},
 			{{file: "make-tailwind-full.cjs"}},
 			// The third reads what the other two write
 			{{file: "make-apply-fixtures.cjs"}, {file: "make-variant-fixture.cjs"}, {file: "make-settings-fixtures.cjs"}},
@@ -117,7 +118,7 @@ var engines = []engine{
 		data:    []script{{file: "export-data.mjs"}},
 		record: [][]script{
 			// Each reads what the ones before it write
-			{{file: "harvest-tests.mjs", source: true}, {file: "make-fixtures.mjs"}, {file: "make-optimize-fixtures.mjs"}, {file: "make-postcss-fixtures.mjs", compares: true}, {file: "make-vite-fixtures.mjs", compares: true}, {file: "make-webpack-fixtures.mjs", compares: true}},
+			{{file: "harvest-tests.mjs", source: true}, {file: "make-fixtures.mjs"}, {file: "make-optimize-fixtures.mjs"}, {file: "make-postcss-fixtures.mjs", compares: true}, {file: "make-vite-fixtures.mjs", compares: true}, {file: "make-webpack-fixtures.mjs", compares: true}, {file: "make-bun-fixtures.mjs", compares: true}},
 			// The same random stylesheets as before
 			{{file: "any-css.mjs", args: []string{"../../testdata/lightningcss/examples.json.gz", "../../testdata/random/lightningcss.json.gz"}}},
 			{{file: "make-scanner-fixtures.mjs", source: true}},
@@ -126,6 +127,8 @@ var engines = []engine{
 			{{file: "plugins.mjs"}},
 			{{file: "daisyui.mjs"}},
 			{{file: "packages.mjs"}},
+			// Stops when Tailwind has got one of the classes itself
+			{{file: "extra.mjs"}},
 		},
 		names:    []string{"reference/tailwind4/package.json", "reference/tailwind4/lib.mjs", "tailwind4/*.go"},
 		ported:   []string{"packages/tailwindcss/src", "packages/@tailwindcss-node/src", "packages/@tailwindcss-cli/src", "packages/@tailwindcss-postcss/src", "packages/@tailwindcss-vite/src", "packages/@tailwindcss-webpack/src", "packages/@tailwindcss-turbopack/src", "packages/tailwindcss/index.css", "packages/tailwindcss/preflight.css", "packages/tailwindcss/theme.css", "packages/tailwindcss/utilities.css", "crates"},
@@ -171,9 +174,14 @@ var otherScripts = map[string]string{
 	"reference/tailwind4/canonicalize.mjs":         "needs corrections of Tailwind that are in no release yet",
 	"reference/tailwind4/harvest-canonicalize.mjs": "needs corrections of Tailwind that are in no release yet",
 	// See "From Tailwind 3 to Tailwind 4" in NOTES.md
-	"reference/tailwind4/upgrade-tool.mjs":     "builds Tailwind's upgrade tool for the next three",
-	"reference/tailwind4/upgrade.mjs":          "needs corrections of Tailwind that are in no release yet",
-	"reference/tailwind4/upgrade-projects.mjs": "needs corrections of Tailwind that are in no release yet",
-	"reference/tailwind4/upgrade-real.mjs":     "is about real projects, which are not in the repository",
-	"reference/make-merge-fixtures.cjs":        "is about tailwind-merge",
+	"reference/tailwind4/upgrade-tool.mjs":       "builds Tailwind's upgrade tool for the next three",
+	"reference/tailwind4/upgrade.mjs":            "needs corrections of Tailwind that are in no release yet",
+	"reference/tailwind4/upgrade-projects.mjs":   "needs corrections of Tailwind that are in no release yet",
+	"reference/tailwind4/upgrade-real.mjs":       "is about real projects, which are not in the repository",
+	"reference/make-merge-fixtures.cjs":          "is about tailwind-merge",
+	"reference/make-prettier-fixtures.mjs":       "is about Prettier and its plugin for Tailwind",
+	"reference/tailwind4/make-line-fixtures.mjs": "is about a plugin for ESLint",
+	"reference/make-editor-fixtures.mjs":         "is about Tailwind's language server",
+	"reference/make-calc-fixtures.mjs":           "is about css-calc, which Tailwind's language server uses",
+	"reference/make-mcp-fixtures.mjs":            "is about the Model Context Protocol",
 }

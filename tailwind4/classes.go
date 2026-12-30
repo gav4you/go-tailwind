@@ -35,7 +35,10 @@ func (c *Compiler) HasClass(class string) bool {
 func (c *Compiler) IsWord(name string) bool {
 	// A variable of the theme is in the CSS when it is used, and the order of rules can
 	// depend on every variant, also on that of a name which is no class
-	return !strings.HasPrefix(name, "--") && !strings.Contains(name, ":") && len(c.ds.parse(name)) == 0
+	if strings.HasPrefix(name, "--") || strings.Contains(name, ":") {
+		return false
+	}
+	return !c.ds.utilities.mayHave(name) || len(c.ds.parse(name)) == 0
 }
 
 // HasSameWords reports whether IsWord always says the same for two stylesheets, because
@@ -71,8 +74,15 @@ type suggestedClass struct {
 	modifiers     []string // those that it takes
 }
 
-// suggestedClasses is getClassList.
+// suggestedClasses is getClassList. Nobody may change what it returns.
 func (c *Compiler) suggestedClasses() []*suggestedClass {
+	if c.suggested == nil {
+		c.suggested = c.classesToSuggest()
+	}
+	return c.suggested
+}
+
+func (c *Compiler) classesToSuggest() []*suggestedClass {
 	classes := map[string]*suggestedClass{}
 	add := func(name, utility string, fraction bool, modifiers []string) {
 		class := classes[name]
@@ -98,10 +108,7 @@ func (c *Compiler) suggestedClasses() []*suggestedClass {
 	}
 	for _, name := range slices.Sorted(maps.Keys(u.byName[functionalUtility])) {
 		for _, s := range u.suggested(name) {
-			class, fraction := name, suggestedFraction.MatchString(s.value)
-			if s.value != "" {
-				class += "-" + s.value
-			}
+			class, fraction := s.class(name), suggestedFraction.MatchString(s.value)
 			add(class, name, fraction, s.modifiers)
 			if s.negative {
 				add("-"+class, "-"+name, fraction, s.modifiers)

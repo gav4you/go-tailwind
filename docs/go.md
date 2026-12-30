@@ -99,16 +99,28 @@ This is the same for Tailwind 3 and 4. All files in the folder that the app runs
 
 - new styles show without loading the page again;
 - the page loads again when a template changes or the app restarts, but not by itself when it is the answer to a form, because that would send the form once more;
-- an error in the CSS or in a template shows in the page until it is fixed.
+- an error in the CSS or in a template shows in the page until it is fixed, or until you close the message.
 
 This also works with htmx and Turbo, and on a phone in the same network, if the app listens on `:8080` instead of `localhost:8080`.
+
+From version 1.2 on, a page that is wider than the phone it is open on says why. Such a page can be moved to the side, and a part of it is always cut off. On a computer it looks right, unless you make the window narrower than 640 pixels. The message at the bottom has the element that makes the page so wide, and a class with which it fits. `go4winddev` has tried that in the page before it says so:
+
+    This page is 218 pixels wider than the window, because of
+
+    <nav class="flex gap-6">
+
+    With "flex-wrap" it fits.
+
+It goes when the page fits. If something else is too wide as well, it says so, and names that next. If you close it, it stays away in this tab.
+
+A phone shows all of a page very small when its `<head>` lacks `<meta name="viewport" content="width=device-width, initial-scale=1">`. Then `md:flex` is on, and nobody can read the text. Such a page says that too, and [`go4wind check`](check.md) finds it in your templates.
 
 [`examples/webapp`](../examples/webapp) does both, with Tailwind 4. Try it with `go run . -dev` in that folder, then edit `templates/index.html` or `input.css`.
 
 Good to know:
 
 - Run `go generate` before `go build`. The example has a test that fails when `app.css` [is out of date](#publish-the-stylesheet-or-not).
-- If git doesn't ignore `app.css`, keep Tailwind 4 from [scanning it](config.md#tailwind-4): write `@source not "./app.css";` in `input.css`, or name the folder with your templates, `@import "tailwindcss" source("./templates");`.
+- If git doesn't ignore `app.css`, keep Tailwind 4 from [scanning it](config.md#tailwind-4): write `@source not "./app.css";` in `input.css`, or name the folder with your templates, `@import "tailwindcss" source("./templates");`. The second leaves your Go code out too. If a package has classes in it, add a line such as `@source "./page";`.
 - `go4winddev` brings the CSS engine, 11 to 15 MB, into the binary. To leave it out of production, put the two calls in files with opposite build tags (`//go:build dev` and `//go:build !dev`), each in a function that returns a `*go4windhttp.Styles`. Then develop with `go run -tags dev .`.
 - Put files that your app writes next to its code, such as sessions and uploads, into `.gitignore`. Tailwind scans all others, so pages load again when one changes. With a config for Tailwind 3, no pattern in `content` may match them. If that happens again and again, the page stops and names the file. JSON, CSV and binary files, such as a database, don't make pages load again.
 - With templ, run `templ generate --watch --proxy=http://localhost:8080 --cmd="go run -tags dev ."` and open the address it prints. Edits of `.templ` and Go files then show by themselves too.
@@ -122,9 +134,31 @@ Import a Go package of components made with [templ](https://templ.guide) or [gom
 
 - This needs the project's `go.mod`. It also needs the `go` command if you use `vendor` or a workspace, or if a library has yet to be downloaded. You get a warning for each package that can't be looked at, because its classes may be missing.
 - Your theme applies to the library too. If it uses its own colour names, such as `bg-primary`, add them to your config or `@theme`.
-- A module that has class names but no such components isn't scanned. List its files in `content` or with `@source`.
+- A module that has class names but no such components isn't scanned. List its files in `content`, or with Tailwind 4 [by their path in Go](#the-stylesheet-of-a-library).
 - [templUI's guide](https://github.com/templui/templui/blob/v1.13.4/internal/service/content/docs/how-to-use.md) has a step for imported components that asks Go for the folder of the module and puts it into a stylesheet. With `go4wind` you don't need that step.
 - `-no-libraries` (`NoLibraries: true` in Go) turns this off.
+
+### The stylesheet of a library
+
+Some libraries have a stylesheet that their components need. From version 1.2 on, a stylesheet for Tailwind 4 can import it by its path in Go, the way your code imports a package. If you use [shadcn-templ](https://github.com/axadrn/shadcn-templ) as a module, your `globals.css` begins like this, with the theme that `shadcn-templ init` writes below it:
+
+```css
+@import "tailwindcss";
+@import "github.com/axadrn/shadcn-templ/v2/assets/css/tw-animate.css";
+@import "github.com/axadrn/shadcn-templ/v2/assets/css/shadcn-tailwind.css";
+@import "github.com/axadrn/shadcn-templ/v2/assets/css/styles/style-nova.css" layer(base);
+```
+
+You get the files of the version in `go.mod`, wherever the module is. If you don't have it yet, `go4wind` downloads it. The [guide of shadcn-templ](https://github.com/axadrn/shadcn-templ/blob/v2.0.4/internal/service/content/docs/import-workflow.md) has a script instead that asks Go for the folder and writes it into `sources.generated.css`, because Tailwind's own command can't find files by such a name. With `go4wind` you need neither.
+
+`@source "github.com/acme/kit/emails";` adds the classes in other files of a module, in a folder or by a pattern.
+
+- When there is no such file, the message says why, for example that no module in `go.mod` has such a path.
+- What Tailwind itself finds goes first: a package in `node_modules` by the same name, or for `@source` a folder next to your stylesheet.
+- Tailwind's extension for editors goes on without such a stylesheet, so it doesn't show the classes that need it. [`go4wind lsp`](editors.md), from version 1.2 on too, does.
+- Addresses in `url()` stay as the library wrote them, unless a [Node build](front-ends.md#in-a-node-build) rewrites them. So serve its fonts and pictures yourself.
+- `go mod tidy` takes a module out of `go.mod` when no Go file of yours imports a package of it.
+- With `vendor`, Go copies only the folders of packages that you import. `go4wind` takes other files from the module cache.
 
 ## Publish the stylesheet or not?
 
@@ -264,7 +298,7 @@ res, err := go4wind.BuildText(go4wind.TextOptions{
 
 - Embed all files that have class names. With templ these are the `.templ` files, and the `.go` files if they have some too. [Component libraries](#component-libraries) are not in your folders, so an app that imports one needs a finished stylesheet.
 - `//go:embed css` leaves out files whose names start with `_` or `.`. If you have some, write `//go:embed all:css`.
-- `@plugin` can only name the [plugins that are part of go4wind](config.md#tailwind-4). Another one is an error, and so are `@config` and the `@import` of an npm package. From version 1.2 on, `tw-animate-css` and `shadcn/tailwind.css` work, because they are part of go4wind too.
+- `@plugin` can only name the [plugins that are part of go4wind](config.md#tailwind-4). Another one is an error, and so are `@config` and the `@import` of an npm package or a file of a Go module. From version 1.2 on, `tw-animate-css` and `shadcn/tailwind.css` work, because they are part of go4wind too.
 - Call `stylesheet` in a test as well. Then you see a mistake in `input.css` before the app starts with it.
 - While you work on the app, `go4winddev.New` [follows your edits](#serve-it-from-a-go-web-app), as for any other app.
 

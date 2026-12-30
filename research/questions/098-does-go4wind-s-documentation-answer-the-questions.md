@@ -34,4 +34,4 @@ reopen: The same question comes up in our own tracker twice.
 
 **Build:** the lines in the docs, and a first line that says when a stylesheet has nothing of Tailwind.
 
-**Drop:** a warning for each `@source` that matches no file. One project of six would see it for nothing (S193). And a command that sorts class names, as in Q7: rustywind does that without Node.
+**Drop:** a warning for each `@source` that matches no file. One project of six would see it for nothing (S193). And a command that sorts class names, as in Q7: rustywind does that without Node. (Built later, for the goal of 27 December.)

@@ -123,7 +123,7 @@ func ReadConfigFile(name string, readFile func(string) ([]byte, error)) (*Obj, e
 	abs = jsmodule.RealPath(abs)
 	r := &jsRun{readFile: readFile, modules: map[string]*jsModule{}}
 	user, err := r.readConfig(name, abs, src)
-	if err != nil && r.noDefault {
+	if err != nil && r.older {
 		r := &jsRun{readFile: readFile, modules: map[string]*jsModule{}, newer: true}
 		if user, err := r.readConfig(name, abs, src); err == nil {
 			return user, nil
@@ -209,9 +209,13 @@ func parseJSONFile(name string, src []byte) (any, error) {
 type jsRun struct {
 	readFile func(string) ([]byte, error)
 	modules  map[string]*jsModule // by absolute path
+	natives  map[string]*jsModule // see kept
+	ran      []string             // the files that Node ran, or tried to, see unlink
+	nodeRan  bool                 // natives has what Node ran before it stopped
 	level    int                  // of the code that runs, see enter
 	base     int                  // the level at which somebody asked the generator that runs for a value
 	depth    int                  // of function calls and imports, 0 when nothing runs
+	sum      jsSum                // the last text that got longer
 	calls    []*jsModule          // where the functions that run are from, nil for one that a config did not make
 	steps    int                  // expressions worked out since something runs
 	checkAt  int                  // at how many steps check looks again
@@ -233,7 +237,7 @@ type jsRun struct {
 	errors          map[string]*Obj // see errorPrototype
 	parsed          map[string]*jsread.File
 	trying          int             // the calls of tryNode that run
-	noDefault       bool            // see hasNoDefault
+	older           bool            // see hasNoDefault and jsonDefault
 	newer           bool            // the same
 	symbols         int             // how many were made with Symbol()
 	generators      map[*jsGen]bool // those that have started and not ended
@@ -288,6 +292,7 @@ type jsModule struct {
 	names    int                  // how many properties of exports are from those
 	passedOn map[string]*jsModule // see passOnAll
 	json     any
+	askedBy  []*jsModule // for JSON: the files that got it, if that can have been from jiti, see hasDefault
 	scope    *jsScope
 	where    []jsWhere // for each name in the file, by its number
 	sites    []jsSite  // the same for each call
@@ -405,7 +410,9 @@ func (r *jsRun) parse(abs, shown string, src []byte) *jsread.File {
 
 // load evaluates a file. shown is its name in errors.
 func (r *jsRun) load(abs, shown string, src []byte, byNode bool) *jsModule {
-	if m, ok := r.modules[abs]; ok {
+	native := r.nodeOnly || r.reader != nil && r.trying > 0
+	modules := r.kept(abs, native)
+	if m, ok := modules[abs]; ok {
 		return m
 	}
 	r.depth++
@@ -413,13 +420,15 @@ func (r *jsRun) load(abs, shown string, src []byte, byNode bool) *jsModule {
 	defer func() {
 		r.left()
 		if !done {
-			delete(r.modules, abs) // the next require() runs it again
+			delete(modules, abs) // the next require() runs it again
 		}
 	}()
 	exports := ownObj()
-	m := &jsModule{run: r, path: abs, module: ownObj("exports", exports), exports: exports, byNode: byNode}
-	m.native = r.nodeOnly || r.reader != nil && r.trying > 0
-	r.modules[abs] = m
+	m := &jsModule{run: r, path: abs, module: ownObj("exports", exports), exports: exports, byNode: byNode, native: native}
+	modules[abs] = m
+	if native {
+		r.ran = append(r.ran, abs)
+	}
 	if strings.EqualFold(filepath.Ext(abs), ".json") {
 		m.json, done = r.jsonFile(shown, src), true
 		return m
@@ -434,7 +443,7 @@ func (r *jsRun) load(abs, shown string, src []byte, byNode bool) *jsModule {
 	m.saysES = r.reader != nil && jsmodule.SaysES(src)
 	m.babel = bytes.Contains(src, []byte("import.meta"))
 	m.strictFile = f.Strict || !byNode || m.isES
-	m.scope, m.where, m.sites = m.fileScope(), make([]jsWhere, f.Numbers+1), make([]jsSite, f.Calls+1)
+	m.scope, m.where, m.sites = m.fileScope(), make([]jsWhere, f.Numbers), make([]jsSite, f.Calls)
 	if byNode && !m.isES {
 		m.scope.call.this = exports
 	}
@@ -764,7 +773,7 @@ func (i *jsImported) hasNoDefault(r *jsRun) bool {
 	if !ok || !i.commonJS || !r.isES(o) || r.get(o, "default") != nil {
 		return false
 	}
-	r.noDefault = true
+	r.older = true
 	return r.newer
 }
 
@@ -820,7 +829,7 @@ func (m *jsModule) importModule(name string, at jsread.Node) *jsImported {
 		if !m.byNode && m.run.reader == nil {
 			v = m.interop(at, v)
 		}
-		m.remember(at, v, true)
+		m.remember(at, v, nil)
 		if m.run.reader == nil || isRequire(at) || jsmodule.IsNode(name) {
 			return &jsImported{value: v}
 		}
@@ -862,14 +871,50 @@ func (m *jsModule) importFile(name string, at jsread.Node, asWhole bool) *jsImpo
 		return m.imported(name, at, loaded)
 	}
 	i := &jsImported{value: loaded.exported(), commonJS: loaded.file != nil && !loaded.file.Modules}
-	if o, ok := i.value.(*Obj); ok && loaded.file == nil && !m.byNode {
-		if _, ok := o.prop("default"); !ok {
-			o.put("default", o, hidden|readOnly|permanent) // jiti does that for a JSON file
-		}
-	} else if !m.byNode {
+	switch {
+	case m.byNode:
+	case loaded.file == nil:
+		m.jsonDefault(at, i.value)
+	default:
 		i.value = m.interop(at, i.value)
 	}
 	return i
+}
+
+// jsonDefault puts what a JSON file has into itself as its default, as jiti does before it
+// gives it to anybody.
+//
+// In Tailwind 4's version of jiti a default that the file has stays. In the one of Tailwind 3
+// it does not, so a theme with all that such a file has contains itself, and Tailwind stops.
+// A config that stops runs once more, and then the default stays there too, as in later
+// versions of Node if the import says with { type: "json" }.
+func (m *jsModule) jsonDefault(at jsread.Node, v any) {
+	is4 := m.run.reader != nil
+	if is4 && !truthy(v) {
+		return
+	}
+	o := m.jsonProps(at, v)
+	attrs := o.attrs("default")
+	switch _, ok := o.prop("default"); {
+	case !ok:
+		attrs = hidden | readOnly | permanent
+	case is4:
+		return
+	default:
+		if m.run.older = true; m.run.newer {
+			return
+		}
+	}
+	o.put("default", v, attrs)
+}
+
+// jsonProps is where the properties of what a JSON file has are. jiti stops if it can't have any.
+func (m *jsModule) jsonProps(at jsread.Node, v any) *Obj {
+	o := m.run.addProps(v)
+	if o == nil {
+		m.fail(at, "a JSON file with neither an object nor a list in it can't be loaded here")
+	}
+	return o
 }
 
 // notFound stops because no file has this name.
@@ -881,7 +926,7 @@ func (m *jsModule) notFound(name string, at jsread.Node) {
 			e.msg += ", and not one of the plugins that go4wind has (" + strings.Join(PluginNames(), ", ") + ")"
 		}
 	}
-	e.code = "MODULE_NOT_FOUND"
+	e.code, e.atLink = "MODULE_NOT_FOUND", !isRequire(at)
 	panic(e)
 }
 
@@ -891,10 +936,15 @@ func (r *jsRun) loadFor(m *jsModule, name string, at jsread.Node, file string, s
 	switch {
 	case m.native:
 		isES, ok := r.howInNode(file, shown, src)
-		if isRequire(at) {
+		switch {
+		case isRequire(at):
 			ok = r.isForNode(file, shown, src)
+		case lacksType(at, file):
+			e := m.mistake(at, "Node can't run %q", name)
+			e.atLink = true
+			panic(e)
 		}
-		if other := r.modules[file]; !ok || isES && other != nil && !other.done {
+		if other := r.kept(file, true)[file]; !ok || isES && other != nil && !other.done {
 			m.notInNode(at, name)
 		}
 		r.trying++
@@ -1310,6 +1360,7 @@ func (m *jsModule) requireFunction() *jsNative {
 func (m *jsModule) newRequire() *jsNative {
 	return &jsNative{name: "require", partly: true,
 		call: func(c *jsCall) any {
+			defer m.run.afterRequire(len(m.run.ran))
 			name, at := m.required(c)
 			return m.importModule(name, at).value
 		},
@@ -1317,6 +1368,19 @@ func (m *jsModule) newRequire() *jsNative {
 			name, at := m.required(c)
 			return m.resolve(name, at, c.arg(1), true)
 		}}),
+	}
+}
+
+// afterRequire, deferred in require(), lets a try statement catch what has stopped an import
+// statement in the file. ran is how many files Node had run before.
+func (r *jsRun) afterRequire(ran int) {
+	e := recover()
+	if e, ok := e.(*posError); ok && e.byFile {
+		r.unlink(e, ran)
+		e.final, e.byFile, e.atLink = false, false, false
+	}
+	if e != nil {
+		panic(e)
 	}
 }
 
@@ -1354,7 +1418,7 @@ func (m *jsModule) resolve(name string, at jsread.Node, options any, isCall bool
 		}
 	}
 	for _, dir := range dirs {
-		if file, src := m.findIn(dir, name, at, isCall); src != nil {
+		if file, src, _ := m.findIn(dir, name, at, isCall); src != nil {
 			return filepath.ToSlash(file)
 		}
 	}

@@ -39,8 +39,10 @@ func TestInBrowser(t *testing.T) {
 			{"own", randomPages.compareOwn},
 			{"fields", randomPages.compareFields},
 			{"texts", randomPages.compareTexts},
+			{"sticky", randomPages.compareSticky},
 			{"mouse", randomPages.compareMouse},
 			{"keyboard", randomPages.compareKeyboard},
+			{"values", randomPages.compareValues},
 		} {
 			if about.name == "own" && version == 3 {
 				continue // there the project's rules don't win because of a layer
@@ -92,7 +94,7 @@ func (r randomPages) project(t *testing.T, pages []markup) Options {
 	files := map[string]string{"in.css": `@import "tailwindcss" source(none); @source "./pages";` + "\n" + r.css}
 	if r.version == 3 {
 		files = map[string]string{
-			"in.css":             "@tailwind base; @tailwind components; @tailwind utilities;",
+			"in.css":             "@tailwind base; @tailwind components; @tailwind utilities;\n" + r.css,
 			"tailwind.config.js": "module.exports = { content: ['./pages/*.html'], future: { hoverOnlyWhenSupported: true } }",
 		}
 	}
@@ -459,7 +461,7 @@ func classesOf(page markup, p Problem) []string {
 }
 
 var (
-	screensRe = regexp.MustCompile(` cuts nothing off on screens (.*?), because `)
+	screensRe = regexp.MustCompile(` (?:cuts nothing off|never sticks) on screens (.*?), because `)
 	widthsRe  = regexp.MustCompile(`^(?:narrower than ([\d.]+)px|from ([\d.]+)px on|from ([\d.]+)px to ([\d.]+)px)$`)
 )
 
@@ -505,6 +507,38 @@ func (r randomPages) compareTexts(t *testing.T) (d disagreement) {
 				d.add(fmt.Sprintf("It is, on %d pixels", width), j.markup, j.messages())
 			case answers[0] == "too long" && answers[1] == "too long":
 				d.addUnhelpful(j.markup, j.messages())
+			}
+		}
+	}
+	return d
+}
+
+// compareSticky has elements that are to stick, but never do.
+func (r randomPages) compareSticky(t *testing.T) (d disagreement) {
+	var pages []markup
+	for range 2000 {
+		pages = append(pages, r.scrolling(1+r.IntN(4)))
+	}
+	found, css := r.judge(t, pages, " never sticks")
+	for _, width := range []int{375, 700, 800, 1100} {
+		q := question{CSS: css, Width: width, Look: "sticky"}
+		for _, j := range found {
+			q.Groups = append(q.Groups, []string{j.String(), j.after.String()})
+		}
+		for i, answers := range q.ask(t) {
+			j := found[i]
+			about := 0
+			for _, p := range j.problems {
+				if isFor(p.Message, width) {
+					about = 1
+				}
+			}
+			switch d.compared += about; {
+			case about == 0:
+			case answers[0] == "sticks":
+				d.add(fmt.Sprintf("It does, on %d pixels", width), j.markup, j.messages())
+			case answers[0] == "never sticks" && answers[1] == "never sticks":
+				d.addUnhelpful(j.markup, fmt.Sprintf("%d pixels, %s: ", width, answers[1])+j.messages())
 			}
 		}
 	}

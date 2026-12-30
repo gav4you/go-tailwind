@@ -57,3 +57,42 @@ func TestStepLimit(t *testing.T) {
 		}
 	}
 }
+
+// TestExportsTogether: all that a file exports is another object in Node and in jiti, so what
+// they would make another text or list of is an error, and not one that a try statement catches.
+func TestExportsTogether(t *testing.T) {
+	for _, c := range []struct{ config, want string }{
+		{"const m = require('./both.cjs')\nmodule.exports = { x: String(m) }", "the text of String()"},
+		{"const m = require('./both.cjs')\nmodule.exports = { x: { [m]: 1 } }", "the text of m"},
+		{"import * as m from './names.mjs'\nexport default { x: `${m}` }", "the text of m"},
+		{"import * as m from './names.mjs'\nexport default { x: m instanceof Object }", "instanceof with all that a file exports"},
+		{"import * as m from './list.cjs'\nlet x\ntry { x = [...m] } catch { x = 'none' }\nexport default { x }", `everything that "./list.cjs" exports, together,`},
+		{"const m = require('./function.cjs')\nmodule.exports = { x: m + '' }", "the text of a function"},
+		{"import m from './function.cjs'\nexport default { x: Object.getOwnPropertyNames(m).join() }", "length,name,arguments,caller,prototype"},
+		{"const m = require('./object.cjs')\nmodule.exports = { x: [m.a, m.default.a, m.__esModule, m.b].join() }", "1,1,true,"},
+	} {
+		name := "/p/tailwind.config.mjs"
+		first := "import './empty'\n" // which Node has no file for, so jiti runs this one
+		if strings.HasPrefix(c.config, "const") {
+			name, first = "/p/tailwind.config.cjs", "require('./empty')\n"
+		}
+		reader := JSReader{ReadFile: readFiles(map[string]string{
+			name:              first + c.config,
+			"/p/empty.mjs":    "",
+			"/p/both.cjs":     "module.exports = { a: 1, default: { a: 2 } }",
+			"/p/list.cjs":     "module.exports = [1, 2]",
+			"/p/function.cjs": "module.exports = function (a) { return a }",
+			"/p/object.cjs":   "module.exports = { a: 1 }",
+			"/p/names.mjs":    "export const a = 1",
+		})}
+		got := ""
+		if config, err := reader.Config(name); err != nil {
+			got = err.Error()
+		} else {
+			got = jsToString(config.lookup("x"))
+		}
+		if got != c.want && !strings.HasSuffix(got, ": "+c.want+" can't be read without a JavaScript engine") {
+			t.Errorf("%s\ngot  %s\nwant %s", c.config, got, c.want)
+		}
+	}
+}

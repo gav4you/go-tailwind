@@ -12,9 +12,9 @@ import (
 )
 
 // This file is about front ends whose stylesheet comes from Vite, Next.js, webpack or
-// another tool that runs in Node. A package of Tailwind makes it there, which the
-// config of that tool or of PostCSS names. A file that this command writes can take
-// the place of the package.
+// another tool that runs in Node, or from Bun's bundler. A package of Tailwind makes it
+// there, which the config of that tool or of PostCSS names. A file that this command
+// writes can take the place of the package.
 
 // NodeBuild is the build of such a front end.
 type NodeBuild struct {
@@ -26,6 +26,14 @@ type NodeBuild struct {
 	Plugin     string   // the file that takes the place of the package
 	Changes    []Change // the lines of Config that name the package, or nil if they don't tell all
 
+	// Also are other files that name the package for Plugin, such as Bun's build.ts when
+	// Config is bunfig.toml.
+	Also []*NodeBuild
+
+	// Idle is the config for PostCSS of the same front end, if it names a package of Tailwind
+	// although Vite's config has one. Vite's plugin runs first, so that gets finished CSS.
+	Idle *NodeBuild
+
 	version int      // of Tailwind CSS, 0 for both
 	users   []string // the folders of all front ends that take Config, Folder first
 }
@@ -33,7 +41,7 @@ type NodeBuild struct {
 // Change is a line of a file and what it should be.
 type Change struct{ Old, New string }
 
-// nodePackages are the packages that bring Tailwind into tools that run in Node.
+// nodePackages are the packages that bring Tailwind into tools that run in Node or Bun.
 var nodePackages = map[string]NodeBuild{
 	"tailwindcss":                 {version: 3, Option: "-postcss-plugin", Plugin: "go4wind.cjs"},
 	"@tailwindcss/postcss":        {version: 4, Option: "-postcss-plugin", Plugin: "go4wind.cjs"},
@@ -41,23 +49,29 @@ var nodePackages = map[string]NodeBuild{
 	"@tailwindcss/webpack":        {version: 4, Option: "-webpack-loader", Plugin: "go4wind-loader.cjs"},
 	"@tailwindcss/turbopack":      {version: 4, Option: "-webpack-loader", Plugin: "go4wind-loader.cjs"},
 	"@rsbuild/plugin-tailwindcss": {version: 4, Option: "-webpack-loader", Plugin: "go4wind-loader.cjs"},
+	bunPackage:                    {version: 4, Option: "-bun-plugin", Plugin: "go4wind-tailwind"},
 	nuxtModule:                    {Option: "-postcss-plugin", Plugin: "go4wind.cjs"},
 }
 
 // nuxtModule adds a stylesheet and patterns for the files to look for classes in, too.
 const nuxtModule = "@nuxtjs/tailwindcss"
 
+// bunPackage has no config of its own. bunfig.toml names it for Bun's development server,
+// and a script for a build.
+const bunPackage = "bun-plugin-tailwind"
+
 var (
 	toolConfigRe = lazyregexp.New(`^(?:[\w.-]+\.)?config\.[cm]?[jt]s$|^\.postcssrc(?:\.(?:json|[cm]?[jt]s))?$|^webpack\.mix\.[cm]?js$`)
 	forDocusRe   = lazyregexp.New(`^[\w.-]*(?:tailwind|postcss)[\w.-]*\.[cm]?[jt]s$`) // a plugin of the project
+	forBunRe     = lazyregexp.New(`^bunfig\.toml$|^[\w.-]*(?:build|bundle)[\w.-]*\.[cm]?[jt]s$`)
 	postCSSRe    = lazyregexp.New(`^(?:postcss\.config|\.postcssrc)`)
-	ignoredRe    = lazyregexp.New(`^(?://|/?\*|import type\b)`)
-	namedRe      = lazyregexp.New(`"(?:@tailwindcss/(?:vite|postcss|webpack|turbopack)|(?:@rsbuild/plugin-|@nuxtjs/)?tailwindcss)"|'(?:@tailwindcss/(?:vite|postcss|webpack|turbopack)|(?:@rsbuild/plugin-|@nuxtjs/)?tailwindcss)'`)
+	ignoredRe    = lazyregexp.New(`^(?://|#|/?\*|import type\b)`)
+	namedRe      = lazyregexp.New(`"(?:@tailwindcss/(?:vite|postcss|webpack|turbopack)|(?:@rsbuild/plugin-|@nuxtjs/)?tailwindcss|bun-plugin-tailwind)"|'(?:@tailwindcss/(?:vite|postcss|webpack|turbopack)|(?:@rsbuild/plugin-|@nuxtjs/)?tailwindcss|bun-plugin-tailwind)'`)
 	optionRe     = lazyregexp.New(`\bpostcss\s*:`)
 	keyRe        = lazyregexp.New(`(?:^|[\s{,])(tailwindcss)\s*:`)
 	namesFileRe  = lazyregexp.New(`\b(?:from|import|(?:require|import|resolve)\()\s*$`)
 	inListRe     = lazyregexp.New(`(?:^|[\[{,]|\bpush\()\s*$`)
-	ownRe        = lazyregexp.New(`["'/](go4wind(?:-loader)?(?:\.[cm]?[jt]s)?)["']`)
+	ownRe        = lazyregexp.New(`["'/](go4wind(?:-loader|-tailwind)?(?:\.[cm]?[jt]s)?)["']`)
 
 	nodeStageRe = lazyregexp.New(`(?im)^\s*FROM\s+(?:--\S+\s+)*\S*(?:node|\bbun\b)`) // in a Dockerfile
 )
@@ -66,15 +80,16 @@ var (
 // front end, or "" for the one with the config.
 func readNodeBuild(config, folder string) *NodeBuild {
 	name := filepath.Base(config)
-	isConfig := toolConfigRe.MatchString(name)
-	if !isConfig && !forDocusRe.MatchString(name) || strings.HasPrefix(name, "tailwind.") {
+	isConfig, isForBun := toolConfigRe.MatchString(name), forBunRe.MatchString(name)
+	if !isConfig && !isForBun && !forDocusRe.MatchString(name) || strings.HasPrefix(name, "tailwind.") {
 		return nil
 	}
 	content, err := jsmodule.FromDisk(config)
 	text := string(content)
 	isPostCSS := postCSSRe.MatchString(name)
 	isJSON := isPostCSS && strings.HasPrefix(strings.TrimSpace(text), "{")
-	if err != nil || name == ".postcssrc" && !isJSON || !isConfig && !strings.Contains(text, "configurePostCss") {
+	isForBun = isForBun && (strings.Contains(text, bunPackage) || strings.Contains(text, nodePackages[bunPackage].Plugin))
+	if err != nil || name == ".postcssrc" && !isJSON || !isConfig && !isForBun && !strings.Contains(text, "configurePostCss") {
 		return nil
 	}
 	var b *NodeBuild
@@ -108,7 +123,8 @@ func readNodeBuild(config, folder string) *NodeBuild {
 		if found == nuxtModule {
 			return newNodeBuild(config, folder, found)
 		}
-		isLoaded, isLoader := namesFileRe.MatchString(before), nodePackages[found].Option == "-webpack-loader"
+		isLoaded := namesFileRe.MatchString(before) || filepath.Ext(name) == ".toml" && inListRe.MatchString(before)
+		isLoader := nodePackages[found].Option == "-webpack-loader"
 		if b != nil && b.Package != found || !isLoaded && !isLoader && !(hasPlugins && inListRe.MatchString(before)) {
 			continue // for example a list of the packages that go into one file
 		}
@@ -137,10 +153,12 @@ func newNodeBuild(config, folder, name string) *NodeBuild {
 	b := nodePackages[name]
 	dir, ext := filepath.Dir(config), filepath.Ext(config)
 	b.Folder, b.Config, b.Package = cmp.Or(folder, packageOf(dir)), config, name
-	switch {
-	case b.Option != "-vite-plugin":
+	if b.Option != "-vite-plugin" {
 		dir = packageOf(dir) // where the build runs, or next to a config that front ends share
-	case ext == ".ts", ext == ".mts", ext == ".cts":
+	}
+	switch {
+	case filepath.Ext(b.Plugin) != "":
+	case ext == ".ts", ext == ".mts", ext == ".cts", name == bunPackage && exists(filepath.Join(dir, "tsconfig.json")):
 		b.Plugin += ".ts"
 	case ext == ".mjs":
 		b.Plugin += ".mjs"
@@ -171,6 +189,20 @@ func (b *NodeBuild) pathFrom(dir string) string {
 		path = "./" + path
 	}
 	return path
+}
+
+// isForVite reports whether the plugin is the one for Vite.
+func (b *NodeBuild) isForVite() bool {
+	name := filepath.Base(b.Plugin)
+	return b.Option == "-vite-plugin" || b.Package == "" && b.version == 4 && (name == "go4wind" || strings.HasPrefix(name, "go4wind.") && name != "go4wind.cjs")
+}
+
+// isInPostCSS returns 1 if the config is that of PostCSS and 0 if it is that of a tool.
+func (b *NodeBuild) isInPostCSS() int {
+	if postCSSRe.MatchString(filepath.Base(b.Config)) {
+		return 1
+	}
+	return 0
 }
 
 // packageOf returns the folder with the package.json for the files in a folder, or
@@ -213,7 +245,7 @@ func (p *project) findNodeBuilds() {
 	}
 }
 
-// nodeBuild returns the first build for a version of Tailwind CSS, or nil.
+// nodeBuild returns the first build that can be for a version of Tailwind CSS, or nil.
 func (p *project) nodeBuild(version int) *NodeBuild {
 	for _, b := range p.builds {
 		if b.version == version || b.version == 0 {
@@ -221,6 +253,18 @@ func (p *project) nodeBuild(version int) *NodeBuild {
 		}
 	}
 	return nil
+}
+
+// configFor returns the config of the first build that is for this version of Tailwind CSS
+// and no other, or "". One that has the plugin of this command for PostCSS does not tell the
+// version, because that is for both.
+func (p *project) configFor(version int) string {
+	for _, b := range p.builds {
+		if b.version == version {
+			return b.Config
+		}
+	}
+	return ""
 }
 
 // nodeBuildFor returns the build to speak of when input is the stylesheet of the
@@ -244,6 +288,12 @@ func (p *project) nodeBuildFor(input string, version int) (b *NodeBuild, more []
 	}
 	folders := []string{b.Folder}
 	for _, other := range p.builds {
+		if other.Config != b.Config && other.Package == b.Package && other.Plugin == b.Plugin && len(other.Changes) > 0 {
+			b.Also = append(b.Also, other)
+		}
+		if b.isForVite() && other.isInPostCSS() == 1 && other.Folder == b.Folder {
+			b.Idle = other
+		}
 		if !slices.Contains(folders, other.Folder) {
 			folders = append(folders, other.Folder)
 			more = append(more, other.Config)

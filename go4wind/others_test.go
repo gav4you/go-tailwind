@@ -33,6 +33,8 @@ func TestCheckOthers(t *testing.T) {
 		{"a config in a page", "\n-- b.html --\n<script src=\"https://cdn.tailwindcss.com\"></script><script>tailwind.config = " + brand + "</script>", "p-13 hover:bg-base-200 hover:btn-xl focus:input-bordered text-cente"},
 		{"a config in a script", "\n-- static/theme.js --\n// }\nwindow.tailwind.config =\n" + brand + ";\nfoo({})", "p-13 hover:bg-base-200 hover:btn-xl focus:input-bordered text-cente"},
 		{"a script in a comment", "\n-- b.html --\n<!-- <script src=\"https://cdn.tailwindcss.com\"></script><script>tailwind.config = " + brand + "</script> -->", all},
+		{"comments right behind the values", "\n-- static/theme.js --\ntailwind.config = { theme: { extend: { colors: { brand: { 500: 'red'// it's }\n}/*/ } */ } }, spacing: { a: 1/2 } } }", "p-13 hover:bg-base-200 hover:btn-xl focus:input-bordered text-cente"},
+		{"half a comment there", "\n-- static/theme.js --\ntailwind.config = { theme: { extend: { colors: { brand: { 500: 'red' }/* } } } } }", all},
 		{"a config from a call", "\n-- static/theme.js --\ntailwind.config = load(" + brand + ")", all},
 		{"half a config", "\n-- static/theme.js --\ntailwind.config = { theme: { colors: {", all},
 		{"a theme in a page", "\n-- b.html --\n<script src=\"https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4\"></script>\n<style type=\"text/tailwindcss\">\n" + theme + "\n</style>", "hover:bg-base-200 hover:btn-xl focus:input-bordered text-cente"},

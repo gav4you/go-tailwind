@@ -10,13 +10,17 @@ import { loadStylesheet } from './lib.mjs'
 import { run } from './modules.mjs'
 
 const require = createRequire(import.meta.url)
-const remapping = createRequire(require.resolve('@tailwindcss/node'))('@jridgewell/remapping')
+const inTailwind = createRequire(require.resolve('@tailwindcss/node'))
+const remapping = inTailwind('@jridgewell/remapping')
+const { TraceMap, originalPositionFor } = createRequire(inTailwind.resolve('@jridgewell/remapping'))('@jridgewell/trace-mapping')
 
 /**
  * What `optimize` in npm @tailwindcss/node makes of the source map of a stylesheet. It is
  * undefined if that is wrong: lightningcss counts bytes in a line, not characters, and no
  * line ends in what it prints as it was written, such as the value of a variable. A form
- * feed and a \r alone are line ends for it, but not in the map that it gets.
+ * feed and a \r alone are line ends for it, but not in the map that it gets. A rule at the
+ * end shows it: its place has to be right after both of the steps that `optimize` has, also
+ * when what the first one has counted wrong is gone after the second.
  *
  * Places that repeat the one before are left out, and so are files without a place. Tailwind
  * does that itself, but only in a stylesheet with `@media not (`.
@@ -25,9 +29,11 @@ export function optimizedMap(css, map, minify) {
   const options = { file: 'input.css', minify, map }
   const { code, map: result } = optimize(css, options)
   if (/[^\0-\x7f]|\f|\r(?!\n)/.test(css + code)) return
-  const last = optimize(css + '\n.last { --a: b }', options)
-  const line = JSON.parse(last.map).mappings.split(';').length - 1
-  if (!last.code.split('\n')[line].includes('.last')) return
+  const { length } = css.split('\n')
+  const lines = JSON.stringify({ version: 3, sources: ['input.css'], names: [], mappings: 'AAAA' + ';AACA'.repeat(length) })
+  const last = optimize(css + '\n.last { --a: b }', { ...options, map: lines })
+  const above = last.code.slice(0, last.code.lastIndexOf('.last')).split('\n')
+  if (originalPositionFor(new TraceMap(last.map), { line: above.length, column: above.at(-1).length }).line !== length + 1) return
   const { sources, mappings } = JSON.parse(remapping(result, () => null).toString())
   // lightningcss shortens the paths
   const before = JSON.parse(map)

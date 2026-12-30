@@ -41,9 +41,10 @@ type CanonicalizeResult struct {
 type Change struct {
 	File   string `json:"file"`
 	Line   int    `json:"line"`
-	Column int    `json:"column"` // counted in characters, from 1
-	Old    string `json:"old"`    // only those that go, with spaces between them
-	New    string `json:"new"`    // what comes in their place
+	Column int    `json:"column"`          // counted in characters, from 1
+	Old    string `json:"old"`             // only those that go, with spaces between them
+	New    string `json:"new"`             // what comes in their place
+	Lines  int    `json:"lines,omitempty"` // that the list goes over now, or 0 where it stays on its line, for [Sort] with Wrap
 }
 
 // String returns "file:line:column: message", which editors turn into a link.
@@ -64,6 +65,7 @@ func (c Change) String() string {
 //   - What a selector such as [class*="size-"] goes by, so w-4 h-4 is not size-4 then.
 //   - Class names that could look different together with others on the same element. Where
 //     some of these are only known at run time, no two classes are put together.
+//   - A list with code in it that isn't known, such as @if($on) from Laravel.
 func Canonicalize(o Options, co CanonicalizeOptions) (res CanonicalizeResult, err error) {
 	defer func() {
 		if r := recover(); r != nil {
@@ -263,7 +265,11 @@ func (s *shortener) file(name, src string) (changes []Change, short string) {
 		if l.Kind == classfind.Loose || l.Kind == classfind.Text && !s.isList(l.Words) {
 			continue
 		}
-		for _, run := range sameRuns(src, l.Words) {
+		runs, piece := sameRuns(src, l.Words)
+		if piece != "" {
+			continue
+		}
+		for _, run := range runs {
 			start, stop := run[0].Pos, run[len(run)-1].Pos+len(run[len(run)-1].Text)
 			if start < end {
 				continue // it is in a list that was read before
@@ -296,11 +302,16 @@ func (s *shortener) isList(words []classfind.Word) bool {
 }
 
 // sameRuns splits a list where there is something else than space between two words, or where
-// one is there under another condition.
-func sameRuns(src string, words []classfind.Word) (all [][]classfind.Word) {
+// one is there under another condition. piece is the first word that is no class name but a
+// piece of some code, if there is one. Then no word may move, because it isn't known what
+// belongs to the code.
+func sameRuns(src string, words []classfind.Word) (all [][]classfind.Word, piece string) {
 	var run []classfind.Word
 	end := 0
 	for _, w := range words {
+		if piece == "" && isPiece(w.Text) {
+			piece = w.Text
+		}
 		if !strings.HasPrefix(src[w.Pos:], w.Text) { // with escapes, it is written in another way
 			continue
 		}
@@ -314,7 +325,47 @@ func sameRuns(src string, words []classfind.Word) (all [][]classfind.Word) {
 	if len(run) > 0 {
 		all = append(all, run)
 	}
-	return all
+	return all, piece
+}
+
+// isPiece reports whether a word in a list is no class name but a piece of code, or of something
+// else with spaces in it: @if($on, ==, "a", @endif, }, or h-[calc(100vh in h-[calc(100vh - 1rem)].
+// It can also be the start of a name, such as text- in ('flex text-') . $color.
+func isPiece(word string) bool {
+	if isLast(word) {
+		return false
+	}
+	if strings.HasSuffix(word, "-") {
+		return true
+	}
+	depth, hasColon, hasLetter := 0, false, false
+	for i := 0; i < len(word); i++ {
+		switch c := word[i]; c {
+		case '\\':
+			i++
+		case '[', '(':
+			depth++
+		case ']', ')':
+			if depth--; depth < 0 {
+				return true
+			}
+		case '"', '\'', '`':
+			n := strings.IndexByte(word[i+1:], c)
+			if depth == 0 || n < 0 {
+				return true
+			}
+			i += n + 1
+		case '{', '}', '<', '>':
+			if depth == 0 {
+				return true
+			}
+		case ':':
+			hasColon = hasColon || depth == 0
+		default:
+			hasLetter = hasLetter || c >= 0x80 || c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z'
+		}
+	}
+	return depth > 0 || !hasLetter || word[0] == '@' && !hasColon && !strings.HasPrefix(word, "@container")
 }
 
 var (

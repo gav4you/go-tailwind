@@ -84,13 +84,18 @@ func (m *missing) written() map[string]bool {
 	m.words = map[string]bool{}
 	for _, file := range m.scanned {
 		text, _ := os.ReadFile(file)
-		for _, w := range strings.FieldsFunc(string(text), func(r rune) bool { return r <= ' ' || strings.ContainsRune("\"'`", r) }) {
-			if len(w) <= maxClass && !strings.ContainsAny(w, "{}$<>") && (!strings.Contains(w, "%") || strings.Contains(w, "[")) { // not bg-${color} or bg-%s
-				m.words[w] = true
-			}
-		}
+		addWords(m.words, string(text))
 	}
 	return m.words
+}
+
+// addWords adds those of a text that can be classes.
+func addWords(words map[string]bool, text string) {
+	for _, w := range strings.FieldsFunc(text, func(r rune) bool { return r <= ' ' || strings.ContainsRune("\"'`", r) }) {
+		if len(w) <= maxClass && !strings.ContainsAny(w, "{}$<>") && (!strings.Contains(w, "%") || strings.Contains(w, "[")) { // not bg-${color} or bg-%s
+			words[w] = true
+		}
+	}
 }
 
 const maxClass = 1 << 8
@@ -123,7 +128,7 @@ func (m *missing) has(class string) bool { return m.build() && m.css[class] }
 // lacks reports whether the stylesheet has no CSS for a class that Tailwind has,
 // and the project has none of its own.
 func (m *missing) lacks(c *checker, class string) bool {
-	return c.Has(class) && !m.own.has(class) && !m.written()[class] && m.build() && !m.css[class]
+	return c.Has(class) && !m.own.has(class) && !m.own.built[class] && !m.written()[class] && m.build() && !m.css[class]
 }
 
 // added returns those of the classes that the stylesheet has CSS for once a page
@@ -233,7 +238,7 @@ func (m *missing) hasNone(name string) bool {
 		}
 		return false
 	}
-	return !hasOne(m.own.names) && !hasOne(m.written()) && m.build() && !hasOne(m.css)
+	return !hasOne(m.own.names) && !hasOne(m.own.built) && !hasOne(m.written()) && m.build() && !hasOne(m.css)
 }
 
 // filledIn returns a name with what the code says that its values are.
@@ -302,15 +307,7 @@ func (m *missing) walk(visit func(name string)) error {
 const maxSource = 1 << 19 // a larger one is data, or a bundle
 
 // realSlashPath returns the one name that a file has however it is found.
-func realSlashPath(file string) string {
-	if abs, err := filepath.Abs(filepath.FromSlash(file)); err == nil {
-		file = abs
-	}
-	if real, err := filepath.EvalSymlinks(file); err == nil {
-		file = real
-	}
-	return filepath.ToSlash(file)
-}
+func realSlashPath(file string) string { return filepath.ToSlash(realFile(filepath.FromSlash(file))) }
 
 var spareRe = lazyregexp.New(`(?i)(?:^|/)(?:[._][^/]*|tests?|e2e|fixtures?|examples?|samples?|demos?|docs?|documentation|design|mock-?ups?|mocks?|prototypes?|drafts?|archived?|old|backup|legacy|deprecated|planning|storybook|stories|dist|build|out|output|target|coverage|te?mp|e?mails?|newsletters?|third_party|vendor|node_modules|skills|handoff|scaffold(?:s|ing)?|boilerplate|skeletons?|gen|generated|generators?|codegen)/`)
 
@@ -525,8 +522,8 @@ func (m *missing) used(pages []page) ([]page, error) {
 }
 
 // isImported reports whether the package that a templ or Go file is in is a part
-// of the app: it is the program, it has a file that is scanned, or another file
-// imports it.
+// of the app: it is the program, it has a file that is scanned, another file
+// imports it, or go generate builds it, as it does with one for the browser.
 func (m *missing) isImported(p page) bool {
 	folder := path.Dir(p.name)
 	if mainRe.MatchString(p.src) {
@@ -539,7 +536,7 @@ func (m *missing) isImported(p page) bool {
 	}
 	rel, ok := m.rel(folder)
 	parts := strings.Split(rel, "/")
-	return ok && m.code().Imports(strings.Join(parts[max(0, len(parts)-2):], "/"))
+	return ok && (m.code().Imports(strings.Join(parts[max(0, len(parts)-2):], "/")) || m.code().Builds(folder))
 }
 
 func isGo(file string) bool { return path.Ext(file) == ".go" || path.Ext(file) == ".templ" }

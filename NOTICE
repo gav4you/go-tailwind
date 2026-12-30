@@ -23,6 +23,10 @@ Copyright: Tailwind Labs, Inc.
 https://github.com/tailwindlabs/tailwindcss-typography
 Copyright: Tailwind Labs, Inc.
 
+@tailwindcss/language-service
+https://github.com/tailwindlabs/tailwindcss-intellisense
+Copyright: Tailwind Labs, Inc.
+
 MIT License
 
 Copyright (c) Tailwind Labs, Inc.
@@ -1376,6 +1380,33 @@ SOFTWARE.
 
 ================================================================================
 
+@csstools/css-calc
+https://github.com/csstools/postcss-plugins/tree/main/packages/css-calc
+Copyright: Romain Menke, Antonio Laguna
+
+The MIT License (MIT)
+
+Copyright 2022 Romain Menke, Antonio Laguna <antonio@laguna.es>
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of
+this software and associated documentation files (the "Software"), to deal in
+the Software without restriction, including without limitation the rights to
+use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software is furnished to do so,
+subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS
+FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
+COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
+IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
+CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+================================================================================
+
 tailwindcss-animate
 https://github.com/jamiebuilds/tailwindcss-animate
 Copyright: Jamie Kyle
@@ -1635,7 +1666,7 @@ Optimized by Bruce D. Evans.
 
 ================================================================================
 
-how V8 writes a number with a base (BSD-3-Clause)
+how V8 writes a number with a base, and reads one (BSD-3-Clause)
 https://github.com/v8/v8/blob/main/src/numbers/conversions.cc
 Copyright: the V8 project authors
 

@@ -26,6 +26,7 @@ func TestBoxes(t *testing.T) {
 		{"a.html", `<table><tr><td width="10"></td><td></td></tr></table>`, "table, tr in table, td? in tr, td in tr"},
 		{"a.templ", "templ A() {\n<div>\n}\ntempl B() {\n<p></p>\n}", "div?, p"},
 		{"a.templ", `<div>@ui.Card("a)", x) { <p></p> }<b>@icon("x")</b></div>`, "div, ? in div, p in , b in div"},
+		{"a.templ", `<div>@ui.Card("", "a)") { <p></p> }</div>`, "div, ? in div, p in "},
 		{"a.templ", `<div>me@home.de <b></b> @big( <p></p>`, "div?, b in div"},
 		{"a.html", `<div>@big { <p></p> }</div>`, "div, p in div"},
 		{"a.templ", `<p { attrs... }></p><p class={ "a", b }></p><p data-x={ y }></p>`, "p?, p?, p"},
@@ -128,8 +129,13 @@ func TestShape(t *testing.T) {
 		"overflow: hidden auto":                            "overflow-x:hidden overflow-y:auto",
 		"overflow: clip":                                   "overflow-x:clip overflow-y:clip",
 		"overflow-inline: clip; overflow-block: auto":      "overflow-x:clip overflow-y:auto",
-		"inset: 1px":                                       "left:1px right:1px",
-		"inset: 1px 2px 3px 4px":                           "left:4px right:2px",
+		"block-size: 1px; max-block-size: 2px":             "height:1px max-height:2px",
+		"inset: 1px":                                       "bottom:1px left:1px right:1px top:1px",
+		"inset: 1px 2px":                                   "bottom:1px left:2px right:2px top:1px",
+		"inset: 1px 2px 3px":                               "bottom:3px left:2px right:2px top:1px",
+		"inset: 1px 2px 3px 4px":                           "bottom:3px left:4px right:2px top:1px",
+		"inset-block: 1px 2px":                             "bottom:2px top:1px",
+		"inset-block-start: 1px; inset-block-end: 2px":     "bottom:2px top:1px",
 		"inset-inline: 1px 2px; inset-inline-end: 3px":     "left:1px right:3px",
 		"inset-inline-start: 1px":                          "left:1px",
 		"margin: 0 auto":                                   "margin-left:auto margin-right:auto",
@@ -142,6 +148,7 @@ func TestShape(t *testing.T) {
 		"flex-flow: column wrap":                           "flex-direction:column flex-wrap:wrap",
 		"flex: 1":                                          "flex-basis:0 flex-grow:1 flex-shrink:1",
 		"flex: 0 0 calc(1px + 1%)":                         "flex-basis:calc(1px + 1%) flex-grow:0 flex-shrink:0",
+		"flex: 1 1 0":                                      "flex-basis:0px flex-grow:1 flex-shrink:1",
 		"flex: auto":                                       "flex-basis:auto flex-grow:1 flex-shrink:1",
 		"flex: initial":                                    "flex-basis:auto flex-grow:0 flex-shrink:1",
 		"flex: none":                                       "flex-basis:auto flex-grow:0 flex-shrink:0",
@@ -246,5 +253,39 @@ func TestScreens(t *testing.T) {
 		if from, to, ok := screens(query); from != want.from || to != want.to || ok != want.ok {
 			t.Errorf("%s: %v to %v, %v", query, from, to, ok)
 		}
+	}
+}
+
+// TestReadable has rules that can't be read, in and around others.
+func TestReadable(t *testing.T) {
+	const css = `@layer utilities {
+  .a {
+    b(c: d;
+  }
+  .e {
+    f: g;
+    &:hover {
+      h(i: j;
+    }
+  }
+}
+@media )x {
+  .k {
+    l: m;
+  }
+}
+.n {
+  o: p;
+}
+`
+	const want = "@layer utilities {\n  .e {\n    f: g;\n  }\n}\n.n {\n  o: p;\n}\n"
+	if got := readable(css); got != want {
+		t.Errorf("got\n%s\nwant\n%s", got, want)
+	}
+	if _, err := nodesOf(css); err != nil {
+		t.Error(err)
+	}
+	if _, err := nodesOf(".a { b(c: d }"); err == nil {
+		t.Error("no error")
 	}
 }

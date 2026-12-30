@@ -87,7 +87,7 @@ func TestClassValue(t *testing.T) {
 	c := classContext(t, nil)
 	for class, want := range map[string]string{
 		"p-4": "1rem", "-m-4": "1rem", "bg-red-500": "#ef4444", "rounded": "0.25rem", "w-1/2": "50%",
-		"flex": "", "text-sm": "", "p-13": "", "p-[3px]": "",
+		"flex": "", "text-sm": "", "p-13": "", "p-[3px]": "", "[color:red]": "", "[color:red]/50": "",
 	} {
 		if got := c.ClassValue(class); got != want {
 			t.Errorf("ClassValue(%q) = %q, want %q", class, got, want)
@@ -200,6 +200,7 @@ func FuzzHasClass(f *testing.F) {
 		for _, c := range contexts {
 			c.HasClass(class)
 			c.Ambiguous(class)
+			c.ClassValue(class)
 		}
 	})
 }

@@ -45,6 +45,7 @@ type module struct {
 	loader     loader              // node: then compiled says that it is an ES module
 	forRequire *goja.Object        // what require() gives for an ES module in Node
 	imports    map[string][]string // the names that such a module imports, by module
+	json       []string            // those of the modules with the attribute that Node wants for JSON
 	loaded     bool
 	uses       map[string]string // the files that it has found, by the names that it has for them
 	order      []string          // of its exports, when that matters (exportOrder)
@@ -102,10 +103,22 @@ func (e *engine) require(from *module, name string) goja.Value {
 	return e.interop(m.exports())
 }
 
-// jsonDefault makes what a JSON file has its own default export.
+// jsonDefault makes what a JSON file has its own default export, as jiti does. The version of
+// it for Tailwind 4 leaves one alone that the file has. With the one for Tailwind 3 a theme
+// with all of the file contains itself then, and Tailwind stops. A config that stops runs once
+// more, and the default stays there too, as in later versions of Node if the import says
+// with { type: "json" }.
 func (e *engine) jsonDefault(m *module) {
-	if o, ok := m.exports().(*goja.Object); ok {
+	v := m.exports()
+	o, ok := v.(*goja.Object)
+	hasOwn := ok && o.Get("default") != nil
+	e.older = e.older || hasOwn && !e.v4
+	switch {
+	case hasOwn && (e.v4 || e.newer), e.v4 && !v.ToBoolean():
+	case ok:
 		_ = o.DefineDataProperty("default", o, goja.FLAG_NOT_SET, goja.FLAG_NOT_SET, goja.FLAG_NOT_SET)
+	default:
+		panic(e.vm.NewTypeError("a JSON file with neither an object nor a list in it can't be loaded here"))
 	}
 }
 
@@ -173,6 +186,7 @@ func (e *engine) load(file string, src []byte, by loader) *module {
 		id := len(e.files)
 		e.files = append(e.files, m)
 		f, _ := goja.AssertFunction(e.compile(m, strconv.Itoa(id), jsmodule.Text(src)))
+		e.unlinked = false
 		dir := filepath.ToSlash(filepath.Dir(file))
 		require, own := goja.Value(e.requireFunc(m)), goja.Undefined()
 		if e.v4 && m.compiled {
@@ -216,12 +230,24 @@ const (
 	wrapperES = `(function (exports, require, module, __filename, __dirname, __importMeta, __all, __require) {"use strict";{`
 )
 
-// esModule is what jiti takes for the syntax of an ES module.
-var esModule = regexp.MustCompile(`(?m)([\s;]|^)(import[\s\w*,{}]*from|import\s*["'*{]|export\b\s*(?:[*{]|default|class|type|function|const|var|let|async function)|import\.meta\b)`)
+// looksES reports whether jiti takes a file for an ES module by its text.
+func looksES(src string) bool { return jsmodule.HasModuleSyntax([]byte(src)) }
 
-// power finds the operator **, which goja works out with Go's math.Pow. esbuild
-// makes Math.pow of it, which is ours (see setGlobals).
-var power = regexp.MustCompile(`[^/*]\*\*[^/*]`)
+// hasPower finds the operator **, which goja works out with Go's math.Pow. esbuild
+// makes Math.pow of it, which is ours (see setGlobals). A comment can begin with /**.
+func hasPower(src string) bool {
+	for at := 1; at < len(src); at++ {
+		i := strings.Index(src[at:], "**")
+		if i < 0 {
+			break
+		}
+		at += i
+		if !strings.Contains("/*", src[at-1:at]) && at+2 < len(src) && !strings.Contains("/*", src[at+2:at+3]) {
+			return true
+		}
+	}
+	return false
+}
 
 // compile returns the function that runs a file.
 func (e *engine) compile(m *module, id, src string) goja.Value {
@@ -231,7 +257,9 @@ func (e *engine) compile(m *module, id, src string) goja.Value {
 	}
 	switch ext := filepath.Ext(m.file); {
 	case m.loader == node && e.v4:
+		e.unlinked = true // for a mistake in an ES module. Those in CommonJS come up when it runs
 		m.compiled = e.isNodeES(m, src)
+		e.unlinked = m.compiled
 	case m.loader == node:
 		if ext == ".mjs" || ext == ".js" && e.packageType(m.file) == "module" {
 			err := e.newError("require() of ES Module " + m.name + " not supported.")
@@ -239,12 +267,12 @@ func (e *engine) compile(m *module, id, src string) goja.Value {
 			panic(err)
 		}
 	case e.v4:
-		m.compiled = ext != ".cjs" && (ext != ".js" || esModule.MatchString(src) || e.packageType(m.file) == "module")
+		m.compiled = ext != ".cjs" && (ext != ".js" || looksES(src) || e.packageType(m.file) == "module")
 	default:
 		m.compiled = e.hasTypes(m) || m.hasStatements(src)
 	}
 	if !m.compiled && !e.hasTypes(m) {
-		if !power.MatchString(src) {
+		if !hasPower(src) {
 			start := e.wrapperFor(m)
 			m.shift = len(start)
 			program, err := goja.Parse(id, start+src+"\n})", parser.WithDisableSourceMaps)
@@ -268,7 +296,7 @@ func (e *engine) compile(m *module, id, src string) goja.Value {
 
 // hasStatements reports whether a file has import or export statements.
 func (m *module) hasStatements(src string) bool {
-	if !esModule.MatchString(src) {
+	if !looksES(src) {
 		return false
 	}
 	f, err := jsread.Parse(m.name, src)
@@ -315,7 +343,7 @@ func (e *engine) compileES(m *module, id, src string) goja.Value {
 		}
 	}
 	if m.compiled && m.loader == node {
-		if !esModule.MatchString(src) {
+		if !looksES(src) {
 			src += "\nexport {}" // esbuild takes it for CommonJS otherwise
 		}
 		for _, name := range []string{"module", "exports", "__filename", "__dirname"} {
@@ -371,6 +399,9 @@ func (e *engine) compileES(m *module, id, src string) goja.Value {
 		if m.loader == node {
 			code = strings.Replace(code, `__copyProps(__defProp({}, "__esModule", { value: true }), mod)`, "__copyProps({}, mod)", 1) // see all
 			m.imports, m.own = importedNames(src), ownExports(code)
+			for _, with := range jsonAttribute.FindAllStringSubmatch(src, -1) {
+				m.json = append(m.json, with[1])
+			}
 			if strings.Count(code, "\n__reExport(") > 1 { // of export * from
 				m.order = exportOrder(src)
 			}
@@ -467,7 +498,7 @@ func (e *engine) all(from *module, exports, object goja.Value) goja.Value {
 		return exports
 	case isES:
 		if d := o.Get("default"); (d == nil || goja.IsUndefined(d)) && e.isCommonJS(o) {
-			e.noDefault = true
+			e.older = true
 			if e.newer {
 				e.addDefault(o, object.(*goja.Object))
 			}

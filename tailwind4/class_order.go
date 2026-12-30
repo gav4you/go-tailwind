@@ -16,13 +16,34 @@ func (c *Compiler) SortClasses(classes []string) (sorted []string, err error) {
 	return c.ds.sortClasses(classes), nil
 }
 
-func (ds *designSystem) sortClasses(classes []string) []string {
+// ClassOrder returns the place of each class name in that order, or -1 for a name that is
+// not Tailwind's.
+func (c *Compiler) ClassOrder(classes []string) (order []int, err error) {
+	defer catch(&err)
+	position := c.ds.classOrder(classes)
+	order = make([]int, len(classes))
+	for i, class := range classes {
+		if place, ok := position[class]; ok {
+			order[i] = place
+		} else {
+			order[i] = -1
+		}
+	}
+	return order, nil
+}
+
+func (ds *designSystem) classOrder(classes []string) map[string]int {
 	position := map[string]int{}
 	for _, r := range ds.compileCandidates(classes, true, func(string) {}) {
 		if _, ok := position[r.class]; !ok {
 			position[r.class] = len(position)
 		}
 	}
+	return position
+}
+
+func (ds *designSystem) sortClasses(classes []string) []string {
+	position := ds.classOrder(classes)
 	sorted := slices.Clone(classes)
 	slices.SortStableFunc(sorted, func(a, z string) int {
 		i, aIsKnown := position[a]
@@ -96,6 +117,9 @@ func (z *Canonicalizer) byVariants(classes []string) (groups orderedMap[string, 
 			}
 			c.variants, c.important = nil, false
 			utility = z.ds.printCandidate(&c)
+			if !z.utility(utility).valid { // it only reads as one, such as `text-nope`
+				utility, variants = class, "?"
+			}
 		}
 		names, _ := groups.get(variants)
 		if !slices.Contains(names, utility) {

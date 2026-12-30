@@ -110,30 +110,29 @@ How much of what Tailwind has go4wind has too. [How the scores are made](README.
 
 ## Tailwind's other tools
 
-**20.5%.** What Tailwind has beside the compiler.
+**35.4%.** What Tailwind has beside the compiler.
 
 | Section | Score | Counted | What is missing | Work |
 |---|---:|---|---|---|
 | Shorten class names | 100% | 1,909 of 1,909 Tailwind's tests for it |  |  |
 | Upgrade from version 3 to 4 | 94.5% | 328 of 347 Tailwind's tests for it | 11 projects come out in another way, on purpose, because pages would not look as before. 8 have version 4 already, and `go4wind upgrade` leaves those as they are | small |
-| Sort class names | 16.6% | 1 of 6 abilities | Everything that changes files. The order itself is there, as part of the tool that shortens | medium |
-| Editors | 6.2% | 0.5 of 8 abilities of its language server | `go4wind check` finds problems, but not while somebody types | large |
+| Sort class names | 100% | 6 of 6 abilities |  |  |
+| Editors | 87.5% | 7 of 8 abilities of its language server | The highlighting, which is a part of Tailwind's extension for Visual Studio Code and not of its server | medium |
 | In the browser | 0% | 0 of 2 scripts that build in the page | It runs in a browser already, with 3 MB to load. Tailwind has 270 KB for version 4 | medium |
-| For other programs | 28.5% | 4 of 14 functions of the design system | CSS of one class, its parts, and values of the theme | small |
+| For other programs | 42.8% | 6 of 14 functions of the design system | The parts of a class, and the CSS as a tree. `tailwind4.Editor` has the CSS of one class and the values of the theme | small |
 
 - **Shorten class names** is at 100% when: all of its tests pass. Measured on 2026-12-29. How: Count of `canonicalize-candidates.test.ts` and `canonicalize.test.ts`.
 - **Upgrade from version 3 to 4** is at 100% when: all of its tests pass, and every project that its tool can move moves here too. Measured on 2026-12-29. How: Count of the tests in `@tailwindcss-upgrade`. [NOTES.md](../../NOTES.md#from-tailwind-3-to-tailwind-4) says how they are compared.
 - **Sort class names** is at 100% when: order of the class names; in HTML and templ; in Go and JavaScript; in functions; in `@apply`; spaces and duplicates removed. Measured on 2026-12-29. How: The list below, against its code.
-  - There: the order of the class names
-  - Missing: in HTML and templ, in Go and JavaScript, in functions such as `cn()`, in `@apply`, without spaces and duplicates
-- **Editors** is at 100% when: suggestions; the CSS of a class; colors; problems; repairs; links to files; sorting; the CSS above a list. Measured on 2026-12-28. How: The list below, against its code.
-  - In part: problems while typing
-  - Missing: suggestions, the CSS of a class under the mouse, colors next to class names, repairs for problems, links to files, sorting, highlighting of `@theme` and the like
+  - There: the order of the class names, in HTML and templ, in Go and JavaScript, in functions such as `cn()`, in `@apply`, without spaces and duplicates
+- **Editors** is at 100% when: suggestions; the CSS of a class; colors; problems; repairs; links to files; sorting; the CSS above a list. Measured on 2026-12-30. How: The list below, against its code.
+  - There: problems while typing, suggestions, the CSS of a class under the mouse, colors next to class names, repairs for problems, links to files, sorting
+  - Missing: highlighting of `@theme` and the like
 - **In the browser** is at 100% when: a page can load go4wind in place of either script. Measured on 2026-12-28. How: The list below, against its code.
   - Missing: the script for version 4, the script for version 3
-- **For other programs** is at 100% when: each has its counterpart in Go. Measured on 2026-12-29. How: Count of the functions in `design-system.ts`.
-  - There: `getClassList`, `getVariants`, `getClassOrder`, `canonicalizeCandidates`
-  - Missing: `parseCandidate`, `parseVariant`, `compileAstNodes`, `printCandidate`, `printVariant`, `getVariantOrder`, `resolveThemeValue`, `trackUsedVariables`, `candidatesToCss`, `candidatesToAst`
+- **For other programs** is at 100% when: each has its counterpart in Go. Measured on 2026-12-30. How: Count of the functions in `design-system.ts`.
+  - There: `getClassList`, `getVariants`, `getClassOrder`, `resolveThemeValue`, `canonicalizeCandidates`, `candidatesToCss`
+  - Missing: `parseCandidate`, `parseVariant`, `compileAstNodes`, `printCandidate`, `printVariant`, `getVariantOrder`, `trackUsedVariables`, `candidatesToAst`
 
 ## Keeping up
 
@@ -154,20 +153,20 @@ How much of what Tailwind has go4wind has too. [How the scores are made](README.
 
 ## Tests
 
-**71.5%.** How much of the code and of the behavior the tests watch.
+**94.1%.** How much of the code and of the behavior the tests watch.
 
 | Section | Score | Counted | What is missing | Work |
 |---|---:|---|---|---|
 | go4wind's own code | 94.8% | 63,927 of 67,432 statements that run in the tests | Most of it is in the small tools and the examples. The two engines have 97.8 and 94.5% | medium |
 | Code of the add-on go4windjs | 92.1% | 5,511 of 5,982 statements that run in the tests | 471, spread over all of it. Most stand in for parts of Node, PostCSS and `Intl` that no plugin in the tests asks for, or write rare configs with `migrate` | medium |
 | Tailwind's tests of stylesheets | 96% | 1,517 of 1,579 tests | 62, mostly about the order of class names and the inside of the compiler | small |
-| Tailwind's tests of whole builds | 55.7% | 106 of 190 tests | Those for the command and for PostCSS have not been tried | medium |
+| Tailwind's tests of whole builds | 99.5% | 206 of 207 tests, with those that a loop makes | In one a plugin writes a line with `console.log()`, which only go4windjs shows | small |
 | Planted mistakes | 98% | 51 of 52 small mistakes in the two engines and the minifier that a test notices | One in the estimate of how much memory a plugin takes | small |
 
 - **go4wind's own code** is at 100% when: every statement runs in a test. Measured on 2026-12-28. How: `go test -coverpkg=./... -coverprofile=c.out ./...`, then `go run ./scorecard cover c.out`.
 - **Code of the add-on go4windjs** is at 100% when: every statement runs in a test. Measured on 2026-12-28. How: The same in `go4windjs`, which has modules of its own to download, see [how](README.md#measure-it-again).
 - **Tailwind's tests of stylesheets** is at 100% when: each runs here as well. Measured on 2026-12-28. How: `node count-tests.mjs` for version 4, 983 of 1,034. For version 3, 534 of 545, the names in `testdata/tailwind3/tests.json.gz` against the tests in its repository.
-- **Tailwind's tests of whole builds** is at 100% when: each passes with go4wind in place of its package. Measured on 2026-12-28. How: Those for Vite, webpack and Turbopack pass, see [NOTES.md](../../NOTES.md).
+- **Tailwind's tests of whole builds** is at 100% when: each passes with go4wind in place of Tailwind's package. Measured on 2026-12-29. How: `reference/tailwind4/whole-builds.mjs`. It changes what ten of them expect, where go4wind differs [on purpose](../../NOTES.md#tailwinds-tests-of-whole-builds).
 - **Planted mistakes** is at 100% when: every one that changes something is noticed. Measured on 2026-12-28. How: `research/mutate` with 60 changes and the seed 20261228. Seven did not compile, and one changes nothing.
 
 ## Getting and using it
@@ -188,16 +187,16 @@ How much of what Tailwind has go4wind has too. [How the scores are made](README.
 
 ## Speed and memory
 
-**75%.** At least as fast as Tailwind, with no more memory.
+**92.1%.** At least as fast as Tailwind, with no more memory.
 
 | Section | Score | Counted | What is missing | Work |
 |---|---:|---|---|---|
 | Whole builds | 100% | 8 of 8 cases where go4wind is as fast or faster |  |  |
-| In Node builds and with icon sets | 62.5% | 10 of 16 cases where go4wind is as fast or faster | Plugins that run in the add-on, whole icon sets, and edits with version 3, by hundredths of a second | large |
+| In Node builds and with icon sets | 88.2% | 15 of 17 cases where go4wind is as fast or faster | The first build with a plugin that draws two whole icon sets, 1.8 s against 1.7 in the add-on, and in go4wind itself all icons of a set for a page that uses one, 1.8 s against 1.0 | large |
 | Memory | 100% | 8 of 8 cases where go4wind takes as much or less |  |  |
 
 - **Whole builds** is at 100% when: in every case. Measured on 2026-12-28. How: Both commands, small and large projects, versions 3 and 4, with and without minify.
-- **In Node builds and with icon sets** is at 100% when: in every case. Measured on 2026-12-26. How: Tables in [NOTES.md](../../NOTES.md), and [question 83](../questions/083-can-a-first-build-with-icon-sets-be-as-fast-as.md).
+- **In Node builds and with icon sets** is at 100% when: in every case. Measured on 2026-12-30. How: Two tables in [NOTES.md](../../NOTES.md) with 15 cases, and two in [question 83](../questions/083-can-a-first-build-with-icon-sets-be-as-fast-as.md).
 - **Memory** is at 100% when: in every case. Measured on 2026-12-28. How: Both commands, as above.
 
 ## Left out

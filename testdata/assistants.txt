@@ -1,0 +1,922 @@
+What the server for assistants answers in some small projects, see TestMCPServer in package go4wind.
+
+== Tailwind 4 ==
+-- web/app.css --
+@import "tailwindcss";
+
+@theme {
+  --color-brand: #3f3cbb;
+  --color-brand-foreground: #ffffff;
+  --color-surface: #f8fafc;
+  --font-display: "Satoshi", sans-serif;
+  --breakpoint-3xl: 120rem;
+  --spacing-gutter: 18px;
+  --animate-fade: fade 0.3s ease-out;
+  @keyframes fade { from { opacity: 0 } }
+}
+
+@custom-variant admin (&:where([data-role="admin"] *));
+@utility content-auto { content-visibility: auto; }
+
+@layer components {
+  .btn { display: inline-flex; padding: 0.5rem 1rem; }
+  .btn:hover { opacity: 0.9; }
+}
+-- web/index.templ --
+package web
+
+templ Index() {
+	<main class="flex p-gutter bg-brand text-brand-foreground">
+		<a class="btn bg-brand" href="/">Home</a>
+		<p class="flexx hidden block">Text</p>
+	</main>
+}
+-- web/page.html --
+<p class="text-brannd p-4 px-4 mt-[1rem]">One</p>
+<p class="text-brannd admin:flex">Two</p>
+-- web/data.json --
+{"class": "flexx"}
+>> explain_classes {"classes": ["flex", "bg-brand", "md:hover:p-gutter", "content-auto", "admin:flex", "btn"]}
+flex { display: flex; }
+bg-brand { background-color: #3f3cbb; }
+md:hover:p-gutter { @media (width >= 48rem /* 768px */) { @media (hover: hover) { &:hover { padding: 18px; } } } }
+content-auto { content-visibility: auto; }
+admin:flex { &:where([data-role="admin"] *) { display: flex; } }
+btn { display: inline-flex; padding: 0.5rem /* 8px */ 1rem /* 16px */; &:hover { opacity: 0.9; } }
+  It is a class of the project, with rules in web/app.css
+
+>> explain_classes {"classes": ["flexx", "text-brannd", "bg-red-5000", "something-else", "group", "group/menu", "form-group", "h-[17px", "bg-[#f00"]}
+flexx: there is no such class; did you mean "flex"?
+text-brannd: there is no such class; did you mean "text-brand"?
+bg-red-5000: there is no such class; did you mean "bg-red-950"?
+something-else: there is no such class, neither in Tailwind CSS nor in the project's stylesheets
+group: has no CSS of its own. It marks an element, so that others can have variants such as group-hover:
+group/menu: has no CSS of its own. It marks an element, so that others can have variants such as group-hover/menu:
+form-group: there is no such class, neither in Tailwind CSS nor in the project's stylesheets
+h-[17px: there is no such class; did you mean "h-[17px]"?
+bg-[#f00: there is no such class; did you mean "bg-[#f00]"?
+
+>> explain_classes {"classes": ["hidden", "block", "p-4", "px-4", "text-sm", "font-bold"]}
+hidden { display: none; }
+block { display: block; }
+p-4 { padding: 1rem /* 16px */; }
+px-4 { padding-inline: 1rem /* 16px */; }
+text-sm { font-size: 0.875rem /* 14px */; line-height: 1.428571; }
+font-bold { font-weight: 700; }
+
+>> explain_classes {"classes": ["w-[500]", "h-[100vh-4rem]"]}
+w-[500] { width: 500; }
+  "w-[500]" has a value that browsers ignore, because 500 has no unit; did you mean "w-[500px]"?
+h-[100vh-4rem] { height: 100vh-4rem; }
+  "h-[100vh-4rem]" has a value that browsers ignore, because they only calculate in calc(); did you mean "h-[calc(100vh-4rem)]"?
+
+>> explain_classes {"classes": ["mt-[1rem]", "w-4", "h-4"]}
+mt-[1rem] { margin-top: 1rem /* 16px */; }
+w-4 { width: 1rem /* 16px */; }
+h-4 { height: 1rem /* 16px */; }
+
+On the same element:
+- "mt-[1rem]" can be written as "mt-4"
+- "w-4 h-4" can be written as "size-4"
+
+>> explain_classes {"classes": ["class=\"flex items-center\""]}
+flex { display: flex; }
+items-center { align-items: center; }
+
+>> explain_classes {"classes": ["<a class=\"btn\"><b class='underline'>", ".p-1"]}
+btn { display: inline-flex; padding: 0.5rem /* 8px */ 1rem /* 16px */; &:hover { opacity: 0.9; } }
+  It is a class of the project, with rules in web/app.css
+underline { text-decoration-line: underline; }
+p-1 { padding: 0.25rem /* 4px */; }
+
+>> explain_classes {"classes": ["<a class=\"px-4\"><b class=\"px-6 px-2\"><i class=\"px-6 px-2 flex\">"]}
+px-4 { padding-inline: 1rem /* 16px */; }
+px-6 { padding-inline: 1.5rem /* 24px */; }
+px-2 { padding-inline: 0.5rem /* 8px */; }
+flex { display: flex; }
+
+On the same element:
+- "px-2" has no effect next to "px-6", which comes later in Tailwind's CSS
+
+>> explain_classes {"classes": ["<a class={ \"px-4\", templ.KV(\"px-6\", isBig), \"flex\" }>"]}
+px-4 { padding-inline: 1rem /* 16px */; }
+px-6 { padding-inline: 1.5rem /* 24px */; }
+flex { display: flex; }
+
+>> explain_classes {"classes": ["content-[\"a\"]", "content-[\"b\"]"]}
+content-["a"] { --tw-content: "a"; content: var(--tw-content); }
+content-["b"] { --tw-content: "b"; content: var(--tw-content); }
+
+On the same element:
+- "content-[\"a\"]" has no effect next to "content-[\"b\"]", which comes later in Tailwind's CSS
+
+>> explain_classes {"classes": ["transform"]}
+transform { transform: var(--tw-rotate-x, ) var(--tw-rotate-y, ) var(--tw-rotate-z, ) var(--tw-skew-x, ) var(--tw-skew-y, ); }
+
+>> explain_classes {"classes": []}
+error: there are no class names in that
+
+>> explain_classes {"classes": ["flex"], "file": "web/index.templ"}
+flex { display: flex; }
+
+>> explain_classes {"classes": ["flex"], "file": "web/nothing.templ"}
+error: there is no web/nothing.templ in FOLDER
+
+>> explain_classes {"classes": ["flex"], "file": "../secret.html"}
+error: ../secret.html is not in FOLDER, and go4wind only looks at what is there
+
+>> find_classes {"query": "padding: 18px"}
+p-gutter
+
+p-gutter { padding: 18px; }
+
+>> find_classes {"query": "padding: 19px"}
+p-4.75
+
+p-4.75 { padding: 1.1875rem /* 19px */; }
+
+Nearest to it in the theme:
+p-gutter { padding: 18px; }
+p-5 { padding: 1.25rem /* 20px */; }
+p-4 { padding: 1rem /* 16px */; }
+p-6 { padding: 1.5rem /* 24px */; }
+
+>> find_classes {"query": "display: flex; gap: 12px; color: #3f3cbb"}
+flex gap-3 text-brand
+
+flex { display: flex; }
+gap-3 { gap: 0.75rem /* 12px */; }
+text-brand { color: #3f3cbb; }
+
+>> find_classes {"query": ".btn { background: #3f3cbb; color: white } .btn:hover { transform: translateY(-1px) }"}
+.btn: bg-brand text-brand-foreground hover:-translate-y-px
+
+bg-brand { background-color: #3f3cbb; }
+text-brand-foreground { color: #ffffff; }
+  the same: text-white
+hover:-translate-y-px { @media (hover: hover) { &:hover { --tw-translate-y: -1px; } } }
+
+>> find_classes {"query": "@font-face { font-family: X }"}
+No class does that.
+
+Note: left out, because it belongs into a stylesheet: @font-face
+
+>> find_classes {"query": "brand", "limit": 3}
+text-brand-foreground { color: #ffffff; }
+bg-brand { background-color: #3f3cbb; }
+text-brand { color: #3f3cbb; }
+
+and 99 more: bg-brand-foreground border-brand border-brand-foreground shadow-brand shadow-brand-foreground outline-brand outline-brand-foreground ring-brand ring-brand-foreground divide-brand divide-brand-foreground fill-brand fill-brand-foreground border-b-brand border-b-brand-foreground stroke-brand stroke-brand-foreground border-l-brand border-l-brand-foreground drop-shadow-brand drop-shadow-brand-foreground border-t-brand border-t-brand-foreground accent-brand accent-brand-foreground border-be-brand border-be-brand-foreground border-bs-brand border-bs-brand-foreground border-e-brand border-e-brand-foreground border-r-brand border-r-brand-foreground border-s-brand border-s-brand-foreground border-x-brand border-x-brand-foreground border-y-brand border-y-brand-foreground caret-brand caret-brand-foreground decoration-brand decoration-brand-foreground from-brand from-brand-foreground inset-ring-brand inset-ring-brand-foreground inset-shadow-brand inset-shadow-brand-foreground mask-b-from-brand mask-b-from-brand-foreground mask-b-to-brand mask-b-to-brand-foreground mask-conic-from-brand mask-conic-from-brand-foreground mask-conic-to-brand mask-conic-to-brand-foreground mask-l-from-brand mask-l-from-brand-foreground mask-l-to-brand …
+
+>> find_classes {"query": "--color-brand", "limit": 3}
+bg-brand { background-color: #3f3cbb; }
+text-brand { color: #3f3cbb; }
+border-brand { border-color: #3f3cbb; }
+
+and 48 more: shadow-brand outline-brand ring-brand divide-brand fill-brand border-b-brand stroke-brand border-l-brand drop-shadow-brand border-t-brand accent-brand border-be-brand border-bs-brand border-e-brand border-r-brand border-s-brand border-x-brand border-y-brand caret-brand decoration-brand from-brand inset-ring-brand inset-shadow-brand mask-b-from-brand mask-b-to-brand mask-conic-from-brand mask-conic-to-brand mask-l-from-brand mask-l-to-brand mask-linear-from-brand mask-linear-to-brand mask-r-from-brand mask-r-to-brand mask-radial-from-brand mask-radial-to-brand mask-t-from-brand mask-t-to-brand mask-x-from-brand mask-x-to-brand mask-y-from-brand mask-y-to-brand placeholder-brand ring-offset-brand scrollbar-thumb-brand scrollbar-track-brand text-shadow-brand to-brand via-brand
+
+>> find_classes {"query": "scroll-snap-type", "limit": 2}
+snap-both { scroll-snap-type: both var(--tw-scroll-snap-strictness); }
+snap-none { scroll-snap-type: none; }
+
+and 2 more: snap-x snap-y
+
+>> find_classes {"query": "btn"}
+btn { display: inline-flex; padding: 0.5rem /* 8px */ 1rem /* 16px */; &:hover { opacity: 0.9; } } in web/app.css
+
+>> find_classes {"query": "admin"}
+admin: &:where([data-role="admin"] *)
+not-admin: &:not(*:where([data-role="admin"] *))
+group-admin: :is(:where(.group):where([data-role="admin"] *) &)
+peer-admin: :is(:where(.peer):where([data-role="admin"] *) ~ &)
+in-admin: :where(*:where([data-role="admin"] *)) &
+has-admin: &:has(*:where([data-role="admin"] *))
+
+>> find_classes {"query": "xyzzy"}
+No class or variant has "xyzzy" in its name or in its CSS. Try another word, or the CSS that you need, such as "scroll-snap-type: x".
+
+>> show_theme {}
+The project has Tailwind CSS 4.3.5 with web/app.css.
+
+colors, as in bg-brand, text-brand and border-brand:
+  brand: #3f3cbb
+  brand-foreground: #ffffff
+  surface: #f8fafc
+
+fonts, as in font-display:
+  display: "Satoshi", sans-serif
+
+breakpoints, as in 3xl:flex and max-3xl:flex:
+  3xl: 120rem /* 1920px */
+
+spacing, as in p-gutter, gap-gutter and w-gutter:
+  gutter: 18px
+
+animations, as in animate-fade:
+  fade: fade 0.3s ease-out
+
+variants:
+  admin: &:where([data-role="admin"] *)
+
+classes from its stylesheets and plugins, which work with variants:
+  content-auto
+
+classes that Tailwind knows nothing of, for which there are no variants:
+  btn
+
+>> show_theme {"about": "colors"}
+The project has Tailwind CSS 4.3.5 with web/app.css.
+
+colors, as in bg-brand, text-brand and border-brand:
+  brand: #3f3cbb
+  brand-foreground: #ffffff
+  surface: #f8fafc
+
+Tailwind's own colors, as in bg-red-50, text-red-50 and border-red-50:
+  red-*: 50 #fef2f2, 100 #ffe2e2, 200 #ffc9c9, 300 #ffa2a2, 400 #ff6467, 500 #fb2c36, 600 #e7000b, 700 #c10007, 800 #9f0712, 900 #82181a, 950 #460809
+  orange-*: 50 #fff7ed, 100 #ffedd4, 200 #ffd6a7, 300 #ffb86a, 400 #ff8904, 500 #ff6900, 600 #f54900, 700 #ca3500, 800 #9f2d00, 900 #7e2a0c, 950 #441306
+  amber-*: 50 #fffbeb, 100 #fef3c6, 200 #fee685, 300 #ffd230, 400 #ffb900, 500 #fe9a00, 600 #e17100, 700 #bb4d00, 800 #973c00, 900 #7b3306, 950 #461901
+  yellow-*: 50 #fefce8, 100 #fef9c2, 200 #fff085, 300 #ffdf20, 400 #fdc700, 500 #f0b100, 600 #d08700, 700 #a65f00, 800 #894b00, 900 #733e0a, 950 #432004
+  lime-*: 50 #f7fee7, 100 #ecfcca, 200 #d8f999, 300 #bbf451, 400 #9ae600, 500 #7ccf00, 600 #5ea500, 700 #497d00, 800 #3c6300, 900 #35530e, 950 #192e03
+  green-*: 50 #f0fdf4, 100 #dcfce7, 200 #b9f8cf, 300 #7bf1a8, 400 #05df72, 500 #00c950, 600 #00a63e, 700 #008236, 800 #016630, 900 #0d542b, 950 #032e15
+  emerald-*: 50 #ecfdf5, 100 #d0fae5, 200 #a4f4cf, 300 #5ee9b5, 400 #00d492, 500 #00bc7d, 600 #009966, 700 #007a55, 800 #006045, 900 #004f3b, 950 #002c22
+  teal-*: 50 #f0fdfa, 100 #cbfbf1, 200 #96f7e4, 300 #46ecd5, 400 #00d5be, 500 #00bba7, 600 #009689, 700 #00786f, 800 #005f5a, 900 #0b4f4a, 950 #022f2e
+  cyan-*: 50 #ecfeff, 100 #cefafe, 200 #a2f4fd, 300 #53eafd, 400 #00d3f2, 500 #00b8db, 600 #0092b8, 700 #007595, 800 #005f78, 900 #104e64, 950 #053345
+  sky-*: 50 #f0f9ff, 100 #dff2fe, 200 #b8e6fe, 300 #74d4ff, 400 #00bcff, 500 #00a6f4, 600 #0084d1, 700 #0069a8, 800 #00598a, 900 #024a70, 950 #052f4a
+  blue-*: 50 #eff6ff, 100 #dbeafe, 200 #bedbff, 300 #8ec5ff, 400 #51a2ff, 500 #2b7fff, 600 #155dfc, 700 #1447e6, 800 #193cb8, 900 #1c398e, 950 #162456
+  indigo-*: 50 #eef2ff, 100 #e0e7ff, 200 #c6d2ff, 300 #a3b3ff, 400 #7c86ff, 500 #615fff, 600 #4f39f6, 700 #432dd7, 800 #372aac, 900 #312c85, 950 #1e1a4d
+  violet-*: 50 #f5f3ff, 100 #ede9fe, 200 #ddd6ff, 300 #c4b4ff, 400 #a684ff, 500 #8e51ff, 600 #7f22fe, 700 #7008e7, 800 #5d0ec0, 900 #4d179a, 950 #2f0d68
+  purple-*: 50 #faf5ff, 100 #f3e8ff, 200 #e9d4ff, 300 #dab2ff, 400 #c27aff, 500 #ad46ff, 600 #9810fa, 700 #8200db, 800 #6e11b0, 900 #59168b, 950 #3c0366
+  fuchsia-*: 50 #fdf4ff, 100 #fae8ff, 200 #f6cfff, 300 #f4a8ff, 400 #ed6aff, 500 #e12afb, 600 #c800de, 700 #a800b7, 800 #8a0194, 900 #721378, 950 #4b004f
+  pink-*: 50 #fdf2f8, 100 #fce7f3, 200 #fccee8, 300 #fda5d5, 400 #fb64b6, 500 #f6339a, 600 #e60076, 700 #c6005c, 800 #a3004c, 900 #861043, 950 #510424
+  rose-*: 50 #fff1f2, 100 #ffe4e6, 200 #ffccd3, 300 #ffa1ad, 400 #ff637e, 500 #ff2056, 600 #ec003f, 700 #c70036, 800 #a50036, 900 #8b0836, 950 #4d0218
+  slate-*: 50 #f8fafc, 100 #f1f5f9, 200 #e2e8f0, 300 #cad5e2, 400 #90a1b9, 500 #62748e, 600 #45556c, 700 #314158, 800 #1d293d, 900 #0f172b, 950 #020618
+  gray-*: 50 #f9fafb, 100 #f3f4f6, 200 #e5e7eb, 300 #d1d5dc, 400 #99a1af, 500 #6a7282, 600 #4a5565, 700 #364153, 800 #1e2939, 900 #101828, 950 #030712
+  zinc-*: 50 #fafafa, 100 #f4f4f5, 200 #e4e4e7, 300 #d4d4d8, 400 #9f9fa9, 500 #71717b, 600 #52525c, 700 #3f3f46, 800 #27272a, 900 #18181b, 950 #09090b
+  neutral-*: 50 #fafafa, 100 #f5f5f5, 200 #e5e5e5, 300 #d4d4d4, 400 #a1a1a1, 500 #737373, 600 #525252, 700 #404040, 800 #262626, 900 #171717, 950 #0a0a0a
+  stone-*: 50 #fafaf9, 100 #f5f5f4, 200 #e7e5e4, 300 #d6d3d1, 400 #a6a09b, 500 #79716b, 600 #57534d, 700 #44403b, 800 #292524, 900 #1c1917, 950 #0c0a09
+  mauve-*: 50 #fafafa, 100 #f3f1f3, 200 #e7e4e7, 300 #d7d0d7, 400 #a89ea9, 500 #79697b, 600 #594c5b, 700 #463947, 800 #2a212c, 900 #1d161e, 950 #0c090c
+  olive-*: 50 #fbfbf9, 100 #f4f4f0, 200 #e8e8e3, 300 #d8d8d0, 400 #abab9c, 500 #7c7c67, 600 #5b5b4b, 700 #474739, 800 #2b2b22, 900 #1d1d16, 950 #0c0c09
+  mist-*: 50 #f9fbfb, 100 #f1f3f3, 200 #e3e7e8, 300 #d0d6d8, 400 #9ca8ab, 500 #67787c, 600 #4b585b, 700 #394447, 800 #22292b, 900 #161b1d, 950 #090b0c
+  taupe-*: 50 #fbfaf9, 100 #f3f1f1, 200 #e8e4e3, 300 #d8d2d0, 400 #aba09c, 500 #7c6d67, 600 #5b4f4b, 700 #473c39, 800 #2b2422, 900 #1d1816, 950 #0c0a09
+  black: #000
+  white: #fff
+
+>> show_theme {"about": "breakpoints"}
+The project has Tailwind CSS 4.3.5 with web/app.css.
+
+breakpoints, as in 3xl:flex and max-3xl:flex:
+  3xl: 120rem /* 1920px */
+
+Tailwind's own breakpoints, as in sm:flex and max-sm:flex:
+  sm: 40rem /* 640px */
+  md: 48rem /* 768px */
+  lg: 64rem /* 1024px */
+  xl: 80rem /* 1280px */
+  2xl: 96rem /* 1536px */
+
+>> show_theme {"about": "nothing"}
+The project has Tailwind CSS 4.3.5 with web/app.css.
+
+There is nothing about nothing in the theme.
+
+>> check_files {"files": ["web/index.templ"]}
+web/index.templ:6:13: unknown class "flexx"; did you mean "flex"?
+
+>> check_files {"files": ["web/page.html", "web/app.css"]}
+web/page.html:1:11: unknown class "text-brannd"; did you mean "text-brand"? (also at 2:11)
+
+These are no mistakes, but there is a shorter form:
+web/page.html:1:32: "mt-[1rem]" can be written as "mt-4"
+
+>> check_files {"files": ["web/data.json"]}
+web/data.json:1:12: unknown class "flexx"; did you mean "flex"?
+
+>> check_files {"files": ["web/nothing.html"]}
+error: there is no web/nothing.html in FOLDER
+
+>> check_files {"files": ["../secret.html"]}
+error: ../secret.html is not in FOLDER, and go4wind only looks at what is there
+
+>> check_files {}
+web/index.templ:6:13: unknown class "flexx"; did you mean "flex"?
+web/page.html:1:11: unknown class "text-brannd"; did you mean "text-brand"? (also at 2:11)
+
+== Tailwind 3 with a prefix ==
+-- tailwind.config.js --
+module.exports = {
+  prefix: "tw-",
+  content: ["./views/*.gohtml"],
+  theme: {
+    extend: {
+      colors: { brand: { DEFAULT: "#3f3cbb", light: "#8583e0" } },
+      spacing: { gutter: "18px" },
+      screens: { "3xl": "1920px" },
+    },
+  },
+}
+-- input.css --
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer components {
+  .btn { @apply tw-px-4 tw-py-2; }
+}
+-- views/index.gohtml --
+<main class="tw-flex tw-p-gutter flex">
+  {{ if .User }}<a class="btn tw-bg-brand-light">Home</a>{{ end }}
+</main>
+>> explain_classes {"classes": ["tw-flex", "flex", "tw-bg-brand", "md:tw-p-gutter", "tw-btn", "btn", "tw-group", "tw-peer/name", "group"]}
+tw-flex { display: flex; }
+flex: there is no such class; did you mean "tw-flex"?
+tw-bg-brand { background-color: #3f3cbb; }
+md:tw-p-gutter { @media (min-width: 768px) { padding: 18px; } }
+tw-btn: there is no such class; did you mean "btn"?
+btn { padding-left: 1rem /* 16px */; padding-right: 1rem /* 16px */; padding-top: 0.5rem /* 8px */; padding-bottom: 0.5rem /* 8px */; }
+tw-group: has no CSS of its own. It marks an element, so that others can have variants such as group-hover:
+tw-peer/name: has no CSS of its own. It marks an element, so that others can have variants such as peer-hover/name:
+group: there is no such class; did you mean "tw-group"?
+
+>> find_classes {"query": "padding: 18px; background: #8583e0"}
+tw-bg-brand-light tw-p-gutter
+
+tw-p-gutter { padding: 18px; }
+tw-bg-brand-light { background-color: #8583e0; }
+
+>> find_classes {"query": ".a:hover { padding: 3px }"}
+.a: hover:tw-p-[3px]
+
+hover:tw-p-[3px] { &:hover { padding: 3px; } }
+
+Nearest to it in the theme:
+tw-p-1 { padding: 0.25rem /* 4px */; }
+tw-p-0.5 { padding: 0.125rem /* 2px */; }
+tw-p-px { padding: 1px; }
+tw-p-1.5 { padding: 0.375rem /* 6px */; }
+
+>> find_classes {"query": "brand", "limit": 4}
+tw-bg-brand-light { background-color: #8583e0; }
+tw-text-brand { color: #3f3cbb; }
+tw-text-brand-light { color: #8583e0; }
+tw-bg-brand { background-color: #3f3cbb; }
+
+and 46 more: tw-border-brand tw-border-brand-light tw-shadow-brand tw-shadow-brand-light tw-outline-brand tw-outline-brand-light tw-ring-brand tw-ring-brand-light tw-divide-brand tw-divide-brand-light tw-fill-brand tw-fill-brand-light tw-border-b-brand tw-border-b-brand-light tw-stroke-brand tw-stroke-brand-light tw-border-l-brand tw-border-l-brand-light tw-border-t-brand tw-border-t-brand-light tw-border-x-brand tw-border-x-brand-light tw-border-y-brand tw-border-y-brand-light tw-border-s-brand tw-border-s-brand-light tw-border-e-brand tw-border-e-brand-light tw-border-r-brand tw-border-r-brand-light tw-from-brand tw-from-brand-light tw-via-brand tw-via-brand-light tw-to-brand tw-to-brand-light tw-decoration-brand tw-decoration-brand-light tw-placeholder-brand tw-placeholder-brand-light tw-caret-brand tw-caret-brand-light tw-accent-brand tw-accent-brand-light tw-ring-offset-brand tw-ring-offset-brand-light
+
+>> show_theme {}
+The project has Tailwind CSS 3.4.19 with input.css and tailwind.config.js, and class names start with tw-, as in tw-flex.
+
+colors, as in tw-bg-brand, tw-text-brand and tw-border-brand:
+  brand: #3f3cbb
+  brand-light: #8583e0
+
+breakpoints, as in 3xl:tw-flex and max-3xl:tw-flex:
+  3xl: 1920px
+
+spacing, as in tw-p-gutter, tw-gap-gutter and tw-w-gutter:
+  gutter: 18px
+
+classes from its stylesheets and plugins, which work with variants:
+  btn
+
+>> check_files {}
+views/index.gohtml:1:34: unknown class "flex"; did you mean "tw-flex"?
+
+== Names by what they are for ==
+-- app.css --
+@import "tailwindcss";
+@custom-variant dark (&:is(.dark *));
+:root { --background: #ffffff; --foreground: #0a0a0a; --card: #ffffff; --muted: #f5f5f5; --muted-foreground: #737373; --border: #e5e5e5; }
+.dark { --background: #0a0a0a; --foreground: #fafafa; --card: #171717; --muted: #262626; --muted-foreground: #a1a1a1; --border: #262626; }
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-border: var(--border);
+}
+-- index.html --
+<body class="bg-background text-foreground"><p class="text-muted-foreground">Text</p></body>
+>> find_classes {"query": "--color-card", "limit": 2}
+text-card { color: var(--card) /* #ffffff, #171717 in .dark */; }
+border-card { border-color: var(--card) /* #ffffff, #171717 in .dark */; }
+
+and 49 more: bg-card shadow-card outline-card ring-card divide-card fill-card border-b-card stroke-card accent-card border-be-card border-bs-card border-e-card border-l-card border-r-card border-s-card border-t-card border-x-card border-y-card caret-card decoration-card drop-shadow-card from-card inset-ring-card inset-shadow-card mask-b-from-card mask-b-to-card mask-conic-from-card mask-conic-to-card mask-l-from-card mask-l-to-card mask-linear-from-card mask-linear-to-card mask-r-from-card mask-r-to-card mask-radial-from-card mask-radial-to-card mask-t-from-card mask-t-to-card mask-x-from-card mask-x-to-card mask-y-from-card mask-y-to-card placeholder-card ring-offset-card scrollbar-thumb-card scrollbar-track-card text-shadow-card to-card via-card
+
+>> find_classes {"query": "var(--card)", "limit": 2}
+text-card { color: var(--card) /* #ffffff, #171717 in .dark */; }
+border-card { border-color: var(--card) /* #ffffff, #171717 in .dark */; }
+
+and 49 more: bg-card shadow-card outline-card ring-card divide-card fill-card border-b-card stroke-card accent-card border-be-card border-bs-card border-e-card border-l-card border-r-card border-s-card border-t-card border-x-card border-y-card caret-card decoration-card drop-shadow-card from-card inset-ring-card inset-shadow-card mask-b-from-card mask-b-to-card mask-conic-from-card mask-conic-to-card mask-l-from-card mask-l-to-card mask-linear-from-card mask-linear-to-card mask-r-from-card mask-r-to-card mask-radial-from-card mask-radial-to-card mask-t-from-card mask-t-to-card mask-x-from-card mask-x-to-card mask-y-from-card mask-y-to-card placeholder-card ring-offset-card scrollbar-thumb-card scrollbar-track-card text-shadow-card to-card via-card
+
+>> find_classes {"query": "background: #fff; color: #0a0a0a; border: 1px solid #e5e5e5"}
+border border-border bg-background text-foreground
+
+bg-background { background-color: var(--background) /* #ffffff, #0a0a0a in .dark */; }
+  the same: bg-card bg-white
+text-foreground { color: var(--foreground) /* #0a0a0a, #fafafa in .dark */; }
+  the same: text-neutral-950
+border { border-width: 1px; }
+border-border { border-color: var(--border) /* #e5e5e5, #262626 in .dark */; }
+  the same: border-neutral-200
+
+>> find_classes {"query": ".dark .card { background: #171717; color: #a1a1a1 }"}
+.card: dark:bg-card dark:text-muted-foreground
+
+dark:bg-card { &:is(.dark *) { background-color: var(--card) /* #ffffff, #171717 in .dark */; } }
+dark:text-muted-foreground { &:is(.dark *) { color: var(--muted-foreground) /* #737373, #a1a1a1 in .dark */; } }
+
+>> find_classes {"query": ".card { background: #fff; color: #737373; border: 1px solid #e5e5e5 } .dark .card { background: #171717; color: #a1a1a1; border-color: #262626 }"}
+.card: border border-border bg-card text-muted-foreground
+
+bg-card { background-color: var(--card) /* #ffffff, #171717 in .dark */; }
+text-muted-foreground { color: var(--muted-foreground) /* #737373, #a1a1a1 in .dark */; }
+border { border-width: 1px; }
+border-border { border-color: var(--border) /* #e5e5e5, #262626 in .dark */; }
+
+>> find_classes {"query": ".card { background: #fff; color: #737373 } .dark .card { color: #a1a1a1 }"}
+.card: bg-white text-muted-foreground
+
+bg-white { background-color: #fff; }
+text-muted-foreground { color: var(--muted-foreground) /* #737373, #a1a1a1 in .dark */; }
+
+>> find_classes {"query": ".btn { background: #171717; color: #fff } .btn:hover { background: #262626 } .dark .btn { background: #e5e5e5; color: #0a0a0a }"}
+.btn: bg-neutral-900 text-background hover:bg-neutral-800 dark:bg-neutral-200
+
+bg-neutral-900 { background-color: oklch(20.5% 0 none) /* #171717 */; }
+text-background { color: var(--background) /* #ffffff, #0a0a0a in .dark */; }
+hover:bg-neutral-800 { @media (hover: hover) { &:hover { background-color: oklch(26.9% 0 none) /* #262626 */; } } }
+dark:bg-neutral-200 { &:is(.dark *) { background-color: oklch(92.2% 0 none) /* #e5e5e5 */; } }
+
+>> find_classes {"query": ".btn:hover { background: #f5f5f5 } .dark .btn:hover { background: #262626; padding: 4px }"}
+.btn: hover:bg-muted dark:hover:p-1
+
+hover:bg-muted { @media (hover: hover) { &:hover { background-color: var(--muted) /* #f5f5f5, #262626 in .dark */; } } }
+dark:hover:p-1 { @media (hover: hover) { &:is(.dark *):hover { padding: 0.25rem /* 4px */; } } }
+
+>> find_classes {"query": ".card { background: white } @media (prefers-color-scheme: dark) { .card { background: #171717 } }"}
+.card: bg-card
+
+bg-card { background-color: var(--card) /* #ffffff, #171717 in .dark */; }
+
+Note: dark: is for &:is(.dark *) in this project, and not for what the system is set to
+
+>> find_classes {"query": ".card { background: var(--card) }"}
+.card: bg-card
+
+bg-card { background-color: var(--card) /* #ffffff, #171717 in .dark */; }
+
+>> find_classes {"query": "color: rgb(10 10 10 / 50%)"}
+text-foreground/50
+
+text-foreground/50 { color: color-mix(in oklab, var(--foreground) 50%, transparent) /* #0a0a0a80, #fafafa80 in .dark */; }
+
+>> explain_classes {"classes": ["bg-card", "dark:bg-card"]}
+bg-card { background-color: var(--card) /* #ffffff, #171717 in .dark */; }
+dark:bg-card { &:is(.dark *) { background-color: var(--card) /* #ffffff, #171717 in .dark */; } }
+
+>> show_theme {}
+The project has Tailwind CSS 4.3.5 with app.css.
+
+colors, as in bg-background, text-background and border-background:
+  background: var(--background) /* #ffffff, #0a0a0a in .dark */
+  foreground: var(--foreground) /* #0a0a0a, #fafafa in .dark */
+  card: var(--card) /* #ffffff, #171717 in .dark */
+  muted: var(--muted) /* #f5f5f5, #262626 in .dark */
+  muted-foreground: var(--muted-foreground) /* #737373, #a1a1a1 in .dark */
+  border: var(--border) /* #e5e5e5, #262626 in .dark */
+
+dark: stands for &:is(.dark *)
+
+== Names by what they are for, with Tailwind 3 ==
+-- tailwind.config.ts --
+import type { Config } from "tailwindcss"
+export default {
+  darkMode: ["class"],
+  content: ["./*.html"],
+  theme: {
+    extend: {
+      colors: {
+        border: "hsl(var(--border))",
+        background: "hsl(var(--background))",
+        foreground: "hsl(var(--foreground))",
+        card: { DEFAULT: "hsl(var(--card))", foreground: "hsl(var(--card-foreground))" },
+        primary: { DEFAULT: "hsl(var(--primary) / <alpha-value>)", foreground: "hsl(var(--primary-foreground))" },
+      },
+      borderRadius: { lg: "var(--radius)", md: "calc(var(--radius) - 2px)" },
+    },
+  },
+} satisfies Config
+-- globals.css --
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 0 0% 100%;
+    --foreground: 222.2 84% 4.9%;
+    --card: 0 0% 100%;
+    --card-foreground: 222.2 84% 4.9%;
+    --primary: 221.2 83.2% 53.3%;
+    --primary-foreground: 210 40% 98%;
+    --border: 214.3 31.8% 91.4%;
+    --radius: 0.5rem;
+  }
+  .dark {
+    --background: 222.2 84% 4.9%;
+    --foreground: 210 40% 98%;
+    --card: 222.2 84% 7%;
+    --card-foreground: 210 40% 98%;
+    --primary: 217.2 91.2% 59.8%;
+    --primary-foreground: 222.2 47.4% 11.2%;
+    --border: 217.2 32.6% 17.5%;
+  }
+}
+-- index.html --
+<body class="bg-background text-foreground"><button class="bg-primary/90 rounded-md">Buy</button></body>
+>> show_theme {}
+The project has Tailwind CSS 3.4.19 with globals.css and tailwind.config.ts.
+
+colors, as in bg-border, text-border and border-border:
+  border: hsl(var(--border)) /* #e2e8f0, #1e293b in .dark */
+  background: hsl(var(--background)) /* #ffffff, #020817 in .dark */
+  foreground: hsl(var(--foreground)) /* #020817, #f8fafc in .dark */
+  card: hsl(var(--card)) /* #ffffff, #030c21 in .dark */
+  card-foreground: hsl(var(--card-foreground)) /* #020817, #f8fafc in .dark */
+  primary: hsl(var(--primary) / <alpha-value>) /* #2563eb, #3b82f6 in .dark */
+  primary-foreground: hsl(var(--primary-foreground)) /* #f8fafc, #0f172a in .dark */
+
+rounded corners, as in rounded-md:
+  md: calc(var(--radius) - 2px) /* calc(0.5rem - 2px) = 6px */
+  lg: var(--radius) /* 0.5rem = 8px */
+
+dark: stands for &:is(.dark *)
+
+>> explain_classes {"classes": ["bg-primary", "bg-primary/90", "rounded-md", "bg-secondary"]}
+bg-primary { background-color: hsl(var(--primary)) /* #2563eb, #3b82f6 in .dark */; }
+bg-primary/90 { background-color: hsl(var(--primary) / 0.9) /* #2563ebe6, #3b82f6e6 in .dark */; }
+rounded-md { border-radius: calc(var(--radius) - 2px) /* calc(0.5rem - 2px) = 6px */; }
+bg-secondary: there is no such class: the theme has no color "secondary"
+
+On the same element:
+- "bg-primary" has no effect next to "bg-primary/90", which comes later in Tailwind's CSS
+
+>> find_classes {"query": "border-radius: 8px; border: 1px solid hsl(214.3 31.8% 91.4%)"}
+rounded-lg border border-border
+
+rounded-lg { border-radius: var(--radius) /* 0.5rem = 8px */; }
+border { border-width: 1px; }
+border-border { border-color: hsl(var(--border)) /* #e2e8f0, #1e293b in .dark */; }
+  the same: border-slate-200
+
+>> find_classes {"query": ".card { background: #fff; color: hsl(222.2 84% 4.9%) } .dark .card { background: hsl(222.2 84% 7%); color: hsl(210 40% 98%) }"}
+.card: bg-card text-card-foreground
+
+bg-card { background-color: hsl(var(--card)) /* #ffffff, #030c21 in .dark */; }
+text-card-foreground { color: hsl(var(--card-foreground)) /* #020817, #f8fafc in .dark */; }
+  the same: text-foreground
+
+== A color with two names ==
+-- app.css --
+@import "tailwindcss";
+@theme {
+  --color-accent: #ff3e00;
+  --color-flame: #ff3e00;
+  --color-ember: #ff3e00;
+  --font-display: Satoshi;
+  --font-brand: Satoshi;
+}
+-- a.html --
+<p class="bg-flame hover:bg-flame/50 md:text-ember">One</p>
+-- b.html --
+<p class="bg-accent text-ember! font-brand">Two</p>
+-- c.html --
+<p class="sm:hover:bg-flame">Three</p>
+>> find_classes {"query": "background: #ff3e00"}
+bg-flame
+
+bg-flame { background-color: #ff3e00; }
+  the same: bg-accent bg-ember
+
+>> find_classes {"query": "color: #ff3e00; font-family: Satoshi"}
+font-brand text-ember
+
+text-ember { color: #ff3e00; }
+  the same: text-flame text-accent
+font-brand { font-family: Satoshi; }
+  the same: font-display
+
+>> find_classes {"query": "border-color: #ff3e00"}
+border-ember
+
+border-ember { border-color: #ff3e00; }
+  the same: border-flame border-accent
+
+>> find_classes {"query": "flame", "limit": 2}
+bg-flame { background-color: #ff3e00; }
+text-flame { color: #ff3e00; }
+
+and 49 more: border-flame shadow-flame outline-flame ring-flame divide-flame fill-flame border-b-flame stroke-flame border-l-flame drop-shadow-flame border-t-flame accent-flame border-be-flame border-bs-flame border-e-flame border-r-flame border-s-flame border-x-flame border-y-flame caret-flame decoration-flame from-flame inset-ring-flame inset-shadow-flame mask-b-from-flame mask-b-to-flame mask-conic-from-flame mask-conic-to-flame mask-l-from-flame mask-l-to-flame mask-linear-from-flame mask-linear-to-flame mask-r-from-flame mask-r-to-flame mask-radial-from-flame mask-radial-to-flame mask-t-from-flame mask-t-to-flame mask-x-from-flame mask-x-to-flame mask-y-from-flame mask-y-to-flame placeholder-flame ring-offset-flame scrollbar-thumb-flame scrollbar-track-flame text-shadow-flame to-flame via-flame
+
+== Names with a number for each size ==
+-- app.css --
+@import "tailwindcss";
+@import "go4wind/extra.css";
+-- a.html --
+<p class="pb-safe rounded-inherit">
+>> find_classes {"query": "safe area", "limit": 8}
+pb-safe { padding-bottom: env(safe-area-inset-bottom); }
+px-safe { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
+py-safe { padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); }
+p-safe { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+mb-safe { margin-bottom: env(safe-area-inset-bottom); }
+mt-safe { margin-top: env(safe-area-inset-top); }
+mx-safe { margin-left: env(safe-area-inset-left); margin-right: env(safe-area-inset-right); }
+ml-safe { margin-left: env(safe-area-inset-left); }
+
+and 1441 more: px-safe-offset-* px-safe-or-* py-safe-offset-* py-safe-or-* p-safe-offset-* p-safe-or-* mb-safe-offset-* mb-safe-or-* mt-safe-offset-* mt-safe-or-* mx-safe-offset-* mx-safe-or-* ml-safe-offset-* ml-safe-or-* top-safe-offset-* top-safe-or-* my-safe-offset-* my-safe-or-* pt-safe-offset-* pt-safe-or-* bottom-safe-offset-* bottom-safe-or-* inset-safe-offset-* inset-safe-or-* inset-x-safe-offset-* inset-x-safe-or-* inset-y-safe-offset-* inset-y-safe-or-* left-safe-offset-* left-safe-or-* m-safe-offset-* m-safe-or-* mr-safe-offset-* mr-safe-or-* pb-safe-offset-* pb-safe-or-* pl-safe-offset-* pl-safe-or-* pr-safe-offset-* pr-safe-or-* right-safe-offset-* right-safe-or-* top-safe my-safe pt-safe bottom-safe inset-safe inset-x-safe inset-y-safe left-safe m-safe mr-safe pl-safe pr-safe right-safe
+
+>> find_classes {"query": "shadow-up", "limit": 3}
+shadow-up-2xs { --tw-shadow: 0 -1px rgb(0 0 0 / 0.05); }
+shadow-up-xs { --tw-shadow: 0 -1px 2px 0 rgb(0 0 0 / 0.05); }
+shadow-up-sm { --tw-shadow: 0 -1px 3px 0 rgb(0 0 0 / 0.1), 0 -1px 2px -1px rgb(0 0 0 / 0.1); }
+
+and 4 more: shadow-up-*
+
+>> find_classes {"query": "overscroll-behavior: contain; border-radius: inherit; padding-bottom: env(safe-area-inset-bottom)"}
+overscroll-contain rounded-inherit pb-safe
+
+overscroll-contain { overscroll-behavior: contain; }
+rounded-inherit { border-radius: inherit; }
+pb-safe { padding-bottom: env(safe-area-inset-bottom); }
+
+>> explain_classes {"classes": ["pb-safe-or-4", "clear-icon:hidden", "hover-none:opacity-100"]}
+pb-safe-or-4 { padding-bottom: max(env(safe-area-inset-bottom), 1rem /* 16px */); }
+clear-icon:hidden { &::-webkit-search-cancel-button { display: none; } }
+hover-none:opacity-100 { @media (hover: none) { opacity: 100%; } }
+
+== daisyUI ==
+-- app.css --
+@import "tailwindcss";
+@plugin "daisyui" { themes: light --default, dark --prefersdark; }
+-- index.html --
+<button class="btn btn-primary">Buy</button>
+<button class="btn btn-primari">Buy</button>
+>> explain_classes {"classes": ["btn-primary", "btn-primari", "bg-base-100"]}
+btn-primary { @layer daisyui.l1.l2 { --btn-color: var(--color-primary) /* #422ad5, #605dff in @media (prefers-color-scheme: dark) and 1 more */; --btn-fg: var(--color-primary-content) /* #e0e7ff, #edf1fe in @media (prefers-color-scheme: dark) and 1 more */; --btn-soft-bg: initial; } }
+btn-primari: there is no such class; did you mean "btn-primary"?
+bg-base-100 { background-color: var(--color-base-100) /* #ffffff, #1d232a in @media (prefers-color-scheme: dark) and 1 more */; }
+
+>> find_classes {"query": "btn", "limit": 2}
+btn { @layer daisyui.l1.l2.l3 { :where(&) { width: unset; } } .prose :where(a&:not(.btn-link)):not(:where([class~="not-prose"], [class~="not-prose"] *)) { text-decoration-line: none; } @layer daisyui.l1.l2.l3 { --size: 2.5rem /* 40px */; --btn-p: 1rem /* 16px */; --btn-fg: var(--color-base-content) /* #18181b, #ecf9ff in @media (prefers-color-scheme: dark) and 1 more */; display: inline-flex; … (6557 more characters)
+btn-primary { @layer daisyui.l1.l2 { --btn-color: var(--color-primary) /* #422ad5, #605dff in @media (prefers-color-scheme: dark) and 1 more */; --btn-fg: var(--color-primary-content) /* #e0e7ff, #edf1fe in @media (prefers-color-scheme: dark) and 1 more */; --btn-soft-bg: initial; } }
+
+and 41 more: btn-* btn-ghost btn-outline btn-secondary btn-circle btn-error btn-square btn-neutral btn-active btn-block btn-dash btn-disabled btn-info btn-link btn-soft btn-warning btn-wide btn-success btn-accent vc alert menu alert-horizontal menu-active aura join-item file-input file-input-accent file-input-error file-input-info file-input-neutral file-input-primary file-input-secondary file-input-success file-input-warning prose join
+
+>> find_classes {"query": "modal"}
+modal { @layer daisyui.l1.l2.l3 { pointer-events: none; visibility: hidden; position: fixed; inset: 0px; margin: 0px; display: grid; height: 100%; max-height: none; width: 100%; max-width: none; align-items: center; justify-items: center; background-color: transparent; padding: 0px; color: inherit; @media (prefers-reduced-motion: no-preference) { transition: overlay 0.3s allow-discrete, visibility 0.3s … (1031 more characters)
+modal-bottom { @layer daisyui.l1.l2 { place-items: end; &  > .modal-box { height: auto; width: 100%; max-width: none; max-height: calc(100vh - 5em); translate: 0 100%; scale: 1; --modal-tl: var(--radius-box) /* 0.5rem = 8px */; --modal-tr: var(--radius-box) /* 0.5rem = 8px */; --modal-bl: 0; --modal-br: 0; } } }
+modal-end { @layer daisyui.l1.l2 { place-items: end; &  > .modal-box { height: 100vh; max-height: none; width: auto; max-width: none; translate: 100% 0; scale: 1; --modal-tl: var(--radius-box) /* 0.5rem = 8px */; --modal-tr: 0; --modal-bl: var(--radius-box) /* 0.5rem = 8px */; --modal-br: 0; [dir="rtl"] & { translate: -100% 0; --modal-tl: 0; --modal-tr: var(--radius-box) /* 0.5rem = 8px */; --modal-bl: 0; … (58 more characters)
+modal-middle { @layer daisyui.l1.l2 { place-items: center; &  > .modal-box { height: auto; width: 91.666667%; max-width: 32rem /* 512px */; max-height: calc(100vh - 5em); translate: 0 2%; scale: 98%; --modal-tl: var(--radius-box) /* 0.5rem = 8px */; --modal-tr: var(--radius-box) /* 0.5rem = 8px */; --modal-bl: var(--radius-box) /* 0.5rem = 8px */; --modal-br: var(--radius-box) /* 0.5rem = 8px */; } } }
+modal-start { @layer daisyui.l1.l2 { place-items: start; &  > .modal-box { height: 100vh; max-height: none; width: auto; max-width: none; translate: -100% 0; scale: 1; --modal-tl: 0; --modal-tr: var(--radius-box) /* 0.5rem = 8px */; --modal-bl: 0; --modal-br: var(--radius-box) /* 0.5rem = 8px */; [dir="rtl"] & { translate: 100% 0; --modal-tl: var(--radius-box) /* 0.5rem = 8px */; --modal-tr: 0; --modal-bl: … (61 more characters)
+modal-toggle { @layer daisyui.l1.l2.l3 { position: fixed; height: 0px; width: 0px; appearance: none; opacity: 0%; } }
+modal-top { @layer daisyui.l1.l2 { place-items: start; &  > .modal-box { height: auto; width: 100%; max-width: none; max-height: calc(100vh - 5em); translate: 0 -100%; scale: 1; --modal-tl: 0; --modal-tr: 0; --modal-bl: var(--radius-box) /* 0.5rem = 8px */; --modal-br: var(--radius-box) /* 0.5rem = 8px */; } } }
+modal-box { @layer daisyui.l1.l2.l3 { grid-column-start: 1; grid-row-start: 1; max-height: 100vh; width: 91.666667%; max-width: 32rem /* 512px */; background-color: var(--color-base-100) /* #ffffff, #1d232a in @media (prefers-color-scheme: dark) and 1 more */; padding: 1.5rem /* 24px */; @media (prefers-reduced-motion: no-preference) { transition: translate 0.3s ease-out, scale 0.3s ease-out, opacity 0.2s … (506 more characters)
+modal-action { @layer daisyui.l1.l2.l3 { margin-top: 1.5rem /* 24px */; display: flex; justify-content: flex-end; gap: 0.5rem /* 8px */; } }
+modal-backdrop { @layer daisyui.l1.l2.l3 { grid-column-start: 1; grid-row-start: 1; display: grid; align-self: stretch; justify-self: stretch; color: transparent; z-index: -1; & button { cursor: pointer; } } }
+
+>> show_theme {}
+The project has Tailwind CSS 4.3.5 with app.css.
+
+colors, as in bg-base-100, text-base-100 and border-base-100:
+  base-*: 100 var(--color-base-100) /* #ffffff, #1d232a in @media (prefers-color-scheme: dark) and 1 more */, 200 var(--color-base-200) /* #f8f8f8, #191e24 in @media (prefers-color-scheme: dark) and 1 more */, 300 var(--color-base-300) /* #eeeeee, #15191e in @media (prefers-color-scheme: dark) and 1 more */
+  base-content: var(--color-base-content) /* #18181b, #ecf9ff in @media (prefers-color-scheme: dark) and 1 more */
+  primary: var(--color-primary) /* #422ad5, #605dff in @media (prefers-color-scheme: dark) and 1 more */
+  primary-content: var(--color-primary-content) /* #e0e7ff, #edf1fe in @media (prefers-color-scheme: dark) and 1 more */
+  secondary: var(--color-secondary) /* #f43098 */
+  secondary-content: var(--color-secondary-content) /* #f9e4f0 */
+  accent: var(--color-accent) /* #00d3bb */
+  accent-content: var(--color-accent-content) /* #084d49 */
+  neutral: var(--color-neutral) /* #09090b */
+  neutral-content: var(--color-neutral-content) /* #e4e4e7 */
+  info: var(--color-info) /* #00bafe */
+  info-content: var(--color-info-content) /* #042e49 */
+  success: var(--color-success) /* #00d390 */
+  success-content: var(--color-success-content) /* #004c39 */
+  warning: var(--color-warning) /* #fcb700 */
+  warning-content: var(--color-warning-content) /* #793205 */
+  error: var(--color-error) /* #ff627d */
+  error-content: var(--color-error-content) /* #4d0218 */
+
+rounded corners, as in rounded-selector:
+  selector: var(--radius-selector) /* 0.5rem = 8px */
+  field: var(--radius-field) /* 0.25rem = 4px */
+  box: var(--radius-box) /* 0.5rem = 8px */
+
+variants:
+  is-drawer-close: &:where(.drawer-toggle:not(:checked) ~ .drawer-side, .drawer-toggle:not(:checked) ~ .drawer-side *). Others of these are is-drawer-open:
+
+classes from its stylesheets and plugins, which work with variants:
+  alert alert-* aura aura-* avatar avatar-* badge badge-* breadcrumbs btn btn-* cally card card-* carousel carousel-* chat chat-* checkbox checkbox-* collapse-* countdown diff diff-* divider divider-* dock dock-* drawer drawer-* dropdown dropdown-* fab fab-* fieldset fieldset-* file-* filter floating-label footer footer-* glass hero hero-* hover-* image-full indicator indicator-* input input-* join join-* kbd kbd-* label link link-* list list-* loading loading-* mask mask-* megamenu megamenu-* menu menu-* mockup-* modal modal-* navbar navbar-* otp otp-* pika-single progress progress-* prose radial-progress radio radio-* range range-* rating rating-* react-day-picker select select-* skeleton skeleton-* stack stat stat-* stats stats-* status status-* steps steps-* swap swap-* tab tab-* table-* tabs tabs-* text-rotate textarea textarea-* timeline timeline-* toast toast-* toggle toggle-* tooltip tooltip-* validator validator-* vc
+  Ask about classes for all of them
+
+>> check_files {}
+No mistakes in 1 file with 4 class names.
+
+== Pages of several files ==
+-- go.mod --
+module example.com/app
+-- input.css --
+@import "tailwindcss";
+@theme { --color-brand: #3f3cbb; }
+.card { padding: 1rem; }
+-- views/ui/button.templ --
+package ui
+
+templ Button(class string) {
+	<button class={ "rounded px-4", class }>{ children... }</button>
+}
+-- views/home.templ --
+package views
+
+import "example.com/app/views/ui"
+
+templ Home() {
+	<main class="card p-8 text-brand">
+		@ui.Button("px-2") {
+			Save
+		}
+	</main>
+}
+-- views/about.templ --
+package views
+
+templ About() {
+	<p class="text-brandd m-[1rem]">About</p>
+}
+-- views/print.css --
+@reference "../input.css";
+.print { @apply flexx; }
+-- docs/notes.txt --
+Nothing
+>> check_files {"files": ["views/home.templ"]}
+views/home.templ:7:15: "px-2" has no effect on the <button> of Button, because its own "px-4" in views/ui/button.templ:4 comes later in Tailwind's CSS; write "px-2!"
+input.css:3:1: ".card" is in no layer, so "p-8" in views/home.templ:6 has no effect. To let it win, put the rule into @layer components
+
+>> check_files {"files": ["views"]}
+views/about.templ:4:12: unknown class "text-brandd"; did you mean "text-brand"?
+views/home.templ:7:15: "px-2" has no effect on the <button> of Button, because its own "px-4" in views/ui/button.templ:4 comes later in Tailwind's CSS; write "px-2!"
+views/print.css:2:17: can't apply the unknown class "flexx"; did you mean "flex"?
+input.css:3:1: ".card" is in no layer, so "p-8" in views/home.templ:6 has no effect. To let it win, put the rule into @layer components
+
+>> check_files {"files": ["./views/ui", "views/home.templ", "views/home.templ"]}
+views/home.templ:7:15: "px-2" has no effect on the <button> of Button, because its own "px-4" in views/ui/button.templ:4 comes later in Tailwind's CSS; write "px-2!"
+input.css:3:1: ".card" is in no layer, so "p-8" in views/home.templ:6 has no effect. To let it win, put the rule into @layer components
+
+>> check_files {"files": ["views/about.templ", "views/gone.templ", "views/*.templ"]}
+views/about.templ:4:12: unknown class "text-brandd"; did you mean "text-brand"?
+Not checked: there is no views/gone.templ in FOLDER
+Not checked: views/*.templ is a pattern: name files or folders
+
+These are no mistakes, but there is a shorter form:
+views/about.templ:4:24: "m-[1rem]" can be written as "m-4"
+
+>> check_files {"files": ["docs"]}
+error: go4wind finds no files with class names in docs
+
+>> check_files {"files": ["views/gone.templ", "docs"]}
+error: there is no views/gone.templ in FOLDER
+go4wind finds no files with class names in docs
+
+>> check_files {"files": ["."]}
+views/about.templ:4:12: unknown class "text-brandd"; did you mean "text-brand"?
+views/home.templ:7:15: "px-2" has no effect on the <button> of Button, because its own "px-4" in views/ui/button.templ:4 comes later in Tailwind's CSS; write "px-2!"
+input.css:3:1: ".card" is in no layer, so "p-8" in views/home.templ:6 has no effect. To let it win, put the rule into @layer components
+
+== Several projects ==
+-- site/app.css --
+@import "tailwindcss" prefix(tw);
+-- site/index.html --
+<p class="tw:flex flexx tw:flexx">Text</p>
+-- admin/old/tailwind.config.js --
+module.exports = { content: ["*.html"], theme: { extend: { colors: { brand: "#123456" } } } }
+-- admin/old/in.css --
+@tailwind utilities;
+-- admin/old/index.html --
+<p class="flex text-brandd">Text</p>
+-- docs/app.css --
+@import "tailwindcss";
+@theme { color: red; }
+-- docs/index.html --
+<p class="flex">Text</p>
+>> explain_classes {"classes": ["tw:flex", "flex", "tw:group", "tw:peer/name", "group"]}
+For site/app.css. There are also admin/old/in.css, docs/app.css (which go4wind can't load): name a file to ask about its project.
+
+tw:flex { display: flex; }
+flex: there is no such class; did you mean "tw:flex"?
+tw:group: has no CSS of its own. It marks an element, so that others can have variants such as tw:group-hover:
+tw:peer/name: has no CSS of its own. It marks an element, so that others can have variants such as tw:peer-hover/name:
+group: there is no such class; did you mean "tw:group"?
+
+>> explain_classes {"classes": ["flex", "text-brand"], "file": "admin/old/index.html"}
+For admin/old/in.css.
+
+flex { display: flex; }
+text-brand { color: #123456; }
+
+>> explain_classes {"classes": ["flex"], "file": "docs/index.html"}
+error: go4wind can't load docs/app.css: docs/app.css:2:10: `@theme` blocks must only contain custom properties or `@keyframes`.
+
+  @theme {
+>   color: red;
+  }
+
+>> find_classes {"query": "display: flex; padding: 3px"}
+For site/app.css. There are also admin/old/in.css, docs/app.css (which go4wind can't load): name a file to ask about its project.
+
+tw:flex tw:p-[3px]
+
+tw:flex { display: flex; }
+tw:p-[3px] { padding: 3px; }
+
+>> check_files {"files": ["site/index.html", "admin/old/index.html", "docs/index.html"]}
+site/index.html:1:25: unknown class "tw:flexx"; did you mean "tw:flex"?
+admin/old/index.html:1:16: unknown class "text-brandd"; did you mean "text-brand"?
+docs/app.css:2:10: `@theme` blocks must only contain custom properties or `@keyframes`.
+
+  @theme {
+>   color: red;
+  }
+The class names in docs/index.html can only be checked once that is corrected.
+
+>> check_files {}
+Of admin/old/in.css:
+admin/old/index.html:1:16: unknown class "text-brandd"; did you mean "text-brand"?
+
+Of docs/app.css:
+docs/app.css:2:10: `@theme` blocks must only contain custom properties or `@keyframes`.
+
+  @theme {
+>   color: red;
+  }
+The class names can only be checked once that is corrected.
+
+Of site/app.css:
+site/index.html:1:25: unknown class "tw:flexx"; did you mean "tw:flex"?
+
+== A mistake in the stylesheet ==
+-- app.css --
+@import "tailwindcss";
+.btn { @apply p-4 flexx; }
+-- index.html --
+<p class="btn p-4">Text</p>
+-- views/list.html --
+<p class="flexx">Text</p>
+>> explain_classes {"classes": ["btn", "p-4"]}
+error: go4wind can't load app.css: app.css:2:19: Cannot apply unknown utility class `flexx`. Did you mean `flex`?
+
+>> find_classes {"query": "padding: 1rem"}
+error: go4wind can't load app.css: app.css:2:19: Cannot apply unknown utility class `flexx`. Did you mean `flex`?
+
+>> show_theme {}
+error: go4wind can't load app.css: app.css:2:19: Cannot apply unknown utility class `flexx`. Did you mean `flex`?
+
+>> check_files {"files": ["index.html"]}
+app.css:2:19: Cannot apply unknown utility class `flexx`. Did you mean `flex`?
+The class names in index.html can only be checked once that is corrected.
+
+>> check_files {"files": ["views"]}
+app.css:2:19: Cannot apply unknown utility class `flexx`. Did you mean `flex`?
+The class names in views can only be checked once that is corrected.
+
+>> check_files {"files": ["app.css"]}
+app.css:2:19: Cannot apply unknown utility class `flexx`. Did you mean `flex`?
+
+>> check_files {}
+app.css:2:19: Cannot apply unknown utility class `flexx`. Did you mean `flex`?
+The class names can only be checked once that is corrected.
+
+== A config that needs an engine for JavaScript ==
+-- tailwind.config.js --
+module.exports = { content: ["*.html"], theme: { extend: { width: { today: new Date().getDay() + "px" } } } };
+-- app.css --
+@tailwind utilities;
+-- index.html --
+<p class="w-today">Text</p>
+>> show_theme {}
+error: go4wind can't load app.css: tailwind.config.js:1:76: new Date() can't be read without a JavaScript engine. The command go4windjs has one, in Go too: https://github.com/gav4you/go4wind#configs-that-run-code
+
+>> check_files {}
+tailwind.config.js:1:76: new Date() can't be read without a JavaScript engine. The command go4windjs has one, in Go too: https://github.com/gav4you/go4wind#configs-that-run-code
+The class names can only be checked once that is corrected.
+
+== Nothing with Tailwind ==
+-- index.html --
+<p class="flex">Text</p>
+>> explain_classes {"classes": ["flex"]}
+error: there is no project: no stylesheet in FOLDER loads Tailwind CSS, as with @import "tailwindcss", and there is no tailwind.config.js. Start go4wind in the folder of the project, or with the option -cwd and that folder, if it is another one
+
+>> check_files {}
+error: there is no project: no stylesheet in FOLDER loads Tailwind CSS, as with @import "tailwindcss", and there is no tailwind.config.js. Start go4wind in the folder of the project, or with the option -cwd and that folder, if it is another one

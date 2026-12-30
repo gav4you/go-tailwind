@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/gav4you/go4wind/internal/cssdiff"
@@ -27,11 +28,19 @@ type randomProject struct {
 
 // TestRandomProjects builds random projects and expects what real Tailwind
 // gives for them, byte for byte. Most of those in testdata/random came out
-// wrong once. TAILWIND3_CASES names a recording of others.
+// wrong once. TAILWIND3_CASES names a recording of others, of which it may
+// refuse more.
 func TestRandomProjects(t *testing.T) {
+	var refused atomic.Int32
 	path := "../testdata/random/tailwind3.json.gz"
 	if other := os.Getenv("TAILWIND3_CASES"); other != "" {
 		path = other
+	} else {
+		t.Cleanup(func() {
+			if n := refused.Load(); n > 1 {
+				t.Errorf("go4wind can't read the config of %d projects, and before it was one", n)
+			}
+		})
 	}
 	f, err := os.Open(path)
 	if err != nil {
@@ -49,15 +58,17 @@ func TestRandomProjects(t *testing.T) {
 	if err := json.NewDecoder(z).Decode(&data); err != nil {
 		t.Fatal(err)
 	}
+	t.Parallel()
 	for _, p := range data.Cases {
 		t.Run(p.Name, func(t *testing.T) {
 			t.Parallel()
-			p.check(t)
+			p.check(t, &refused)
 		})
 	}
 }
 
-func (p *randomProject) check(t *testing.T) {
+// check builds the project. If its config can't be read, it counts that in refused.
+func (p *randomProject) check(t *testing.T, refused *atomic.Int32) {
 	dir := t.TempDir()
 	files := map[string]string{"input.css": p.CSS, "index." + p.Extension: p.Content}
 	if p.Config != "" {
@@ -85,6 +96,7 @@ func (p *randomProject) check(t *testing.T) {
 		res, err := Build(Options{Dir: dir, Input: input, Content: []string{"./index." + p.Extension}, Pipeline: c.pipeline, Minify: c.minify})
 		var unsupported *tailwind.UnsupportedError
 		if errors.As(err, &unsupported) {
+			refused.Add(1)
 			t.Skip(err)
 		}
 		name := string(c.pipeline)

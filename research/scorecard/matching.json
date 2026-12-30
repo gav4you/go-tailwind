@@ -334,15 +334,13 @@
 					"counts": "abilities",
 					"list": [
 						{"name": "the order of the class names", "has": "yes"},
-						{"name": "in HTML and templ", "has": "no"},
-						{"name": "in Go and JavaScript", "has": "no"},
-						{"name": "in functions such as `cn()`", "has": "no"},
-						{"name": "in `@apply`", "has": "no"},
-						{"name": "without spaces and duplicates", "has": "no"}
+						{"name": "in HTML and templ", "has": "yes"},
+						{"name": "in Go and JavaScript", "has": "yes"},
+						{"name": "in functions such as `cn()`", "has": "yes"},
+						{"name": "in `@apply`", "has": "yes"},
+						{"name": "without spaces and duplicates", "has": "yes"}
 					],
 					"full": "Order of the class names; in HTML and templ; in Go and JavaScript; in functions; in `@apply`; spaces and duplicates removed",
-					"missing": "Everything that changes files. The order itself is there, as part of the tool that shortens",
-					"work": "medium",
 					"how": "The list below, against its code",
 					"measured": "2026-12-29"
 				},
@@ -350,20 +348,20 @@
 					"name": "Editors",
 					"counts": "abilities of its language server",
 					"list": [
-						{"name": "problems while typing", "has": "partly"},
-						{"name": "suggestions", "has": "no"},
-						{"name": "the CSS of a class under the mouse", "has": "no"},
-						{"name": "colors next to class names", "has": "no"},
-						{"name": "repairs for problems", "has": "no"},
-						{"name": "links to files", "has": "no"},
-						{"name": "sorting", "has": "no"},
+						{"name": "problems while typing", "has": "yes"},
+						{"name": "suggestions", "has": "yes"},
+						{"name": "the CSS of a class under the mouse", "has": "yes"},
+						{"name": "colors next to class names", "has": "yes"},
+						{"name": "repairs for problems", "has": "yes"},
+						{"name": "links to files", "has": "yes"},
+						{"name": "sorting", "has": "yes"},
 						{"name": "highlighting of `@theme` and the like", "has": "no"}
 					],
 					"full": "Suggestions; the CSS of a class; colors; problems; repairs; links to files; sorting; the CSS above a list",
-					"missing": "`go4wind check` finds problems, but not while somebody types",
-					"work": "large",
+					"missing": "The highlighting, which is a part of Tailwind's extension for Visual Studio Code and not of its server",
+					"work": "medium",
 					"how": "The list below, against its code",
-					"measured": "2026-12-28"
+					"measured": "2026-12-30"
 				},
 				{
 					"name": "In the browser",
@@ -391,17 +389,17 @@
 						{"name": "`printCandidate`", "has": "no"},
 						{"name": "`printVariant`", "has": "no"},
 						{"name": "`getVariantOrder`", "has": "no"},
-						{"name": "`resolveThemeValue`", "has": "no"},
+						{"name": "`resolveThemeValue`", "has": "yes"},
 						{"name": "`trackUsedVariables`", "has": "no"},
 						{"name": "`canonicalizeCandidates`", "has": "yes"},
-						{"name": "`candidatesToCss`", "has": "no"},
+						{"name": "`candidatesToCss`", "has": "yes"},
 						{"name": "`candidatesToAst`", "has": "no"}
 					],
 					"full": "Each has its counterpart in Go",
-					"missing": "CSS of one class, its parts, and values of the theme",
+					"missing": "The parts of a class, and the CSS as a tree. `tailwind4.Editor` has the CSS of one class and the values of the theme",
 					"work": "small",
 					"how": "Count of the functions in `design-system.ts`",
-					"measured": "2026-12-29"
+					"measured": "2026-12-30"
 				}
 			]
 		},
@@ -504,14 +502,14 @@
 				},
 				{
 					"name": "Tailwind's tests of whole builds",
-					"counts": "tests",
-					"have": 106,
-					"of": 190,
-					"full": "Each passes with go4wind in place of its package",
-					"missing": "Those for the command and for PostCSS have not been tried",
-					"work": "medium",
-					"how": "Those for Vite, webpack and Turbopack pass, see [NOTES.md](../../NOTES.md)",
-					"measured": "2026-12-28"
+					"counts": "tests, with those that a loop makes",
+					"have": 206,
+					"of": 207,
+					"full": "Each passes with go4wind in place of Tailwind's package",
+					"missing": "In one a plugin writes a line with `console.log()`, which only go4windjs shows",
+					"work": "small",
+					"how": "`reference/tailwind4/whole-builds.mjs`. It changes what ten of them expect, where go4wind differs [on purpose](../../NOTES.md#tailwinds-tests-of-whole-builds)",
+					"measured": "2026-12-29"
 				},
 				{
 					"name": "Planted mistakes",
@@ -591,13 +589,13 @@
 				{
 					"name": "In Node builds and with icon sets",
 					"counts": "cases where go4wind is as fast or faster",
-					"have": 10,
-					"of": 16,
+					"have": 15,
+					"of": 17,
 					"full": "In every case",
-					"missing": "Plugins that run in the add-on, whole icon sets, and edits with version 3, by hundredths of a second",
+					"missing": "The first build with a plugin that draws two whole icon sets, 1.8 s against 1.7 in the add-on, and in go4wind itself all icons of a set for a page that uses one, 1.8 s against 1.0",
 					"work": "large",
-					"how": "Tables in [NOTES.md](../../NOTES.md), and [question 83](../questions/083-can-a-first-build-with-icon-sets-be-as-fast-as.md)",
-					"measured": "2026-12-26"
+					"how": "Two tables in [NOTES.md](../../NOTES.md) with 15 cases, and two in [question 83](../questions/083-can-a-first-build-with-icon-sets-be-as-fast-as.md)",
+					"measured": "2026-12-30"
 				},
 				{
 					"name": "Memory",

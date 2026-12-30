@@ -21,7 +21,13 @@
     "tailwindcss-rtl": "0.9.0"
   },
   "devDependencies": {
+    "@csstools/css-calc": "2.1.2",
+    "@csstools/css-parser-algorithms": "3.0.4",
+    "@csstools/css-tokenizer": "3.0.3",
     "@hotwired/turbo": "8.0.23",
+    "@modelcontextprotocol/client": "2.6.0",
+    "@modelcontextprotocol/server": "2.6.0",
+    "@tailwindcss/language-server": "0.16.0",
     "@uppy/core": "4.5.3",
     "@uppy/dashboard": "4.4.3",
     "debug": "4.4.3",
@@ -31,8 +37,11 @@
     "lodash": "4.18.1",
     "lodash.kebabcase": "4.1.1",
     "lodash.merge": "4.6.2",
+    "prettier": "3.10.3",
+    "prettier-plugin-tailwindcss": "0.8.1",
     "sass": "1.97.3",
     "tailwind-merge": "3.7.3",
-    "tailwind-merge-2": "npm:tailwind-merge@2.6.2"
+    "tailwind-merge-2": "npm:tailwind-merge@2.6.2",
+    "zod": "4.6.7"
   }
 }

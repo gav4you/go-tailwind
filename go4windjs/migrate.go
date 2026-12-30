@@ -81,6 +81,9 @@ func migrate(name string, plain bool) (m *Migration, err error) {
 		}
 	}()
 	m = g.migrate()
+	if m.Changed && g.lacking != nil {
+		return nil, g.lacking
+	}
 	if g.src != string(src) {
 		m.Config = strings.ReplaceAll(m.Config, "\n", "\r\n")
 	}
@@ -114,6 +117,7 @@ type migration struct {
 	patient  bool    // whether they are
 
 	failure error // why something can't be written
+	lacking error // why the engine can't tell what a plugin adds, see needsPostCSS
 	leftOut bool  // whether that is so for functions for the content
 
 	stmts   []*statement
@@ -178,7 +182,7 @@ func (g *migration) run() error {
 		return err // with the places of the file as it is
 	}
 	src := g.src
-	g.esm, g.typed, g.taken = esModule.MatchString(src), strings.Contains(filepath.Ext(g.file), "ts"), g.namesIn(src)
+	g.esm, g.typed, g.taken = looksES(src), strings.Contains(filepath.Ext(g.file), "ts"), g.namesIn(src)
 	if f, layout, err := jsread.ParseLayout(g.name, g.src); err == nil {
 		g.setStatements(f, layout)
 		var top []*site

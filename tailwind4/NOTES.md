@@ -8,6 +8,8 @@ The command `go4wind` and the package `go4wind` build with them, the way Tailwin
     s, err := scanner.New(scanner.Sources(c, folder))
     css, err = c.Build(s.Scan())
 
+In a program that goes on after the first build, `Build` adds to the names of the builds before, as Tailwind's does. `BuildOnly` takes only the names that it gets, and makes of them what a new `Compiler` makes. [Watch mode](../NOTES.md#watch-mode) in the main notes says how, and what stays loaded.
+
 ## State
 
 Works:
@@ -46,7 +48,7 @@ Tailwind imports a plugin or a config with Node, and if that throws, once more w
 | | Node | jiti |
 |---|---|---|
 | `import "./a"` finds | only a file with that name | also `a.js`, `a.mjs`, `a.ts` and others, and the same in a folder `a` |
-| an import of JSON | needs `with { type: "json" }` | works |
+| an import of JSON | needs `with { type: "json" }`, and has only a default export then | works, and what the file has gets itself as its `default` if it has none. A number, a text or `true` alone is an error |
 | a name that the module does not export | an error, also for a type that TypeScript imports without `type` | `undefined` |
 | the default of an ES module without one | an error | all of its exports |
 | the default of a CommonJS module | all of `module.exports` | the same, but its `default` if jiti had to compile it, or if that is a function and the text of the file has `__esModule` |
@@ -56,9 +58,13 @@ Tailwind imports a plugin or a config with Node, and if that throws, once more w
 
 jiti leaves to Node what it can: a file in CommonJS, with everything that this one requires, and an ES module that an `import` asks for. So most packages give what they give in Node, also in a config in TypeScript. What is left for jiti to compile is TypeScript, files with `import` or `export` that Node takes for CommonJS, ES modules that `require()` asks for, and files that Node stops at. In a file that jiti has compiled, `require()` gives a proxy for the exports: it always has `__esModule`, its `default` is all of the exports if there is none, and it looks for other names in the default export too. An `import` gives the default without this proxy.
 
+**When Node stops,** it can have run some of the files. Before it runs any, it looks for all that import statements name, also in the files that these import. So when it stops at such a statement, nothing has run, and jiti begins anew. A mistake that comes later, such as a `require()` in an ES module, leaves the files that ran before it. Those in CommonJS and JSON stay as they are, and jiti gives the same ones to the files that it compiles. ES modules run once more, because Tailwind has names of its own for them the first time (`?id=`). Both readers go by this: `linked` in `go4windjs/modules4.go`, and `unlink` in `tailwind/jsreader.go`.
+
+In a `try` statement Node goes on without a file that it can't run, and then jiti never gets to it. So `LoadModule` returns an `UnsupportedError` when only jiti could run a file that a `try` statement is around.
+
 `go4windjs/modules4.go` goes the same two ways. `internal/jsmodule` finds the files, for all three.
 
-Without an engine, `LoadModule` goes them too (`tailwind/jsreader.go`). First it reads the files as Node runs them. If every version of Node throws, it reads them as jiti does. But Node's versions differ in what they run. Where only some of them throw, it goes on with what Node and jiti agree on. They don't agree on `__esModule`, for example, or on the `default` of exports without one, or on whether two `require()` of a file give the same object. For these, and for a package with different files for the two, it returns a `*tailwind.UnsupportedError`. With `import * as colors from "tailwindcss/colors"`, only jiti finds `colors.red`. `LoadModule` reads `colors.red[500]`, because Node throws there and jiti runs the file. `colors.red` alone is undefined in Node, and an `UnsupportedError` here.
+Without an engine, `LoadModule` goes them too (`tailwind/jsreader.go`). First it reads the files as Node runs them. If every version of Node throws, it reads them as jiti does. But Node's versions differ in what they run. Where only some of them throw, it goes on with what Node and jiti agree on. They don't agree on `__esModule`, for example, or on the `default` of exports without one, or on whether two `require()` of a file give the same object. For these, for the text of everything that a file exports, and for a package with different files for the two, it returns a `*tailwind.UnsupportedError`. With `import * as colors from "tailwindcss/colors"`, only jiti finds `colors.red`. `LoadModule` reads `colors.red[500]`, because Node throws there and jiti runs the file. `colors.red` alone is undefined in Node, and an `UnsupportedError` here.
 
 ## How it is checked
 
@@ -69,10 +75,12 @@ The Go tests compare the output with recorded output of the npm packages, byte f
 | `TestUpstream` | 2,316 of the 2,321 stylesheets in Tailwind's own unit tests, with their errors. 297 of them have plugins and configs. `go4windjs` builds three of the other five (`TestRecorded4`). Two need the functions of the test. |
 | `TestPlugins` | the CSS of the four official plugins and `tailwindcss-animate`, with their options, a prefix, `important` and other themes |
 | `TestPackages` in `go4windjs` | those with `tailwindcss-animate` or `@tailwindcss/container-queries` alone once more, with the npm packages, which the engine runs |
-| `TestLoading`, here and in `go4windjs` | the CSS for 2,648 projects whose plugin or config imports other files: it shows what each import gives. 200 of them are random, and most of the others are a table of what a file can export and what is done with it. In 110 the presets, the plugins or the content are of a wrong kind. Without an engine 2,077 of them are read, and the others are an `UnsupportedError`. |
+| `TestLoading`, here and in `go4windjs` | the CSS for 2,693 projects whose plugin or config imports other files: it shows what each import gives. 200 of them are random, and most of the others are a table of what a file can export and what is done with it. In 110 the presets, the plugins or the content are of a wrong kind. Without an engine 2,124 of them are read, and the others are an `UnsupportedError`. |
 | `TestConfigs`, here and in `go4windjs` | the CSS for 1,401 projects, each with one of 22 values, such as `null`, a list or a number, in one of 88 places of a config for Tailwind 3 or of a plugin; and for 273 random ones with configs and plugins of their own, 28 of which change the theme, their values or the settings |
 | `TestDaisyUI` | every class of daisyUI 5, with and without a prefix, and 70 stylesheets with its options, themes and variants |
+| `TestShadowRoot` | all recorded stylesheets once more with [the import for a shadow root](#in-a-shadow-root): npm's CSS but for one block. `TestShadowRootInBrowser` in `go4wind` has Chrome compare the classes there with those on a page, if `CHROME` names it |
 | `TestPackageStylesheets` | every class of `tw-animate-css` and of shadcn's stylesheet, and 22 more stylesheets that import them: with a prefix, variants, other values, a theme of shadcn/ui or in another order |
+| `TestExtra` | every class of `go4wind/extra.css`, and 18 more stylesheets that import it: with other values, variants, a prefix, other themes, next to Tailwind's own classes or in the wrong place |
 | `TestClasses` | the 23,286 utilities that Tailwind suggests in editors, alone and with every modifier (336,085 class names); the 398 suggested variants with 12 utilities each; 52,000 unusual class names, most of them not valid |
 | `TestClassList` | the class names and the variants that Tailwind suggests in editors, with the default stylesheet and nine unusual ones, and which of them have no CSS. One of the nine has a plugin, and one a config. |
 | `TestHasClass` | which of the 52,000 unusual class names have CSS |
@@ -125,7 +133,10 @@ For the project with templ files in `testdata/tailwind4/projects`, `go4wind` tak
 `Compiler.Canonicalizer` is a port of `canonicalize-candidates.ts`, which is behind `tailwindcss canonicalize`, the suggestions of Tailwind's extension for editors and a part of `@tailwindcss/upgrade`. [docs/canonicalize.md](../docs/canonicalize.md) says what it is for, and "Shorter class names in files" in the main `NOTES.md` what `go4wind` adds to it.
 
 - **How it works:** two class names mean the same when the CSS of both is the same in a form of its own, their *signature* (`canonicalize_signatures.go`): with the values of the theme in place of its variables, shorthands written out, what can be calculated calculated, and sorted. For each name `canonicalize_candidates.go` tries steps such as `mt-[0.5rem]` to `mt-2`, and keeps what has the same signature. `canonicalize_collapse.go` looks for one name with the signature of several.
-- **All names that it can suggest** (`allKnown`) are those that editors show, 20,000 with the default theme. Their signatures are made when the first list needs them, which takes about 0.8 of the 1.1 seconds that the command needs. Tailwind's command needs 3.1 on the same computer.
+- **All names that it can suggest** (`allKnown`) are those that editors show, 23,815 with the default theme. Their signatures are made when the first list needs them, which takes most of the 0.4 seconds that the command needs. Tailwind's command needs 2.7 on the same computer. Three things make this quick:
+  - Those names have only 3,132 different values in their CSS, so each is worked out once (`normalizeValue`).
+  - What one of these names is made of is only needed once, so `designSystem.once` forgets it soon, which saves 100 MB. The search of `go4wind mcp` does the same.
+  - A name that Tailwind suggests itself, such as `px-4`, has no shorter form with the same CSS. So a list of such names needs none of the signatures (`isSuggested`), unless two of them could be one, such as `px-4 py-4`.
 - **It has seven changes that Tailwind made after 4.3.5:** #20697, #20698, #20715, #20719, #20720, #20737 and #20756. They were ported before the release that has them, so for now there is no npm package to compare with, only a checkout: `canonicalize.mjs` in `reference/tailwind4` says how to make it. After that release both scripts below take the release, and they belong into `engines.go` in `tools/releases` (`otherScripts` has them until then), so that each new version of Tailwind records them again.
 - **Recordings:**
 
@@ -143,6 +154,7 @@ For the project with templ files in `testdata/tailwind4/projects`, `go4wind` tak
   - *`[&[aria-foo~="true"]]` is `aria-[foo~="true"]`.* Tailwind writes `aria-[aria-foo~="true"]`, which looks for `aria-aria-foo`.
   - *`theme()` without anything in it* is an error in Tailwind, and ends the command.
   - *Many utilities of the project's own with the same properties* take time in Tailwind, which tries all combinations. Here only those are tried that can be one name together, and at most 12 names at once (`combinations`).
+  - *Lists with more than 12 names* first lose each name that a later one in the CSS hides, such as `p-1` in `p-1 p-2 p-3` (`withoutHidden`), and stay as they are when the shorter list would look different. For `p-4 p-3 px-3 px-2` Tailwind gives `p-4`, although the element has `px-3`, and here such short lists give the same as there. Long ones are those with all names that a script uses. With 200 colors the command took 9.6 seconds, and with 3,000 names no end was in sight. Both take less than one now. Of 3,000 random long lists 5 look different afterwards, each with 12 names or less that belong together.
 
 ## Mistakes of Tailwind that are kept
 
@@ -158,6 +170,50 @@ The goal is the same CSS, so these are the same as in 4.3.5. Each but the last h
 - The scanner takes a file in a pattern for a folder when the root of the file system has a folder of that name. If `src/etc` is a file, `@source "./src/etc"` searches all of `src`.
 - The command also scans the file that it wrote before, unless git ignores it or the stylesheet has `@source not` for it. A variable of the theme that is in that file stays in it, also when nothing else uses it any more.
 
+**Mistakes that people have reported to Tailwind,** 45 of them, are [on the scorecard](../research/scorecard/gaps.md#tailwinds-known-mistakes). To see who meets one, 819 stylesheets for Tailwind 4 of 553 public projects were built, and each mistake was looked for in the stylesheets, the configs, the class names and the CSS. What a search found was then looked at by hand, since most of it was something else.
+
+- **In 6 projects a page looks different** because of one. In two, a `--spacing-md` of 16 pixels takes the place of the width behind `max-w-md`. In two, a utility of their own with `background` or `border` wins against `bg-background` or `border-border` on the same element. In one, a shadow that starts with its color is taken for a color. And in one, keyframes of its own named `pulse` lose against those of the theme.
+- **In 3 more** only browsers without `color-mix()` show something else, and Tailwind 4 isn't made for these.
+- **Not counted** are five that depend on the browser or the page. Four of them take [a line in the stylesheet](../docs/config.md#common-surprises-with-tailwind-4). These lines were tried in Chrome 159, on a computer and on a device that says it has no mouse. Of 349 dialogs in 78 projects at most 3 open in the corner, because everybody sees that at once. The fifth is a hidden caption of a table that shows in Firefox, which 40 projects could have.
+- **So they stay,** also behind a switch: that would be about 40 places where the port differs from Tailwind, each until Tailwind corrects it, for one project in a hundred.
+
+Tailwind has corrected one of the reported ones already: until 4.3.3, [`group-has-*`](https://github.com/tailwindlabs/tailwindcss/issues/20741) had a `*` as the last part of its selector. When a paragraph was added to a group with 2,000 elements, Chrome worked out the styles of 2,007 again. With the selector since 4.3.4 it does so for 2.
+
+## In a shadow root
+
+Tailwind has nothing for this ([issue 15005](https://github.com/tailwindlabs/tailwindcss/issues/15005)). A class such as `ring-2` sets one variable and uses four others in its `box-shadow`. These have their values from `@property`, which does nothing in the stylesheet of a shadow root. Without them the whole declaration is not valid. The specification [has changed since](https://github.com/w3c/css-houdini-drafts/pull/1085), so that such a rule counts for the whole page, but Chrome 159 still passes over it.
+
+For browsers that don't know `@property`, Tailwind has the values a second time, in `@layer properties` behind a `@supports` that names these browsers. With `@import "go4wind/shadow-root.css"` in the stylesheet, or in one that it refers to, `addPropertyFallbacks` leaves the `@supports` out, and writes the rule for `:host` too, because `*` is not for the element that the shadow root belongs to. UnoCSS has an option for the same. All else in the CSS stays as it is, also the `@property` rules, so that the same stylesheet can be for the page as well.
+
+- **Why an import.** Whether a stylesheet is for a shadow root is a thing of the stylesheet, not of the command that builds it. So the command, the Go package and the plugins for Node builds need no option for it. npm's Tailwind stops at the line, which is better than CSS without borders and shadows. By its source, the extension for editors goes on without a stylesheet that it doesn't find.
+- **`@reference` does the same.** In Vite, the plugin for PostCSS gets a stylesheet after Vite has put the imported files into it, and Vite stops at one that it can't find. It leaves `@reference` alone.
+- **Why not a file with all these values.** There are 126, and every element would get all of them, not only those that the project uses. It would have only Tailwind's own, not those of the project or of `tw-animate-css`.
+- **How it was compared.** On a page and in a shadow root, Chrome 159 gives the same computed styles for all 23,286 classes that Tailwind suggests in editors, and for 5,000 random pieces of HTML with nine classes in three elements. Without the import, 7,286 of the classes look different, and 4,816 of the pieces. With Tailwind 3.4.19 none of 11,344 classes does, because its base styles have such values for `*`.
+
+This is left:
+
+- `::first-letter`, `::first-line`, `::marker`, `::file-selector-button` and `::details-content` get the values of their element and not the first ones. In `leading-5 marker:text-xs`, the marker has the line height of the element. Of the 827 class lists with a variant for one of these in the sources of 931 public projects, that changes 4. A rule for `::file-selector-button` would be there twice after `-minify`, because Lightning CSS doesn't leave it in a list with others, and one for `::first-letter` would give every paragraph such a part.
+- When one component is in another, the outer stylesheet has a rule for `*` that wins against `:host` in the inner one, in any layer. So `:host { @apply shadow-lg; }` has no shadow there. The base styles of a page with Tailwind take the border away in the same way.
+- A gradient doesn't fade, because the browser doesn't know that its variables are colors.
+
+## Next to another stylesheet
+
+People ask Tailwind for CSS without layers, because an older stylesheet in no layer wins against all classes ([discussion 13188](https://github.com/tailwindlabs/tailwindcss/discussions/13188)). Its own options are enough, so go4wind has none for it, and [the documentation](../docs/config.md#next-to-another-stylesheet) says which to take.
+
+Compared in Chrome 159: two classes of each kind, 762 in all, on a paragraph, a heading, a link, a button, a field, a list, a table and a `div` with paragraphs. This is how many of the 4,797 pairs of a class and an element have the effect that they have without the other stylesheet:
+
+| | Bootstrap 5.3.9 | Pico 2.1.1 | Bulma 1.0.4 | Water 2.1.1 |
+| --- | ---: | ---: | ---: | ---: |
+| Both linked | 96.8% | 91% | 93.7% | 94.6% |
+| The other one in a layer | 99.8% | 99.8% | 100% | 100% |
+| `@import "tailwindcss" important` | 100% | 99.8% | 100% | 100% |
+| Tailwind's classes in no layer | 99.7% | 98.9% | 99.8% | 100% |
+
+- **What is left.** Bootstrap has a class `shadow-none` too, with `!important`. And Pico has rules for each `li`, so a `list-disc` on the list doesn't reach them.
+- **Tailwind's classes in no layer** are what most people in that discussion do, with the three files of `tailwindcss` imported without `layer()`. The base styles then win against your own rules in `@layer base` and `@layer components`, and `space-y-4` and `divide-y` still lose against a rule such as `p { … }`, because their selectors count nothing.
+- **The layer `properties`** is where Tailwind has the values for browsers without `@property`, first in its stylesheet and so the weakest. If the page names the other layers before that, `properties` is the last and wins against `shadow-lg`. That goes for Safari before 16.4 and Firefox before 128, and with [the import for a shadow root](#in-a-shadow-root) for all browsers.
+- **The base styles:** with them, a list next to Bootstrap, Pico or Water has no points any more. Without them, none of 62 plain elements next to any of the four looks different than before.
+
 ## Where it is not the same
 
 - A message about a mistake starts with its place, such as `app.css:3:10:`. In Tailwind only those about the syntax do.
@@ -170,6 +226,7 @@ The goal is the same CSS, so these are the same as in 4.3.5. Each but the last h
 - A plugin that changes something inside of Tailwind's own theme, as in `theme('keyframes').spin.to = {}`, changes it in Node for all stylesheets that the same process builds afterwards. Here it is for the one stylesheet. And `__CSS_VALUES__`, which Tailwind puts into the colors for itself, is one object for all sections that are made of the colors.
 - Tailwind crashes at some of the objects that stand for a module or a JSON file, when a config passes one on as a whole: "Cannot convert a Symbol value to a string", or "Maximum call stack size exceeded". Here they are like other objects.
 - An `await` outside of a function is an error in `go4windjs`.
+- A file runs once here, or once for Node and once for jiti. In Tailwind a CommonJS file runs again for each file that jiti compiles and that imports it. And the engine runs what the first import statements of a file name before it finds a mistake at a later one. Both only show when a file changes what another one exports, as in `require("./list.cjs").push("a")`, and Node can't run the config.
 - A plugin or a config that was compiled to CommonJS, such as `daisyui.js`, is in `exports.default`. npm's Tailwind stops at such a plugin and finds no setting in such a config, because Node has all exports as the default. Tailwind's standalone program takes them, and so do `go4wind` and `go4windjs`. With `daisyui.js` of five releases (5.0.35 to 5.8.3) it gives the same styles as the program.
 - `import { a }` from a CommonJS file is an error in Node if it does not see in the text of the file that `a` is exported, as in `module.exports = Object.assign({}, a)`. Tailwind goes on with jiti then. `go4windjs` finds `a`, and stays with Node's rules for the other imports.
 - `export * from` two modules that have the same name is an error in jiti, and with Node 23 or newer always for two CommonJS modules. `go4windjs` takes what the first one has.
@@ -180,6 +237,7 @@ The goal is the same CSS, so these are the same as in 4.3.5. Each but the last h
 - A rule without a selector that has nested rules is compiled. Tailwind crashes.
 - Tailwind's own stylesheets are built in, so `LoadStylesheet` is not asked for them.
 - `LoadFile` finds `tw-animate-css` and `shadcn/tailwind.css`, which themes of shadcn/ui import, also when they are not installed. `css/` has the files of versions 1.5.0 and 4.24.1, unchanged (`node export-packages.mjs` in `reference/tailwind4`). A source map names them `tw-animate-css/tw-animate.css` and `shadcn/tailwind.css`. A mistake that has to do with them is at the `@import`, as with Tailwind's own.
+- `LoadFile` also finds `go4wind/extra.css`, with classes for CSS that Tailwind has none for, see "More classes" in the main `NOTES.md`. Without that import nothing is different (`TestExtraIsOff`). npm's Tailwind reads the file too, from a copy in the project.
 - Tailwind prints a warning about a `@utility` with a type in `--value(…)` that does not exist. Here that value is left out without one.
 - The command also scans the templ component libraries that the project imports, see "Component libraries" in the main `NOTES.md`. `-no-libraries` leaves them out.
 - Watch mode always has what a new build gives. Tailwind's command keeps classes that are no longer in any file, and does not see that `.gitignore` changed, until a stylesheet is saved.
@@ -209,7 +267,7 @@ Most files are named after the one they are a port of, and the functions are in 
 | `classes.go` | `intellisense.ts` |
 | `canonicalize_candidates.go`, `canonicalize_signatures.go`, `canonicalize_collapse.go` | `canonicalize-candidates.ts`, its steps in the order of the file, its caches, and `collapseCandidates` |
 | `calc.go`, `expand_declaration.go`, `print_candidate.go` | `constant-fold-declaration.ts` and `canonicalize-calc-expressions.ts`, `expand-declaration.ts`, `printCandidate` and `printVariant` in `candidate.ts` |
-| `class_order.go`, `../internal/cli/canonicalize.go` | `sort.ts`, `packages/@tailwindcss-cli/src/commands/canonicalize/index.ts` |
+| `class_order.go`, `../internal/cli/canonicalize.go` | `sort.ts` (see "Sorted class names" in the main `NOTES.md`), `packages/@tailwindcss-cli/src/commands/canonicalize/index.ts` |
 | `suggestions.go`, `suggestions.txt` | the calls of `suggest` in `createUtilities`: the values that editors show |
 | `arbitrary_value.go` | `decode-arbitrary-value.ts`, `math-operators.ts`, `is-valid-arbitrary.ts` |
 | `data_type.go` | `infer-data-type.ts`, `is-color.ts`, `dimensions.ts` |

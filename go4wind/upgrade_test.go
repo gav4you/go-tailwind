@@ -2,15 +2,12 @@ package go4wind
 
 import (
 	"errors"
-	"flag"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 )
-
-var update = flag.Bool("update", false, "write what comes out into testdata/upgrade")
 
 // afterwards stands in a file of testdata/upgrade between the project and what comes out.
 const afterwards = "\n======== afterwards\n"
@@ -34,7 +31,7 @@ func TestUpgrade(t *testing.T) {
 			project, want, _ := strings.Cut(text, afterwards)
 			dir, res := upgradeProject(t, project)
 			got := newTexts(t, dir, res)
-			if *update {
+			if *updateEditors {
 				if err := os.WriteFile(file, []byte(strings.TrimSuffix(project, "\n")+"\n"+afterwards+got), 0o644); err != nil {
 					t.Fatal(err)
 				}

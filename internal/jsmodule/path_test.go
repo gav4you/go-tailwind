@@ -55,6 +55,8 @@ func TestNewURL(t *testing.T) {
 		{"/it's/(x)/[id]/a&b=c,d;e@f!~*+$.js", "file:///it's/(x)/[id]/a&b=c,d;e@f!~*+$.js"},
 		{"/a\"b<c>d`e{f}.js", "file:///a%22b%3Cc%3Ed%60e%7Bf%7D.js"},
 		{"C:/a/b.js", "file:///C:/a/b.js"},
+		{"C:/", "file:///C:/"},
+		{"/a", "file:///a"},
 		{"/€/😀.js", "file:///%E2%82%AC/%F0%9F%98%80.js"},
 		{"///a/b.js", "file:///a/b.js"}, // "file://" + __filename
 		{"/a%20b.js", ""}, {"/a/../b.js", ""}, {"/a?b.js", ""}, {"/a#b.js", ""}, {"/a|b.js", ""}, {"/a^b.js", ""},

@@ -15,15 +15,22 @@ import (
 // TestEmptyInput: an empty stylesheet stays empty, with a warning.
 func TestEmptyInput(t *testing.T) {
 	p := newProject(t, map[string]string{"page.html": "p-1"})
-	for css, isEmpty := range map[string]bool{"": true, "\n \n": true, "a { top: 0 }": false, "@import 'tailwindcss';": false} {
-		p.write("app.css", css)
-		res, err := Build(Options{Dir: p.dir, Input: p.path("app.css")})
+	for _, tt := range []struct {
+		version int
+		css     string
+		isEmpty bool
+	}{
+		{3, "", true}, {3, "\n \n", true}, {3, "a { top: 0 }", false}, {3, "@tailwind utilities;", false},
+		{4, "", true}, {4, "\n \n", true}, {4, "a { top: 0 }", false}, {4, "@import 'tailwindcss';", false},
+	} {
+		p.write("app.css", tt.css)
+		res, err := Build(Options{Dir: p.dir, Input: p.path("app.css"), Version: tt.version})
 		if err != nil {
 			t.Fatal(err)
 		}
 		warned := slices.ContainsFunc(res.Warnings, func(w string) bool { return strings.Contains(w, "app.css is empty, so the stylesheet is too.") })
-		if warned != isEmpty || isEmpty != (strings.TrimSpace(res.CSS) == "") {
-			t.Errorf("%q: warnings %q, CSS %q", css, res.Warnings, res.CSS)
+		if warned != tt.isEmpty || tt.isEmpty != (strings.TrimSpace(res.CSS) == "") {
+			t.Errorf("Tailwind %d, %q: warnings %q, CSS %q", tt.version, tt.css, res.Warnings, res.CSS)
 		}
 	}
 }
@@ -31,8 +38,9 @@ func TestEmptyInput(t *testing.T) {
 // TestNoClasses: a build that finds no classes says why, and so does Check. Where
 // they say what to do, the stylesheet has classes once that is done.
 func TestNoClasses(t *testing.T) {
+	t.Parallel()
 	const (
-		page   = `<p class="flex p-4 mt-2 gap-1"></p>`
+		page   = `<p class="flex p-4 mt-2 w-[32rem]"></p>`
 		for3   = "@tailwind components; @tailwind utilities; @layer components { .btn { color: red } }"
 		for4   = "@import 'tailwindcss'; .btn { color: red }"
 		starts = "They start in the folder where the build runs, so run it in "
@@ -129,6 +137,11 @@ func TestNoClasses(t *testing.T) {
 		"a slip": {
 			files: map[string]string{"tailwind.config.js": content(`'./views/*.{html, templ}'`), "views/a.templ": page},
 			why:   `the content patterns in DIR/tailwind.config.js match no file; write "./views/*.{html,templ}" in place of "./views/*.{html, templ}"`,
+		},
+		"a slip with one name": {
+			files: map[string]string{"input.css": for3, "views/a.templ": page},
+			o:     Options{Version: 3, Input: "input.css", Content: []string{"./views/*.{templ}"}},
+			why:   `the content patterns match no file; write "./views/*.templ" in place of "./views/*.{templ}"`,
 		},
 		"pages somewhere else": {
 			files: map[string]string{"tailwind.config.js": content(`'./templates/*.html', '!./dist/**', './*.html'`), "views/a.templ": page},

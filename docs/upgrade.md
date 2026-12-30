@@ -28,7 +28,7 @@ You don't have to upgrade: `go4wind` [builds both versions](config.md#tailwind-3
 | **Plugins** | that Tailwind 4 can't run, or only in part: what your pages use of them goes into the stylesheet. |
 | **Everything around it** | the PostCSS config, the versions in `package.json`, and the commands in a `Makefile`, `Dockerfile`, `Taskfile.yml`, `.air.toml`, scripts and `package.json`. |
 
-Tailwind's own tool also gives new names to classes that work as they are, such as `flex-shrink-0`, `bg-gradient-to-r` and `h-[18rem]`. That is most of what it changes. If you want this too, add `-respell`, or do it later with [`go4wind canonicalize`](canonicalize.md).
+Tailwind's own tool also gives new names to classes that work as they are, such as `flex-shrink-0`, `bg-gradient-to-r` and `h-[18rem]`. That is most of what it changes. If you want this too, add `-respell`, or do it later [with a command of its own](canonicalize.md).
 
 ## Your pages look as before
 
@@ -119,4 +119,4 @@ What only `go4wind upgrade` does:
 - It says what looks different afterwards.
 - It needs neither Node nor a clean git tree, only files that git could bring back.
 
-What it does not do: change class names that work as they are, unless you add `-respell`, and install packages. If your project has some from npm, it says so. For a project that has Tailwind 4 already there is nothing to upgrade, and [`go4wind canonicalize`](canonicalize.md) writes its class names in the newest form.
+What it does not do: change class names that work as they are, unless you add `-respell`, and install packages. If your project has some from npm, it says so. For a project that has Tailwind 4 already there is nothing to upgrade, and [another command](canonicalize.md) writes its class names in the newest form.

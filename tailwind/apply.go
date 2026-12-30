@@ -215,7 +215,10 @@ func nestedClone(rule *Node) *Node {
 var applySplitRe = lazyregexp.New(jsRe(`\s+`))
 
 func extractApplyCandidates(params string) ([]string, bool) {
-	c := applySplitRe.Split(params, -1)
+	c := strings.FieldsFunc(params, isJSSpaceRune)
+	if params == "" || jsTrim(params) != params {
+		c = applySplitRe.Split(params, -1) // with empty texts at the ends
+	}
 	if len(c) > 0 && c[len(c)-1] == "!important" {
 		return c[:len(c)-1], true
 	}
@@ -366,10 +369,15 @@ func (c *Context) processApply(root *Node, localCache func() map[string][]applyE
 			way = steps[p]
 		}
 		var siblings []*sortedRule
+		var parentClasses []string // once they are needed
+		hasRead := false
 		for _, ac := range perParent[parent] {
 			potential := append([]string{ac.cand}, extractBaseCandidates([]string{ac.cand}, sep)...)
 			for _, entry := range ac.rules {
-				parentClasses, _ := extractClasses(parent)
+				if !hasRead {
+					parentClasses, _ = extractClasses(parent)
+					hasRead = true
+				}
 				_, nodeGroups := extractClasses(entry.node)
 				var nodeClasses []string
 				for _, g := range nodeGroups {

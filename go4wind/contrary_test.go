@@ -37,7 +37,7 @@ templ Home(open bool, class string) {
 	<p class={ "px-3", "px-2", templ.KV("mt-2 mt-1", open) }></p>
 	<p class={ utils.TwMerge("px-3 px-2", class), cn(name("a"), "px-3 px-2"), utils.CN("px-3 px-2") }>they are merged</p>
 	<p class="truncate overflow-hidden w-full w-[100%]">they set the same</p>
-	<p class="sticky relative"></p>
+	<p class="sticky relative top-0"></p>
 	<p class="flex block"></p>
 	<p class="flex inline"></p>
 	<p class="inline flex"></p>
@@ -52,6 +52,9 @@ templ Home(open bool, class string) {
 	<p class="bg-none bg-gradient-to-r from-red-500 md:to-blue-500"></p>
 	<p class="[line-height:2] leading-6 text-lg"></p>
 	<p class="inline-flex inline-block"></p>
+	<p class="mix-blend-plus-darker mix-blend-multiply">most browsers don't know the first</p>
+	<p class="[break-before:all] break-before-column">here too</p>
+	<p class="[break-before:page] break-before-column"></p>
 }
 -- views/list.go --
 package views
@@ -76,6 +79,7 @@ var path = "M 7 h30 v14 h-12 v50 h-8 v-50 h-10"
 3 4 views/home.templ:22:24: "blur-sm" has no effect next to "filter-none", which comes later in Tailwind's CSS
 3 4 views/home.templ:25:20: "bg-gradient-to-r" has no effect next to "bg-none", which comes later in Tailwind's CSS
 3 4 views/home.templ:26:28: "leading-6" has no effect next to "[line-height:2]", which comes later in Tailwind's CSS
+3 views/home.templ:30:32: "break-before-column" has no effect next to "[break-before:page]", which comes later in Tailwind's CSS
 3 4 views/list.go:3:22: "px-2" has no effect next to "px-3", which comes later in Tailwind's CSS
 `
 	for version, o := range map[string]Options{

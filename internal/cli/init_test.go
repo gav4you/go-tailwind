@@ -227,6 +227,30 @@ For templates outside web, such as views/home.templ, this makes a stylesheet in 
 
     go tool go4wind -frontend web -i web/src/app.css -o static/app.css
 `},
+		{"Bun", map[string]string{
+			"go.mod":            "module a\n\ntool github.com/gav4you/go4wind/cmd/go4wind\n",
+			"web/package.json":  "{}",
+			"web/tsconfig.json": "{}",
+			"web/build.ts":      "import tailwind from \"bun-plugin-tailwind\"\n",
+			"web/bunfig.toml":   "[serve.static]\nplugins = [\"bun-plugin-tailwind\"]\n",
+			"web/app.css":       loads,
+		}, "", `go4wind: Tailwind 4, because web/app.css loads it
+go4wind: web/app.css already exists
+
+web/build.ts builds web/app.css with bun-plugin-tailwind. This writes a file that takes its place:
+
+    go tool go4wind -bun-plugin -o web/go4wind-tailwind.ts
+
+Then change this in web/build.ts:
+
+    - import tailwind from "bun-plugin-tailwind"
+    + import tailwind from "./go4wind-tailwind"
+
+And this in web/bunfig.toml:
+
+    - plugins = ["bun-plugin-tailwind"]
+    + plugins = ["./go4wind-tailwind"]
+`},
 		{"no stylesheet known", map[string]string{
 			"web/package.json":       `{"dependencies": {"next": "14"}}`,
 			"web/postcss.config.js":  "module.exports = {\n  plugins: {\n    tailwindcss: {},\n    autoprefixer: {},\n  },\n}",
@@ -279,6 +303,31 @@ This loads it in a page, if the app serves the folder static:
     <link rel="stylesheet" href="/static/app.css">
 
 web/vite.config.js builds web/app.css with web/go4wind.js, so its CSS comes from go4wind already.
+`},
+		{"two configs", map[string]string{
+			"web/package.json":      `{"devDependencies": {"vite": "8"}}`,
+			"web/postcss.config.js": "export default { plugins: { '@tailwindcss/postcss': {} } }\n",
+			"web/vite.config.js":    "import tailwindcss from '@tailwindcss/vite'\n",
+			"web/app.css":           loads,
+			"Dockerfile":            "FROM node:24-alpine AS web\n",
+			"web/Dockerfile":        "FROM node:24\n",
+		}, "", `go4wind: Tailwind 4, because web/app.css loads it
+go4wind: web/app.css already exists
+
+web/vite.config.js builds web/app.css with @tailwindcss/vite. This writes a file that takes its place:
+
+    go4wind -vite-plugin -o web/go4wind.js
+
+Then change this in web/vite.config.js:
+
+    - import tailwindcss from '@tailwindcss/vite'
+    + import tailwindcss from './go4wind.js'
+
+web/postcss.config.js names @tailwindcss/postcss too. Vite gives that the finished stylesheet, so it has nothing to do. Take it out there, unless another tool needs it.
+
+Dockerfile and web/Dockerfile have stages for Node, without go4wind. This is how to add it:
+
+    https://github.com/gav4you/go4wind/blob/main/docs/front-ends.md#in-a-dockerfile
 `},
 	} {
 		t.Run(tt.name, func(t *testing.T) {

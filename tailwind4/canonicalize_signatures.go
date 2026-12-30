@@ -71,13 +71,11 @@ func (z *Canonicalizer) utility(classes string) *utilitySignature {
 		if !ok {
 			return
 		}
-		inlined := map[*node][]string{}
+		inlined := map[*node]string{}
 		ast := z.signatureOf(rules, inlined)
 		s.css = toCSS(ast)
 		eachDeclaration(ast, func(n *node) {
-			names := inlined[n]
-			slices.SortFunc(names, compareUnits)
-			s.variables = append(s.variables, strings.Join(names, " "))
+			s.variables = append(s.variables, inlined[n])
 		})
 		s.valid = true
 
@@ -87,7 +85,7 @@ func (z *Canonicalizer) utility(classes string) *utilitySignature {
 		// Only the first way to read a class name counts for what it can be put
 		// together with
 		if first := z.ds.compile(z.ds.parse(classes)[0], false); len(first) < len(rules) {
-			ast = z.signatureOf(first, map[*node][]string{})
+			ast = z.signatureOf(first, map[*node]string{})
 		}
 		eachDeclaration(ast, func(n *node) {
 			if p := z.property(n.property); !slices.Contains(s.properties, p) {
@@ -107,7 +105,7 @@ func (z *Canonicalizer) compile(classes []string) (rules []compiledRule, ok bool
 
 // signatureOf puts the contents of rules in one, and gives them their own form. inlined
 // gets the variables that were replaced in each declaration.
-func (z *Canonicalizer) signatureOf(rules []compiledRule, inlined map[*node][]string) []*node {
+func (z *Canonicalizer) signatureOf(rules []compiledRule, inlined map[*node]string) []*node {
 	root := styleRule(".x")
 	for _, r := range rules {
 		root.nodes = append(root.nodes, cloneNodes(r.node.nodes)...)
@@ -140,7 +138,7 @@ var variableProperties = map[string]string{
 }
 
 // normalize is canonicalizeAst.
-func (z *Canonicalizer) normalize(ast *[]*node, inlined map[*node][]string) {
+func (z *Canonicalizer) normalize(ast *[]*node, inlined map[*node]string) {
 	remove := nodeAction{kind: walkReplace}
 	walk(ast, func(n *node, at *visit[*node]) nodeAction {
 		switch n.kind {
@@ -163,7 +161,8 @@ func (z *Canonicalizer) normalize(ast *[]*node, inlined map[*node][]string) {
 					return nodeAction{kind: walkReplace, nodes: nodes}
 				}
 			}
-			n.value = z.normalizeValue(n.value, func(variable string) { inlined[n] = append(inlined[n], variable) })
+			v := z.normalizeValue(n.value)
+			n.value, inlined[n] = v.value, v.inlined
 		case contextNode, atRootNode:
 			return nodeAction{kind: walkReplace, nodes: n.nodes}
 		case commentNode:
@@ -240,16 +239,30 @@ func lowerColors(value string) string {
 	return string(b)
 }
 
-func (z *Canonicalizer) normalizeValue(value string, onInline func(variable string)) string {
-	if strings.Contains(value, "var(") {
-		value = z.inlineVariables(value, onInline)
+// normalValue is the own form of a value, and the variables that are replaced in it, sorted.
+type normalValue struct{ value, inlined string }
+
+// normalizeValue returns the own form of a value. All of Tailwind's class names together have
+// only a few of them, such as calc(var(--spacing) * 4), so it remembers each.
+func (z *Canonicalizer) normalizeValue(value string) normalValue {
+	if v, ok := z.values[value]; ok {
+		return v
 	}
-	ast := parseValue(value)
+	v := normalValue{value: value}
+	if strings.Contains(value, "var(") {
+		var inlined []string
+		v.value = z.inlineVariables(value, func(variable string) { inlined = append(inlined, variable) })
+		slices.SortFunc(inlined, compareUnits)
+		v.inlined = strings.Join(inlined, " ")
+	}
+	ast := parseValue(v.value)
 	folded := foldValue(&ast, z.options.Rem, true)
 	if orderOperands(&ast) || folded {
-		value = valueToCSS(ast)
+		v.value = valueToCSS(ast)
 	}
-	return printArbitraryValue(value)
+	v.value = printArbitraryValue(v.value)
+	z.values[value] = v
+	return v
 }
 
 // inlineVariables is resolveVariablesInValue: it puts the values of the theme in the place

@@ -282,11 +282,17 @@ func (m *cssnano) mergePartly(first, second *Node) *Node {
 	both.Selector, both.Nodes = first.Selector+","+second.Selector, nil
 	second.Parent.InsertBefore(second, both)
 	newFirst, newSecond := first.Clone(), second.Clone()
+	stay := map[*Node]*Node{}
 	newFirst.eachDecl(func(d *Node) {
-		if indexOfDecl(shared, d) >= 0 {
-			d.Remove()
-			both.Append(d)
+		if indexOfDecl(shared, d) < 0 {
+			return
 		}
+		if d.orphan { // PostCSS leaves it where it is, so that it is in both rules
+			stay[d] = d.Clone()
+			d.orphan = false
+			d = stay[d]
+		}
+		both.Append(d)
 	})
 	newSecond.eachDecl(func(d *Node) {
 		if indexOfDecl(shared, d) >= 0 {
@@ -301,7 +307,14 @@ func (m *cssnano) mergePartly(first, second *Node) *Node {
 		}
 		return n
 	}
-	if size(newFirst, both, newSecond) >= size(first, second) {
+	for d, moved := range stay { // which has the space of the one in the new rule
+		d.Before, d.BeforeSet = (&stringifier{}).rawStr(moved, "before", ""), true
+	}
+	merged := size(newFirst, both, newSecond)
+	for d, moved := range stay {
+		d.Before, d.BeforeSet = moved.Before, moved.BeforeSet
+	}
+	if merged >= size(first, second) {
 		both.Remove()
 		return second
 	}

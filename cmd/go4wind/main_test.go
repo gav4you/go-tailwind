@@ -40,12 +40,12 @@ func TestLibraries(t *testing.T) {
 		flags, line string
 		class       bool
 	}{
-		{"", version + "go4wind: 2 files, N candidates, with components from example.com/ui\n", true},
-		{"-no-libraries", version + "go4wind: 1 files, N candidates\n", false},
+		{"", version + "go4wind: 2 files, N candidates, with components from example.com/ui. Done in TIME\n", true},
+		{"-no-libraries", version + "go4wind: 1 files, N candidates. Done in TIME\n", false},
 	} {
 		args := append(strings.Fields(tt.flags), "-content", "./*.templ", "-o", "app.css")
 		out, err := command(context.Background(), filepath.Join(dir, "app"), args...).CombinedOutput()
-		if line := candidates.ReplaceAllString(string(out), "N candidates"); err != nil || line != tt.line {
+		if line := took.ReplaceAllString(candidates.ReplaceAllString(string(out), "N candidates"), "TIME"); err != nil || line != tt.line {
 			t.Errorf("go4wind %s: err %v, printed %q, want %q", tt.flags, err, line, tt.line)
 		}
 		css, err := os.ReadFile(filepath.Join(dir, "app", "app.css"))

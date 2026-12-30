@@ -36,7 +36,7 @@ const (
 )
 
 // readSources returns the entries for sources.
-func readSources(sources []tailwind4.Source, read readFile) []entry {
+func readSources(sources []tailwind4.Source, read readRules) []entry {
 	var entries []entry
 	for _, s := range sources {
 		for _, pattern := range expandBraces(s.Pattern) {
@@ -146,15 +146,14 @@ func inIgnoredFolder(folder string) bool {
 
 // ignoredByGit tells whether a .gitignore file ignores a folder. Outside of a
 // git repository the ones above the current folder do not count.
-func ignoredByGit(folder string, read readFile) bool {
+func ignoredByGit(folder string, read readRules) bool {
 	repository := inRepository(folder)
 	current, _ := resolve("")
 
 	for path := range upwards(folder) {
 		// A folder's own rules are not about the folder
 		if path != folder {
-			rules := readRules(filepath.Join(path, ".gitignore"), read)
-			if verdict := rules.checkParents(relative(folder, path)); verdict == ignored {
+			if verdict := read(filepath.Join(path, ".gitignore")).checkParents(relative(folder, path)); verdict == ignored {
 				return true
 			}
 		}
@@ -222,4 +221,4 @@ func restrict(entries []entry) []entry {
 
 // IgnoredByGit reports whether git ignores a file: because of a .gitignore file in one of
 // the folders above it, up to the one with the repository.
-func IgnoredByGit(file string) bool { return ignoredByGit(file, jsmodule.FromDisk) }
+func IgnoredByGit(file string) bool { return ignoredByGit(file, rulesOnce(jsmodule.FromDisk)) }

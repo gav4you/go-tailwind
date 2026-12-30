@@ -220,6 +220,35 @@ export default { theme: { spacing: { a, b } } }
   }),
   config('main.cjs', { 'main.cjs': `module.exports = { theme: { spacing: require('./sizes') } }\n`, 'sizes.json': '{ "alpha": "1px" }' }),
   config('tailwind.config.json', { 'tailwind.config.json': '{ "theme": { "spacing": { "alpha": "1px" } } }' }),
+  // jiti makes it its own default export, unless it has one. The object is Node's, so a file
+  // that Node runs has that too, if it comes later
+  ...[`const m0 = require('./sizes.json')\nconst m1 = require('./two')`, `const m1 = require('./two')\nconst m0 = require('./sizes.json')`].map((lines) => config('main.cjs', {
+    'main.cjs': `${lines}\nmodule.exports = { theme: { spacing: { a: m0.default.alpha, m1 } } }\n`,
+    'two.cjs': `const m0 = require('./sizes.json')\nmodule.exports = { a: m0.default ? m0.default.alpha : '1px', b: m0.default === m0 ? '2px' : '3px', c: Object.keys(m0).length + 'px' }\n`,
+    'sizes.json': '{ "alpha": "4px" }',
+  })),
+  config('main.mjs', {
+    'main.mjs': `import './empty'\nimport m0, { alpha as a } from './sizes.json'\nimport * as m1 from './sizes.json'\nexport default { theme: { spacing: { a, b: m0.zeta ?? '1px', m0: { ...m0 }, m1: { ...m1 } } } }\n`,
+    'empty.mjs': '',
+    'sizes.json': '{ "default": { "alpha": "2px", "zeta": "3px" }, "alpha": "4px" }',
+  }),
+  config('main.cjs', {
+    'main.cjs': `require('./empty')\nconst m0 = require('./sizes.json')\nmodule.exports = { theme: { spacing: { a: m0.alpha, b: m0.default.alpha, m0 } } }\n`,
+    'empty.mjs': '',
+    'sizes.json': '{ "default": { "alpha": "2px" }, "alpha": "4px" }',
+  }),
+  ...['5', '0', '["1px"]', '{ "default": null, "alpha": "1px" }', '{ "alpha": "1px" }'].flatMap((text) => [
+    config('main.cjs', {
+      'main.cjs': `require('./empty')\nconst m0 = require('./sizes.json')\nmodule.exports = { theme: { spacing: { a: m0 && m0.default === m0 ? '1px' : '2px', b: typeof m0, c: String(m0 && m0.__esModule) } } }\n`,
+      'empty.mjs': '',
+      'sizes.json': text,
+    }),
+    config('main.mjs', {
+      'main.mjs': `import './empty'\nimport m0 from './sizes.json'\nexport default { theme: { spacing: { a: m0 && m0.default === m0 ? '1px' : '2px', b: typeof m0 } } }\n`,
+      'empty.mjs': '',
+      'sizes.json': text,
+    }),
+  ]),
 
   // Which file of a package it is
   ...[
@@ -244,6 +273,15 @@ export default { theme: { spacing: { a, b } } }
     'node_modules/ui/common.cjs': `exports.alpha = '3px'\n`,
     'node_modules/ui/index.js': `exports.alpha = '4px'\n`,
   }))),
+  // Node stops at such a package in a file that it runs for another one, also when jiti has
+  // run that file. So jiti runs both
+  ...['one.js', 'one.cjs', 'one.mjs'].map((one) => config('main.js', {
+    'main.js': `const m0 = require('./common.cjs')\nconst m1 = require('./${one}')\nmodule.exports = { theme: { spacing: { m0: { ...m0 }, m1: { ...m1 } } } }\n`,
+    'common.cjs': `const { alpha } = require('ui')\nmodule.exports = { alpha }\n`,
+    [one]: one === 'one.mjs' ? `import m0 from './common.cjs'\nexport const alpha = m0.default ? '1px' : '2px'\n` : `const m0 = require('./common.cjs').default\nmodule.exports = { alpha: m0 ? '1px' : '2px', zeta: m0 }\n`,
+    'node_modules/ui/package.json': '{ "exports": { "import": "./es.mjs" } }',
+    'node_modules/ui/es.mjs': `export const alpha = '3px'\n`,
+  })),
   // Private names of a package, and a package that uses its own name
   config('main.js', {
     'package.json': '{ "name": "me", "type": "module", "imports": { "#sizes": "./sizes.js", "#deep/*": "./deep/*.js" }, "exports": { "./own": "./own.js" } }',
@@ -605,6 +643,75 @@ export default plugin.withOptions<Options>(
 ]
 EXAMPLES.at(-1).css = '@tailwind utilities; @plugin "./main.ts" { names: a, b, c; size: 5px; }'
 
+// jiti makes what is in a JSON file its own default export. Node keeps the same object, so the
+// files that it runs later find that, but not those that it ran before it stopped at one that
+// only jiti finds. They stay as they are
+const SHOW = `const show = (x) => ({ zeta: typeof x.default, alpha: String('default' in x), mid: String(x.default === x), Beta: Object.getOwnPropertyNames(x).join('-') })\n`
+const SIZES = {
+  'sizes.json': '{ "a": "1px", "b": "2px" }',
+  'list.json': '["1px", "2px"]',
+  'own.json': '{ "default": "3px", "a": "1px" }',
+  'plain.mjs': `import x from './own.json'\nexport default x.a\n`,
+  'throws.mjs': `const x = require('./own.json')\nexport default x.a\n`,
+  'lazy.cjs': `${SHOW}exports.ask = () => show(require('./sizes.json'))\n`,
+  ...Object.fromEntries(['before.cjs', 'after.cjs'].map((name) => [name, `${SHOW}exports.sizes = show(require('./sizes.json'))\nexports.list = show(require('./list.json'))\nexports.own = show(require('./own.json'))\n`])),
+}
+for (const [main, lines, spacing] of [
+  ['main.cjs', `require('./sizes.json')\nconst after = require('./after.cjs')`, 'm0: after.sizes, m1: after.own'],
+  ['main.cjs', `const before = require('./before.cjs')\nrequire('./sizes.json')\nconst after = require('./after')`, 'm0: before.sizes, m1: after.sizes, m2: after.list'],
+  ['main.cjs', `const after = require('./after')\nrequire('./sizes.json')`, 'm0: after.sizes'],
+  ['main.cjs', `const x = require('./own.json')\nconst after = require('./after')`, 'm0: show(x), m1: after.own, a: x.default'],
+  ['main.cjs', `const m0 = show(require('./sizes.json'))\nconst m1 = show(require('./list.json'))\nrequire('./after')`, 'm0, m1'],
+  ['main.mts', `import x from './sizes.json'\nimport after from './after.cjs'`, 'm0: show(x), m1: after.sizes'],
+  ['main.mjs', `import x from './sizes.json' with { type: 'json' }\nimport after from './after.cjs'`, 'm0: show(x), m1: after.sizes'],
+  ['main.mjs', `import x from './sizes.json' with { type: 'json' }\nimport after from './after'`, 'm0: show(x), m1: after.sizes'],
+  // Node looks for all that import statements name before it runs anything
+  ['main.mjs', `import x from './sizes.json' with { type: 'json' }\nimport after from './after.cjs'\nimport y from './own.json'`, 'm0: show(x), m1: after.sizes, a: y.a'],
+  ['main.mjs', `import before from './before.cjs'\nimport x from './sizes.json' with { type: 'json' }\nimport y from './own.json'`, 'm0: show(x), m1: before.sizes, a: y.a'],
+  ['main.mjs', `import x from './sizes.json' with { type: 'json' }\nimport after from './after.cjs'\nimport a from './plain.mjs'`, 'm0: show(x), m1: after.sizes, a'],
+  ['main.mjs', `import { a } from './sizes.json' with { type: 'json' }\nimport after from './after.cjs'`, 'a, m1: after.sizes'],
+  ['main.mjs', `import x from './sizes.json' with { type: 'json' }\nimport after from './after.cjs'\nimport a from './throws.mjs'`, 'm0: show(x), m1: after.sizes, a'],
+  ['main.mjs', `import a from './throws.mjs'\nimport x from './sizes.json' with { type: 'json' }\nimport after from './after.cjs'`, 'm0: show(x), m1: after.sizes, a'],
+  ['main.mjs', `import x from './sizes.json' with { type: 'json' }\nimport { ask } from './lazy.cjs'\nimport a from './throws.mjs'`, 'm0: show(x), m1: ask(), a'],
+]) {
+  const value = `{ theme: { spacing: { ${spacing} } } }\n`
+  EXAMPLES.push(config(main, { [main]: `${SHOW}${lines}\n${main === 'main.cjs' ? 'module.exports =' : 'export default'} ${value}`, ...SIZES }))
+}
+for (const line of [`import { size as a } from './size.ts'`, `import { size as a } from './size'`, `import { size as a } from './list.cjs'`]) {
+  EXAMPLES.push(config('main.mjs', {
+    'main.mjs': `import './push.mjs'\nimport list from './list.cjs'\n${line}\nexport default { theme: { spacing: { a: String(a), b: 'x' + list.join('-') } } }\n`,
+    'list.cjs': 'module.exports = []\n',
+    'push.mjs': `import list from './list.cjs'\nlist.push('1px')\n`,
+    'size.ts': `enum Size { a = 4 }\nexport const size = Size.a + 'px'\n`,
+  }))
+}
+// An import statement in a file can stop a require() of it, and a try statement around that catches it
+EXAMPLES.push(config('main.mjs', {
+  'main.mjs': `import { alpha as a } from './tries.cjs'\nexport default { theme: { spacing: { a } } }\n`,
+  'tries.cjs': `try { exports.alpha = require('./stops.mjs').alpha } catch { exports.alpha = '2px' }\n`,
+  'stops.mjs': `import './missing.mjs'\nexport const alpha = '1px'\n`,
+}))
+// Node goes on after it, also if jiti could run the file
+for (const file of ['json.mjs', 'short.mjs', 'name.mjs', 'enum.mjs', 'size.ts']) {
+  EXAMPLES.push(config('main.cjs', {
+    'main.cjs': `let b = 'none'\ntry { require('./${file}') } catch { b = 'stops' }\nmodule.exports = { theme: { spacing: { a: '1px', b } } }\n`,
+    'json.mjs': `import sizes from './sizes.json'\nexport default sizes\n`,
+    'short.mjs': `export * from './json'\n`,
+    'name.mjs': `import { name } from './size.cjs'\nexport default name\n`,
+    'enum.mjs': `export * from './size.ts'\n`,
+    'size.ts': `enum Size { a = 4 }\nexport const size = Size.a + 'px'\n`,
+    'size.cjs': `exports.size = '4px'\n`,
+    'sizes.json': '{ "a": "1px" }',
+  }))
+}
+// A file that Node can't run, because of what it needs, is no more for Node when another one needs it
+EXAMPLES.push(config('main.cjs', {
+  'main.cjs': `const m0 = require('./stops.cjs')\nconst m1 = require('./needs.cjs')\nmodule.exports = { theme: { spacing: { m0, m1 } } }\n`,
+  'stops.cjs': `require('./empty')\nmodule.exports = { alpha: '1px' }\n`,
+  'needs.cjs': `const x = require('./stops.cjs')\nmodule.exports = { a: typeof x.default, b: String(x.__esModule), c: x.alpha }\n`,
+  'empty.mjs': '',
+}))
+
 // Everything that code does with the result of a require(), x, for every kind of file,
 // in Node and in jiti. They differ in much of this.
 const FILES = [
@@ -727,7 +834,7 @@ const INSIDE = [
 export const TABLE = [...REQUIRED, ...IMPORTED, ...INSIDE]
 
 /** Returns count random projects, the same ones each time. */
-export function randomProjects(count, seed) {
+export function randomProjects(count, seed, { tries = false } = {}) {
   const next = numbers(seed)
   const chance = (p) => next() < p
   const upTo = (max) => Math.floor(next() * (max + 1))
@@ -842,6 +949,14 @@ export function randomProjects(count, seed) {
     else lines.push(pick([`module.exports = ${value}`, `module.exports = ${value}`, `Object.defineProperty(exports, '__esModule', { value: true })\nexports.default = ${value}`, ...named]))
     files['main' + extension] = lines.join('\n') + '\n'
 
+    // Node takes a JSON file only with this. All imports have it, none, or every other one
+    let imported = 0
+    const hasType = [() => true, () => false, () => imported++ % 2 === 0][sizes % 3]
+    for (const file in files) files[file] = files[file].replace(/ from '[^']*\.json'/g, (from) => from + (hasType() ? ` with { type: 'json' }` : ''))
+
+    // In a try statement Node goes on without a file that only jiti can run
+    if (tries && sizes % 5 === 0) for (const file in files) files[file] = files[file].replace(/^const (\w+) = (require\('[^']*'\))$/gm, 'let $1 = {}\ntry { $1 = $2 } catch {}')
+
     // Node crashes when a file requires an ES module that is part of an import which
     // failed, and jiti gives the file another module then
     const twice = ['ui', '@org/ui'].filter((name) => {
@@ -921,7 +1036,7 @@ export async function record(projects) {
 
 if (process.argv[1]?.endsWith('loading.mjs')) {
   const [, , count, seed, out] = process.argv
-  const recorded = await record(randomProjects(+count, +seed))
+  const recorded = await record(randomProjects(+count, +seed, { tries: true }))
   const { VERSION } = await import('./lib.mjs')
   fs.writeFileSync(out, gzipSync(JSON.stringify({ version: VERSION, ...recorded })))
 }
