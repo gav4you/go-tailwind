@@ -93,29 +93,7 @@ func (c *Context) warnAt(n *Node, format string, a ...any) {
 // Up to withPlugins only the config and the options are used of it.
 func (c *Context) Build(inputCSS string, candidates []string) (out string, err error) {
 	defer catchBuildError(&err)
-	from := c.opts.From
-	if from != "" {
-		from = absPath(from)
-	}
-	root := parseCSSFile(inputCSS, from)
-	root.src.input = true
-	root.overwrites = parsePostCSSVersion(c.opts.PostCSSVersion).before(5, 19)
-	c.warnOpen(root)
-	if !c.opts.PostCSS {
-		c.inlineImportsCLI(root)
-	} else if c.opts.InlineImports {
-		c.inlineImports(root)
-	}
-	removeAtConfig(root)
-	c.normalizeTailwindDirectives(root)
-	c.warnImports(root)
-	partitionApplyRules(root)
-	if c.opts.PostCSS && c.opts.InlineImports {
-		// The plugin prints the sheet here to see if it changed
-		// (hasContentChanged). postcss remembers the raws it infers then for
-		// nodes without their own, which are those postcss-import made.
-		Format(root)
-	}
+	root := c.read(inputCSS)
 	c = c.withPlugins(collectLayerPlugins(root))
 	c.expandTailwind(root, candidates)
 	partitionApplyRules(root)
@@ -141,6 +119,35 @@ func (c *Context) Build(inputCSS string, candidates []string) (out string, err e
 		c.opts.Tree(root)
 	}
 	return Format(root), nil
+}
+
+// read returns the input stylesheet as it is before the plugins get it, with what it imports
+// in place.
+func (c *Context) read(inputCSS string) *Node {
+	from := c.opts.From
+	if from != "" {
+		from = absPath(from)
+	}
+	root := parseCSSFile(inputCSS, from)
+	root.src.input = true
+	root.overwrites = parsePostCSSVersion(c.opts.PostCSSVersion).before(5, 19)
+	c.warnOpen(root)
+	if !c.opts.PostCSS {
+		c.inlineImportsCLI(root)
+	} else if c.opts.InlineImports {
+		c.inlineImports(root)
+	}
+	removeAtConfig(root)
+	c.normalizeTailwindDirectives(root)
+	c.warnImports(root)
+	partitionApplyRules(root)
+	if c.opts.PostCSS && c.opts.InlineImports {
+		// The plugin prints the sheet here to see if it changed
+		// (hasContentChanged). postcss remembers the raws it infers then for
+		// nodes without their own, which are those postcss-import made.
+		Format(root)
+	}
+	return root
 }
 
 // expandTailwind replaces the @tailwind directives with the generated layers

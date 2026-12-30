@@ -15,12 +15,18 @@ import (
 	"github.com/gav4you/go4wind/tailwind4/scanner"
 )
 
-// entry is a file as the file system lists it. Its size is -1 if there is
-// none.
+// entry is a file as the file system lists it. Its size is less than 0 if there
+// is none.
 type entry struct {
 	path      string
 	size, mod int64
 }
+
+// The size of an entry that is not there, or where a folder is in place of a file.
+const (
+	notThere   = -1
+	otherThing = -2
+)
 
 // Tests replace these, to save a file at a certain moment and to stop the
 // clock.
@@ -31,8 +37,11 @@ var (
 
 func statFile(path string) entry {
 	st, err := jsmodule.Stat(path)
-	if err != nil || st.IsDir() != endsInSlash(path) {
-		return entry{path: path, size: -1}
+	if err != nil {
+		return entry{path: path, size: notThere}
+	}
+	if st.IsDir() != endsInSlash(path) {
+		return entry{path: path, size: otherThing}
 	}
 	if st.IsDir() {
 		return entry{path: path, size: 1, mod: st.ModTime().UnixNano()} // not every system has a size for it
@@ -93,7 +102,8 @@ func (s *source) refresh(e entry) (data []byte, changed bool, err error) {
 	}
 	data, err = read(e.path)
 	if err != nil {
-		changed, s.read, s.entry = s.read, false, e
+		changed = s.read || s.size+e.size == notThere+otherThing // a folder has come or gone
+		s.read, s.entry = false, e
 		return nil, changed, err
 	}
 	sum := maphash.Bytes(seed, data)

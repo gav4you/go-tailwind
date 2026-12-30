@@ -3,9 +3,12 @@ package tailwind4
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/gav4you/go4wind/tailwind"
 )
 
 func Example() {
@@ -116,6 +119,36 @@ func TestLoadModuleErrors(t *testing.T) {
 	}
 }
 
+// TestBeforeModules: before a plugin is loaded, a program hears where to look for class
+// names. A config can add to that.
+func TestBeforeModules(t *testing.T) {
+	config := tailwind.NewObj("content", []any{"./more/*.html"})
+	for css, want := range map[string]string{
+		"@plugin 'a'; @tailwind utilities;":                                              "<nil> []; a",
+		"@tailwind utilities; @source './a'; @plugin 'a'; @source not 'b'; @plugin 'b';": "<nil> [{/app ./a false} {/app b true}]; a b",
+		"@tailwind utilities source('./src'); @plugin 'a';":                              "&{false /app ./src <nil>} []; a",
+		"@tailwind utilities source(none); @config 'c'; @source 'a';":                    "&{true   <nil>} [{/app a false}]; c",
+		"@plugin 'a'; .a { @apply flex }":                                                "a", // no class name makes anything
+		"@tailwind utilities; @source 'a';":                                              "",
+	} {
+		var calls []string
+		var before []Source
+		c, err := Compile(css, Options{Base: "/app", BeforeModules: func(root *Root, sources []Source) {
+			calls, before = append(calls, fmt.Sprintf("%v %v;", root, sources)), sources
+		}, LoadModule: func(r ModuleRequest) (Module, error) {
+			if calls = append(calls, r.ID); r.Kind == ConfigModule {
+				return Module{Base: "/app", Config: config}, nil
+			}
+			return Module{Plugin: &tailwind.PluginDef{}}, nil
+		}})
+		if got := strings.Join(calls, " "); err != nil || got != want {
+			t.Errorf("%s: %s, want %s, error %v", css, got, want, err)
+		} else if after := c.Sources(); before != nil && !slices.Equal(after[:len(before)], before) || strings.Contains(css, "@config") != (len(after) > strings.Count(css, "@source")) {
+			t.Errorf("%s: the sources are %v", css, after)
+		}
+	}
+}
+
 func TestOddStylesheets(t *testing.T) {
 	for css, want := range map[string]string{
 		// Without anything of Tailwind a stylesheet stays as it is
@@ -136,6 +169,35 @@ func TestOddStylesheets(t *testing.T) {
 }
 
 // TestParallel compiles in several goroutines, for the race detector.
+// TestForget: after it, a compiler builds the rules that a new one would.
+func TestForget(t *testing.T) {
+	const css = `@import "tailwindcss/utilities"; @source inline("p-1"); @source not inline("p-2"); @utility own { color: red }`
+	compile := func() *Compiler {
+		c, err := Compile(css, Options{LoadStylesheet: LoadFile, Base: t.TempDir()})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return c
+	}
+	build := func(c *Compiler, classes string) string {
+		out, err := c.Build(strings.Fields(classes))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	c := compile()
+	for _, classes := range []string{"flex own hover:grid no-class", "grid", "", "p-2 own", "own flex p-1"} {
+		if got, want := build(c, classes), build(compile(), classes); got != want {
+			t.Errorf("%q: %s", classes, difference(got, want))
+		}
+		if got := build(c, "block"); !strings.Contains(got, ".block") || strings.Contains(classes, "own") != strings.Contains(got, ".own") {
+			t.Errorf("block after %q: %s", classes, got)
+		}
+		c.Forget()
+	}
+}
+
 func TestParallel(t *testing.T) {
 	var all sync.WaitGroup
 	results := make([]string, 8)

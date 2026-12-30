@@ -1,0 +1,354 @@
+This file is from go test ./go4wind -run TestLanguageServerAsTailwinds -update.
+
+It has what go4wind's language server answers in the projects of testdata/editors.json.gz where
+Tailwind's answers something else. For the problems it has all that go4wind finds, since the
+words are always its own. The numbers are lines and columns that count from 1.
+
+==== theme/page.vue ====
+2:13-16 cssConflict: "p-4" has no effect next to "p-6", which comes later in Tailwind's CSS
+4:18-21 cssConflict: "p-1" has no effect next to "p-2", which comes later in Tailwind's CSS
+4:48-51 cssConflict: "m-1" has no effect next to "m-2", which comes later in Tailwind's CSS
+
+==== theme/page.tsx ====
+5:21-24 cssConflict: "p-4" has no effect next to "p-6", which comes later in Tailwind's CSS
+8:27-30 cssConflict: "m-4" has no effect next to "m-6", which comes later in Tailwind's CSS
+9:66-69 cssConflict: "p-1" has no effect next to "p-2", which comes later in Tailwind's CSS
+10:22-30 suggestCanonicalClasses: "w-[16px]" can be written as "w-4"
+10:40-43 cssConflict: "p-4" has no effect next to "p-6", which comes later in Tailwind's CSS
+13:25-28 cssConflict: "p-1" has no effect next to "p-2", which comes later in Tailwind's CSS
+13:67-70 cssConflict: "m-1" has no effect next to "m-2", which comes later in Tailwind's CSS
+13:85-88 cssConflict: "m-3" has no effect next to "m-5", which comes later in Tailwind's CSS
+Only Tailwind's: 14:29-32 cssConflict: 'p-3' applies the same CSS properties as 'p-5'.
+Only Tailwind's: 14:33-36 cssConflict: 'p-5' applies the same CSS properties as 'p-3'.
+
+==== theme/page.templ ====
+4:12-15 cssConflict: "p-4" has no effect next to "p-6", which comes later in Tailwind's CSS
+
+==== theme/page.svelte ====
+
+==== theme/page.html ====
+3:23-26 cssConflict: "p-4" has no effect next to "p-6", which comes later in Tailwind's CSS
+4:64-72 cssConflict: "w-[16px]" has no effect next to "w-[17px]", which comes later in Tailwind's CSS
+4:64-72 suggestCanonicalClasses: "w-[16px]" can be written as "w-4"
+7:18-24 unknownClass: unknown class "hover:"
+8:13-24 unknownClass: unknown class "bg-red-500/"; did you mean "bg-red-500"?
+12:13-27 cssConflict: "text-[#abcdef]" has no effect next to "text-current", which comes later in Tailwind's CSS
+13:78-84 cssConflict: "sm:p-1" has no effect next to "sm:p-2", which comes later in Tailwind's CSS
+14:33-40 cssConflict: "text-lg" has no effect next to "text-sm/6", which comes later in Tailwind's CSS
+14:51-61 cssConflict: "font-[600]" has no effect next to "font-bold", which comes later in Tailwind's CSS
+14:62-68 cssConflict: "shadow" has no effect next to "shadow-lg", which comes later in Tailwind's CSS
+17:5-9 cssConflict: "mt-4" has no effect next to "mt-8", which comes later in Tailwind's CSS
+23:30-40 suggestCanonicalClasses: "gap-[10px]" can be written as "gap-2.5"
+24:13-34 suggestCanonicalClasses: "[mask-type:luminance]" can be written as "mask-type-luminance"
+25:31-46 suggestCanonicalClasses: "max-w-screen-md" can be written as "max-w-3xl"
+25:47-54 usedBlocklistedClass: the stylesheet excludes "sr-only", so it has no CSS
+31:24-27 cssConflict: "p-4" has no effect next to "p-8", which comes later in Tailwind's CSS
+Only Tailwind's: 19:5-11 cssConflict: 'hidden' applies the same CSS properties as 'block'.
+Only Tailwind's: 19:12-17 cssConflict: 'block' applies the same CSS properties as 'hidden'.
+Only Tailwind's: 4:55-63 suggestCanonicalClasses: The class `w-[17px]` can be written as `w-4.25`
+Only Tailwind's: 14:51-61 suggestCanonicalClasses: The class `font-[600]` can be written as `font-semibold`
+Under the mouse at 28:40-54 "colors.red.500":
+    ```css
+    oklch(63.7% 0.237 25.331) /* #fb2c36 */
+    ```
+Tailwind's:
+    ```plaintext
+    oklch(63.7% 0.237 25.331)
+    ```
+Only ours: color of 28:40-54 "colors.red.500": 0.9827 0.1718 0.2131 1.0000
+Suggestions at 10:17 in "<p class=\"p-4!\"></p>": they take the place of 10:13-17 "p-4!", Tailwind's of 10:13-16 "p-4"
+
+==== theme/page.go ====
+3:21-24 cssConflict: "p-4" has no effect next to "p-6", which comes later in Tailwind's CSS
+Only ours: color of 3:29-39 "text-brand": 0.2471 0.2353 0.7333 1.0000
+
+==== theme/input.css ====
+3:9-18 missingSource: there is no "./other", so Tailwind finds no classes there
+5:9-27 missingSource: there is no "./a", so Tailwind finds no classes there
+Under the mouse at 25:8-14 "inline":
+    Classes have these values themselves in their CSS, not `var(…)`.
+Tailwind's:
+    Inline these theme values into generated utilities instead of using `var(…)`.
+Only ours: color of 14:20-33 "--color-brand": 0.2471 0.2353 0.7333 1.0000
+Only ours: color of 26:23-36 "--color-brand": 0.2471 0.2353 0.7333 1.0000
+
+==== sheets/part.css ====
+4:14-27 invalidApply: can't apply the unknown class "no-such-class"
+5:10-13 cssConflict: "p-4" has no effect next to "p-6", which comes later in Tailwind's CSS
+7:16-30 invalidConfigPath: the theme has no "colors.red.555"; did you mean "--color-red-600"?
+10:18-33 invalidConfigPath: the theme has no "--color-red-501"; did you mean "--color-red-500"?
+38:3-5 buildError: Invalid custom property, expected a value
+    Tailwind's repairs 10:18-33 "--color-red-501" in another way: color: --theme(--color-red-50);
+Only Tailwind's: 17:17-17 invalidConfigPath: '' does not exist in your theme config.
+Only Tailwind's: 18:18-18 invalidConfigPath: '' does not exist in your theme config.
+Under the mouse at 6:16-30 "colors.red.500":
+    ```css
+    oklch(63.7% 0.237 25.331) /* #fb2c36 */
+    ```
+Tailwind's:
+    ```plaintext
+    oklch(63.7% 0.237 25.331)
+    ```
+Under the mouse at 9:18-33 "--color-red-500":
+    ```css
+    @theme {
+      --color-red-500: oklch(63.7% 0.237 25.331) /* #fb2c36 */;
+    }
+    ```
+Tailwind's:
+    ```css
+    @theme {
+      --color-red-500: oklch(63.7% 0.237 25.331);
+    }
+    ```
+Under the mouse at 15:17-26 "spacing.4":
+    ```css
+    1rem /* 16px */
+    ```
+Tailwind's:
+    ```plaintext
+    1rem /* 16px */
+    ```
+Under the mouse at 16:16-28 "width.screen":
+    ```css
+    100vw
+    ```
+Tailwind's:
+    ```plaintext
+    100vw
+    ```
+Only ours: color of 6:16-30 "colors.red.500": 0.9827 0.1718 0.2131 1.0000
+Only ours: color of 8:16-29 "--color-brand": 0.2471 0.2353 0.7333 1.0000
+Only ours: color of 9:18-33 "--color-red-500": 0.9827 0.1718 0.2131 1.0000
+Only ours: color of 11:14-27 "--color-brand": 0.2471 0.2353 0.7333 1.0000
+Only ours: color of 14:27-40 "--color-brand": 0.2471 0.2353 0.7333 1.0000
+Only ours: link of 1:12-25 "\"./input.css\"": file:///project/input.css
+Suggestions at 23:12 in "@variant": only ours has not-[]  group-[]  peer-[]  in-[]  has-[]  aria-[]  data-[]  nth-[]  nth-last-[]  nth-of-type-[]  nth-last-of-type-[]  supports-[]  max-[]  min-[]  @max-[]  @[]  @min-[]
+Suggestions at 23:12 in "@variant": only Tailwind's has data  nth  nth-last  nth-of-type  nth-last-of-type  supports
+Suggestions at 23:12 in "@variant": with another picture *  **  not-not  not-group  not-peer  not-first  not-last  not-only  not-odd  not-even  not-first-of-type  not-last-of-type  not-only-of-type  not-visited  not-target  not-open  not-default  not-checked  not-indeterminate  not-placeholder-shown  not-autofill  not-optional  not-required  not-valid  not-invalid  not-user-valid  not-user-invalid  not-in-range  not-out-of-range  not-read-only  not-empty  not-focus-within  not-hover  not-focus  not-focus-visible  not-active  not-enabled  not-disabled  not-inert  not-in  … (392)
+Suggestions at 28:2 in "@": only ours has @import  @source inline  @reference
+Suggestions at 33:18 in "color: --value();": only ours has --text-*  --font-weight-*  --spacing-*  --text-shadow-*  --perspective-*  --aspect-*  [length]  [image]  [position]  [bg-size]  [line-width]  [vector]  [family-name]  [generic-name]  [absolute-size]  [relative-size]  [*]
+Suggestions at 33:18 in "color: --value();": only Tailwind's has --font-size-*
+Suggestions at 34:10 in "color:": only ours has --theme()  --spacing()  --alpha()
+Suggestions at 38:5 in "--": only ours has --font-weight-  --spacing-  --text-shadow-  --perspective-  --aspect-
+Suggestions at 40:8 in "@theme": with another picture reference  inline  static  default
+
+==== sheets/wrong.css ====
+1:30-37 invalidSourceDirective: the path after source(…) needs quotes
+2:23-31 invalidSourceDirective: source(…) needs the path of a folder or of files
+4:11-15 invalidTailwindDirective: Tailwind 4 has no "@tailwind base"; write @import "tailwindcss/preflight" at the top of the stylesheet, or @import "tailwindcss" for all of Tailwind
+5:11-21 invalidTailwindDirective: Tailwind 4 has no "@tailwind components"; leave it out
+7:11-18 invalidTailwindDirective: @tailwind has no "utility"
+8:1-9 deprecatedAtRule: @variant is the older name of @custom-variant for a variant of your own
+9:9-13 invalidSourceDirective: "@source none" is no rule; for no files at all, write source(none) after the @import of Tailwind
+10:9-12 invalidSourceDirective: the path after @source needs quotes
+11:9-16 invalidSourceDirective: Tailwind only knows paths with /, also on Windows
+12:1-8 invalidSourceDirective: @source needs the path of a folder or of files
+13:1-11 invalidScreen: Tailwind 4 has no @screen, so browsers pass over this rule; write "@variant md"
+16:1-16 invalidScreen: Tailwind 4 has no @screen, so browsers pass over this rule
+21:9-16 missingSource: there is no "./a/b", so Tailwind finds no classes there
+Only Tailwind's: 13:9-11 invalidScreen: The screen 'md' does not exist in your theme config.
+Only Tailwind's: 16:9-16 invalidScreen: The screen 'nothing' does not exist in your theme config.
+    Tailwind's repairs 5:11-21 "components" in another way: @tailwind utilities;
+Only Tailwind's: 2:30-30 invalidSourceDirective: The source directive requires a path to a directory.
+Only Tailwind's: 10:9-9 invalidSourceDirective: The source directive requires a path to a directory.
+Only Tailwind's: 12:8-8 invalidSourceDirective: The source directive requires a path to a directory.
+Under the mouse at 3:29-35 "static":
+    The CSS gets variables for all of the values of the theme there, also for those that nothing uses.
+Tailwind's:
+    Always emit imported theme values into the CSS file instead of only when used.
+
+==== prefix/page.html ====
+1:11-17 cssConflict: "tw:p-4" has no effect next to "tw:p-6", which comes later in Tailwind's CSS
+1:25-28 unknownClass: unknown class "p-4"; did you mean "tw:p-4"?
+1:49-55 cssConflict: "tw:btn" has no effect next to "tw:p-6", which comes later in Tailwind's CSS
+3:11-14 unknownClass: unknown class "tw:"
+4:11-20 unknownClass: unknown class "tw:hover:"
+5:11-17 unknownClass: unknown class "hover:"
+6:11-23 unknownClass: unknown class "tw:bg-brand/"; did you mean "tw:bg-brand"?
+    Tailwind's repairs 1:11-17 "tw:p-4" in another way: <p class="tw:p-4 p-4 tw:hover:text-brand"></p>
+    Tailwind's repairs 1:18-24 "tw:p-6" in another way: <p class="tw:p-6 p-4 tw:hover:text-brand"></p>
+    Tailwind's repairs 1:49-55 "tw:btn" in another way: <p class="p-4 tw:hover:text-brand tw:btn"></p>
+Suggestions at 6:23 in "<p class=\"tw:bg-brand/\"></p>": they take the place of 6:14-23 "bg-brand/", Tailwind's of 6:11-23 "tw:bg-brand/"
+Suggestions at 6:23 in "<p class=\"tw:bg-brand/\"></p>": only ours has bg-brand/0  bg-brand/5  bg-brand/10  bg-brand/15  bg-brand/20  bg-brand/25  bg-brand/30  bg-brand/35  bg-brand/40  bg-brand/45  bg-brand/50  bg-brand/55  bg-brand/60  bg-brand/65  bg-brand/70  bg-brand/75  bg-brand/80  bg-brand/85  bg-brand/90  bg-brand/95  bg-brand/100
+Suggestions at 6:23 in "<p class=\"tw:bg-brand/\"></p>": only Tailwind's has tw:bg-brand/0  tw:bg-brand/5  tw:bg-brand/10  tw:bg-brand/15  tw:bg-brand/20  tw:bg-brand/25  tw:bg-brand/30  tw:bg-brand/35  tw:bg-brand/40  tw:bg-brand/45  tw:bg-brand/50  tw:bg-brand/55  tw:bg-brand/60  tw:bg-brand/65  tw:bg-brand/70  tw:bg-brand/75  tw:bg-brand/80  tw:bg-brand/85  tw:bg-brand/90  tw:bg-brand/95  tw:bg-brand/100
+
+==== prefix-sheet/part.css ====
+Only ours: color of 5:16-29 "--color-brand": 0.2471 0.2353 0.7333 1.0000
+Only ours: link of 1:12-25 "\"./input.css\"": file:///project/input.css
+
+==== config/page.html ====
+1:11-21 cssConflict: "text-brand" has no effect next to "text-brand-light", which comes later in Tailwind's CSS
+1:56-67 cssConflict: "from-plugin" has no effect next to "text-brand-light" and "p-gutter", which come later in Tailwind's CSS
+
+==== config-sheet/part.css ====
+5:16-33 invalidConfigPath: the theme has no "colors.brand.lite"
+Under the mouse at 3:16-34 "colors.brand.light":
+    ```css
+    rgb(200 200 255) /* #c8c8ff */
+    ```
+Tailwind's:
+    ```plaintext
+    rgb(200 200 255)
+    ```
+Under the mouse at 4:16-28 "colors.brand":
+    ```css
+    #3f3cbb
+    ```
+Tailwind's:
+    ```plaintext
+    #3f3cbb
+    ```
+Under the mouse at 6:17-31 "spacing.gutter":
+    ```css
+    1.5rem /* 24px */
+    ```
+Tailwind's:
+    ```plaintext
+    1.5rem /* 24px */
+    ```
+Only ours: color of 3:16-34 "colors.brand.light": 0.7843 0.7843 1.0000 1.0000
+Only ours: color of 4:16-28 "colors.brand": 0.2471 0.2353 0.7333 1.0000
+Only ours: link of 1:12-25 "\"./input.css\"": file:///project/input.css
+
+==== three/page.vue ====
+2:13-16 cssConflict: "p-4" has no effect next to "p-6", which comes later in Tailwind's CSS
+4:18-21 cssConflict: "p-1" has no effect next to "p-2", which comes later in Tailwind's CSS
+4:48-51 cssConflict: "m-1" has no effect next to "m-2", which comes later in Tailwind's CSS
+
+==== three/page.tsx ====
+5:21-24 cssConflict: "p-4" has no effect next to "p-6", which comes later in Tailwind's CSS
+8:27-30 cssConflict: "m-4" has no effect next to "m-6", which comes later in Tailwind's CSS
+9:66-69 cssConflict: "p-1" has no effect next to "p-2", which comes later in Tailwind's CSS
+10:40-43 cssConflict: "p-4" has no effect next to "p-6", which comes later in Tailwind's CSS
+13:25-28 cssConflict: "p-1" has no effect next to "p-2", which comes later in Tailwind's CSS
+13:67-70 cssConflict: "m-1" has no effect next to "m-2", which comes later in Tailwind's CSS
+13:85-88 cssConflict: "m-3" has no effect next to "m-5", which comes later in Tailwind's CSS
+Only Tailwind's: 14:29-32 cssConflict: 'p-3' applies the same CSS properties as 'p-5'.
+Only Tailwind's: 14:33-36 cssConflict: 'p-5' applies the same CSS properties as 'p-3'.
+
+==== three/page.templ ====
+4:12-15 cssConflict: "p-4" has no effect next to "p-6", which comes later in Tailwind's CSS
+
+==== three/page.svelte ====
+
+==== three/page.html ====
+3:23-26 cssConflict: "p-4" has no effect next to "p-6", which comes later in Tailwind's CSS
+4:64-72 cssConflict: "w-[16px]" has no effect next to "w-[17px]", which comes later in Tailwind's CSS
+7:18-24 unknownClass: unknown class "hover:"
+8:13-24 unknownClass: unknown class "bg-red-500/"; did you mean "bg-red-500"?
+12:13-27 cssConflict: "text-[#abcdef]" has no effect next to "text-current", which comes later in Tailwind's CSS
+13:78-84 cssConflict: "sm:p-1" has no effect next to "sm:p-2", which comes later in Tailwind's CSS
+14:33-40 cssConflict: "text-lg" has no effect next to "text-sm/6", which comes later in Tailwind's CSS
+14:51-61 cssConflict: "font-[600]" has no effect next to "font-bold", which comes later in Tailwind's CSS
+14:62-68 cssConflict: "shadow" has no effect next to "shadow-lg", which comes later in Tailwind's CSS
+17:5-9 cssConflict: "mt-4" has no effect next to "mt-8", which comes later in Tailwind's CSS
+31:24-27 cssConflict: "p-4" has no effect next to "p-8", which comes later in Tailwind's CSS
+Only Tailwind's: 19:5-11 cssConflict: 'hidden' applies the same CSS properties as 'block'.
+Only Tailwind's: 19:12-17 cssConflict: 'block' applies the same CSS properties as 'hidden'.
+Under the mouse at 28:40-54 "colors.red.500":
+    ```css
+    #ef4444
+    ```
+Tailwind's:
+    ```plaintext
+    #ef4444
+    ```
+
+==== three/page.go ====
+3:21-24 cssConflict: "p-4" has no effect next to "p-6", which comes later in Tailwind's CSS
+Only ours: color of 3:29-39 "text-brand": 0.2471 0.2353 0.7333 1.0000
+
+==== three/input.css ====
+
+==== three/part.css ====
+2:14-27 invalidApply: can't apply the unknown class "no-such-class"
+3:10-13 cssConflict: "p-4" has no effect next to "p-6", which comes later in Tailwind's CSS
+5:17-31 invalidConfigPath: the theme has no "colors.red.555"; did you mean "colors.red.600"?
+7:17-29 invalidConfigPath: "colors.brand" has several values, such as "colors.brand.DEFAULT"
+8:17-28 invalidConfigPath: the theme has no "colors.brnd"; did you mean "colors.brand"?
+9:16-22 invalidConfigPath: "colors" has several values, such as "colors.inherit"
+18:18-25 invalidConfigPath: the theme has no "colors.", but it has "colors.inherit"
+19:18-29 invalidConfigPath: the theme has no "colors.red.", but it has "colors.red.500"
+20:18-26 invalidConfigPath: the theme has no "spacing.", but it has "spacing.0"
+32:1-8 invalidTailwindDirective: @tailwind has no "@screen"
+    Tailwind's repairs 5:17-31 "colors.red.555" in another way: color: theme('colors.red.50');
+    Tailwind's repairs 8:17-28 "colors.brnd" in another way: color: theme('colors.from');
+    Tailwind's repairs 9:16-22 "colors" in another way: color: theme(colors.current);
+    Tailwind's repairs 9:16-22 "colors" in another way: color: theme(colors.transparent);
+    Tailwind's repairs 9:16-22 "colors" in another way: color: theme(colors.black);
+    Tailwind's repairs 9:16-22 "colors" in another way: color: theme(colors.white);
+    Tailwind's repairs 9:16-22 "colors" in another way: color: theme(colors.plain);
+    Tailwind's repairs 9:16-22 "colors" in another way: color: theme(colors.from);
+Only Tailwind's: 11:18-25 invalidConfigPath: 'content' was found but does not resolve to a valid theme value. Did you mean something like 'content.files'?
+Only Tailwind's: 14:18-29 invalidConfigPath: 'spacing.1.5' does not exist in your theme config. Did you mean 'spacing[1.5]'?
+Only Tailwind's: 15:18-30 invalidConfigPath: 'spacing[a.b]' does not exist in your theme config. Did you mean 'spacing[a.b]'?
+Only Tailwind's: 17:17-17 invalidConfigPath: '' was found but does not resolve to a valid theme value.
+    Tailwind's repairs 18:18-25 "colors." in another way: height: theme('colors.from');
+    Tailwind's repairs 19:18-29 "colors.red." in another way: height: theme('colors.red.50');
+Only Tailwind's: 21:19-19 invalidConfigPath: '' was found but does not resolve to a valid theme value. Did you mean something like 'corePlugins'?
+Only Tailwind's: 32:1-1 invalidTailwindDirective: '@screen 
+' is not a valid value. Did you mean 'base'?
+Under the mouse at 4:16-30 "colors.red.500":
+    ```css
+    #ef4444
+    ```
+Tailwind's:
+    ```plaintext
+    #ef4444
+    ```
+Under the mouse at 6:17-35 "colors.brand.light":
+    ```css
+    rgb(200 200 255 / 0.5)
+    ```
+Tailwind's:
+    ```plaintext
+    rgb(200 200 255 / 0.5)
+    ```
+Under the mouse at 10:18-42 "theme.colors.brand.light":
+    
+Tailwind's:
+    ```plaintext
+    rgb(200 200 255 / 0.5)
+    ```
+Under the mouse at 12:17-26 "spacing.4":
+    ```css
+    1rem /* 16px */
+    ```
+Tailwind's:
+    ```plaintext
+    1rem /* 16px */
+    ```
+Under the mouse at 13:18-30 "spacing[1.5]":
+    ```css
+    0.375rem /* 6px */
+    ```
+Tailwind's:
+    ```plaintext
+    0.375rem /* 6px */
+    ```
+Under the mouse at 16:16-28 "width.screen":
+    ```css
+    100vw
+    ```
+Tailwind's:
+    ```plaintext
+    100vw
+    ```
+Only Tailwind's: color of 10:18-42 "theme.colors.brand.light": 0.7843 0.7843 1.0000 0.5000
+Suggestions at 17:17 in "height: theme();": different content says "1 value" and not "1 values"  listStyleImage says "1 value" and not "1 values"
+Suggestions at 18:25 in "height: theme('colors.');": with another picture inherit  from
+Suggestions at 20:26 in "height: theme('spacing.');": with another picture 0  0.5  1  1.5  2  2.5  3  3.5  4  5  6  7  8  9  10  11  12  14  16  20  24  28  32  36  40  44  48  52  56  60  64  72  80  96  px  gutter  a.b
+Suggestions at 21:19 in "height: config('');": 0, Tailwind's has 10
+Suggestions at 28:4 in "@": only Tailwind's has @tailwind
+
+==== three/wrong.css ====
+1:11-20 invalidTailwindDirective: @tailwind has no "preflight"; did you mean "base"?
+2:11-20 invalidTailwindDirective: @tailwind has no "component"; did you mean "components"?
+15:9-15 invalidScreen: the theme has no screen "medium"; did you mean "md"?
+
+==== three-prefix/page.html ====
+1:11-17 cssConflict: "tw-p-4" has no effect next to "tw-p-6", which comes later in Tailwind's CSS
+1:25-28 unknownClass: unknown class "p-4"; did you mean "tw-p-4"?
+3:11-17 unknownClass: unknown class "hover_"
+4:11-25 unknownClass: unknown class "tw-bg-red-500/"; did you mean "tw-bg-red-500"?

@@ -274,6 +274,10 @@ func TestStdioBundlerFolders(t *testing.T) {
 		if list := strings.Join(folders, " "); list != tt.folders || got.Globs == nil || classNumbers(got.CSS) != tt.classes {
 			t.Errorf("%s: folders %s, classes %s", tt.css, list, classNumbers(got.CSS))
 		}
+		// Nothing else tells esbuild that other files are left out now
+		if knows := slices.Contains(got.Files, filepath.Join(realPath(p.dir), ".gitignore")); knows != (tt.folders != "") {
+			t.Errorf("%s: files %q", tt.css, got.Files)
+		}
 	}
 
 	req.CSS = css

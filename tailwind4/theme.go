@@ -178,12 +178,18 @@ func (t *theme) variable(key string, v *themeValue) string {
 
 // markUsed notes that a variable is used. It reports whether that is new.
 func (t *theme) markUsed(key string) bool {
-	v, ok := t.values.get(unescape(t.unprefixKey(key)))
-	if !ok || v.options&themeUsed != 0 {
+	v := t.used(key)
+	if v == nil || v.options&themeUsed != 0 {
 		return false
 	}
 	v.options |= themeUsed
 	return true
+}
+
+// used returns the value of a variable that is used, or nil when it isn't one of the theme.
+func (t *theme) used(key string) *themeValue {
+	v, _ := t.values.get(unescape(t.unprefixKey(key)))
+	return v
 }
 
 func (t *theme) print(key string, v *themeValue, options themeOptions) (string, bool) {

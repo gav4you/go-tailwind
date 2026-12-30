@@ -37,7 +37,7 @@ templ Home(open bool, class string) {
 	<p class={ "px-3", "px-2", templ.KV("mt-2 mt-1", open) }></p>
 	<p class={ utils.TwMerge("px-3 px-2", class), cn(name("a"), "px-3 px-2"), utils.CN("px-3 px-2") }>they are merged</p>
 	<p class="truncate overflow-hidden w-full w-[100%]">they set the same</p>
-	<p class="sticky relative"></p>
+	<p class="sticky relative top-0"></p>
 	<p class="flex block"></p>
 	<p class="flex inline"></p>
 	<p class="inline flex"></p>

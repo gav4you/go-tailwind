@@ -271,3 +271,19 @@ func TestConfigPrograms(t *testing.T) {
 		})
 	}
 }
+
+// TestHasPower compares hasPower with one expression that says the same.
+func TestHasPower(t *testing.T) {
+	inOne := regexp.MustCompile(`[^/*]\*\*[^/*]`)
+	parts := []string{"*", "/", "a", " ", "\n", "é", "**", "/**"}
+	random := rand.New(rand.NewPCG(1, 2))
+	for range 100_000 {
+		var b strings.Builder
+		for range random.IntN(8) {
+			b.WriteString(parts[random.IntN(len(parts))])
+		}
+		if src := b.String(); hasPower(src) != inOne.MatchString(src) {
+			t.Fatalf("hasPower(%q) is %v", src, hasPower(src))
+		}
+	}
+}

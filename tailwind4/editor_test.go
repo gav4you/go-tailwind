@@ -1,0 +1,68 @@
+package tailwind4
+
+import (
+	"encoding/json"
+	"strings"
+	"testing"
+)
+
+// TestEditorBesideOthers: what an editor shows for a class is what a build makes of it, but
+// for what older browsers need. It stays so after somebody asked for shorter names, and it
+// changes no build. Tailwind's own language server shows other values for those of an
+// @theme inline once it has looked for shorter names.
+func TestEditorBesideOthers(t *testing.T) {
+	const css = `@import "tailwindcss";
+@theme inline { --color-own: var(--own); --spacing-big: 9rem }
+@theme { --color-brand: #112233 }
+@source not inline("p-3");`
+	compile := func() *Compiler {
+		c, err := Compile(css, Options{LoadStylesheet: LoadFile, Base: t.TempDir()})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return c
+	}
+	c := compile()
+	e := c.Editor()
+	classes := []string{"bg-own/50", "hover:p-big", "p-3", "p-[3px]", "nothing"}
+	for i, class := range e.Classes() {
+		if i%37 == 0 || strings.Contains(class.Name, "own") || strings.Contains(class.Name, "big") {
+			classes = append(classes, class.Name)
+		}
+	}
+	shown := func() []string {
+		all := make([]string, len(classes))
+		for i, class := range classes {
+			rules, err := json.Marshal(e.CSS(class))
+			if err != nil {
+				t.Fatal(err)
+			}
+			all[i] = string(rules)
+		}
+		return all
+	}
+	before := shown()
+	for i, want := range []string{
+		`[{"type":"rule","selector":".bg-own\\/50","nodes":[{"type":"decl","prop":"background-color","value":"color-mix(in oklab, var(--own) 50%, transparent)"}]}]`,
+		`[{"type":"atrule","name":"media","params":"(hover: hover)","nodes":[{"type":"rule","selector":".hover\\:p-big:hover","nodes":[{"type":"decl","prop":"padding","value":"9rem"}]}]}]`,
+		`null`, `[{"type":"rule","selector":".p-\\[3px\\]","nodes":[{"type":"decl","prop":"padding","value":"3px"}]}]`, `null`,
+	} {
+		if before[i] != want {
+			t.Errorf("%s: got %s\nwant %s", classes[i], before[i], want)
+		}
+	}
+
+	c.Canonicalizer(CanonicalizeOptions{Collapse: true, Rem: 16}).Classes(append([]string{"bg-[var(--own)]", "p-[9rem]", "mt-1", "mb-1"}, classes[:20]...))
+	for i, got := range shown() {
+		if got != before[i] {
+			t.Errorf("%s: got %s\nafter shorter names: %s", classes[i], before[i], got)
+		}
+	}
+	got, err := c.Build([]string{"flex", "p-big", "p-3"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want, _ := compile().Build([]string{"flex", "p-big", "p-3"}); got != want {
+		t.Error(difference(got, want))
+	}
+}
