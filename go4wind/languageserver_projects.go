@@ -421,7 +421,7 @@ func (b *Builder) loadSystem() (*intellisense.System, error) {
 	}
 	options := b.o.engineOptions()
 	options.ReadFile = b.input.read
-	e, err := tailwind.NewEditor(b.cfg, b.css, options)
+	e, err := b.shared().Editor(b.css, options)
 	if err != nil {
 		return nil, b.explain3(err)
 	}

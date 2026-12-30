@@ -1,6 +1,7 @@
 package go4wind
 
 import (
+	"cmp"
 	"errors"
 	"maps"
 	"os"
@@ -85,6 +86,11 @@ func TestPluginWarnings(t *testing.T) {
 			if got != step.want {
 				t.Errorf("Tailwind %d, %s:\ngot  %s\nwant %s", version, step.page, got, step.want)
 			}
+		}
+		p.write("a.html", "icon-[home]")
+		p.write("app.css", project.css+"\n.x { top: 0 }")
+		if res, err := b.Build(); err != nil || strings.Join(res.Warnings, ", ")+", " != old {
+			t.Errorf("Tailwind %d, a new stylesheet: %q, %v", version, res.Warnings, err)
 		}
 	}
 }
@@ -562,6 +568,129 @@ func TestContentFuncsFile(t *testing.T) {
 		}
 		if got != tt[1] {
 			t.Errorf("%s:\ngot  %s\nwant %s", tt[0], got, tt[1])
+		}
+	}
+}
+
+// TestPluginsRunOnce: a class that a plugin names by how often it ran is always the first one,
+// whatever a command asks, because all parts of an answer share what the plugins added.
+func TestPluginsRunOnce(t *testing.T) {
+	const (
+		config = `let runs = 0
+module.exports = { content: ["*.html"], plugins: [({ addUtilities }) => { runs++; addUtilities({ [".ran-" + runs]: { top: "7px" } }) }] }`
+		css  = "@tailwind utilities; @layer utilities { .own { @apply ran-1 } }"
+		page = `<p class="ran-2 p-1 ran-1 own">`
+	)
+	p := newProject(t, map[string]string{"tailwind.config.js": config, "app.css": css, "a.html": page})
+	o := Options{Dir: p.dir, Input: p.path("app.css")}
+	want(t, problems(t, o, CheckOptions{}), "a.html:1:11: unknown class \"ran-2\"; did you mean \"ran-1\"?\n")
+
+	s, err := NewSorter(o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.Text("a.html", page); err != nil || got != `<p class="ran-2 own p-1 ran-1">` {
+		t.Errorf("sorted: %s, %v", got, err)
+	}
+
+	server := newMCPServer(Options{Dir: p.dir}, CheckOptions{})
+	type question struct{ tool, arguments, want string }
+	ask := func(questions ...question) {
+		t.Helper()
+		for _, asked := range questions {
+			answer, err := askServer(t, server, asked.tool, asked.arguments)
+			if err != nil || !strings.HasPrefix(answer, asked.want) {
+				t.Errorf("%s: %v\n%s", asked.tool, err, answer)
+			}
+		}
+	}
+	ask(
+		question{"explain_classes", `{"classes": ["ran-1", "ran-2", "own"]}`, "ran-1 { top: 7px; }\nran-2: there is no such class; did you mean \"ran-1\"?\nown { top: 7px; }"},
+		question{"check_files", `{}`, `a.html:1:11: unknown class "ran-2"; did you mean "ran-1"?`},
+		question{"find_classes", `{"query": "ran"}`, "ran-1 { top: 7px; }\n"},
+	)
+	for i, name := range []string{"walked", "swam"} {
+		p.write("tailwind.config.js", strings.ReplaceAll(config, "ran-", name+"-"))
+		p.write("app.css", strings.ReplaceAll(css, "ran-", name+"-"))
+		p.write("a.html", strings.ReplaceAll(page, "ran-", name+"-"))
+		questions := []question{
+			{"explain_classes", `{"classes": ["` + name + `-1"]}`, name + "-1 { top: 7px; }\n"},
+			{"check_files", `{}`, `a.html:1:11: unknown class "` + name + `-2"; did you mean "` + name + `-1"?`},
+		}
+		if i == 1 {
+			slices.Reverse(questions)
+		}
+		ask(questions...)
+	}
+	runs := 0
+	o = Options{Dir: p.dir, Input: p.path("app.css"), Config: tailwind.NewObj(
+		"content", []any{"*.html"},
+		"plugins", []any{tailwind.Plugin(func(*tailwind.PluginAPI) { runs++ })},
+	)}
+	p.write("app.css", "@tailwind utilities; @layer utilities { .own { @apply p-1 flex } }")
+	p.write("a.html", `<p class="p-1 own flex"><script>let a = twMerge("p-1 flex p-2")</script>`)
+	b, server := NewBuilder(o), newMCPServer(o, CheckOptions{})
+	for name, step := range map[string]func() error{
+		"Check": func() error { _, err := Check(o, CheckOptions{}); return err },
+		"Sort":  func() error { _, err := Sort(o, SortOptions{}); return err },
+		"Build": func() error {
+			for _, css := range []string{"@tailwind utilities;", ".x { @apply m-1 }", "@tailwind utilities; @layer utilities { .y { top: 0 } }"} {
+				p.write("app.css", css)
+				if _, err := b.Build(); err != nil {
+					return err
+				}
+			}
+			return nil
+		},
+		"the server": func() error {
+			server.instructions(false)
+			ask(
+				question{"check_files", `{}`, "No mistakes in 1 file"},
+				question{"check_files", `{"files": ["a.html"]}`, "No mistakes in 1 file"},
+				question{"explain_classes", `{"classes": ["p-1"]}`, "p-1 {"},
+				question{"find_classes", `{"query": "padding: 4px"}`, "p-1\n"},
+				question{"show_theme", `{}`, "The project has Tailwind CSS 3"},
+			)
+			return nil
+		},
+	} {
+		runs = 0
+		if err := step(); err != nil || runs != 1 {
+			t.Errorf("%s: the plugin ran %d times, %v", name, runs, err)
+		}
+	}
+}
+
+// TestShareConfig: of two Builders that share a config, each hears of a change to it.
+func TestShareConfig(t *testing.T) {
+	const config = "module.exports = { content: ['*.html'], prefix: 'a-' }"
+	p := newProject(t, map[string]string{"tailwind.config.js": config})
+	prefix := func(b *Builder) string {
+		t.Helper()
+		if err := cmp.Or(b.loadVersion(), b.loadInput()); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := b.loadConfig(); err != nil {
+			t.Fatal(err)
+		}
+		return b.cfg.Prefix
+	}
+	first := NewBuilder(Options{Dir: p.dir})
+	prefix(first)
+	second, third := NewBuilder(first.o), NewBuilder(first.o)
+	if err := cmp.Or(second.loadVersion(), third.loadVersion()); err != nil {
+		t.Fatal(err)
+	}
+	if second.shareConfig(first); second.cfg != first.cfg {
+		t.Error("it is not shared")
+	}
+	p.write("tailwind.config.js", strings.Replace(config, "a-", "b-", 1))
+	if third.shareConfig(first); third.cfg != nil {
+		t.Error("an old config is shared")
+	}
+	for _, b := range []*Builder{second, first, third} {
+		if got := prefix(b); got != "b-" {
+			t.Errorf("the prefix is %s", got)
 		}
 	}
 }

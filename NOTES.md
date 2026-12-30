@@ -894,6 +894,11 @@ Whole runs of `go4wind` on published Go projects, with their modules in the modu
   - 40 sections of the theme take all colours or spacings from another one, and each time the function of that was called again. Now it is called once, unless a function of the config ran since (`themeResolver.section`), because that can give something else each time. `testdata/config/theme-calls` has such functions.
   - An object with up to 12 keys has no map, only a list of its values (`Obj`). Tailwind's data files are read by the reader for JSON in configs, which is quicker than `encoding/json` for these.
   - Selectors that are only names, classes and pseudo-classes, which is most of them, are not parsed (`plainClass`, `mergePlain`), and most regular expressions wait for a character without which they can't match. `TestPlainSelectors` and `TestShorterWays` compare both ways.
+- **The plugins of a config run once** with Tailwind 3 (v1.2.0), whatever needs them. Tailwind makes a new `Context` for each stylesheet, and `go4wind check`, `sort` and the servers for editors and assistants have more of these: for the theme, for the names that they suggest, and for each stylesheet of the project. Each ran all plugins again. With two sets of icons that is 1.5 s each time, so a check took 5.3 s, and the first question about a class 8.4 s. It is 1.9 and 1.7 s now. Now the Builder keeps what the plugins registered (`pluginRuns` in `tailwind/builder.go`), and each `Context` is a copy of that, as in watch mode. What to know about it:
+  - There are two such runs, one for the command and one for PostCSS, because a plugin can ask which of them it is (`isCommand`).
+  - What a plugin writes while it makes a rule goes to the stylesheet that needs the rule, which is the `Context` that asked last (`asking`).
+  - `Check` takes over the config of a Builder that has loaded it (`shareConfig`). The language server looks for problems in another goroutine, where the objects of a config can't be used at the same time. So the plugins run there once more.
+  - `TestPluginsRunOnce` has a plugin whose class has the number of runs in its name. Before, `go4wind check` said that this class is unknown, while the stylesheet had it.
 - **`go4wind.Build` does not get ready for another build,** as a `go4wind.Builder` does for watch mode.
 - **`Node.Index` starts at the child that it found last** (`tailwind/css.go`). The autoprefixer asks for one rule after the other, and each time all rules before it were looked through.
 - **Memory:** 65 to 106 MB in the large projects, where it was 47 to 95 before. With the minified scripts it is still about 0.4 GB.
@@ -1637,7 +1642,7 @@ Whole runs of `go4wind` on published Go projects, with their modules in the modu
 - **Tried on public projects** (30 December 2026): the same 16 questions in 896 folders of public Go projects, three servers at a time on 4 processors. None crashed. One project can't be loaded, because its config needs a file that its own build writes. These are the times in the middle:
   - 0.13 s until the server is ready, 0.05 s for the theme, 0.08 s to check the files of a page, and 0.11 s for all of a project.
   - 0.3 s for the first search with Tailwind 3 and 0.7 s with Tailwind 4, because it takes all classes apart. Any other one takes 0.01 s.
-  - The longest took 11 s, for the check of a project with 4,700 files and 370,000 words that could be a class. In five projects the theme took 3 to 7 s, because the code of a plugin makes the classes for 10,000 icons.
+  - The longest took 11 s, for the check of a project with 4,700 files and 370,000 words that could be a class. In four projects the theme took 5 to 9 s, because the code of a plugin makes the classes for 10,000 icons or more. Since [the plugins run only once](#how-long-a-build-takes) it takes 1.4 to 4 s there.
 - **Decided:**
   - Four questions. More would cost each conversation something, and make it harder to pick the right one. So `find_classes` takes CSS and words, and `show_theme` all parts of a theme.
   - The answers are text, as somebody would write it, and not JSON: class names with their CSS need no other form.
