@@ -1127,3 +1127,18 @@ func (c CssColor) features() Features {
 	}
 	return 0
 }
+
+// SRGB returns red, green, blue and alpha, from 0 to 1. A colour that sRGB doesn't have is below 0
+// or above 1 somewhere. ok is false for one that goes by something else: currentcolor,
+// light-dark() and the colours of the system.
+func (c CssColor) SRGB() (rgba [4]float64, ok bool) {
+	v, ok := c.in(spaceSRGB)
+	if !ok {
+		return rgba, false
+	}
+	v = v.resolveMissing()
+	for i, one := range append(v.C[:], v.Alpha) {
+		rgba[i] = float64(one)
+	}
+	return rgba, true
+}
