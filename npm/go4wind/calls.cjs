@@ -131,29 +131,33 @@ function designSystem(compiler) {
   }
   const candidates = new Map()
   const values = new Map()
-  let names, places // the list in which a program goes through the classes
-  const inOrder = (list) => {
-    names = list
-    places = new Map(list.map((name, i) => [name, i]))
+  // Editors and linters ask for one class after the other, in the order of the list of all, or of a
+  // long list that they asked for at once before. Then the answers for the next ones come along
+  let lists = []
+  const inOrder = (names) => {
+    lists = [{ names, places: new Map(names.map((name, i) => [name, i])) }, ...lists].slice(0, 6)
   }
+  let isListed = false
   const list = () => {
     const all = ask('classList')
-    if (!places) inOrder(all.map(([name]) => name))
+    if (!isListed) inOrder(all.map(([name]) => name))
+    isListed = true
     return all
   }
-  // Editors and linters ask for one class after the other, in the order of the list. Then the answers
-  // for the next ones come along
   const ahead = (call, args) => {
     const ready = new Map()
-    let last, count
+    let names, last, count
     return (classes) => {
+      if (classes.length > 1000) inOrder([...classes])
       const [name] = classes
-      const at = places?.get(name)
-      if (classes.length !== 1 || at === undefined) return ask(call, { classes: [...classes], ...args })
-      count = at === last + 1 ? Math.min(count * 4, 256) : 1
-      last = at
+      const isNext = names !== undefined && names[last + 1] === name
+      const list = isNext ? undefined : lists.find(({ places }) => places.has(name))
+      if (classes.length !== 1 || !(isNext || list)) return ask(call, { classes: [...classes], ...args })
+      count = isNext ? Math.min(count * 4, 256) : 1
+      last = isNext ? last + 1 : list.places.get(name)
+      if (list) names = list.names
       if (!ready.has(name)) {
-        const next = names.slice(at, at + count)
+        const next = names.slice(last, last + count)
         ready.clear()
         ask(call, { classes: next, ...args }).forEach((found, i) => ready.set(next[i], found))
       }
@@ -203,11 +207,7 @@ function designSystem(compiler) {
       const options = { rem, collapse, logicalToPhysical }
       return classes.length === 1 ? canonicalOf(classes[0], options) : ask('canonicalize', { classes: [...classes], ...options })
     },
-    candidatesToCss: (classes) => {
-      // With a prefix, programs put it before each name in the list themselves
-      if (classes.length > 1000 && !places?.has(classes[0])) inOrder([...classes])
-      return classCSS(classes).map((css) => css || null)
-    },
+    candidatesToCss: (classes) => classCSS(classes).map((css) => css || null),
     candidatesToAst: ahead('classTree'),
     storage: {},
   }
