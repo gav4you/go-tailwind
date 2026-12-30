@@ -161,6 +161,15 @@ The goal is the same CSS, so these are the same as in 4.3.5. Each but the last h
 - The scanner takes a file in a pattern for a folder when the root of the file system has a folder of that name. If `src/etc` is a file, `@source "./src/etc"` searches all of `src`.
 - The command also scans the file that it wrote before, unless git ignores it or the stylesheet has `@source not` for it. A variable of the theme that is in that file stays in it, also when nothing else uses it any more.
 
+**Mistakes that people have reported to Tailwind,** 45 of them, are [on the scorecard](../research/scorecard/gaps.md#tailwinds-known-mistakes). To see who meets one, 819 stylesheets for Tailwind 4 of 553 public projects were built, and each mistake was looked for in the stylesheets, the configs, the class names and the CSS. What a search found was then looked at by hand, since most of it was something else.
+
+- **In 6 projects a page looks different** because of one. In two, a `--spacing-md` of 16 pixels takes the place of the width behind `max-w-md`. In two, a utility of their own with `background` or `border` wins against `bg-background` or `border-border` on the same element. In one, a shadow that starts with its color is taken for a color. And in one, keyframes of its own named `pulse` lose against those of the theme.
+- **In 3 more** only browsers without `color-mix()` show something else, and Tailwind 4 isn't made for these.
+- **Not counted** are five that depend on the browser or the page. Four of them take [a line in the stylesheet](../docs/config.md#common-surprises-with-tailwind-4). These lines were tried in Chrome 159, on a computer and on a device that says it has no mouse. Of 349 dialogs in 78 projects at most 3 open in the corner, because everybody sees that at once. The fifth is a hidden caption of a table that shows in Firefox, which 40 projects could have.
+- **So they stay,** also behind a switch: that would be about 40 places where the port differs from Tailwind, each until Tailwind corrects it, for one project in a hundred.
+
+Tailwind has corrected one of the reported ones already: until 4.3.3, [`group-has-*`](https://github.com/tailwindlabs/tailwindcss/issues/20741) had a `*` as the last part of its selector. When a paragraph was added to a group with 2,000 elements, Chrome worked out the styles of 2,007 again. With the selector since 4.3.4 it does so for 2.
+
 ## In a shadow root
 
 Tailwind has nothing for this ([issue 15005](https://github.com/tailwindlabs/tailwindcss/issues/15005)). A class such as `ring-2` sets one variable and uses four others in its `box-shadow`. These have their values from `@property`, which does nothing in the stylesheet of a shadow root. Without them the whole declaration is not valid. The specification [has changed since](https://github.com/w3c/css-houdini-drafts/pull/1085), so that such a rule counts for the whole page, but Chrome 159 still passes over it.
@@ -177,6 +186,24 @@ This is left:
 - `::first-letter`, `::first-line`, `::marker`, `::file-selector-button` and `::details-content` get the values of their element and not the first ones. In `leading-5 marker:text-xs`, the marker has the line height of the element. Of the 827 class lists with a variant for one of these in the sources of 931 public projects, that changes 4. A rule for `::file-selector-button` would be there twice after `-minify`, because Lightning CSS doesn't leave it in a list with others, and one for `::first-letter` would give every paragraph such a part.
 - When one component is in another, the outer stylesheet has a rule for `*` that wins against `:host` in the inner one, in any layer. So `:host { @apply shadow-lg; }` has no shadow there. The base styles of a page with Tailwind take the border away in the same way.
 - A gradient doesn't fade, because the browser doesn't know that its variables are colors.
+
+## Next to another stylesheet
+
+People ask Tailwind for CSS without layers, because an older stylesheet in no layer wins against all classes ([discussion 13188](https://github.com/tailwindlabs/tailwindcss/discussions/13188)). Its own options are enough, so go4wind has none for it, and [the documentation](../docs/config.md#next-to-another-stylesheet) says which to take.
+
+Compared in Chrome 159: two classes of each kind, 762 in all, on a paragraph, a heading, a link, a button, a field, a list, a table and a `div` with paragraphs. This is how many of the 4,797 pairs of a class and an element have the effect that they have without the other stylesheet:
+
+| | Bootstrap 5.3.9 | Pico 2.1.1 | Bulma 1.0.4 | Water 2.1.1 |
+| --- | ---: | ---: | ---: | ---: |
+| Both linked | 96.8% | 91% | 93.7% | 94.6% |
+| The other one in a layer | 99.8% | 99.8% | 100% | 100% |
+| `@import "tailwindcss" important` | 100% | 99.8% | 100% | 100% |
+| Tailwind's classes in no layer | 99.7% | 98.9% | 99.8% | 100% |
+
+- **What is left.** Bootstrap has a class `shadow-none` too, with `!important`. And Pico has rules for each `li`, so a `list-disc` on the list doesn't reach them.
+- **Tailwind's classes in no layer** are what most people in that discussion do, with the three files of `tailwindcss` imported without `layer()`. The base styles then win against your own rules in `@layer base` and `@layer components`, and `space-y-4` and `divide-y` still lose against a rule such as `p { … }`, because their selectors count nothing.
+- **The layer `properties`** is where Tailwind has the values for browsers without `@property`, first in its stylesheet and so the weakest. If the page names the other layers before that, `properties` is the last and wins against `shadow-lg`. That goes for Safari before 16.4 and Firefox before 128, and with [the import for a shadow root](#in-a-shadow-root) for all browsers.
+- **The base styles:** with them, a list next to Bootstrap, Pico or Water has no points any more. Without them, none of 62 plain elements next to any of the four looks different than before.
 
 ## Where it is not the same
 

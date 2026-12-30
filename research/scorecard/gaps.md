@@ -91,86 +91,85 @@ What people need and Tailwind doesn't give them, and whether go4wind does. Made 
 
 ## Tailwind's known mistakes
 
-**5%.** Open reports and corrections in Tailwind's repository that touch the CSS, each tried with Tailwind 4.3.5 and with go4wind. go4wind writes the same bytes, so it has the same mistake. A correction ahead of Tailwind is something to switch on, until Tailwind releases it.
+**5%.** Open reports and corrections in Tailwind's repository that touch the CSS, each tried with Tailwind 4.3.5 and with go4wind. go4wind writes the same bytes, so it has the same mistake. The number of projects says in how many of 553 public ones a page looks different because of it. A correction ahead of Tailwind is something to switch on, until Tailwind releases it.
 
 ### Colors, shadows and gradients: 0%
 
 | What people need | Tailwind | go4wind | How | Counts | Work | Source |
 |---|---|---|---|---:|---|---|
-| The offsets of a shadow are lost when its color comes first | Reported, open | no | Same CSS as Tailwind, mistake included | 1 | small, switch | [pull 20886](https://github.com/tailwindlabs/tailwindcss/pull/20886) |
-| calc() in the lengths of a shadow breaks it when a color is set | Reported, open | no | Same CSS as Tailwind, mistake included | 1 | small, switch | [pull 20875](https://github.com/tailwindlabs/tailwindcss/pull/20875) |
-| Angles in a conic gradient replace its colors | Reported, open | no | Same CSS as Tailwind, mistake included | 1 | small, switch | [issue 20860](https://github.com/tailwindlabs/tailwindcss/issues/20860), [pull 20861](https://github.com/tailwindlabs/tailwindcss/pull/20861) |
-| A conic mask with a spacing value is not valid CSS | Reported, open | no | Same CSS as Tailwind, mistake included | 1 | small, switch | [pull 20859](https://github.com/tailwindlabs/tailwindcss/pull/20859) |
-| drop-shadow passes over its opacity when it has no size | Reported, open | no | Same CSS as Tailwind, mistake included | 1 | small, switch | [pull 20445](https://github.com/tailwindlabs/tailwindcss/pull/20445), 1 vote |
-| An opacity above 100 is accepted | Reported, open | no | Same CSS as Tailwind, mistake included | 1 | small, switch | [pull 20609](https://github.com/tailwindlabs/tailwindcss/pull/20609), 1 vote |
-| The fallback for color-mix() loses the opacity when the theme has a prefix | Reported, open | no | Same CSS as Tailwind, mistake included | 1 | small, switch | [pull 20606](https://github.com/tailwindlabs/tailwindcss/pull/20606), 1 vote |
-| The fallback for color-mix() misses keys with escaped characters | Reported, open | no | Same CSS as Tailwind, mistake included | 1 | small, switch | [pull 20735](https://github.com/tailwindlabs/tailwindcss/pull/20735), 1 vote |
-| Decimal opacities have rounding errors in them | Reported, open | no | Same CSS as Tailwind, mistake included | 1 | small, switch | [pull 20788](https://github.com/tailwindlabs/tailwindcss/pull/20788) |
-| An opacity on a keyword such as inherit gives CSS that is not valid | Reported, open | no | Same CSS. The port of the next version corrects a part of it | 1 | small, switch | [pull 20784](https://github.com/tailwindlabs/tailwindcss/pull/20784) |
-| Spaces in a list of images are read wrongly | Reported, open | no | Same CSS as Tailwind, mistake included | 1 | small, switch | [pull 20789](https://github.com/tailwindlabs/tailwindcss/pull/20789) |
+| The offsets of a shadow are lost when its color comes first | Reported, open | no | Same CSS as Tailwind, mistake included | 1 | small, switch | [pull 20886](https://github.com/tailwindlabs/tailwindcss/pull/20886), 1 of 553 projects |
+| calc() in the lengths of a shadow breaks it when a color is set | Reported, open | no | Same CSS as Tailwind, mistake included | 1 | small, switch | [pull 20875](https://github.com/tailwindlabs/tailwindcss/pull/20875), 0 of 553 projects |
+| Angles in a conic gradient replace its colors | Reported, open | no | Same CSS as Tailwind, mistake included | 1 | small, switch | [issue 20860](https://github.com/tailwindlabs/tailwindcss/issues/20860), [pull 20861](https://github.com/tailwindlabs/tailwindcss/pull/20861), 0 of 553 projects |
+| A conic mask with a spacing value is not valid CSS | Reported, open | no | Same CSS as Tailwind, mistake included | 1 | small, switch | [pull 20859](https://github.com/tailwindlabs/tailwindcss/pull/20859), 0 of 553 projects |
+| drop-shadow passes over its opacity when it has no size | Reported, open | no | Same CSS as Tailwind, mistake included | 1 | small, switch | [pull 20445](https://github.com/tailwindlabs/tailwindcss/pull/20445), 1 vote, 0 of 553 projects |
+| An opacity above 100 is accepted | Reported, open | no | Same CSS as Tailwind, mistake included | 1 | small, switch | [pull 20609](https://github.com/tailwindlabs/tailwindcss/pull/20609), 1 vote, 0 of 553 projects |
+| The fallback for color-mix() loses the opacity when the theme has a prefix | Reported, open | no | Same CSS as Tailwind, mistake included | 1 | small, switch | [pull 20606](https://github.com/tailwindlabs/tailwindcss/pull/20606), 1 vote, 3 of 553 projects |
+| The fallback for color-mix() misses keys with escaped characters | Reported, open | no | Same CSS as Tailwind, mistake included | 1 | small, switch | [pull 20735](https://github.com/tailwindlabs/tailwindcss/pull/20735), 1 vote, 0 of 553 projects |
+| Decimal opacities have rounding errors in them | Reported, open | no | Same CSS as Tailwind, mistake included | 1 | small, switch | [pull 20788](https://github.com/tailwindlabs/tailwindcss/pull/20788), 0 of 553 projects |
+| An opacity on a keyword such as inherit gives CSS that is not valid | Reported, open | no | Same CSS. The port of the next version corrects a part of it | 1 | small, switch | [pull 20784](https://github.com/tailwindlabs/tailwindcss/pull/20784), 0 of 553 projects |
+| Spaces in a list of images are read wrongly | Reported, open | no | Same CSS as Tailwind, mistake included | 1 | small, switch | [pull 20789](https://github.com/tailwindlabs/tailwindcss/pull/20789), 0 of 553 projects |
 
 ### The theme: 0%
 
 | What people need | Tailwind | go4wind | How | Counts | Work | Source |
 |---|---|---|---|---:|---|---|
-| Theme variables in var() with capital letters are left out | Reported, open | no | Same CSS as Tailwind, mistake included | 1 | small, switch | [pull 20887](https://github.com/tailwindlabs/tailwindcss/pull/20887) |
-| A key such as spacing-none takes the place of a class like leading-none | Reported, open | no | Same CSS as Tailwind, mistake included | 1 | small, switch | [issue 19722](https://github.com/tailwindlabs/tailwindcss/issues/19722), [pull 20394](https://github.com/tailwindlabs/tailwindcss/pull/20394), 1 vote |
-| A theme that comes after @reference loses its variables | Reported, open | no | Same CSS as Tailwind, mistake included | 1 | small, switch | [pull 20832](https://github.com/tailwindlabs/tailwindcss/pull/20832) |
-| Rules next to a theme that is not used are left out | Reported, open | no | Same CSS as Tailwind, mistake included | 1 | small, switch | [pull 20829](https://github.com/tailwindlabs/tailwindcss/pull/20829) |
-| Keyframes of your own do not replace those of the theme | Reported, open | no | Same CSS as Tailwind, mistake included | 1 | small, switch | [pull 20834](https://github.com/tailwindlabs/tailwindcss/pull/20834) |
-| Keyframes that only animation-name uses are left out | Reported, open | no | Same CSS as Tailwind, mistake included | 1 | small, switch | [pull 20598](https://github.com/tailwindlabs/tailwindcss/pull/20598), 1 vote |
-| A slash in a key such as width.1/2 counts as an opacity | Reported, open | no | Same CSS as Tailwind, mistake included | 1 | small, switch | [pull 20604](https://github.com/tailwindlabs/tailwindcss/pull/20604), 1 vote |
-| A key such as text-stroke-red also makes text-* classes that nobody meant | Reported, open | no | Same CSS as Tailwind, mistake included | 1 | medium, switch | [issue 18102](https://github.com/tailwindlabs/tailwindcss/issues/18102), 1 vote |
+| Theme variables in var() with capital letters are left out | Reported, open | no | Same CSS as Tailwind, mistake included | 1 | small, switch | [pull 20887](https://github.com/tailwindlabs/tailwindcss/pull/20887), 0 of 553 projects |
+| A key such as spacing-none takes the place of a class like leading-none | Reported, open | no | Same CSS as Tailwind, mistake included | 1 | small, switch | [issue 19722](https://github.com/tailwindlabs/tailwindcss/issues/19722), [pull 20394](https://github.com/tailwindlabs/tailwindcss/pull/20394), 1 vote, 2 of 553 projects |
+| A theme that comes after @reference loses its variables | Reported, open | no | Same CSS as Tailwind, mistake included | 1 | small, switch | [pull 20832](https://github.com/tailwindlabs/tailwindcss/pull/20832), 0 of 553 projects |
+| Rules next to a theme that is not used are left out | Reported, open | no | Same CSS as Tailwind, mistake included | 1 | small, switch | [pull 20829](https://github.com/tailwindlabs/tailwindcss/pull/20829), 0 of 553 projects |
+| Keyframes of your own do not replace those of the theme | Reported, open | no | Same CSS as Tailwind, mistake included | 1 | small, switch | [pull 20834](https://github.com/tailwindlabs/tailwindcss/pull/20834), 1 of 553 projects |
+| Keyframes that only animation-name uses are left out | Reported, open | no | Same CSS as Tailwind, mistake included | 1 | small, switch | [pull 20598](https://github.com/tailwindlabs/tailwindcss/pull/20598), 1 vote, 0 of 553 projects |
+| A slash in a key such as width.1/2 counts as an opacity | Reported, open | no | Same CSS as Tailwind, mistake included | 1 | small, switch | [pull 20604](https://github.com/tailwindlabs/tailwindcss/pull/20604), 1 vote, 0 of 553 projects |
+| A key such as text-stroke-red also makes text-* classes that nobody meant | Reported, open | no | Same CSS as Tailwind, mistake included | 1 | medium, switch | [issue 18102](https://github.com/tailwindlabs/tailwindcss/issues/18102), 1 vote, 0 of 553 projects |
 
-### Order, layers and selectors: 3.8%
+### Order, layers and selectors: 4.1%
 
 | What people need | Tailwind | go4wind | How | Counts | Work | Source |
 |---|---|---|---|---:|---|---|
-| Styles that a plugin adds as components land in the utilities layer | Reported, open | no | Same CSS as Tailwind, mistake included | 3 | medium, switch | [issue 15045](https://github.com/tailwindlabs/tailwindcss/issues/15045), 52 votes |
+| Styles that a plugin adds as components land in the utilities layer | Reported, open | no | Same CSS as Tailwind, mistake included | 3 | medium, switch | [issue 15045](https://github.com/tailwindlabs/tailwindcss/issues/15045), 52 votes, 0 of 553 projects |
 | hover: does nothing on some Windows computers, because Chromium says that they have no mouse | Reported, open | no | Same CSS. One line in the stylesheet turns it back | 2 | small, switch | [issue 16531](https://github.com/tailwindlabs/tailwindcss/issues/16531), 24 votes |
-| Logical sizes are sorted after the others, so the wrong one wins | Reported, open | no | Same CSS as Tailwind, mistake included | 1 | small, switch | [pull 20555](https://github.com/tailwindlabs/tailwindcss/pull/20555), 2 votes |
-| A utility of your own with a shorthand is sorted behind the single properties | Reported, open | no | Same CSS as Tailwind, mistake included | 1 | small, switch | [pull 20833](https://github.com/tailwindlabs/tailwindcss/pull/20833) |
-| Two layers without a name become one | Reported, open | no | Same CSS as Tailwind, mistake included | 1 | small, switch | [pull 20828](https://github.com/tailwindlabs/tailwindcss/pull/20828) |
-| Selectors that start with * are lost when rules are flattened | Reported, open | no | Same CSS as Tailwind, mistake included | 1 | small, switch | [pull 20835](https://github.com/tailwindlabs/tailwindcss/pull/20835) |
-| not-* takes back only one of two conditions | Reported, open | no | Same CSS as Tailwind, mistake included | 1 | small, switch | [pull 20664](https://github.com/tailwindlabs/tailwindcss/pull/20664), 1 vote |
-| group-has-* makes pages slow, because of a star in its selector | Reported, open | no | Same CSS as Tailwind, mistake included | 1 | small, switch | [issue 20741](https://github.com/tailwindlabs/tailwindcss/issues/20741) |
-| A layer or a condition that is there twice in an @import is not reported | Reported, open | no | Same CSS as Tailwind, mistake included | 1 | small, switch | [pull 20732](https://github.com/tailwindlabs/tailwindcss/pull/20732), 1 vote |
-| group-* and peer-* do not work with a variant of your own that is made of others | Reported, open | partly | Same CSS, but go4wind check names the class that gets none | 1 | small, switch | [pull 20827](https://github.com/tailwindlabs/tailwindcss/pull/20827) |
+| Logical sizes are sorted after the others, so the wrong one wins | Reported, open | no | Same CSS as Tailwind, mistake included | 1 | small, switch | [pull 20555](https://github.com/tailwindlabs/tailwindcss/pull/20555), 2 votes, 0 of 553 projects |
+| A utility of your own with a shorthand is sorted behind the single properties | Reported, open | no | Same CSS as Tailwind, mistake included | 1 | small, switch | [pull 20833](https://github.com/tailwindlabs/tailwindcss/pull/20833), 2 of 553 projects |
+| Two layers without a name become one | Reported, open | no | Same CSS as Tailwind, mistake included | 1 | small, switch | [pull 20828](https://github.com/tailwindlabs/tailwindcss/pull/20828), 0 of 553 projects |
+| Selectors that start with * are lost when rules are flattened | Reported, open | no | Same CSS as Tailwind, mistake included | 1 | small, switch | [pull 20835](https://github.com/tailwindlabs/tailwindcss/pull/20835), 0 of 553 projects |
+| not-* takes back only one of two conditions | Reported, open | no | Same CSS as Tailwind, mistake included | 1 | small, switch | [pull 20664](https://github.com/tailwindlabs/tailwindcss/pull/20664), 1 vote, 0 of 553 projects |
+| A layer or a condition that is there twice in an @import is not reported | Reported, open | no | Same CSS as Tailwind, mistake included | 1 | small, switch | [pull 20732](https://github.com/tailwindlabs/tailwindcss/pull/20732), 1 vote, 0 of 553 projects |
+| group-* and peer-* do not work with a variant of your own that is made of others | Reported, open | partly | Same CSS, but go4wind check names the class that gets none | 1 | small, switch | [pull 20827](https://github.com/tailwindlabs/tailwindcss/pull/20827), 0 of 553 projects |
 
 ### Reading CSS and class names: 0%
 
 | What people need | Tailwind | go4wind | How | Counts | Work | Source |
 |---|---|---|---|---:|---|---|
-| Underscores in the names of variables get lost behind an operator | Reported, open | no | Same CSS as Tailwind, mistake included | 1 | small, switch | [pull 20853](https://github.com/tailwindlabs/tailwindcss/pull/20853) |
-| Words in front of a closing bracket that is too many are left out | Reported, open | no | Same CSS as Tailwind, mistake included | 1 | small, switch | [pull 20783](https://github.com/tailwindlabs/tailwindcss/pull/20783) |
-| Values with a curly bracket too many are accepted | Reported, open | no | Same CSS as Tailwind, mistake included | 1 | small, switch | [pull 20766](https://github.com/tailwindlabs/tailwindcss/pull/20766) |
-| CSS that is written in capital letters is not understood | Reported, open | no | Same CSS as Tailwind, mistake included | 1 | small, switch | [pull 20738](https://github.com/tailwindlabs/tailwindcss/pull/20738), 1 vote |
-| Old line ends of a Mac are not taken for line ends | Reported, open | no | Same CSS as Tailwind, mistake included | 1 | small, switch | [pull 20630](https://github.com/tailwindlabs/tailwindcss/pull/20630), 1 vote |
+| Underscores in the names of variables get lost behind an operator | Reported, open | no | Same CSS as Tailwind, mistake included | 1 | small, switch | [pull 20853](https://github.com/tailwindlabs/tailwindcss/pull/20853), 0 of 553 projects |
+| Words in front of a closing bracket that is too many are left out | Reported, open | no | Same CSS as Tailwind, mistake included | 1 | small, switch | [pull 20783](https://github.com/tailwindlabs/tailwindcss/pull/20783), 0 of 553 projects |
+| Values with a curly bracket too many are accepted | Reported, open | no | Same CSS as Tailwind, mistake included | 1 | small, switch | [pull 20766](https://github.com/tailwindlabs/tailwindcss/pull/20766), 0 of 553 projects |
+| CSS that is written in capital letters is not understood | Reported, open | no | Same CSS as Tailwind, mistake included | 1 | small, switch | [pull 20738](https://github.com/tailwindlabs/tailwindcss/pull/20738), 1 vote, 0 of 553 projects |
+| Old line ends of a Mac are not taken for line ends | Reported, open | no | Same CSS as Tailwind, mistake included | 1 | small, switch | [pull 20630](https://github.com/tailwindlabs/tailwindcss/pull/20630), 1 vote, 0 of 553 projects |
 
 ### Configs and plugins in JavaScript: 0%
 
 | What people need | Tailwind | go4wind | How | Counts | Work | Source |
 |---|---|---|---|---:|---|---|
-| A key 1 in a config is lost | Reported, open | no | Same CSS as Tailwind, mistake included | 1 | small, switch | [issue 19250](https://github.com/tailwindlabs/tailwindcss/issues/19250), [pull 19254](https://github.com/tailwindlabs/tailwindcss/pull/19254), 2 votes |
-| Values named DEFAULT are not used by transition, ring and border | Reported, open | no | Same CSS as Tailwind, mistake included | 1 | small, switch | [pull 20825](https://github.com/tailwindlabs/tailwindcss/pull/20825) |
-| Screens for the container are sorted from large to small | Reported, open | no | Same CSS as Tailwind, mistake included | 1 | small, switch | [pull 20872](https://github.com/tailwindlabs/tailwindcss/pull/20872) |
-| Fallbacks in the styles of a plugin get wrong names | Reported, open | no | Same CSS as Tailwind, mistake included | 1 | small, switch | [pull 20830](https://github.com/tailwindlabs/tailwindcss/pull/20830) |
-| important with a selector is lost when the import has source() | Reported, open | no | Same CSS as Tailwind, mistake included | 1 | small, switch | [pull 20826](https://github.com/tailwindlabs/tailwindcss/pull/20826) |
+| A key 1 in a config is lost | Reported, open | no | Same CSS as Tailwind, mistake included | 1 | small, switch | [issue 19250](https://github.com/tailwindlabs/tailwindcss/issues/19250), [pull 19254](https://github.com/tailwindlabs/tailwindcss/pull/19254), 2 votes, 0 of 553 projects |
+| Values named DEFAULT are not used by transition, ring and border | Reported, open | no | Same CSS as Tailwind, mistake included | 1 | small, switch | [pull 20825](https://github.com/tailwindlabs/tailwindcss/pull/20825), 0 of 553 projects |
+| Screens for the container are sorted from large to small | Reported, open | no | Same CSS as Tailwind, mistake included | 1 | small, switch | [pull 20872](https://github.com/tailwindlabs/tailwindcss/pull/20872), 0 of 553 projects |
+| Fallbacks in the styles of a plugin get wrong names | Reported, open | no | Same CSS as Tailwind, mistake included | 1 | small, switch | [pull 20830](https://github.com/tailwindlabs/tailwindcss/pull/20830), 0 of 553 projects |
+| important with a selector is lost when the import has source() | Reported, open | no | Same CSS as Tailwind, mistake included | 1 | small, switch | [pull 20826](https://github.com/tailwindlabs/tailwindcss/pull/20826), 0 of 553 projects |
 
 ### Base styles: 0%
 
 | What people need | Tailwind | go4wind | How | Counts | Work | Source |
 |---|---|---|---|---:|---|---|
-| Margins on web components are reset from outside | Reported, open | no | Same CSS as Tailwind, mistake included | 1 | small, switch | [issue 15864](https://github.com/tailwindlabs/tailwindcss/issues/15864), 17 votes |
-| A popover is no longer in the middle | Reported, open | no | Same CSS as Tailwind, mistake included | 1 | small, switch | [pull 17945](https://github.com/tailwindlabs/tailwindcss/pull/17945), [17593](https://github.com/tailwindlabs/tailwindcss/issues/17593), 1 vote |
+| Margins on web components are reset from outside | Reported, open | no | Same CSS. One line in the stylesheet turns it back | 1 | small, switch | [issue 15864](https://github.com/tailwindlabs/tailwindcss/issues/15864), 17 votes |
+| A popover is no longer in the middle | Reported, open | no | Same CSS. One line in the stylesheet turns it back | 1 | small, switch | [pull 17945](https://github.com/tailwindlabs/tailwindcss/pull/17945), [17593](https://github.com/tailwindlabs/tailwindcss/issues/17593), 1 vote |
 | A caption for screen readers shows in Firefox | Reported, open | no | Same CSS as Tailwind, mistake included | 1 | small, switch | [pull 20521](https://github.com/tailwindlabs/tailwindcss/pull/20521), 1 vote |
-| Fields have no background since version 4 | Reported, open | no | Same CSS as Tailwind, mistake included | 1 | small, switch | [issue 17646](https://github.com/tailwindlabs/tailwindcss/issues/17646), 10 votes |
+| Fields have no background since version 4 | Reported, open | no | Same CSS. One line in the stylesheet turns it back | 1 | small, switch | [issue 17646](https://github.com/tailwindlabs/tailwindcss/issues/17646), 10 votes |
 
 ### Crashes and unclear errors: 66.6%
 
 | What people need | Tailwind | go4wind | How | Counts | Work | Source |
 |---|---|---|---|---:|---|---|
-| A comment without an end is taken as it is | Reported, open | no | Same CSS as Tailwind, mistake included | 1 | small | [pull 20797](https://github.com/tailwindlabs/tailwindcss/pull/20797) |
+| A comment without an end is taken as it is | Reported, open | no | Same CSS as Tailwind, mistake included | 1 | small | [pull 20797](https://github.com/tailwindlabs/tailwindcss/pull/20797), 0 of 553 projects |
 | A wrong pattern in @source ends the program with a crash | Reported, open | yes | An error that names the pattern | 1 |  | [pull 20773](https://github.com/tailwindlabs/tailwindcss/pull/20773) |
 | A list of fonts with settings in a config ends the program with a crash | Reported, open | yes | The CSS that was meant | 1 |  | [pull 20869](https://github.com/tailwindlabs/tailwindcss/pull/20869) |
 
@@ -358,13 +357,12 @@ What people need and Tailwind doesn't give them, and whether go4wind does. Made 
 
 ## Where the CSS is used
 
-**26.6%.** Places other than one page in a new browser.
+**33.3%.** Places other than one page in a new browser.
 
-### Inside other pages: 60%
+### Inside other pages: 100%
 
 | What people need | Tailwind | go4wind | How | Counts | Work | Source |
 |---|---|---|---|---:|---|---|
-| CSS without cascade layers, next to old stylesheets | No | no | A flattened stylesheet has to win by its selectors | 2 | medium, switch | [discussion 13188](https://github.com/tailwindlabs/tailwindcss/discussions/13188), 21 votes |
 | Shadows, rings and gradients inside a web component | Do not work there, and neither does a border | yes | With `@import "go4wind/shadow-root.css"` in the stylesheet, all of Tailwind's classes look as they do on a page | 3 |  | [issue 15005](https://github.com/tailwindlabs/tailwindcss/issues/15005), [discussion 7217](https://github.com/tailwindlabs/tailwindcss/discussions/7217), [discussion 15556](https://github.com/tailwindlabs/tailwindcss/discussions/15556), 69 votes |
 
 ### Mails, pictures and terminals: 0%
@@ -489,5 +487,6 @@ These can't sensibly reach 100%, so they count for nothing:
 - **Types for TypeScript, and class names in JavaScript tools such as Twin or classnames:** They belong to JavaScript. A project that needs them has Node and Tailwind there.
 - **React Native and other apps without CSS:** They need a runtime for each system, not a stylesheet.
 - **Tailwind's paid components, its website and its documentation:** They are not part of the program. go4wind has documentation of its own.
-- **Wishes that Tailwind has met since, such as field-sizing, scrollbar classes or @starting-style:** go4wind has them too, because it writes the same CSS.
+- **Wishes that Tailwind has met since, such as field-sizing, scrollbar classes or @starting-style, and mistakes that it has corrected, such as the slow selector of group-has-*:** go4wind has them too, because it writes the same CSS.
+- **CSS without cascade layers, for pages that also have an old stylesheet:** Tailwind has three ways for it, and so has go4wind. [The documentation](../../docs/config.md#next-to-another-stylesheet) says which one to take, and the notes how each was measured.
 - **Reports that are about the inside of the native module, such as two scanners in one process:** go4wind has no such module.

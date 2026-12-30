@@ -28,6 +28,7 @@ The owner merges, nobody else. All of them come from `main`.
 | [#254](https://github.com/gav4you/go-tailwind/pull/254) | Corrects the crash of `go4wind check` at classes such as `[color:red]/50` | pass | Whoever opened it calls it ready, then the owner's merge |
 | [#265](https://github.com/gav4you/go-tailwind/pull/265) | Makes Node builds faster where Tailwind's own plugins were ahead | see there | #264, which it goes on from, then the owner's merge |
 | [#268](https://github.com/gav4you/go-tailwind/pull/268) | Makes all of Tailwind 4's classes work in a web component, with a line in the stylesheet | see there | #265, which it goes on from, then the owner's merge |
+| [#269](https://github.com/gav4you/go-tailwind/pull/269) | Says what to do about Tailwind 4's common surprises, such as a dialog in the corner or an old stylesheet that wins against its classes | see there | #268, which it goes on from, then the owner's merge |
 | [#263](https://github.com/gav4you/go-tailwind/pull/263) | Classes for CSS that Tailwind has no class for, off by default | see there | The owner's word on whether go4wind should have such classes |
 | [#168](https://github.com/gav4you/go-tailwind/pull/168) | Copies this repository into another one after each change | passed on an older `main`, in conflict now | Whether the owner still wants it, and a secret that only the owner can add |
 
