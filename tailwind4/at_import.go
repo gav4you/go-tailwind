@@ -27,7 +27,7 @@ func (s Stylesheet) IsBuiltIn() bool { return s.isBuiltIn }
 
 // parse reads the stylesheet. imported is the `@import` that names it. See
 // Compiler.Unclosed for the other result.
-func (s Stylesheet) parse(imported *Place) ([]*node, *Place) {
+func (s Stylesheet) parse(f fixes, imported *Place) ([]*node, *Place) {
 	var file *File
 	if s.Path != "" {
 		file = newFile(s.Path, s.Content)
@@ -35,9 +35,11 @@ func (s Stylesheet) parse(imported *Place) ([]*node, *Place) {
 			file.imported = imported
 		}
 	}
-	nodes, unclosed := newCSSText(s.Content, file).parse()
+	text := newCSSText(s.Content, file)
+	text.fixes = f
+	nodes, unclosed := text.parse()
 	if s.rebaseTo != "" {
-		rebaseURLs(nodes, s.Base, s.rebaseTo)
+		f.rebaseURLs(nodes, s.Base, s.rebaseTo)
 	}
 	return nodes, unclosed
 }
@@ -68,7 +70,7 @@ const maxImportDepth = 100
 // substituteImports replaces the imports in a tree, and those in what they
 // import. It reports whether there were any.
 func substituteImports(ast *[]*node, base string, load loaders) (found bool) {
-	imports, found := findImports(ast, base, load.open)
+	imports, found := load.fixes.findImports(ast, base, load.open)
 	load.stylesheet = load.stylesheet.once()
 	defer func() {
 		r := recover()
@@ -96,20 +98,21 @@ type foundImport struct {
 // findImports takes the imports out of a tree, but for those that are for the
 // browser. found is also set when there are only such. open gets the places of
 // those without a semicolon at the end, if it is not nil.
-func findImports(ast *[]*node, base string, open *[]*Place) (imports []*foundImport, found bool) {
+func (f fixes) findImports(ast *[]*node, base string, open *[]*Place) (imports []*foundImport, found bool) {
 	walk(ast, func(n *node, _ *visit[*node]) nodeAction {
 		if n.kind != atRuleNode || n.name != "@import" && n.name != "@reference" {
 			return nodeAction{}
 		}
 		defer locate(n.src)
-		params := parseValue(n.params)
+		params := f.parseValue(n.params)
 		if open != nil && isOpen(n, params) {
 			*open = append(*open, n.src)
 		}
-		i := parseImport(params)
+		i := f.parseImport(params)
 		if i == nil {
 			return nodeAction{}
 		}
+		i.uri = f.urlScheme(i.uri)
 		if n.name == "@reference" {
 			i.media, i.hasMedia = "reference", true
 		}
@@ -140,7 +143,7 @@ func (i *foundImport) read(load loaders, left int64) (ast []*node, base string, 
 	if err != nil {
 		panic(thrown{err: err})
 	}
-	ast, unclosed := sheet.parse(i.src)
+	ast, unclosed := sheet.parse(load.fixes, i.src)
 	if unclosed != nil {
 		*load.unclosed = append(*load.unclosed, unclosed)
 	}
@@ -155,7 +158,7 @@ func (i *foundImport) resolve(load loaders, depth int) {
 	}
 	ast, base, size := i.read(load, load.budget.left())
 	load.budget.spend(size) // the same one can be imported many times
-	imports, _ := findImports(&ast, base, load.open)
+	imports, _ := load.fixes.findImports(&ast, base, load.open)
 	for _, i := range imports {
 		i.resolve(load, depth+1)
 	}
@@ -188,7 +191,7 @@ func throwNearest(imports []*foundImport, load loaders) {
 		}
 		imports = nil
 		for _, s := range sheets {
-			inner, _ := findImports(&s.ast, s.base, nil)
+			inner, _ := load.fixes.findImports(&s.ast, s.base, nil)
 			imports = append(imports, inner...)
 		}
 	}
@@ -207,8 +210,10 @@ type importRule struct {
 // <https://github.com/postcss/postcss-import>
 // Copyright (c) 2014 Maxime Thirouin, Jason Campbell & Kevin Mårtensson
 // Released under the MIT License.
-func parseImport(params []*valueNode) *importRule {
+func (f fixes) parseImport(params []*valueNode) *importRule {
 	var i importRule
+	// `layer` and `supports()` count too, although nothing is in them: #20732
+	isEmpty := func(value string, isThere bool) bool { return value == "" && !(f.corrected && isThere) }
 	for at, n := range params {
 		if n.kind == separatorValue {
 			continue
@@ -226,16 +231,16 @@ func parseImport(params []*valueNode) *importRule {
 		}
 		switch {
 		case name == "layer":
-			if i.layer != "" {
+			if !isEmpty(i.layer, i.hasLayer) {
 				return nil
 			}
-			if i.supports != "" {
+			if !isEmpty(i.supports, i.hasSupports) {
 				throw("`layer(…)` in an `@import` should come before any other functions or conditions")
 			}
 			i.layer, i.hasLayer = valueToCSS(n.nodes), true
 			continue
 		case name == "supports" && n.kind == functionValue:
-			if i.supports != "" {
+			if !isEmpty(i.supports, i.hasSupports) {
 				return nil
 			}
 			i.supports, i.hasSupports = valueToCSS(n.nodes), true

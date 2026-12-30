@@ -51,7 +51,7 @@ func TestCanonicalizeUpstream(t *testing.T) {
 					}
 					return readModule("module.js", r)
 				}
-				return compile(parseCSS(record.CSS), "", load, atPropertyPolyfill|colorMixPolyfill), nil
+				return compile(fixes{}.parseCSS(record.CSS), "", load, atPropertyPolyfill|colorMixPolyfill), nil
 			}()
 			if err != nil {
 				t.Fatal(err)

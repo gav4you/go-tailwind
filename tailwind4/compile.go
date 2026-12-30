@@ -109,7 +109,7 @@ func (ds *designSystem) compileCandidate(c *candidate, respectImportant bool) (r
 	for _, nodes := range ds.utilities.compile(c) {
 		size := treeSize(nodes, math.MaxInt64)
 		ds.budget.spend(max(size-maxUtilitySize, 0))
-		properties, count := propertySort(nodes)
+		properties, count := ds.propertySort(nodes)
 		if c.important || ds.important && respectImportant {
 			applyImportant(nodes)
 		}
@@ -176,7 +176,11 @@ func applyImportant(nodes []*node) {
 // propertySort returns the order of the properties that are set, and how many
 // declarations there are. `--tw-sort` names the property to use instead of
 // those that come after it.
-func propertySort(nodes []*node) (order []int, count int) {
+func (f fixes) propertySort(nodes []*node) (order []int, count int) {
+	places := propertyOrder
+	if f.corrected {
+		places = correctedOrder()
+	}
 	queue := slices.Clone(nodes)
 	sorted := false
 	for len(queue) > 0 {
@@ -190,11 +194,11 @@ func propertySort(nodes []*node) (order []int, count int) {
 			}
 			property := n.property
 			if property == "--tw-sort" {
-				if _, sorted = propertyOrder[n.value]; sorted {
+				if _, sorted = places[n.value]; sorted {
 					property = n.value
 				}
 			}
-			if i, ok := propertyOrder[property]; ok {
+			if i, ok := places[property]; ok {
 				order = append(order, i)
 			}
 		case ruleNode, atRuleNode:

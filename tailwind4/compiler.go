@@ -88,6 +88,7 @@ type loaders struct {
 	replaced      map[int]*tailwind.PluginDef // see usePort
 	open          *[]*Place                   // see Compiler.OpenImports
 	unclosed      *[]*Place                   // see Compiler.Unclosed
+	fixes
 }
 
 // Compiler makes the CSS for class names. It must not be used by more than one
@@ -125,8 +126,8 @@ const maxRemembered = 10_000
 func Compile(css string, options Options) (c *Compiler, err error) {
 	defer catch(&err)
 	var unclosed *Place
-	c = options.compile(func() (ast []*node) {
-		ast, unclosed = Stylesheet{Content: css, Path: options.From}.parse(nil)
+	c = options.compile(func(f fixes) (ast []*node) {
+		ast, unclosed = Stylesheet{Content: css, Path: options.From}.parse(f, nil)
 		return ast
 	}, css)
 	if c.input = css; options.From != "" {
@@ -151,12 +152,65 @@ func CompileTree(t *Tree, options Options) (c *Compiler, err error) {
 	return c, nil
 }
 
-// compile reads a stylesheet that was made from texts. When a plugin has to be replaced
-// by its port, it does so once more.
-func (o Options) compile(parse func() []*node, texts ...string) *Compiler {
+// parseFunc reads a stylesheet. It returns new nodes each time.
+type parseFunc func(fixes) []*node
+
+// compile reads a stylesheet that was made from texts.
+func (o Options) compile(parse parseFunc, texts ...string) *Compiler {
+	// Whether to correct the mistakes of Tailwind has to be known before the first line is
+	// read, but an `@import` says so. Where one of the texts has its name, that is likely
+	var wrong *thrown
+	if slices.ContainsFunc(texts, func(text string) bool { return strings.Contains(text, corrections) }) {
+		c, isImported, problem := o.tryToCompile(fixes{true}, parse, texts)
+		if isImported {
+			return c.or(problem)
+		}
+		wrong = problem
+	}
+	c, isImported, problem := o.tryToCompile(fixes{}, parse, texts)
+	if isImported {
+		c, _, problem = o.tryToCompile(fixes{true}, parse, texts)
+	} else if problem != nil && wrong != nil {
+		problem = wrong // it says more, for example about a comment that nothing ends
+	}
+	return c.or(problem)
+}
+
+// or returns the compiler, or throws what is wrong with its stylesheet.
+func (c *Compiler) or(wrong *thrown) *Compiler {
+	if wrong != nil {
+		panic(*wrong)
+	}
+	return c
+}
+
+// importsFixes is thrown by a build without the corrections when the stylesheet wants them.
+type importsFixes struct{}
+
+// tryToCompile reads a stylesheet with or without the corrections of Tailwind's mistakes.
+// It says whether the stylesheet imports them, and stops there if it doesn't have them.
+func (o Options) tryToCompile(f fixes, parse parseFunc, texts []string) (c *Compiler, isImported bool, wrong *thrown) {
+	defer func() {
+		switch r := recover().(type) {
+		case nil:
+		case importsFixes:
+			isImported = true
+		case thrown:
+			wrong = &r
+		default:
+			panic(r)
+		}
+	}()
+	c = o.compileWithPorts(f, parse, texts, &isImported)
+	return c, isImported, nil
+}
+
+// compileWithPorts reads a stylesheet. When a plugin has to be replaced by its port, it
+// does so once more.
+func (o Options) compileWithPorts(f fixes, parse parseFunc, texts []string, isImported *bool) *Compiler {
 	replaced := map[int]*tailwind.PluginDef{}
 	for {
-		c, use := o.compileWith(replaced, parse(), texts)
+		c, use := o.compileWith(f, replaced, parse, texts, isImported)
 		if c != nil {
 			return c
 		}
@@ -166,7 +220,7 @@ func (o Options) compile(parse func() []*node, texts ...string) *Compiler {
 	}
 }
 
-func (o Options) compileWith(replaced map[int]*tailwind.PluginDef, ast []*node, texts []string) (c *Compiler, use usePort) {
+func (o Options) compileWith(f fixes, replaced map[int]*tailwind.PluginDef, parse parseFunc, texts []string, isImported *bool) (c *Compiler, use usePort) {
 	defer func() {
 		r := recover()
 		if r == nil {
@@ -183,10 +237,15 @@ func (o Options) compileWith(replaced map[int]*tailwind.PluginDef, ast []*node, 
 	}
 	known, isForShadowRoot := map[string]bool{}, false
 	load := func(id, base string) (sheet Stylesheet, err error) {
-		if css, name, ok := builtIn(id); ok {
+		flag := strings.TrimSuffix(id, ".css")
+		if css, name, ok := f.builtIn(id); ok {
 			sheet = Stylesheet{Content: css, Base: "tailwindcss", Path: name, isBuiltIn: true}
-		} else if strings.TrimSuffix(id, ".css") == shadowRoot {
+		} else if flag == shadowRoot {
 			isForShadowRoot = true
+		} else if flag == corrections {
+			if *isImported = true; !f.corrected {
+				panic(importsFixes{})
+			}
 		} else if o.LoadStylesheet == nil {
 			throw("No `LoadStylesheet` option to import `%s` with", id)
 		} else {
@@ -209,7 +268,7 @@ func (o Options) compileWith(replaced map[int]*tailwind.PluginDef, ast []*node, 
 		polyfills = colorMixPolyfill
 	}
 	var unclosed []*Place
-	c = compile(ast, o.Base, loaders{load, o.LoadModule, o.BeforeModules, budget, replaced, nil, &unclosed}, polyfills)
+	c = compile(parse(f), o.Base, loaders{load, o.LoadModule, o.BeforeModules, budget, replaced, nil, &unclosed, f}, polyfills)
 	c.unclosed = unclosed
 	if isForShadowRoot {
 		c.polyfills |= forShadowRoot
@@ -301,7 +360,7 @@ var packageCSS embed.FS
 
 // builtIn returns a stylesheet of the npm package, and its name, such as
 // "tailwindcss/theme.css".
-func builtIn(id string) (css, name string, ok bool) {
+func (f fixes) builtIn(id string) (css, name string, ok bool) {
 	file, ok := strings.CutPrefix(strings.TrimSuffix(id, ".css"), "tailwindcss/")
 	switch {
 	case id == "tailwindcss":
@@ -310,7 +369,7 @@ func builtIn(id string) (css, name string, ok bool) {
 		return "", "", false
 	}
 	text, err := packageCSS.ReadFile("css/" + file + ".css")
-	return string(text), "tailwindcss/" + file + ".css", err == nil
+	return f.baseStyles(string(text)), "tailwindcss/" + file + ".css", err == nil
 }
 
 // otherPackages are the stylesheets of other npm packages that are built in, and the one

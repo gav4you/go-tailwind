@@ -80,6 +80,8 @@ func (u *utilities) suggested(name string) []suggestion {
 		values := []string{word}
 		if namespace, ok := strings.CutSuffix(word, "-*"); ok {
 			values = u.theme.names(namespace)
+		} else if word == "spacing" && u.corrected && strings.HasPrefix(name, "mask-conic-") {
+			continue // #20859
 		} else if word == "fractions" || word == "spacing" && u.hasSpacing() {
 			values = suggestions()[word]
 		} else if word == "DEFAULT" || u.theme.values.has(word) {
@@ -179,7 +181,7 @@ func (u *utilities) suggestValues(name string, utility *node) {
 		if n.kind != declarationNode || !strings.Contains(n.value, "--value(") && !strings.Contains(n.value, "--modifier(") {
 			return nodeAction{}
 		}
-		ast := parseValue(n.value)
+		ast := u.theme.fixes.parseValue(n.value)
 		walk(&ast, func(fn *valueNode, at *visit[*valueNode]) valueAction {
 			o := &values
 			if fn.isFunction("--modifier") {

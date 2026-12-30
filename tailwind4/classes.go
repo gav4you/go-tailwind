@@ -177,7 +177,7 @@ func (vs *variants) suggestedValues(name string) []string {
 		return suggested()
 	case vs.get(name).kind == compoundVariant:
 		with := vs.get(name).compoundsWith
-		return slices.DeleteFunc(slices.Clone(vs.names), func(name string) bool { return vs.get(name).compounds&with == 0 })
+		return slices.DeleteFunc(slices.Clone(vs.names), func(name string) bool { return vs.compoundsOf(name)&with == 0 })
 	case name == "aria":
 		return strings.Fields("busy checked disabled expanded hidden pressed readonly required selected")
 	case name == "min" || name == "max":

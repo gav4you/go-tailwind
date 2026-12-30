@@ -20,6 +20,7 @@ type designSystem struct {
 	using     int             // how deep the variants of the stylesheet are in others
 	source    *Place          // the `@tailwind utilities`, which is where rules for class names come from
 	budget    *budget         // for the stylesheet and all class names
+	fixes
 
 	parsed         map[string][]*candidate
 	parsedVariants orderedMap[string, parsedVariant]
@@ -49,6 +50,7 @@ func newDesignSystem(t *theme, b *budget) *designSystem {
 	ds := &designSystem{
 		theme:     t,
 		budget:    b,
+		fixes:     t.fixes,
 		utilities: newUtilities(t),
 		variants:  newVariants(t),
 		invalid:   map[string]bool{},
@@ -126,7 +128,7 @@ func (ds *designSystem) resolveThemeValue(path string, options themeOptions) (st
 	}
 	value, ok := ds.theme.resolveKey(options, path)
 	if opacity != "" && value != "" {
-		return withAlpha(value, opacity), true
+		return ds.withAlpha(value, opacity), true
 	}
 	return value, ok
 }
@@ -135,7 +137,7 @@ func (ds *designSystem) resolveThemeValue(path string, options themeOptions) (st
 func (ds *designSystem) trackUsedVariables(value string) {
 	variables, ok := ds.tracked[value]
 	if !ok {
-		for _, name := range extractUsedVariables(value) {
+		for _, name := range ds.extractUsedVariables(value) {
 			if v := ds.theme.used(name); v != nil {
 				variables = append(variables, v)
 			}

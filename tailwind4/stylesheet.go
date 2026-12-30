@@ -73,7 +73,7 @@ func readStylesheet(ast []*node, base string, load loaders, polyfills polyfills)
 	if load.budget == nil {
 		load.budget = newBudget(0)
 	}
-	s := &stylesheet{theme: &theme{budget: load.budget}, polyfills: polyfills, budget: load.budget, replaced: load.replaced}
+	s := &stylesheet{theme: &theme{budget: load.budget, fixes: load.fixes}, polyfills: polyfills, budget: load.budget, replaced: load.replaced}
 	s.ast = []*node{context(contextValues{base: base, hasBase: true}, ast...)}
 	use := func(f features, used bool) {
 		if used {
@@ -172,8 +172,18 @@ func (s *stylesheet) readAtRule(n *node, at *visit[*node]) nodeAction {
 	case "@media":
 		return s.readMedia(n, cssContext(at).base)
 
+	case "@keyframes":
+		// Those of the theme come at the end, so they would win against these: #20834
+		if s.theme.corrected && cssParent(at) == nil && !cssContext(at).reference && hasDeclarations(n.nodes) {
+			s.theme.removeKeyframes(n.params)
+		}
+
 	case "@theme":
-		s.readTheme(n, cssContext(at).reference)
+		isReference := cssContext(at).reference
+		s.readTheme(n, isReference)
+		if isReference && s.theme.corrected {
+			return removed // nothing in here is in the CSS: #20832
+		}
 		// The variables go to the place of the first one
 		if s.themeRule == nil {
 			s.themeRule = styleRule(":root, :host")
@@ -300,6 +310,7 @@ func (s *stylesheet) readCustomVariant(n *node) {
 		case selector == "":
 			throw("`@custom-variant %s (%s)` selector is invalid.", name, strings.Join(list, ","))
 		case selector[0] == '@':
+			selector = s.theme.fixes.atRuleName(selector)
 			atRules = append(atRules, selector)
 			usesScope = usesScope || strings.HasPrefix(selector, "@scope")
 		default:
@@ -317,7 +328,7 @@ func (s *stylesheet) readCustomVariant(n *node) {
 				nodes = append(nodes, styleRule(strings.Join(selectors, ", "), shared(slot)...))
 			}
 			for _, params := range atRules {
-				nodes = append(nodes, rule(params, shared(slot)...))
+				nodes = append(nodes, ds.rule(params, shared(slot)...))
 			}
 			if usesScope {
 				nodes = []*node{context(contextValues{source: "variant"}, nodes...)}
@@ -485,18 +496,21 @@ func (s *stylesheet) registerVariants() {
 
 // addTheme puts the variables of the theme in the place of the first `@theme`.
 func (s *stylesheet) addTheme() {
-	if s.themeRule == nil {
+	if s.features&usesTheme == 0 {
 		return
 	}
-	variables := context(contextValues{theme: true})
-	for key, v := range s.theme.values.all() {
-		if v.options&themeReference == 0 {
-			n := decl(escape(s.theme.prefixKey(key)), v.value)
-			n.src = v.src
-			variables.nodes = append(variables.nodes, n)
+	// Without the corrections there is always one. See readAtRule
+	if s.themeRule != nil {
+		variables := context(contextValues{theme: true})
+		for key, v := range s.theme.values.all() {
+			if v.options&themeReference == 0 {
+				n := decl(escape(s.theme.prefixKey(key)), v.value)
+				n.src = v.src
+				variables.nodes = append(variables.nodes, n)
+			}
 		}
+		s.themeRule.nodes = []*node{variables}
 	}
-	s.themeRule.nodes = []*node{variables}
 
 	// Not next to them: that place can be in a `@reference`
 	for _, keyframes := range s.theme.keyframes {

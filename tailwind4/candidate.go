@@ -82,6 +82,7 @@ func (ds *designSystem) parseCandidate(input string) []*candidate {
 	if !ok {
 		return nil
 	}
+	f := ds.fixes
 
 	// `mx-4!`, or `!mx-4` as it was written before Tailwind 4
 	important := false
@@ -116,7 +117,7 @@ func (ds *designSystem) parseCandidate(input string) []*candidate {
 	hasModifier := len(parts) == 2
 	var mod *modifier
 	if hasModifier {
-		if mod = parseModifier(parts[1]); mod == nil {
+		if mod = f.parseModifier(parts[1]); mod == nil {
 			return found
 		}
 	}
@@ -131,10 +132,14 @@ func (ds *designSystem) parseCandidate(input string) []*candidate {
 		if !ok || property == "" || value == "" {
 			return found
 		}
-		value, ok = decodeValidArbitraryValue(value)
+		value, ok = f.decodeValidArbitraryValue(value)
 		if !ok {
 			return found
 		}
+		if !strings.HasPrefix(property, "--") { // those keep their value as written
+			value = f.units(value)
+		}
+		value = f.wideKeyword(value)
 		return append(found, &candidate{
 			kind:      arbitraryCandidate,
 			property:  property,
@@ -173,7 +178,7 @@ func (ds *designSystem) parseCandidate(input string) []*candidate {
 		if parts := segment(value, ':'); len(parts) == 2 {
 			dataType, value = parts[0]+":", parts[1]
 		}
-		if !strings.HasPrefix(value, "--") || !isValidArbitrary(value) {
+		if value = f.functionNames(value); !strings.HasPrefix(value, "--") || !f.isValidArbitrary(value) {
 			return found
 		}
 		roots = []root{{name, "[" + dataType + "var(" + value + ")]", true}}
@@ -203,7 +208,7 @@ func (ds *designSystem) parseCandidate(input string) []*candidate {
 			if value[len(value)-1] != ']' {
 				return found
 			}
-			arbitrary, ok := decodeValidArbitraryValue(slice(value, start+1, len(value)-1))
+			arbitrary, ok := f.decodeValidArbitraryValue(slice(value, start+1, len(value)-1))
 			if !ok {
 				continue
 			}
@@ -219,6 +224,7 @@ func (ds *designSystem) parseCandidate(input string) []*candidate {
 					break
 				}
 			}
+			arbitrary = f.wideKeyword(f.units(arbitrary))
 			if trim(arbitrary) == "" || hasHint && hint == "" {
 				continue
 			}
@@ -242,27 +248,28 @@ func (ds *designSystem) parseCandidate(input string) []*candidate {
 // decodeValidArbitraryValue decodes a value, unless it has a `;` or `}` that
 // would end the declaration. That is checked before decoding, because decoding
 // can hide unbalanced parentheses.
-func decodeValidArbitraryValue(raw string) (string, bool) {
-	if !isValidArbitrary(raw) || isTooDeep(raw, maxClassNesting) {
+func (f fixes) decodeValidArbitraryValue(raw string) (string, bool) {
+	raw = f.functionNames(raw)
+	if !f.isValidArbitrary(raw) || isTooDeep(raw, maxClassNesting) {
 		return "", false
 	}
-	return decodeArbitraryValue(raw), true
+	return f.decodeArbitraryValue(raw), true
 }
 
-func parseModifier(value string) *modifier {
+func (f fixes) parseModifier(value string) *modifier {
 	if len(value) > 1 && value[0] == '[' && value[len(value)-1] == ']' {
-		arbitrary, ok := decodeValidArbitraryValue(value[1 : len(value)-1])
+		arbitrary, ok := f.decodeValidArbitraryValue(value[1 : len(value)-1])
 		if !ok || trim(arbitrary) == "" {
 			return nil
 		}
 		return &modifier{arbitrary: true, value: arbitrary}
 	}
 	if len(value) > 1 && value[0] == '(' && value[len(value)-1] == ')' {
-		value = value[1 : len(value)-1]
-		if !strings.HasPrefix(value, "--") || !isValidArbitrary(value) || isTooDeep(value, maxClassNesting) {
+		value = f.functionNames(value[1 : len(value)-1])
+		if !strings.HasPrefix(value, "--") || !f.isValidArbitrary(value) || isTooDeep(value, maxClassNesting) {
 			return nil
 		}
-		return &modifier{arbitrary: true, value: decodeArbitraryValue("var(" + value + ")")}
+		return &modifier{arbitrary: true, value: f.decodeArbitraryValue("var(" + value + ")")}
 	}
 	if !isNamedValue(value) {
 		return nil
@@ -330,15 +337,17 @@ func (ds *designSystem) parseVariant(raw string) *variant {
 }
 
 func (ds *designSystem) readVariant(raw string) *variant {
+	f := ds.fixes
 	if len(raw) > 1 && raw[0] == '[' && raw[len(raw)-1] == ']' {
 		// An at-rule with a selector in it has to be two variants
 		if raw[1] == '@' && strings.Contains(raw, "&") {
 			return nil
 		}
-		selector, ok := decodeValidArbitraryValue(raw[1 : len(raw)-1])
+		selector, ok := f.decodeValidArbitraryValue(raw[1 : len(raw)-1])
 		if !ok || trim(selector) == "" {
 			return nil
 		}
+		selector = f.atRuleName(selector)
 		relative := selector[0] == '>' || selector[0] == '+' || selector[0] == '~'
 		if !relative && selector[0] != '@' && !strings.Contains(selector, "&") {
 			selector = "&:is(" + selector + ")"
@@ -370,7 +379,7 @@ func (ds *designSystem) readVariant(raw string) *variant {
 		case functionalVariant:
 			v := &variant{kind: kind, root: root.name}
 			if hasModifier {
-				if v.modifier = parseModifier(rawModifier); v.modifier == nil {
+				if v.modifier = f.parseModifier(rawModifier); v.modifier == nil {
 					return nil
 				}
 			}
@@ -391,7 +400,7 @@ func (ds *designSystem) readVariant(raw string) *variant {
 			if isVariable && value[0] != '(' || !isVariable && value[0] != '[' {
 				continue
 			}
-			arbitrary, ok := decodeValidArbitraryValue(slice(value, 1, len(value)-1))
+			arbitrary, ok := f.decodeValidArbitraryValue(slice(value, 1, len(value)-1))
 			if !ok || trim(arbitrary) == "" {
 				return nil
 			}
@@ -427,7 +436,7 @@ func (ds *designSystem) readVariant(raw string) *variant {
 			}
 			v := &variant{kind: kind, root: root.name, variant: inner}
 			if hasModifier {
-				if v.modifier = parseModifier(rawModifier); v.modifier == nil {
+				if v.modifier = f.parseModifier(rawModifier); v.modifier == nil {
 					return nil
 				}
 			}

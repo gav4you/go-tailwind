@@ -29,6 +29,7 @@ type theme struct {
 	values    orderedMap[string, *themeValue]
 	keyframes []*node
 	budget    *budget
+	fixes
 
 	// keepsVariables is set while class names are compared: the utilities then have the
 	// variables of `@theme inline` too, not their values.
@@ -96,7 +97,7 @@ func (t *theme) get(keys ...string) (string, bool) {
 
 // clone returns a copy that later changes do not reach.
 func (t *theme) clone() *theme {
-	c := &theme{prefix: t.prefix, budget: t.budget}
+	c := &theme{prefix: t.prefix, budget: t.budget, fixes: t.fixes}
 	for key, v := range t.values.all() {
 		c.values.set(key, &themeValue{v.value, v.options, v.src})
 	}
@@ -282,4 +283,9 @@ func (t *theme) addKeyframes(n *node) {
 	if !slices.Contains(t.keyframes, n) {
 		t.keyframes = append(t.keyframes, n)
 	}
+}
+
+func (t *theme) removeKeyframes(name string) {
+	name = keyframesName(name)
+	t.keyframes = slices.DeleteFunc(t.keyframes, func(n *node) bool { return keyframesName(n.params) == name })
 }
