@@ -24,7 +24,7 @@ go4wind is Tailwind CSS 3 and 4 written in Go: no Node, no cgo, no dependencies.
 | [STATUS.md](STATUS.md) | **Where things stand today:** open pull requests, what is in work, known mistakes, the next steps |
 | [research/scorecard/](research/scorecard/README.md) | **What to do next:** the scores of each area, what is missing, how to pick, when a score may go up, and the decisions |
 | [NOTES.md](NOTES.md) | How each part works, how it was checked, and what was tried. Long: search it for the part that you change |
-| [research/](research/README.md) | 130 questions about real projects, with measurements and decisions. Look here before you find something out again |
+| [research/](research/README.md) | 133 questions about real projects, with measurements and decisions. Look here before you find something out again |
 | [docs/](docs) | For people who use go4wind. [Known limits](docs/limits.md#known-limits) says what is missing |
 | [CHANGELOG.md](CHANGELOG.md) | What is new in each version |
 | [RELEASING.md](RELEASING.md) | How a version comes out. A person does that |

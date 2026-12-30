@@ -27,11 +27,9 @@ The owner merges, nobody else. All of them come from `main`.
 | [#249](https://github.com/gav4you/go-tailwind/pull/249) | The same for version 3 | red on purpose | Tailwind 3.4.20, then the same steps |
 | [#247](https://github.com/gav4you/go-tailwind/pull/247) | Keeps private sponsorships out of the logs of the workflow for sponsors | pass | An independent review, which `CLAUDE_REVIEW_SPONSOR_TRIAGE.md` on its branch describes, then the owner's merge |
 | [#254](https://github.com/gav4you/go-tailwind/pull/254) | Corrects the crash of `go4wind check` at classes such as `[color:red]/50` | pass | Whoever opened it calls it ready, then the owner's merge |
-| [#255](https://github.com/gav4you/go-tailwind/pull/255) | Lets `go4wind check` look at pages that Go code puts together | see there | Its last tests |
-| [#263](https://github.com/gav4you/go-tailwind/pull/263) | Classes for CSS that Tailwind has no class for, off by default | see there | The owner's word on whether go4wind should have such classes |
 | [#168](https://github.com/gav4you/go-tailwind/pull/168) | Copies this repository into another one after each change | passed on an older `main`, in conflict now | Whether the owner still wants it, and a secret that only the owner can add |
 
-244, 245 and 246 merge into each other without a conflict, and their tests pass together. 244 and 249 both change one recording, and [the steps](research/tailwind-next.md#on-the-day-of-the-release) say what to do about it. These are in conflict with `main` since 30 December: 244 and 246 in `CHANGELOG.md`, 248 in `tools/releases/engines.go`, in the list `otherScripts`, and 254 on this page. Keep the lines of both sides. 249 and `main` both change `testdata/random/tailwind3.json.gz`. Take the one of `main` and let `reference/fuzz/tailwind3.mjs` record it again with the new Tailwind. After 263 is merged, `go run ./scorecard record` makes the numbers new. After each merge, take the numbers under `waiting` in the scorecard's data over into its scores.
+244, 245 and 246 merge into each other without a conflict, and their tests pass together. 244 and 249 both change one recording, and [the steps](research/tailwind-next.md#on-the-day-of-the-release) say what to do about it. These are in conflict with `main` since 30 December: 244 and 246 in `CHANGELOG.md`, 248 in `tools/releases/engines.go`, in the list `otherScripts`, and 254 on this page. Keep the lines of both sides. 249 and `main` both change `testdata/random/tailwind3.json.gz`. Take the one of `main` and let `reference/fuzz/tailwind3.mjs` record it again with the new Tailwind. After each merge, take the numbers under `waiting` in the scorecard's data over into its scores.
 
 ## What only the owner can do
 
@@ -65,7 +63,7 @@ They are ports, so start from Tailwind's repository at the tag of the version th
 
 The owner asked for them on 29 December 2026, as "the best measure" of go4wind, and with one rule: [Go does the work, everywhere](AGENTS.md#what-it-is-for). [NOTES.md](NOTES.md#packages-for-npm) says how they work and which scripts to run after a change, and [question 133](research/questions/133-can-node-projects-use-go4wind-in-place-of-tailwind.md) what was measured. [Eight real projects](research/data/real-node-projects-2026-12-30.md) get the same CSS as with Tailwind, and so do Tailwind's own 207 test builds.
 
-This branch has [#264](https://github.com/gav4you/go-tailwind/pull/264) in it, which puts nine finished pull requests together, and the plugins for Bun and esbuild of #260 in the packages for npm too. Left to do, the most useful first:
+Left to do, the most useful first:
 
 1. **Plugins that change the theme while they run.** go4wind doesn't see that when they run in Node. `tailwind.Twins` is the way to do it, and `changesTheme` in `internal/nodejs/recorded_test.go` has the 59 cases.
 2. **The checks on GitHub.** [`reference/npm/jobs.yml`](reference/npm/jobs.yml) has the jobs for `node-builds.yml` that run all of this after each change, also on Windows. Put them there once 1.0.0 and 1.1.0 are out, because until then nothing in `.github/workflows` on `main` should change.
@@ -90,8 +88,8 @@ Besides, the script that makes random folders, `reference/tailwind4/trees.mjs`, 
 
 ### 5. After that
 
-The lowest areas of [the scorecard](research/scorecard/README.md#the-scores). On the side of beating Tailwind that is [new CSS without classes](research/scorecard/gaps.md#new-css-without-classes): 48 gaps, 39 of them small work, and the wish with the most votes of all.
+The lowest areas of [the scorecard](research/scorecard/README.md#the-scores). On the side of beating Tailwind these are [themes and design](research/scorecard/gaps.md#themes-and-design) and [Tailwind's known mistakes](research/scorecard/gaps.md#tailwinds-known-mistakes). [New CSS without classes](research/scorecard/gaps.md#new-css-without-classes) was the lowest, and has [a stylesheet](docs/extra-classes.md) now that fills most of its gaps. What is left there is hardly in any public project: "More classes" in [NOTES.md](NOTES.md) has the numbers. Look there before you add another class.
 
 ## Branches
 
-Only these are in use: `main`, those of the open pull requests, `research` with the answers to questions 125, 126, 130 and 131 and a new question 132, and `website`. The others are of pull requests that are merged or closed, and can go once both versions are out.
+Only these are in use: `main`, those of the open pull requests, `research`, which has nothing that `main` lacks but has to stay for now, as said above, and `website`. The others are of pull requests that are merged or closed, and can go once both versions are out.

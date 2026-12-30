@@ -35,6 +35,7 @@ const (
 type code struct {
 	text string
 	at   int // where it starts
+	file *file
 }
 
 // branch is a part of an if or a switch.
@@ -56,8 +57,9 @@ type attr struct {
 
 // reader reads a file of templ. It panics with a badTempl when it can't.
 type reader struct {
-	src string
-	pos int
+	file *file
+	src  string
+	pos  int
 }
 
 type badTempl struct{}
@@ -306,7 +308,8 @@ func isLiteral(src string, pos int) bool {
 		return true
 	}
 	start := wordAt(pos)
-	switch src[max(start-1, 0)] {
+	before = len(strings.TrimRight(src[:start], "*")) // []*Item{
+	switch src[max(before-1, 0)] {
 	case ']':
 		return start < pos && src[start] != '.'
 	case '}': // []struct{ name string }{
@@ -490,7 +493,7 @@ func (r *reader) code(start, end int) code {
 		text = withoutComments(text)
 	}
 	left := strings.TrimLeft(text, space)
-	return code{strings.TrimRight(left, space), start + len(text) - len(left)}
+	return code{strings.TrimRight(left, space), start + len(text) - len(left), r.file}
 }
 
 // withoutComments returns code of Go with spaces in place of its comments. The ends of the
@@ -560,4 +563,82 @@ func (r *reader) closing(pos int) int {
 	r.pos = pos
 	r.fail()
 	return 0
+}
+
+// asGo returns the code of some nodes as Go has it, without all that is no code.
+func asGo(all []node) string {
+	b := &strings.Builder{}
+	asGoIn(b, all)
+	return b.String()
+}
+
+func asGoIn(b *strings.Builder, all []node) {
+	for _, n := range all {
+		switch n.kind {
+		case aFor:
+			b.WriteString("for " + n.code.text + " {\n")
+			asGoIn(b, n.nodes)
+			b.WriteString("}\n")
+			continue
+		case anIf:
+			if n.name == "" {
+				ifAsGo(b, n.branches, func(one branch) { asGoIn(b, one.nodes) })
+				continue
+			}
+			b.WriteString("switch " + n.code.text + " {\n")
+			for _, one := range n.branches {
+				if one.isElse {
+					b.WriteString("default:\n")
+				} else {
+					b.WriteString("case " + one.code.text + ":\n")
+				}
+				asGoIn(b, one.nodes)
+			}
+			b.WriteString("}\n")
+			continue
+		case aView:
+			b.WriteString(n.code.text + "\n{\n") // what is in the brackets is a block of its own
+			asGoIn(b, n.nodes)
+			b.WriteString("}\n")
+			continue
+		case someCode:
+			b.WriteString(n.code.text + "\n")
+		case aValue:
+			valuesAsGo(b, n.code)
+		}
+		attrsAsGo(b, n.attrs)
+		asGoIn(b, n.nodes)
+	}
+}
+
+func attrsAsGo(b *strings.Builder, all []attr) {
+	for _, a := range all {
+		if a.branches != nil {
+			ifAsGo(b, a.branches, func(one branch) { attrsAsGo(b, one.attrs) })
+		} else {
+			valuesAsGo(b, a.code)
+		}
+	}
+}
+
+// valuesAsGo writes what is in { name }, class={ "p-4", class } or { attrs... }.
+func valuesAsGo(b *strings.Builder, c code) {
+	if text := strings.TrimRight(strings.TrimSuffix(c.text, "..."), space+","); text != "" {
+		b.WriteString("[]any{" + text + ",\n}\n")
+	}
+}
+
+// ifAsGo writes an if. inside writes what is in one of its branches.
+func ifAsGo(b *strings.Builder, all []branch, inside func(branch)) {
+	for i, one := range all {
+		if i > 0 {
+			b.WriteString("} else ")
+		}
+		if !one.isElse {
+			b.WriteString("if " + one.code.text + " ")
+		}
+		b.WriteString("{\n")
+		inside(one)
+	}
+	b.WriteString("}\n")
 }

@@ -14,6 +14,7 @@ It does what `tailwindcss canonicalize` does, with the same options and the same
 - **Old names:** `flex-grow` is `grow`, and `break-words` is `wrap-break-word`.
 - **Variants:** `data-[disabled]:flex` is `data-disabled:flex`.
 - **What is there twice goes,** as `border-1` next to `border`, and `mt-2` next to `m-2`.
+- **What Tailwind has no name for:** `rounded-[inherit]` is `rounded-inherit`, if your stylesheet has [go4wind's own classes](extra-classes.md).
 
 Each argument is a list of class names, or each line of standard input. The result has the order that Tailwind recommends, which is the one of the stylesheet. Names that are not Tailwind's stay, and come first.
 
