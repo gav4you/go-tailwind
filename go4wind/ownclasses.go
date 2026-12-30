@@ -19,6 +19,7 @@ import (
 // ownClasses are the classes that a project has without Tailwind.
 type ownClasses struct {
 	names    map[string]bool
+	built    map[string]bool // those in stylesheets that Tailwind 4 built: most are Tailwind's
 	patterns []*regexp.Regexp
 	parts    []*part
 	prefix   string // Tailwind's: "tw-", or "tw:" with Tailwind 4
@@ -36,7 +37,7 @@ type part struct {
 }
 
 func (own *ownClasses) has(class string) bool {
-	if own.names[class] {
+	if own.names[class] || own.built[class] && !own.tailwind.Has(class) {
 		return true
 	}
 	// These have no CSS of their own, but others' CSS goes by them.
@@ -88,7 +89,7 @@ func (own *ownClasses) addVariants(c *checker) error {
 // findOwnClasses reads the stylesheets of the build, those that the options
 // name, and all of the project.
 func findOwnClasses(o Options, co CheckOptions, prefix string, sheets []string) (*ownClasses, error) {
-	own := &ownClasses{names: map[string]bool{}, prefix: prefix}
+	own := &ownClasses{names: map[string]bool{}, built: map[string]bool{}, prefix: prefix}
 	return own, own.find(o, co, sheets)
 }
 
@@ -201,7 +202,14 @@ func (own *ownClasses) source(file string) {
 		if own.skipsBuilt && hasUtilities(string(b)) {
 			return
 		}
-		own.add(classfind.Styled(file, string(b)))
+		s := classfind.Styled(file, string(b))
+		if strings.Contains(string(b), "! tailwindcss v4") {
+			for _, class := range s.Classes {
+				own.built[class] = true
+			}
+			s.Classes = nil
+		}
+		own.add(s)
 		return
 	}
 	own.add(classfind.InlineStyles(string(b)))

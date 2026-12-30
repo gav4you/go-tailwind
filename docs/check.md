@@ -237,7 +237,7 @@ The checker follows the values through variables, function calls, structs and ma
 The checker leaves out what it can't be sure of:
 
 - names that can be your own, such as `"tab-" + n`;
-- tests, examples, emails and files that nothing in the app uses;
+- tests, examples, emails and files that nothing in the app uses. A Go package is used when another one imports it or, from version 1.2 on, when a line such as `//go:generate go tool goweb build ./page` builds it;
 - all pages that no pattern matches, if the project has several stylesheets that load Tailwind;
 - pages that can also be in a file that a build writes and git ignores, such as `home_templ.go` or a bundled script, if a pattern is for such files.
 

@@ -133,6 +133,8 @@
 - With Tailwind 3, a class with an opacity, such as `glow-brand/50`, was missing if a plugin has the function for that color in its own list of values, as in `values: { brand: ({ opacityValue }) => … }`.
 - `go4wind check` kept quiet about some unknown classes when any page in the project loads Tailwind or Bootstrap from a CDN. A page that stands alone, such as a mock-up or a `404.html`, no longer has a say in the others.
 - With Tailwind 4, `go4windmerge` took the shadow away from `drop-shadow-lg drop-shadow-red-500 blur-sm`. It left out `drop-shadow-lg`, which the color belongs to. A random test in a browser found it.
+- `go4wind check` said nothing about Go code for the browser in a folder that the stylesheet leaves out, if only a line for `go generate` names it, as with [Go Web](https://github.com/gav4you/go-web): `//go:generate go tool goweb build --out static ./page`. Now it says that the classes in there are not in the CSS.
+- With Tailwind 4, `go4wind check` kept quiet about classes that do nothing any more, such as `w-[--width]` and `grid-cols-[1fr,auto]`, in a project that has its finished stylesheet in the repository.
 
 ## v1.1.0 (2026-12-25)
 
