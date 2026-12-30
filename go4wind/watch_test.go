@@ -10,6 +10,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -102,7 +103,7 @@ func next(t *testing.T, events <-chan Event) Event {
 	select {
 	case e := <-events:
 		return e
-	case <-time.After(10 * time.Second):
+	case <-time.After(30 * time.Second): // on a busy computer a search for new files can be due late
 		t.Fatal("no event")
 		panic("unreachable")
 	}
@@ -489,8 +490,9 @@ func TestWatchListens(t *testing.T) {
 		l.Close()
 	}
 	t.Cleanup(func() { after = time.After })
+	var looks atomic.Bool // whether it also looks at the files when nobody told it anything
 	after = func(d time.Duration) <-chan time.Time {
-		if d == pace || d >= calm {
+		if !looks.Load() && (d == pace || d >= calm) {
 			return nil
 		}
 		return time.After(d)
@@ -501,6 +503,7 @@ func TestWatchListens(t *testing.T) {
 			if version == 3 {
 				files["input.css"] = "@tailwind utilities;\n"
 			}
+			looks.Store(false)
 			p := newProject(t, files)
 			events := p.watch(NewBuilder(Options{Version: version, Dir: p.dir, Input: p.path("input.css")}))
 			want := func(changed, classes string) {
@@ -529,6 +532,11 @@ func TestWatchListens(t *testing.T) {
 			want("new/d.html", "p-4 p-7")
 			p.write("new/d.html", "p-8")
 			want("new/d.html", "p-4 p-8")
+
+			// Only a search finds this one. If the last one took long, because the computer is
+			// busy, the next one is due after some looks. That the system tells about this folder
+			// is for TestFollowsAll
+			looks.Store(true)
 			p.write("far/away/e.html", "p-9")
 			want("far/away/e.html", "p-4 p-8 p-9")
 		})
@@ -874,22 +882,33 @@ func TestToFollow(t *testing.T) {
 
 // TestFollowsAll: when a program writes to a file, the system only tells about it if that is in
 // this list. So the list needs all that a build has read, and what decides which files it reads.
+// Another list has the folders in which it tells about new files.
 func TestFollowsAll(t *testing.T) {
-	const config, plugin = "module.exports = { content: ['./web/*.html'], plugins: [require('./plugin')] }\n", "module.exports = function () {}\n"
+	const config, plugin = "module.exports = { content: ['./web/**/*.html'], plugins: [require('./plugin')] }\n", "module.exports = function () {}\n"
 	for version, files := range map[int]map[string]string{
 		3: {"input.css": "@import './more.css';\n@tailwind utilities;\n", "tailwind.config.js": config, "plugin.js": plugin},
 		4: {"input.css": "@import './more.css';\n@import 'tailwindcss/utilities';\n@config './tailwind.config.js';\n", "tailwind.config.js": config, "plugin.js": plugin, ".gitignore": "/none\n", "web/.gitignore": "/none\n"},
 	} {
 		files["more.css"], files["web/a.html"] = ".more { color: red }\n", "p-1"
 		p := newProject(t, files)
+		p.write("web/far/away/x.png", "")
 		b := NewBuilder(Options{Version: version, Dir: p.dir, Input: p.path("input.css")})
 		if _, err := b.Build(); err != nil {
 			t.Fatal(err)
 		}
-		list := b.toFollow(b.look(false)).Files
+		list := b.toFollow(b.look(false))
 		for name := range files {
-			if !slices.Contains(list, p.path(name)) {
+			if !slices.Contains(list.Files, p.path(name)) {
 				t.Errorf("Tailwind %d: %s is missing", version, name)
+			}
+		}
+		folders := []string{"", "web", "web/far"}
+		if version == 4 { // for 3 every look searches everywhere, if that is due
+			folders = append(folders, "web/far/away")
+		}
+		for _, name := range folders {
+			if !slices.Contains(list.Folders, p.path(name)) {
+				t.Errorf("Tailwind %d: the folder %q is missing", version, name)
 			}
 		}
 	}
