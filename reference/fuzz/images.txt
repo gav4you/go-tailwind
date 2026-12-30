@@ -102,6 +102,10 @@ c d"/><text font-family=" A ,  B "> </text></svg>
 
 <svg><path d="M0 0h5v5z" style=""/><path d="M0 0h5v5z" style=";"/><path d="M0 0h5v5z" fill="" class="" requiredFeatures="" systemLanguage=""/><path d="M0 0h5v5z" style="fill:"/><path d="M0 0h5v5z" style="border-width:1px 1px 1px;width:1rem;width:10px"/></svg>
 
+<svg><path d="M0 0h5v5z" style="fill:hsl(20,50%,40%);stroke:hsl(70,50%,40%);color:hsl(200,50%,60%);stop-color:hsl(310,20%,30%)"/><path d="M0 0h5v5z" style="font-weight:bolder"/><path d="M0 0h5v5z" style="margin:1px,1px"/><path d="M0 0h5v5z" style="padding:1px 1px 1px 1px 1px"/></svg>
+
+<svg><path d="M0 0h5v5z" style="background:linear-gradient(rgba(0,0,0,0),rgba(1,2,3,0),rgba(0,2,0,0))"/></svg>
+
 # cleanupIds
 
 <svg xmlns:xlink="http://www.w3.org/1999/xlink"><defs><path id="path-1" d="M0 0h5"/><linearGradient id="grad 1"/><path id="ü" d="M0 0h6"/></defs><use xlink:href="#path-1"/><use href="#path-1" x="1"/><path id="unused" d="M0 0h7" fill="url(#grad%201)" stroke="url('#grad 1') red"/><use href="#%C3%BC"/><g id="path-1"/></svg>
@@ -190,6 +194,8 @@ c d"/><text font-family=" A ,  B "> </text></svg>
 
 <svg><ellipse rx="5" ry="5" cx="1"/><ellipse rx="auto" ry="5"/><ellipse rx="5" ry="auto"/><ellipse rx="5" ry="4"/><ellipse cx="1"/><ellipse rx="5"/></svg>
 
+<svg><polyline points="1 2 3 4"/><polygon points="1 2 3 4"/><polygon points="1 2 3"/></svg>
+
 # moveElemsAttrsToGroup and moveGroupAttrsToElems
 
 <svg><g><path d="M0 0h5v5z" fill="red" transform="scale(2)"/><path d="M0 0h6v5z" fill="red" transform="scale(2)"/></g><g transform="translate(1)"><circle r="1" fill="blue" transform="scale(2)"/><circle r="2" fill="blue" transform="scale(2)"/>text</g><g stroke="red"><circle r="1" stroke="blue"/><circle r="2" stroke="blue"/></g></svg>
@@ -246,6 +252,10 @@ c d"/><text font-family=" A ,  B "> </text></svg>
 
 <svg><path d="M1 1Q3 4 2 2T9 9h0q1 9 1 3"/></svg>
 
+<svg><path d="M1 2q5 3 10 0t10 0q5 3 10 0t10 0t3 7q3 4 5 5"/></svg>
+
+<svg><path d="M0 0a5.004 5.006 0 0 1 3 4"/><path d="M0 0a5.0044 5.0051 0 0 1 3 4"/><path d="M0 0a5.046 5.054 0 0 1 3 4"/></svg>
+
 # convertTransform
 
 <svg><path d="M0 0h5v5z" transform="translate(1.00001,2) scale(1) rotate(0)"/><path d="M0 0h5v5z" transform="scale(2,2)rotate(90 1 1)"/><path d="M0 0h5v5z" stroke="red" transform="scale(2)"/><path d="M0 0h5v5z" stroke="red" stroke-width="2" transform="matrix(2 0 0 2 1 1)"/><path d="M0 0h5v5z" stroke="red" transform="scale(2 3)"/></svg>
@@ -270,6 +280,8 @@ c d"/><text font-family=" A ,  B "> </text></svg>
 
 <svg><g><title><path d="M0 0h1" transform="matrix(1 2)"/></title></g><path d="M0 0h1"/></svg>
 
+<svg><circle r="1" transform="matrix(1.4 .4 1 1 0 0)"/><circle r="2" transform="matrix(.8 .6 -.6 .8 1.5 2.5)"/><circle r="3" transform="matrix(1.3 .5 -.5 1.3 -1.2 -.4)"/></svg>
+
 # mergePaths
 
 <svg><clipPath id="a"><path d="x"/><path d="x"/></clipPath><path clip-path="url(#a)" d="M0 0h1v1z"/></svg>
@@ -285,6 +297,8 @@ c d"/><text font-family=" A ,  B "> </text></svg>
 <svg stroke="red" stroke-linecap="round"><path d="M0 0a5 5 0 0 0 0 0a0 5 0 0 1 5 5a5 5 45 1 0 5 5A5 10 90 01 10 10"/><path d="M10 0h5v5z"/></svg>
 
 <svg><title><path transform="matrix(1 2 3)" d="M1 1Q3 4 2 2T9 9h0q1 9 1 3"/></title><path d="M0 0h1v1z"/></svg>
+
+<svg><path d="M0 0c1 2 3 4 5 5s2 2 4 4S9 9 9 9"/><path d="m0 20.748a12.4 9 0 1 1 4 -4H30.761M-8,6.92h0.191v7 -0.446v14.1714"/></svg>
 
 # Icons
 

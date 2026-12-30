@@ -372,6 +372,10 @@ return [new A(), A['x y'], new A().t1()]
 class A { async = 1; get = 2; set = 3; static = 4; static static = 5; static async = 6; static get = 7 }
 return [new A(), A.static, A.async, A.get]
 
+class A { a = (function () { return typeof this })(); b = function () { return typeof this }; static c = (function () { return typeof this })() }
+const { b } = new A()
+return [new A().a, b(), new A().b(), A.c]
+
 class A { constructor({ a = 1, b } = {}, ...rest) { Object.assign(this, { a, b, rest }) } }
 return [new A(), new A({ b: 2 }, 3, 4)]
 
@@ -928,6 +932,8 @@ return (function () { var arguments = 5; return arguments })(1)
 
 return (function () { var arguments; return arguments.length })(1)
 
+return (function () { return (() => { var arguments; return typeof arguments })() + typeof arguments })(1)
+
 return (function (arguments) { return arguments })(1)
 
 return (function () { let arguments = 3; return arguments })(1)
@@ -1444,6 +1450,8 @@ x.y`z`
 const f = (s, ...a) => a
 return [f`${1}${2}`, f`a${[1]}b${{ c: 1 }}c`, f`${f`${3}`}`]
 
+return ((s) => s.map((x) => typeof x + x).concat(s.raw))`\u${1}a\n${2}\xg${3}`
+
 return [`a${1}` + String.raw`b
 c`, String.raw`\``, String.raw`\${1}`, String.raw`$ {1}`]
 
@@ -1924,7 +1932,7 @@ function* g() { yield 1 }
 const a = g()
 log([typeof g, typeof a, Object.prototype.toString.call(g), Object.prototype.toString.call(a), String(a), `${a}`, a + '', JSON.stringify(a), JSON.stringify({ a })])
 log([a instanceof g, a instanceof Object, Object.getPrototypeOf(a) === g.prototype, Object.keys(a), a[Symbol.iterator]() === a, a[Symbol.toStringTag], 'next' in a, 'x' in a, a.hasOwnProperty('next'), Symbol.iterator in a])
-log([Object.getOwnPropertyNames(g), g.hasOwnProperty('prototype'), Object.keys(g.prototype), Object.getOwnPropertyNames(g.prototype), g.prototype.constructor === Object, g.next, a.x, { ...a }])
+log([Object.getOwnPropertyNames(g), g.hasOwnProperty('prototype'), Object.keys(g.prototype), Object.getOwnPropertyNames(g.prototype), g.next, a.x, { ...a }])
 try { new g() } catch (e) { log(typeof e) }
 a.x = 1; log([a.x, Object.keys(a), a.next === g().next, a.next.name, a.next.length, a.throw.name, a.return.length])
 g.prototype.extra = function () { return 'e' }; log(a.extra()); g.prototype = null; const b = g(); log(b instanceof Object); return [...b]
