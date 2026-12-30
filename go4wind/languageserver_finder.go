@@ -225,8 +225,8 @@ func (f *problemFinder) next() (job *toLook, project *editorProject, wait time.D
 			delete(f.old, p) // it reads the files anyway once it needs them
 		case left > 0:
 			wait = min(wait, left)
-		case !known.isAsked:
-			known.isAsked = true
+		case !at.Equal(known.asked):
+			known.asked = at
 			return nil, p, 0
 		}
 	}
@@ -264,7 +264,12 @@ func (f *problemFinder) look(j *toLook) {
 		some = slices.Clone(some)
 		f.server.do(func() { f.server.foundSome(j, some) })
 	})
+	var unnamed deps
+	if p.c != nil {
+		unnamed = maps.Clone(p.c.others.madeFrom)
+	}
 	f.server.do(func() {
+		j.project.unnamed = unnamed
 		for _, err := range errs {
 			f.server.reportOnce(err)
 		}
@@ -288,13 +293,15 @@ type checkedProject struct {
 	names   *tailwind4.Canonicalizer // that it has, which takes long to get to know all names
 	root    float64                  // the font size that they go by
 	unseen  map[string]*Problem      // what unscanned has found out
-	isAsked bool                     // for a new look at all of its documents
+	// asked is the time in problemFinder.old for which all of its documents got a new look. It
+	// can have had none then, so that its files are still to be read.
+	asked time.Time
 }
 
 // load reads the files of the project. What is made of the stylesheet and the config stays if
 // these are as they were.
 func (p *checkedProject) load(co CheckOptions) {
-	p.isAsked, p.loaded = false, time.Now()
+	p.asked, p.loaded = time.Time{}, time.Now()
 	b, names := p.b, p.names
 	if b == nil || p.err != nil || b.isOld() {
 		b, names = NewBuilder(p.o), nil
@@ -365,7 +372,7 @@ func (p *checkedProject) look(j *toLook, tell func([]intellisense.Problem)) (all
 	try(func() ([]intellisense.Problem, error) { return j.missingInGo(), nil })
 	if p.c != nil {
 		if p.b.version == 4 {
-			p.b.compiled().Forget()
+			p.b.compiled().BuildOnly(nil) // it forgets the classes of the last document
 		}
 		d := &doc{file: j.name, src: j.text}
 		if j.file != "" {
@@ -435,6 +442,7 @@ func (j *toLook) isChecked(p *checkedProject, d *doc) bool {
 // The names of go4wind's own rules, by which settings can turn them off.
 const (
 	unknownClass   = "unknownClass"
+	invalidValue   = "invalidValue" // no browser can read it
 	forbiddenClass = "forbiddenClass"
 	hiddenClass    = "classNotInCSS" // Tailwind doesn't see it
 	classNameRule  = "classNameAttribute"
@@ -458,7 +466,7 @@ func (p *checkedProject) problems(j *toLook, d *doc) (all []intellisense.Problem
 	c := p.c
 	found, _ := c.look(d)
 	for _, f := range found {
-		code := map[problemKind]string{isUnknown: unknownClass, isForbidden: forbiddenClass, isMissing: hiddenClass, isForReact: classNameRule}[f.kind]
+		code := map[problemKind]string{isUnknown: unknownClass, isIgnoredByBrowsers: invalidValue, isForbidden: forbiddenClass, isMissing: hiddenClass, isForReact: classNameRule}[f.kind]
 		if j.isOff(code) {
 			continue
 		}

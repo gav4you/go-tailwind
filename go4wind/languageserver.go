@@ -37,9 +37,10 @@ import (
 // The projects are found in the folders that the editor names: one for each stylesheet that
 // loads Tailwind 4, and one for each config for Tailwind 3. With an Input, a ConfigPath or a
 // Version in o there is only that one. The other options of o are for all projects, and so
-// are those of co, which has no Files here.
-func LanguageServer(o Options, co CheckOptions, in io.Reader, out io.Writer) error {
-	return newEditorServer(o, co, in, out).run()
+// are those of co for the problems and those of so for sorting class names. Both have no Files
+// here.
+func LanguageServer(o Options, co CheckOptions, so SortOptions, in io.Reader, out io.Writer) error {
+	return newEditorServer(o, co, so, in, out).run()
 }
 
 // editorServer is a language server. One goroutine does all the work, in the order in which
@@ -47,6 +48,7 @@ func LanguageServer(o Options, co CheckOptions, in io.Reader, out io.Writer) err
 type editorServer struct {
 	projectSearch
 	co   CheckOptions
+	so   SortOptions
 	conn *lsp.Conn
 	work chan func() // for the goroutine that does it
 
@@ -74,9 +76,9 @@ type editorServer struct {
 	stop       chan struct{} // closed at the end
 }
 
-func newEditorServer(o Options, co CheckOptions, in io.Reader, out io.Writer) *editorServer {
+func newEditorServer(o Options, co CheckOptions, so SortOptions, in io.Reader, out io.Writer) *editorServer {
 	s := &editorServer{
-		projectSearch: newProjectSearch(o), co: co, conn: lsp.NewConn(in, out), work: make(chan func(), 64), pending: map[string]bool{},
+		projectSearch: newProjectSearch(o), co: co, so: so, conn: lsp.NewConn(in, out), work: make(chan func(), 64), pending: map[string]bool{},
 		docs: map[string]*editorDoc{}, answers: map[string]func(json.RawMessage){}, stop: make(chan struct{}),
 	}
 	s.finder = newProblemFinder(s)
@@ -546,12 +548,14 @@ type editorDoc struct {
 	timer    *time.Timer                  // for the next look at its problems
 	problems []intellisense.Problem       // of the last look
 	looked   *lsp.Text                    // that they are in
+	sheets   map[string]string            // the texts that it was built with then, see openSheets, or nil
 	told     lsp.PublishDiagnosticsParams // what the editor knows of them
 	waiting  []func()                     // what is to be done after the next look
 	unsorted outOfOrder
 
 	project  *editorProject // that it belongs to, or nil
-	searched time.Time      // when that was found out: as projectSearch.searched then
+	searches int            // when that was found out: as projectSearch.searches then, or 0
+	isNew    bool           // it had no file then
 }
 
 func (s *editorServer) didOpen(p lsp.DidOpenParams) {
@@ -578,6 +582,9 @@ func (s *editorServer) didChange(p lsp.DidChangeParams) {
 	pause := lookPause
 	if d.isSheet() {
 		pause = lookPauseInSheet
+		if referenceRe.MatchString(old) != referenceRe.MatchString(d.text.Content) {
+			d.searches = 0 // it can have a project of its own now, or none any more
+		}
 	}
 	s.lookSoon(d, pause)
 }
@@ -602,11 +609,15 @@ func (s *editorServer) didClose(p lsp.DocumentParams) {
 		delete(s.docs, d.uri)
 		s.finder.drop(d)
 		s.tell("textDocument/publishDiagnostics", lsp.PublishDiagnosticsParams{URI: d.uri, Diagnostics: []lsp.Diagnostic{}})
+		s.lookAtSheetsWith(d)
 	}
 }
 
 func (s *editorServer) didSave(p lsp.DocumentParams) {
 	if d := s.docs[p.TextDocument.URI]; d != nil && d.file != "" {
+		if d.isNew {
+			d.searches = 0 // a project can name the file, now that it is there
+		}
 		s.filesChanged([]string{d.file})
 	}
 }

@@ -40,6 +40,7 @@ func TestMistakes4(t *testing.T) {
 		p-4.1 p-4 p-4.25
 		-mt-13.3 -mt-13.25 -mt-13.5
 		z-1.5 z-1 z-2
+		z-1.1 z-1
 		border-1.5 border-1 border-2
 		rotate-13.5 rotate-13 rotate-14
 		opacity-33.3 opacity-33.25 opacity-33.5
@@ -77,6 +78,8 @@ func TestMistakes4(t *testing.T) {
 		text-#fff text-[#fff]
 		content[''] content-['']
 		!hover:flex hover:flex!
+		hover::flex hover:flex
+		:flex flex
 		bg-red-500:hover hover:bg-red-500
 	`)
 	// What only Tailwind 4 has, and what it still has of Tailwind 3
@@ -183,6 +186,7 @@ func TestVariants4(t *testing.T) {
 		"min-640px:flex":       "min-640px min-[640px]:flex",
 		"has-chekced:flex":     "has-chekced has-checked:flex",
 		"dta-open:flex":        "dta-open data-open:flex",
+		"dxta-open:flex":       "dxta-open data-open:flex",
 		"group-hovr/menu:flex": "group-hovr/menu group-hover/menu:flex",
 		"qwertz:flex":          "qwertz ",
 	} {
@@ -222,6 +226,14 @@ func TestOwnNames4(t *testing.T) {
 		d-flex flex
 		col-md-6 md:col-span-6
 		center text-center
+	`)
+	judgeAll(t, newChecker4(t, defaults4+"@utility fab { color: red; }", "issues", "kind", "host"), false, `
+		open-issues
+		active_issues
+		open-collapse open:collapse
+		kind:
+		:host
+		fas
 	`)
 	for name := range ordinary {
 		if f := c.Judge(name); !c.Exists(name) && f.Likely {

@@ -19,6 +19,7 @@ import (
 // ownClasses are the classes that a project has without Tailwind.
 type ownClasses struct {
 	names map[string]bool
+	built map[string]bool // those in stylesheets that Tailwind 4 built: most are Tailwind's
 	// ruled are those of names that people write in pages because the project has rules for
 	// them, with the file of the first. There are none in a stylesheet that Tailwind built, and
 	// a name that only a script looks up is not one of them.
@@ -40,7 +41,7 @@ type part struct {
 }
 
 func (own *ownClasses) has(class string) bool {
-	if own.names[class] {
+	if own.names[class] || own.built[class] && !own.tailwind.Has(class) {
 		return true
 	}
 	// These have no CSS of their own, but others' CSS goes by them.
@@ -116,7 +117,7 @@ func (own *ownClasses) addVariants(c *checker) error {
 // findOwnClasses reads the stylesheets of the build, those that the options
 // name, and all of the project.
 func findOwnClasses(o Options, co CheckOptions, prefix string, sheets []string) (*ownClasses, error) {
-	own := &ownClasses{names: map[string]bool{}, prefix: prefix}
+	own := &ownClasses{names: map[string]bool{}, built: map[string]bool{}, prefix: prefix}
 	return own, own.find(o, co, sheets)
 }
 
@@ -238,7 +239,14 @@ func (own *ownClasses) source(file string) {
 		if own.skipsBuilt && hasUtilities(text) {
 			return
 		}
-		own.addRules(file, text, classfind.Styled(file, text))
+		s := classfind.Styled(file, text)
+		if strings.Contains(text, "! tailwindcss v4") {
+			for _, class := range s.Classes {
+				own.built[class] = true
+			}
+			s.Classes = nil
+		}
+		own.addRules(file, text, s)
 		return
 	}
 	if s := classfind.InlineStyles(text); isForItsOwn(file) {

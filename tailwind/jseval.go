@@ -31,6 +31,7 @@ type posError struct {
 	// end where it waits, but not without the finally of a try statement around that.
 	returns bool
 	byFile  bool // final only because an import ran the file with it
+	atLink  bool // Node finds it at an import statement, before it runs anything
 }
 
 func (e *posError) Error() string { return e.msg }
@@ -505,7 +506,7 @@ func (m *jsModule) declareImport(s *jsScope, d *jsread.Import) {
 		return from
 	}
 	// Tailwind 3's loader leaves out imports that nothing uses. They can be types.
-	atOnce := m.native || m.run.reader == nil && d.Used
+	atOnce := m.native || d.Used
 	if !hasNames(d) {
 		load() // import "x" is there to run x
 	} else if atOnce {
@@ -2642,7 +2643,7 @@ func textOfFunction(v any) (text string, ok bool) {
 		return f.m.file.Text(f.fn), true
 	case *jsNative:
 		if f.name == bareValue && f.f != nil {
-			text = f.f.BareValueText()
+			text = BareValueText(f.f)
 			return text, text != ""
 		} else if !f.v8 {
 			return "", false

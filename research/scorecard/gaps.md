@@ -207,7 +207,7 @@ What people need and Tailwind doesn't give them, and whether go4wind does. Made 
 
 ## Telling you what is wrong
 
-**56.2%.** What somebody finds out about mistakes in the pages without looking at each one. Tailwind has a part of this in its extension for editors and nothing on the command line.
+**70.8%.** What somebody finds out about mistakes in the pages without looking at each one. Tailwind has a part of this in its extension for editors and nothing on the command line.
 
 ### Classes that do not exist: 100%
 
@@ -219,7 +219,7 @@ What people need and Tailwind doesn't give them, and whether go4wind does. Made 
 | Name the classes that version 4 has dropped | No | yes | With the new name | 1 |  | [Q9](../questions/009-which-changes-from-version-3-to-4-can-be.md), [Q32](../questions/032-how-many-of-the-problems-that-go4wind-check-reports.md) |
 | Say that a config from version 3 is not read any more | No | yes | With the line that loads it | 1 |  | [Q121](../questions/121-how-many-projects-with-tailwind-4-still-have-a.md), 7 of 407 projects |
 
-### Classes that have no effect: 88.2%
+### Classes that have no effect: 89.4%
 
 | What people need | Tailwind | go4wind | How | Counts | Work | Source |
 |---|---|---|---|---:|---|---|
@@ -230,18 +230,19 @@ What people need and Tailwind doesn't give them, and whether go4wind does. Made 
 | A rule of your own that switches Tailwind's classes off | No | yes | With the layer it belongs in | 2 |  | [Q109](../questions/109-which-rules-in-a-project-s-own-css-switch-the.md), 38 of 432 projects |
 | Classes for fields that need the forms plugin | No | yes | With the classes that work without it | 2 |  | [Q112](../questions/112-which-classes-do-nothing-because-the-one-that.md), 75 of 949 projects |
 | A long text that truncate does not cut | No | yes | With the element to change | 2 |  | [Q114](../questions/114-which-texts-with-truncate-are-not-cut-when-they.md), 47 of 949 projects |
+| A value that no browser can read, such as w-[500] | No | yes | With the value to write | 2 |  | [discussion 8863](https://github.com/tailwindlabs/tailwindcss/discussions/8863), 1 vote, 37 of 847 projects |
 | A switch for the dark theme that does nothing | No | yes | With the line for the stylesheet | 2 |  | [Q124](../questions/124-in-how-many-projects-does-the-switch-for-the-dark.md), 30 of 949 projects |
 | Something with sticky that never sticks | No | yes | With the element around it to change | 2 |  | [Q125](../questions/125-which-elements-with-sticky-never-stick-and-can.md), 18 of 183 projects |
 | hidden that does not hide next to inline-flex | No | yes | With what to write | 1 |  | [Q110](../questions/110-which-elements-does-hidden-no-longer-hide-with.md), 2 of 422 projects |
 
-### Pages that some people cannot use: 34.6%
+### Pages that some people cannot use: 57.6%
 
 | What people need | Tailwind | go4wind | How | Counts | Work | Source |
 |---|---|---|---|---:|---|---|
 | Text that is too faint to read | No | no | Would need to know what is behind a text. The check can already put pages together | 3 | large | [Q65](../questions/065-how-many-pages-have-text-that-is-too-faint-to.md), 310 of 906 projects |
-| A page that is wider than a phone | No | no | Mostly a row that does not wrap, which only a browser can know. The live preview could name it | 3 | large | [Q126](../questions/126-which-pages-are-wider-than-a-phone-because-of-a.md), 163 of 716 projects |
 | A button without a name on a phone | No | no | Open question | 1 | medium | [Q127](../questions/127-which-buttons-have-no-name-on-a-phone-because-the.md) |
 | A focus that is invisible in a contrast theme of Windows | No | partly | Three lines in the documentation. The check could name the places | 3 | small | [Q123](../questions/123-should-go4wind-check-say-that-a-contrast-theme-of.md), 102 of 407 projects |
+| A page that is wider than a phone | No | yes | In the page itself, in the live preview: with the element, and a class that was tried | 3 |  | [Q126](../questions/126-which-pages-are-wider-than-a-phone-because-of-a.md), [Q132](../questions/132-can-the-live-preview-name-the-element-that-makes.md), 163 of 716 projects |
 | A button without a focus outline | No | yes | With what to write | 2 |  | [Q116](../questions/116-which-elements-lose-the-browser-s-focus-outline.md), 57 of 949 projects |
 | A button that only shows under the mouse | No | yes | With the class for phones and the keyboard | 1 |  | [Q115](../questions/115-which-elements-only-show-under-the-mouse-so-that.md), 28 of 949 projects |
 
@@ -310,16 +311,16 @@ What people need and Tailwind doesn't give them, and whether go4wind does. Made 
 
 ## Writing and sharing classes
 
-**12.5%.** How people write class names, keep them readable and change those of a component.
+**32.9%.** How people write class names, keep them readable and change those of a component.
 
-### Shorter to write: 0%
+### Shorter to write: 27.2%
 
 | What people need | Tailwind | go4wind | How | Counts | Work | Source |
 |---|---|---|---|---:|---|---|
 | Put several classes behind one variant | No | no | Known from UnoCSS as hover:(a b). The scanner and the check would have to read it | 3 | medium, switch | [discussion 8337](https://github.com/tailwindlabs/tailwindcss/discussions/8337), [unocss](https://github.com/unocss/unocss), 151 votes, 18,994 stars |
-| Break a long list into lines | No, its plugin for Prettier keeps one line | no | Belongs to the command that sorts | 3 | medium | [discussion 7763](https://github.com/tailwindlabs/tailwindcss/discussions/7763), [eslint-plugin-better-tailwindcss](https://github.com/schoero/eslint-plugin-better-tailwindcss), 170 votes, 883 stars |
 | Classes as attributes of their own | No | no | Known from UnoCSS | 3 | medium, switch | [discussion 5536](https://github.com/tailwindlabs/tailwindcss/discussions/5536), [unocss](https://github.com/unocss/unocss), 50 votes, 18,994 stars |
 | Write a prefix of your own, or have it added | A prefix has to look like tw: | no | A build can add it, and a tool can write it into the pages | 2 | medium, switch | [discussion 16046](https://github.com/tailwindlabs/tailwindcss/discussions/16046), [discussion 2598](https://github.com/tailwindlabs/tailwindcss/discussions/2598), 25 votes |
+| Break a long list into lines | No, its plugin for Prettier keeps one line | yes | `go4wind sort -wrap 100` does it in class attributes and in `@apply`, with a new line for each group of variants, and `go4wind lsp -wrap 100` when the editor sorts | 3 |  | [discussion 7763](https://github.com/tailwindlabs/tailwindcss/discussions/7763), [eslint-plugin-better-tailwindcss](https://github.com/schoero/eslint-plugin-better-tailwindcss), 170 votes, 883 stars |
 
 ### Classes of a component: 50%
 
@@ -415,7 +416,7 @@ What people need and Tailwind doesn't give them, and whether go4wind does. Made 
 
 ## Editors and AI assistants
 
-**59%.** Wishes for the tools around Tailwind, beyond the ones that it has.
+**62.5%.** Wishes for the tools around Tailwind, beyond the ones that it has.
 
 ### Editors: 50%
 
@@ -428,12 +429,12 @@ What people need and Tailwind doesn't give them, and whether go4wind does. Made 
 | Suggestions sorted by size, not by letters | By letters since version 4 | yes | `go4wind lsp`, with the names that projects use most before the others | 1 |  | [intellisense 1181](https://github.com/tailwindlabs/tailwindcss-intellisense/issues/1181), 13 votes |
 | Problems in the pages in the editor, for templ and Go | After some settings, and fewer problems | yes | A task that lists what `go4wind check` finds. `go4wind lsp` shows them while somebody types, without settings | 1 |  | [Q7](../questions/007-what-is-missing-in-editors-for-class-names-in.md) |
 
-### AI assistants: 86.3%
+### AI assistants: 100%
 
 | What people need | Tailwind | go4wind | How | Counts | Work | Source |
 |---|---|---|---|---:|---|---|
-| Skills or rules for assistants | Wished for | partly | The same short text | 3 | small | [general](https://github.com/tailwindlabs/tailwindcss/discussions/categories/general?discussions_q=is%3Aopen+sort%3Atop), [Q35](../questions/035-what-do-projects-tell-ai-assistants-about.md), 66 votes |
 | The documentation in one file | Wished for | yes | A short text for AGENTS.md. `go4wind docs` prints all pages in one text, or the part that is asked for, as they are for the version in use | 3 |  | [discussion 14677](https://github.com/tailwindlabs/tailwindcss/discussions/14677), [discussion 18256](https://github.com/tailwindlabs/tailwindcss/discussions/18256), 121 votes |
+| Skills or rules for assistants | Wished for | yes | The same short text, and a skill that they load by themselves, from `go4wind docs skill` | 3 |  | [general](https://github.com/tailwindlabs/tailwindcss/discussions/categories/general?discussions_q=is%3Aopen+sort%3Atop), [Q35](../questions/035-what-do-projects-tell-ai-assistants-about.md), 66 votes |
 | An assistant finds its own mistakes with one command | No | yes | go4wind check and -diff | 3 |  | [Q35](../questions/035-what-do-projects-tell-ai-assistants-about.md), 75 of 81 projects |
 | A server that assistants can ask about classes (MCP) | Wished for, for its paid components | yes | `go4wind mcp` says what a class does and whether it exists, finds classes for some CSS, shows the theme and checks files | 2 |  | [discussion 19737](https://github.com/tailwindlabs/tailwindcss/discussions/19737), 27 votes |
 

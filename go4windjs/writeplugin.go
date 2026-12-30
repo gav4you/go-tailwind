@@ -832,19 +832,38 @@ func (g *migration) darkVariant(o *goja.Object) any {
 
 // formats are what a variant makes of a class that uses it.
 func (g *migration) formats(c *apiCall, class string) (formats list) {
-	root := tailwind.ParseCSS(g.build(g.with(g.replay(c)), []string{class}))
-	selector := "." + escapeClass(class)
-	inOneWay := func(s string) string { // a variant can write \_ for a _ in a name, for example
-		return className.ReplaceAllStringFunc(s, func(name string) string { return "." + escapeClass(unescape(name[1:])) })
+	css := g.build(g.with(g.replay(c)), []string{class})
+	var root *tailwind.Node
+	if catch(func() { root = tailwind.ParseCSS(css) }) != nil {
+		return nil // the function puts a declaration outside of a rule, for example
+	}
+	selector, prefix := "."+escapeClass(class), g.cfg.Prefix
+	withNames := func(s string, change func(name string) string) string {
+		return className.ReplaceAllStringFunc(s, func(name string) string { return "." + escapeClass(change(unescape(name[1:]))) })
+	}
+	formatOf := func(s string) string {
+		s = withNames(s, func(name string) string { return name }) // a variant can write \_ for a _, for example
+		s = strings.ReplaceAll(s, selector, "&")
+		// Tailwind has put the prefix in front of the other names, and does it again. Of a name
+		// with a \_ it doesn't see that it is the class itself.
+		s = withNames(s, func(name string) string {
+			if rest, ok := strings.CutPrefix(name, "-"+prefix); ok {
+				return "-" + rest
+			}
+			return strings.TrimPrefix(name, prefix)
+		})
+		return strings.ReplaceAll(s, selector, "&")
 	}
 	var walk func(n *tailwind.Node, around []string)
 	walk = func(n *tailwind.Node, around []string) {
 		for _, n := range n.Nodes {
-			switch {
-			case n.Type == tailwind.AtRuleNode && n.HasBody:
+			if n.Type == tailwind.AtRuleNode && n.HasBody {
 				walk(n, append(slices.Clone(around), "@"+n.Name+" "+n.Params))
-			case n.Type == tailwind.RuleNode && strings.Contains(inOneWay(n.Selector), selector):
-				format := strings.ReplaceAll(inOneWay(n.Selector), selector, "&")
+			} else if n.Type == tailwind.RuleNode {
+				format := formatOf(n.Selector)
+				if !strings.Contains(format, "&") {
+					continue
+				}
 				for i := len(around) - 1; i >= 0; i-- {
 					if format == "&" {
 						format = around[i]

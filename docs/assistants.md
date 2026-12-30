@@ -2,11 +2,34 @@
 
 [All pages](../README.md#documentation)
 
-An assistant such as Claude Code, Cursor, Copilot or Codex knows Tailwind, but not your project: the names of your colors, the classes in your own stylesheets, and which version you have. So it writes `text-primary` where your theme has `text-brand`, or a class that only exists in another version. It knows little about `go4wind` either. Three things help:
+An assistant such as Claude Code, Cursor, Copilot or Codex knows Tailwind, but not your project: the names of your colors, the classes in your own stylesheets, and which version you have. So it writes `text-primary` where your theme has `text-brand`, or a class that only exists in another version. It knows little about `go4wind` either. Four things help:
 
+- [**A skill**](#a-skill), from version 1.2 on: a text that it loads by itself when it works on styles. It says how to build and check them, and what goes wrong most often.
 - [**A server that it can ask**](#a-server-that-it-can-ask), from version 1.2 on. It tells the assistant which classes there are, and what is wrong with the ones that it wrote.
 - [**A text in `AGENTS.md`**](#a-text-for-agentsmd) that says how your stylesheet is made.
 - [**This documentation**](#the-documentation-in-one-text), which `go4wind` can print from version 1.2 on.
+
+## A skill
+
+Most assistants look for [skills](https://agentskills.io) in a folder of the project. They know from the start what each is for, and read the rest of it when their work calls for it. From version 1.2 on, `go4wind` has one, and these lines put it into your project:
+
+    go tool go4wind docs skill -o .claude/skills/go4wind/SKILL.md   # Claude Code
+    go tool go4wind docs skill -o .agents/skills/go4wind/SKILL.md   # Codex, Cursor, Copilot, Gemini CLI and others
+
+Commit the file, so that everybody who works on the project has it. After an update of `go4wind`, run the line again. The skill says which version it is from.
+
+It has what an assistant should know before it writes a class name:
+
+- which command builds the stylesheet, and that `go4wind check` finds mistakes,
+- what goes wrong most often in public projects, such as a color that the theme doesn't have,
+- which names of Tailwind 3 do nothing or something else in Tailwind 4, and which are new there,
+- where to look up the rest.
+
+It adds nothing to your stylesheet, although Tailwind 4 looks for class names in it.
+
+[GitHub's command](https://cli.github.com) can fetch the skill too, and knows the folders of some 50 assistants: `gh skill install gav4you/go4wind go4wind --agent claude-code`. With `--scope user`, it is there for all of your projects.
+
+**The skill or the text for `AGENTS.md`?** The skill is the same in all projects. [The text for `AGENTS.md`](#a-text-for-agentsmd) is about yours, because it names your files, and an assistant always reads it. With both, it knows most.
 
 ## A server that it can ask
 
@@ -19,11 +42,11 @@ From version 1.2 on, `go4wind mcp` answers the questions of an assistant about t
 | `show_theme` | The colors, sizes, breakpoints and classes that your project has besides Tailwind's own, and what it lacks. |
 | `check_files` | What [`go4wind check`](check.md) finds in files or folders, such as those that the assistant has just written. |
 
-You ask your assistant for a page, as always. It asks the server when it needs to, and corrects what `check_files` reports.
+You ask your assistant for a page, as always. It asks the server when it needs to, and corrects what `check_files` reports. The server looks at your files for each question, so it knows of a new color or class at once.
 
 ### Set it up
 
-These lines are for a project that has `go4wind` [in its `go.mod`](../README.md#install). They work for everybody who works on it, so commit the file. Run `go tool go4wind -version` once before, because Go compiles the command at its first start, and some assistants don't wait that long.
+These lines are for a project that has `go4wind` from version 1.2 on [in its `go.mod`](../README.md#install). They work for everybody who works on it, so commit the file. Run `go tool go4wind -version` once before, because Go compiles the command at its first start, and some assistants don't wait that long.
 
 If you [installed](../README.md#install) `go4wind` instead, the command is `go4wind`, and its only argument is `mcp`.
 
@@ -197,6 +220,8 @@ From version 1.2 on, `go4wind docs` prints these pages. They are part of the pro
     go4wind docs config#plugins   # prints a part of one
     go4wind docs all              # prints everything in one text
 
-An assistant that can run commands reads what it needs by itself. The text above tells it how. If yours only takes files, give it everything in one:
+An assistant that can run commands reads what it needs by itself. The skill and the text above tell it how. If yours only takes files, give it everything in one:
 
-    go4wind docs all > go4wind.md
+    go4wind docs all -o go4wind.md
+
+Don't leave that file in a project with Tailwind 4, or name it in `.gitignore`. Tailwind takes the class names in its examples for yours, and the stylesheet gets some 20 KB larger.

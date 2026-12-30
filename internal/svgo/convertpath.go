@@ -29,7 +29,7 @@ type segment struct {
 func (m *image) convertPathData() {
 	m.each((*node).applyTransform)
 	m.each(func(n *node) {
-		if !data().PathElems[n.name] || !n.has("d") || len(n.commands()) == 0 {
+		if !data().PathElems[n.name] || n.isNaN || !n.has("d") || len(n.commands()) == 0 {
 			return
 		}
 		stroke, stroked := n.style("stroke")
@@ -641,7 +641,8 @@ func (n *node) applyTransform() {
 	if valid := len(m) >= 6 && !slices.ContainsFunc(m[:6], func(x float64) bool { return x != x }); valid {
 		transformPath(n.commands(), m)
 	} else if data().PathElems[n.name] {
-		return // svgo makes a path of NaN here.
+		n.isNaN = true
+		return
 	}
 	if scale := jsmath.Fixed(math.Sqrt(float64(a*a)+float64(b*b)), 5); stroked && scale != 1 && n.attr("vector-effect") != "non-scaling-stroke" {
 		width, _ := n.style("stroke-width")

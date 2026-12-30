@@ -529,6 +529,7 @@ type (
 		Default   string
 		Namespace string
 		Names     []ImportName
+		With      bool // it has attributes, as in `with { type: 'json' }`
 		Used      bool // the code uses one of these names, and not only as a type
 	}
 	// ExportDefault is `export default X` or `export = X`.
@@ -542,6 +543,7 @@ type (
 		At
 		From  string
 		Names []ImportName
+		With  bool // see Import
 	}
 )
 
@@ -572,8 +574,8 @@ type File struct {
 	Name    string
 	Body    []Stmt
 	Scope   *Scope
-	Numbers int      // the largest No of a name in the file
-	Calls   int      // and the largest one of a Call
+	Numbers int      // the No of each name in the file is below it
+	Calls   int      // and the No of each Call is below this
 	Vars    []string // what its var statements declare, also those in loops and blocks
 	Hoisted []string // as that of a Func
 	Types   bool     // it has syntax that only TypeScript has

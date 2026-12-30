@@ -58,6 +58,24 @@ func TestHeadroom(t *testing.T) {
 	head = headroom()
 	wait(func() bool { return percent() == 100 })
 	runtime.KeepAlive(head)
+
+	// Nor does it stay at 1600 if a command starts just when the one before puts it back
+	stop := make(chan bool)
+	go func() {
+		for {
+			select {
+			case <-stop:
+				return
+			default:
+				runtime.GC()
+			}
+		}
+	}()
+	for start := time.Now(); time.Since(start) < 100*time.Millisecond; {
+		collectLater()
+	}
+	close(stop)
+	wait(func() bool { return percent() == 100 })
 }
 
 func TestMessage(t *testing.T) {
@@ -201,5 +219,37 @@ func TestRunDiff(t *testing.T) {
 	}
 	if status, stdout, stderr := run("-i in.css -o out.css -diff -silent"); status != 0 || stdout+stderr != "" {
 		t.Errorf("-silent: status %d, %s%s", status, stdout, stderr)
+	}
+
+	t.Setenv("GITHUB_ACTIONS", "true")
+	save("views/b.html", `<p class="p-5 flex"></p>`)
+	if _, _, stderr := run("-i in.css -o out.css -diff -silent"); !strings.Contains(stderr, `b.html,line=1,col=11::"p-5" is not in out.css`+"\n") {
+		t.Errorf("in a workflow it prints\n%s", stderr)
+	}
+}
+
+// TestInputMissing: only an input that isn't there gets the words of Tailwind's commands.
+func TestInputMissing(t *testing.T) {
+	full, err := filepath.Abs("in.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tt := range []struct {
+		err   error
+		input string
+		want  string // "" for err as it is
+	}{
+		{&fs.PathError{Op: "open", Path: full, Err: fs.ErrNotExist}, "in.css", "Specified input file in.css does not exist."},
+		{&fs.PathError{Op: "open", Path: full, Err: fs.ErrPermission}, "in.css", ""},
+		{&fs.PathError{Op: "open", Path: full + ".js", Err: fs.ErrNotExist}, "in.css", ""},
+		{&fs.PathError{Op: "open", Path: full, Err: fs.ErrNotExist}, "", ""},
+		{fs.ErrNotExist, "in.css", ""},
+	} {
+		if tt.want == "" {
+			tt.want = tt.err.Error()
+		}
+		if got := inputMissing(tt.err, tt.input).Error(); got != tt.want {
+			t.Errorf("%v for %q: got %s, want %s", tt.err, tt.input, got, tt.want)
+		}
 	}
 }

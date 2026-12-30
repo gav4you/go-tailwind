@@ -9,7 +9,7 @@ import "strings"
 // not generated, with a warning, and so is a rule that would always be, such as
 // one in @layer base. Elsewhere in the input CSS it is an error.
 func (c *Context) badThemePath(n *Node, path string) {
-	p := n.Parent
+	p := n.Up()
 	if p == nil || p.tw == nil || p.tw.Candidate == "" {
 		n.fail("%s", c.themePathError(path))
 	}

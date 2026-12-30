@@ -1,11 +1,11 @@
 package svgo
 
 import (
-	"cmp"
 	"math"
 	"slices"
 
 	"github.com/gav4you/go4wind/internal/jsmath"
+	"github.com/gav4you/go4wind/internal/jssort"
 )
 
 // svgo's mergePaths, with its test whether two paths overlap: the hulls around
@@ -178,20 +178,31 @@ func (s *shape) support(direction point) point {
 }
 
 // nextSimplex looks for (0, 0) in a line or triangle. It returns nil if it is in
-// there, and otherwise the side that it is beyond. The last point is always
-// farther than (0, 0), as seen from the others.
+// there, and otherwise the side that it is beyond, or only the last point if it is
+// beyond none. That is so with points that aren't numbers: an arc that ends where
+// it starts has some.
 func nextSimplex(simplex []point, direction point) ([]point, point) {
+	a, b := simplex[len(simplex)-1], simplex[len(simplex)-2]
+	ab, ao := minus(b, a), negative(a)
 	if len(simplex) == 2 {
-		a, b := simplex[1], simplex[0]
-		return simplex, normal(minus(b, a), a)
+		if dot(ab, ao) > 0 {
+			return simplex, normal(ab, a)
+		}
+		return []point{a}, ao
 	}
-	a, b, c := simplex[2], simplex[1], simplex[0]
-	ab, ac := minus(b, a), minus(c, a)
-	if away := normal(ab, ac); dot(away, negative(a)) > 0 {
-		return []point{b, a}, away
+	c := simplex[0]
+	ac := minus(c, a)
+	if away := normal(ab, ac); dot(away, ao) > 0 {
+		if dot(ab, ao) > 0 {
+			return []point{b, a}, away
+		}
+		return []point{a}, ao
 	}
-	if away := normal(ac, ab); dot(away, negative(a)) > 0 {
-		return []point{c, a}, away
+	if away := normal(ac, ab); dot(away, ao) > 0 {
+		if dot(ac, ao) > 0 {
+			return []point{c, a}, away
+		}
+		return []point{a}, ao
 	}
 	return nil, direction
 }
@@ -215,8 +226,19 @@ func (s *shape) outerPoints() *shape {
 	if s.hull != nil {
 		return s.hull
 	}
-	points := slices.Clone(s.points)
-	slices.SortStableFunc(points, func(p, q point) int { return cmp.Or(cmp.Compare(p[0], q[0]), cmp.Compare(p[1], q[1])) })
+	points := jssort.Sort(s.points, func(p, q point) int {
+		by := p[0] - q[0]
+		if p[0] == q[0] {
+			by = p[1] - q[1]
+		}
+		switch {
+		case by < 0:
+			return -1
+		case by > 0:
+			return 1
+		}
+		return 0 // also if one isn't a number
+	})
 	half := func(order []point, isOuter func(p, outermost point) bool) (line []point, at int) {
 		outermost := order[0]
 		for _, p := range order {

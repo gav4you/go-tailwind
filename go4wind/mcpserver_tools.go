@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"slices"
 	"strings"
-	"time"
 	"unicode/utf8"
 
 	"github.com/gav4you/go4wind/internal/classfind"
@@ -92,7 +91,7 @@ func (s *mcpServer) explain(a mcp.Arguments) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	c := s.checkedOf(p, 30*time.Second)
+	c := s.checkedOf(p, false)
 	var b strings.Builder
 	b.WriteString(about)
 	for i, class := range classes {
@@ -144,12 +143,16 @@ func classesIn(texts []string) (classes []string) {
 }
 
 // explainOne says what a class does.
-func (s *mcpServer) explainOne(p *editorProject, c *checkedProject, class string) string {
+func (s *mcpServer) explainOne(p *editorProject, c *askedProject, class string) string {
 	system := p.system
 	isExcluded := system.IsExcluded(class)
 	if rule := system.Rule(class); rule != "" && !isExcluded {
-		if c.c != nil && !c.c.Exists(class) { // it is only there for older projects
-			return class + " " + shortened(rule, longestRule) + "\n  " + c.c.message(class, c.c.Judge(class))
+		if c.c != nil && !c.c.Exists(class) { // it is only there for older projects, or no browser can read its value
+			f := c.c.Judge(class)
+			if bad := c.c.badValueOf(class); bad != nil {
+				f = bad.finding()
+			}
+			return class + " " + shortened(rule, longestRule) + "\n  " + c.c.message(class, f)
 		}
 		return class + " " + shortened(rule, longestRule)
 	}
@@ -209,7 +212,7 @@ func shortened(rule string, longest int) string {
 }
 
 // together returns what is to say about classes on the same element.
-func (s *mcpServer) together(p *editorProject, c *checkedProject, classes []string) (all []string) {
+func (s *mcpServer) together(p *editorProject, c *askedProject, classes []string) (all []string) {
 	if len(classes) < 2 {
 		return nil
 	}
@@ -217,7 +220,7 @@ func (s *mcpServer) together(p *editorProject, c *checkedProject, classes []stri
 	text := `<p class="` + strings.Join(classes, " ") + `">`
 	j := &toLook{
 		doc: &editorDoc{text: lsp.NewText(text, false)}, project: p, o: p.o, name: name, text: text, settings: s.settings.forDocs, root: s.settings.Tailwind.RootFontSize,
-		severities: map[string]string{unknownClass: "ignore", hiddenClass: "ignore", buildError: "ignore"},
+		severities: map[string]string{unknownClass: "ignore", invalidValue: "ignore", hiddenClass: "ignore", buildError: "ignore"},
 	}
 	found, _ := c.look(j, func([]intellisense.Problem) {})
 	for _, one := range found {
@@ -340,7 +343,7 @@ func (s *mcpServer) show(a mcp.Arguments) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	s.checkedOf(p, 30*time.Second)
+	s.checkedOf(p, false)
 	part := a.Text("about")
 	answer := p.system.About(part)
 	if answer == "" {

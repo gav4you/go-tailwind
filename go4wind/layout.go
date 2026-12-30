@@ -112,19 +112,26 @@ func (c *checker) layout(names map[string]bool, about topic) (*layout, error) {
 
 // readWhole is read for a stylesheet that several rules need.
 func (l *layout) readWhole(c *checker, css string) error {
+	nodes, err := c.tree(css)
+	if err == nil {
+		l.readNodes(nodes, at{to: math.Inf(1), depth: 1})
+	}
+	return err
+}
+
+// tree is nodesOf for a stylesheet that several rules need.
+func (c *checker) tree(css string) (nodes []*tailwind4.TreeNode, err error) {
 	nodes, ok := c.trees[css]
 	if !ok {
-		var err error
 		if nodes, err = nodesOf(css); err != nil {
-			return err
+			return nil, err
 		}
 		if c.trees == nil {
 			c.trees = map[string][]*tailwind4.TreeNode{}
 		}
 		c.trees[css] = nodes
 	}
-	l.readNodes(nodes, at{to: math.Inf(1), depth: 1})
-	return nil
+	return nodes, nil
 }
 
 // addAll adds what there is to know about the layout in the whole project: the rules for
@@ -132,9 +139,7 @@ func (l *layout) readWhole(c *checker, css string) error {
 // loads.
 func (l *layout) addAll(c *checker) error {
 	if c.missing.build() {
-		if err := l.readWhole(c, c.missing.sheet); err != nil {
-			return err
-		}
+		_ = l.readWhole(c, c.missing.sheet) // when it can't be read, it is as if there was none
 	}
 	if c.styles == nil {
 		if err := c.readStyles(); err != nil {
@@ -203,16 +208,48 @@ func (in at) with(s setting) setting {
 	return s
 }
 
-// nodesOf returns the rules of a finished stylesheet.
+// nodesOf returns the rules of a finished stylesheet. Both versions of Tailwind have CSS that nothing can
+// read for a few class names that nobody means, such as [a(b:c]. Those rules are left out.
 func nodesOf(css string) ([]*tailwind4.TreeNode, error) {
-	sheet, err := tailwind4.Compile("@theme{}"+css, tailwind4.Options{}) // without a theme it has no tree
-	if err != nil {
-		return nil, err
+	nodes, err := tailwind4.ParseNodes(css)
+	if err == nil {
+		return nodes, nil
 	}
-	if _, err := sheet.Build(nil); err != nil {
-		return nil, err
+	if nodes, err := tailwind4.ParseNodes(readable(css)); err == nil {
+		return nodes, nil
 	}
-	return sheet.Tree().Nodes, nil
+	return nil, err
+}
+
+// readable returns a finished stylesheet without the rules that can't be read. What Tailwind writes ends a
+// line with each {, and the } for it is alone in a line that starts in the same place.
+func readable(css string) string {
+	var out strings.Builder
+	lines := strings.SplitAfter(css, "\n")
+	for i := 0; i < len(lines); i++ {
+		start, rule := i, lines[i]
+		if text := strings.TrimRight(rule, "\r\n"); strings.HasSuffix(text, "{") {
+			closing := text[:len(text)-len(strings.TrimLeft(text, " \t"))] + "}"
+			for j := i + 1; j < len(lines); j++ {
+				if strings.TrimRight(lines[j], "\r\n") == closing {
+					i = j
+					break
+				}
+			}
+			if rule = strings.Join(lines[start:i+1], ""); i > start && !canRead(rule) {
+				if rule = lines[start] + readable(strings.Join(lines[start+1:i], "")) + lines[i]; !canRead(rule) {
+					continue
+				}
+			}
+		}
+		out.WriteString(rule)
+	}
+	return out.String()
+}
+
+func canRead(css string) bool {
+	_, err := tailwind4.ParseNodes(css)
+	return err == nil
 }
 
 func (l *layout) read(css string, in at) error {

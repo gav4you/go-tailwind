@@ -1,6 +1,7 @@
 package classcheck
 
 import (
+	"math"
 	"strings"
 	"testing"
 
@@ -103,6 +104,8 @@ func TestMistakes(t *testing.T) {
 		bg-toolbar
 
 		text-bold font-bold
+		text-underline underline
+		font-italic italic
 		text-md text-base
 		font-600 font-semibold
 		text-centre text-center
@@ -138,6 +141,11 @@ func TestMistakes(t *testing.T) {
 		resize-v resize-y
 		ew-resize cursor-ew-resize
 		opacity-1 opacity-100
+		font-inherit [font:inherit]
+		whitespace-wrap whitespace-normal
+		text-wrap-balance text-balance
+		overscroll-behavior-y-contain overscroll-y-contain
+		will-change-opacity will-change-[opacity]
 		scale-x-1 scale-x-100
 
 		min-w-sm min-w-[24rem]
@@ -152,6 +160,7 @@ func TestMistakes(t *testing.T) {
 		flex-0 flex-none flex-[0]
 		flex-2 flex-[2]
 		grow-3 grow-[3]
+		stroke-3 stroke-2 stroke-[3]
 		grow-1 grow
 		flex-shrink-1 flex-shrink
 		p-auto m-auto
@@ -165,6 +174,10 @@ func TestMistakes(t *testing.T) {
 		hover:zinc-300/50 hover:text-zinc-300/50 hover:bg-zinc-300/50 hover:border-zinc-300/50
 
 		flex, flex
+		card, card
+		hover:flex: hover:flex
+		hover::flex hover:flex
+		hover::card hover:card
 		mt4 mt-4
 		items_center items-center
 		hover-bg-red-500 hover:bg-red-500
@@ -205,11 +218,14 @@ func TestConfig(t *testing.T) {
 		}
 		set("screens", "wide", "1800px")
 		set("backgroundColor", "primary", "#123456")
+		set("borderRadius", "1", "2px")
 	})
 	judgeAll(t, c, true, `
 		wdie:flex wide:flex
 		bg-primry bg-primary
 		text-primary
+		border-1 border border-0 border-2
+		border-t-1 border-t border-t-0 border-t-2
 	`)
 	if !c.Exists("wide:bg-primary") {
 		t.Error("wide:bg-primary does not exist")
@@ -514,6 +530,34 @@ func TestVariants(t *testing.T) {
 	}
 }
 
+// TestDistance has an example of each slip. Two dashes too many are as far as a
+// name may be from the shortest classes.
+func TestDistance(t *testing.T) {
+	for _, tt := range []struct {
+		typed, class string
+		want         float64
+	}{
+		{"flex", "flex", 0},
+		{"flexx", "flex", 0.7},        // typed twice
+		{"flx", "flex", 0.8},          // left out
+		{"felx", "flex", 0.8},         // swapped
+		{"flexy", "flex", 0.9},        // one too many
+		{"flrx", "flex", 0.9},         // the key next to it
+		{"qbsolute", "absolute", 0.9}, // the key above it, which is the first one of all
+		{"flax", "flex", 1},           // another letter
+		{"flqx", "flex", 1},           // the same with the first key, which isn't next to e
+		{"flexpcol", "flex-col", 1},   // a letter for a dash, which has no neighbours here
+		{"under-line", "underline", 0.5},
+		{"p--x-4", "px-4", 1},
+		{"maxwsm", "max-w-sm", 1},
+		{"p---x", "px", 2}, // over the limit
+	} {
+		if d := Distance(tt.typed, tt.class, 1); math.Abs(d-tt.want) > 1e-9 {
+			t.Errorf("%s is %v from %s, want %v", tt.typed, d, tt.class, tt.want)
+		}
+	}
+}
+
 // TestOwnNames has names that projects give their own classes, and the names
 // of other frameworks. They may well not be Tailwind's.
 func TestOwnNames(t *testing.T) {
@@ -552,6 +596,8 @@ func TestOwnNames(t *testing.T) {
 		select-one select-none
 		box-order box-border
 		selectall select-all
+		display-container
+		ovrflw-hiden
 		hs-snap-after
 		leading-icon
 		to-top
@@ -584,6 +630,16 @@ func TestOwnNames(t *testing.T) {
 		print-block print:block
 		duration duration-500
 		from-10 from-10%
+		fs-6 text-base
+		fas
+	`)
+	judgeAll(t, newChecker(t, nil, "issues", "kind", "host"), false, `
+		open-issues
+		active_issues
+		open-collapse open:collapse
+		kind:
+		:host
+		std::vector
 	`)
 	for name := range ordinary {
 		if f := c.Judge(name); !c.Exists(name) && f.Likely {
@@ -596,7 +652,7 @@ func TestOwnNames(t *testing.T) {
 // there.
 func FuzzJudge(f *testing.F) {
 	for _, name := range strings.Fields(`flx hover: : - -- ! !! / /50 [ ] [] -[] a-[ x:[y bg- bg-red-500/ bg-red-500/[ w-1/0 p-1e9 @ é ü-4 "flex" flex:hover
-		hovr:flx! p-4.1 bg-[--x] bg-(x) grid-cols-[1fr,auto] bg-opacity-50 data-x:flx tw:flx tw_flx x:tw:p-4.3`) {
+		hovr:flx! p-4.1 bg-[--x] bg-(x) grid-cols-[1fr,auto] bg-opacity-50 [color:red]/50 [--x:1]/[ data-x:flx tw:flx tw_flx x:tw:p-4.3`) {
 		f.Add(name)
 	}
 	f.Add("")
@@ -620,6 +676,38 @@ func FuzzJudge(f *testing.F) {
 			}
 		}
 	})
+}
+
+// TestPropertySlash has properties in brackets with something after them, which Tailwind 4
+// takes for an opacity and Tailwind 3 for no class at all. go4wind check stopped at each.
+func TestPropertySlash(t *testing.T) {
+	const reason = "has no CSS, because Tailwind 3 takes no / after a property in brackets"
+	judge := func(c *Checker, class, reason, want string) {
+		t.Helper()
+		if c.Exists(class) {
+			t.Errorf("%s exists", class)
+			return
+		}
+		f := c.Judge(class)
+		if got := strings.Join(f.Suggestions, " "); !f.Likely || f.Reason != reason || got != want {
+			t.Errorf("%s: likely %v, reason %q, suggestions %q; want %q, %q", class, f.Likely, f.Reason, got, reason, want)
+		}
+	}
+	c := newChecker(t, nil)
+	for _, class := range strings.Fields("[color:red] [a:0] [--x:1] [mask-type:luminance] hover:[color:red] ![color:red] md:hover:![a:0] [&>p]:[color:red]") {
+		for _, after := range strings.Fields("/ /0 /50 /foo /[x] /[50%]") {
+			judge(c, class+after, reason, class)
+		}
+	}
+	judge(c, "[color:red]/50/50", "", "")
+	judge(c, "[a:}]/50", "", "")
+	judge(newChecker(t, func(cfg *tailwind.Config) { cfg.Prefix, cfg.Separator = "tw-", "_" }), "hover_[color:red]/50", reason, "hover_[color:red]")
+
+	c = newChecker4(t, defaults4)
+	if !c.Exists("[color:red]/50") {
+		t.Error("[color:red]/50 is a class of Tailwind 4")
+	}
+	judge(c, "[color:red]/foo", "", "[color:red]")
 }
 
 func TestPrefix(t *testing.T) {

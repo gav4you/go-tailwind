@@ -64,8 +64,8 @@ type ClassInfo struct {
 }
 
 // Excludes reports whether the stylesheet or a config excludes a class, as with
-// @source not inline("p-4").
-func (e *Editor) Excludes(class string) bool { return e.ds.invalid[class] }
+// @source not inline("p-4"). The names that a build has found nothing for are others.
+func (e *Editor) Excludes(class string) bool { return e.compiler.start.invalid[class] }
 
 // Classes returns the class names to suggest, as in [Compiler.ClassList].
 func (e *Editor) Classes() []ClassInfo {

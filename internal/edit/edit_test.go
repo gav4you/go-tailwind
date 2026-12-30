@@ -1,10 +1,12 @@
 package edit
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -59,7 +61,8 @@ func TestLost(t *testing.T) {
 			dir := t.TempDir()
 			git(t, dir, o.init...)
 			file := func(name string) string { return filepath.Join(dir, filepath.FromSlash(name)) }
-			for _, name := range []string{"a/b/kept.html", "a/b/lines.html", "a/changed.html", "a/added.html", "ä b.html", "z.html"} {
+			long := strings.Repeat("a long name ", 11) + "too/1.html" // in version 4 it takes two bytes to say how long
+			for _, name := range []string{"a/b/kept.html", "a/b/lines.html", "a/changed.html", "a/added.html", long, "ä b.html", "z.html"} {
 				write(t, file(name), "text of "+name+"\nline\n")
 			}
 			write(t, file(".gitignore"), "ignored.html\n")
@@ -79,24 +82,29 @@ func TestLost(t *testing.T) {
 				"a/b/kept.html":  "",
 				"a/b/lines.html": "",
 				"a/added.html":   "",
+				long:             "",
 				"ä b.html":       "",
 				"z.html":         "",
 				"a/changed.html": "it has changes that are not in git",
 				"a/new.html":     "it is not in git",
 				"ignored.html":   "it is not in git",
 			}
-			var files []File
+			elsewhere := filepath.Join(t.TempDir(), "a.html")
+			write(t, elsewhere, "a")
+			files := []File{{Path: file("created.html"), Created: true}, {Path: file("missing.html")}, {Path: elsewhere, Old: "a"}}
+			if err := os.Symlink("a", file("link")); err == nil { // not on every Windows
+				want["link/b/kept.html"], want["link/new.html"] = want["a/b/kept.html"], want["a/new.html"]
+			}
 			for name := range want {
 				files = append(files, File{Path: file(name), Old: read(t, file(name))})
 			}
-			files = append(files, File{Path: file("created.html"), Created: true}, File{Path: file("missing.html")})
 			lost := Lost(files)
 			for name, why := range want {
 				if got := lost[file(name)]; got != why {
 					t.Errorf("%s: %q, want %q", name, got, why)
 				}
 			}
-			if lost[file("created.html")] != "" || lost[file("missing.html")] == "" {
+			if lost[file("created.html")] != "" || lost[file("missing.html")] == "" || lost[elsewhere] == "" {
 				t.Error(lost)
 			}
 		})
@@ -148,8 +156,11 @@ func TestLostInConflict(t *testing.T) {
 	if err := cmd.Run(); err == nil {
 		t.Fatal("there is no conflict")
 	}
-	if lost := Lost([]File{{Path: file, Old: read(t, file)}}); lost[file] != "it is not in git" {
-		t.Error(lost)
+	for _, version := range []string{"2", "4"} {
+		git(t, dir, "update-index", "--index-version", version)
+		if lost := Lost([]File{{Path: file, Old: read(t, file)}}); lost[file] != "it is not in git" {
+			t.Errorf("version %s: %v", version, lost)
+		}
 	}
 }
 
@@ -193,9 +204,18 @@ func TestReadIndex(t *testing.T) {
 				t.Errorf("version %s: no error with %d of %d bytes", version, i, len(index))
 			}
 		}
-		index[7] = 9
-		if _, err := readIndex(index, 20); err == nil || err.Error() != "it has version 9" {
-			t.Error(err)
+		for i := range index { // damaged, which can give any result but must not stop the program
+			for _, b := range []byte{0, 1, 0x7f, 0x80, 0xff} {
+				damaged := slices.Clone(index)
+				damaged[i] = b
+				readIndex(damaged, 20)
+			}
+		}
+		for _, other := range []byte{1, 5} { // that git has no more, or not yet
+			index[7] = other
+			if _, err := readIndex(index, 20); err == nil || err.Error() != fmt.Sprint("it has version ", other) {
+				t.Error(err)
+			}
 		}
 	}
 	write(t, filepath.Join(dir, ".git", "index"), "nonsense")

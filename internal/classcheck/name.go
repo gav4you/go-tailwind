@@ -237,6 +237,11 @@ func (c *Checker) renamed(sign, bare string) []string {
 			try(r.to)
 		}
 	}
+	if base, ok := strings.CutSuffix(bare, "-1"); ok { // grow-1 and border-1 have no number
+		if v := c.classValue(c.full(sign, base)); v == "1" || v == "1px" {
+			try(base)
+		}
+	}
 	if len(out) > 0 { // border-l-none is border-l-0, whatever border- and none can mean
 		return out
 	}
@@ -260,12 +265,6 @@ func (c *Checker) renamed(sign, bare string) []string {
 	}
 	if base, ok := strings.CutSuffix(bare, "-0"); ok && strings.HasPrefix(base, "rounded") {
 		try(base + "-none")
-	}
-	// grow-1 and border-1 have no number
-	if base, ok := strings.CutSuffix(bare, "-1"); ok && len(out) == 0 {
-		if v := c.classValue(c.full(sign, base)); v == "1" || v == "1px" {
-			try(base)
-		}
 	}
 	return out
 }

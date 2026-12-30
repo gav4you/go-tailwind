@@ -281,8 +281,10 @@ templ A() {
 -- more.css --
 .from-import { color: red }
 -- node_modules/ui/theme.css --
+@import "./more.css";
 .from-package { color: red }
 -- node_modules/ui/more.css --
+@import "./theme.css";
 .from-tilde { color: red }
 -- node_modules/ui/parts/_part.scss --
 .from-partial { color: red }
@@ -445,7 +447,7 @@ package views
 
 templ Home() {
 	<main class="flx gap-2 p-13 bg-brand text-brnd hocus:flex hocsu:flex dark:btm bg-[--brand] hovr:p-4!">
-		<p class="bg-opacity-50 bg-black hover:btn hover:tag hover:card card-title js-menu from-import from-plain">x</p>
+		<p class="bg-opacity-50 bg-black hover:btn hover:tag hover:card card-title js-menu from-import from-plain from-other">x</p>
 	</main>
 }
 -- css/app.css --
@@ -462,6 +464,10 @@ templ Home() {
 .from-import { color: red }
 -- static/plain.css --
 .from-plain { color: red }
+-- static/app.css --
+/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */
+.bg-\[--brand\] { background-color: --brand }
+.from-other { color: red }
 -- web/src/App.vue --
 <template><p class="grd p-4 dark-mode from-import" /></template>
 -- web/src/old.html --
@@ -744,6 +750,23 @@ module.exports = { content: ["./*.html"], theme: { extend: { colors: {
 a.html:1:11: "hover:bg-one/90" has no CSS, because its color is "var(--one)", without <alpha-value>; did you mean "hover:bg-one"?
 a.html:1:52: "border-current/30" has no CSS, because its color is "currentColor", without <alpha-value>; did you mean "border-current"?
 a.html:1:80: unknown variant "xs" in "xs:flex": the theme has no breakpoint "xs"
+`)
+}
+
+// TestCheckProperty has a class at which the check stopped, among others that it still has
+// to report.
+func TestCheckProperty(t *testing.T) {
+	o := writeProject(t, `
+-- a.html --
+<p class="flx [a:0]/0 hover:[color:red]/50 text-[red]/50 [color:red]">
+-- tailwind.config.js --
+module.exports = { content: ["./*.html"] }
+`)
+	const reason = "has no CSS, because Tailwind 3 takes no / after a property in brackets"
+	want(t, problems(t, Options{Dir: o.Dir}, CheckOptions{}), `
+a.html:1:11: unknown class "flx"; did you mean "flex"?
+a.html:1:15: "[a:0]/0" `+reason+`; did you mean "[a:0]"?
+a.html:1:23: "hover:[color:red]/50" `+reason+`; did you mean "hover:[color:red]"?
 `)
 }
 
@@ -1077,6 +1100,28 @@ func TestCheckStops(t *testing.T) {
 		res, err := Check(tt.o, CheckOptions{})
 		if tt.want == "" && (err != nil || len(res.Problems) != 1) || tt.want != "" && !strings.Contains(fmt.Sprint(err), tt.want) {
 			t.Errorf("%s: %d problems, error %v, want %q", tt.input, len(res.Problems), err, tt.want)
+		}
+	}
+}
+
+// TestCheckUnreadable has classes for which Tailwind writes CSS that nothing can read. The
+// others of the page get checked as without them.
+func TestCheckUnreadable(t *testing.T) {
+	for input, class := range map[string]string{"@import 'tailwindcss';": "[a(b:c]", "@tailwind utilities;": "[@media_)x]:flex"} {
+		check := func(class string) string {
+			p := newProject(t, map[string]string{"input.css": input, "a.html": `<button class="outline-none flx ` + class + `">x</button><p class="mt-2 mt-1">x</p>`})
+			res, err := Check(Options{Dir: p.dir, Input: p.path("input.css")}, CheckOptions{})
+			if err != nil {
+				t.Fatalf("%s: %v", class, err)
+			}
+			var found []string
+			for _, p := range res.Problems {
+				found = append(found, p.Class+": "+p.Message)
+			}
+			return strings.Join(found, "\n")
+		}
+		if got, want := check(class), check("underline"); got != want || strings.Count(want, "\n") < 2 {
+			t.Errorf("%s: got\n%s\nwant\n%s", class, got, want)
 		}
 	}
 }

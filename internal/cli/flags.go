@@ -17,6 +17,9 @@ type Flags struct {
 	// Unknown gets each option that there is none of, and Parse goes on. Without
 	// it, that is an error.
 	Unknown func(option string)
+	// ReadsOn has Parse go on after two dashes that stand alone, as if they weren't there. Without it,
+	// all that comes after them are words, also with a dash in front.
+	ReadsOn bool
 
 	set   *flag.FlagSet
 	names [][]string // of the options in the help, in order
@@ -86,13 +89,16 @@ func (o *Optional) Set(value string) error {
 }
 
 // Parse reads args and returns the words in them that are no options. An option
-// has one dash or two, and its value follows a = or is the next word. Those with
-// one letter can share a dash, as in -mi in.css. The error is flag.ErrHelp if
-// args ask for help.
+// has one dash or two, and its value follows a = or is the next word. One without
+// a value can have no- in front, which switches it off. Those with one letter can
+// share a dash, as in -mi in.css. The error is flag.ErrHelp if args ask for help.
 func (f *Flags) Parse(args []string) (words []string, err error) {
 	for i := 0; i < len(args); i++ {
 		arg := args[i]
 		if arg == "--" {
+			if f.ReadsOn {
+				continue
+			}
 			return append(words, args[i+1:]...), nil
 		}
 		if !isOption(arg) {
@@ -111,6 +117,9 @@ func (f *Flags) Parse(args []string) (words []string, err error) {
 			next = args[i+1]
 		}
 		option := f.set.Lookup(name)
+		if off, ok := strings.CutPrefix(name, "no-"); ok && option == nil && !hasValue && f.set.Lookup(off) != nil && !f.takesValue(off) {
+			name, option, value, hasValue = off, f.set.Lookup(off), "false", true
+		}
 		switch {
 		case name == "h" || name == "help":
 			return nil, flag.ErrHelp

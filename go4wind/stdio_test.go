@@ -520,6 +520,14 @@ func TestStdioLibraries(t *testing.T) {
 	if got := startStdio(t, Options{NoLibraries: true}).ask(req); got.Error != nil || strings.Contains(got.CSS, ".p-7 {") || !strings.Contains(got.CSS, ".m-1 {") {
 		t.Errorf("without libraries: answered %+v", got)
 	}
+
+	// What is wrong with them is said once
+	p.write("app/views/more.templ", "package views\n\nimport \"example.com/app/db\"\n\ntempl More(u db.User) {}\n")
+	for _, want := range []string{"classes from example.com/app/db may be missing: the project has no Go files there", ""} {
+		if got := b.ask(req); got.Error != nil || !strings.HasPrefix(strings.Join(got.Warnings, "\n"), want) || want == "" && len(got.Warnings) > 0 {
+			t.Errorf("error %+v, warnings %q, want %q", got.Error, got.Warnings, want)
+		}
+	}
 }
 
 // TestPostCSSPluginTypes: the plugin lies in the folder of a front end, where a project

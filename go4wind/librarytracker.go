@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 )
 
 // libraryTracker keeps the component libraries of a Builder up to date while
@@ -154,11 +155,15 @@ func (t *libraryTracker) search(dir string, l *listing) (finish func(note func(p
 		files = append(files, e.path)
 	}
 	t.deps = deps{}
-	answer := make(chan *libraries, 1)
-	go func(read func(string) ([]byte, error)) { answer <- findLibraries(dir, files, read) }(t.deps.read)
+	read := t.deps.read
+	find := sync.OnceValue(func() *libraries { return findLibraries(dir, files, read) })
+	go func() {
+		defer func() { recover() }() // it panics again below, where that ends no program
+		find()
+	}()
 
 	return func(note func(path string)) (moved map[string]bool) {
-		t.last = <-answer
+		t.last = find()
 		t.list(l)
 
 		// A file can also have been saved since the look at it, before the search read it or
