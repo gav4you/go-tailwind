@@ -198,11 +198,7 @@ func Check(o Options, co CheckOptions) (CheckResult, error) { return checkLike(n
 // the files are checked without the @apply, the condition or the declaration that has one, and it
 // comes there. At others this stops too, such as a string without its end.
 func checkLike(from *Builder, o Options, co CheckOptions, mistake *error) (res CheckResult, err error) {
-	defer func() {
-		if r := recover(); r != nil {
-			err = fmt.Errorf("go4wind: %v", r)
-		}
-	}()
+	defer caught(&err)
 	if err := o.check(); err != nil {
 		return res, err
 	}

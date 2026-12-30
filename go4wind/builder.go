@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/gav4you/go4wind/internal/crash"
 	"github.com/gav4you/go4wind/internal/filekind"
 	"github.com/gav4you/go4wind/internal/jsmodule"
 	"github.com/gav4you/go4wind/internal/lightningcss"
@@ -767,13 +768,16 @@ func (b *Builder) changedSince(rev int) []string {
 	return out
 }
 
-// guard runs fn and returns a panic, which is how the Go ports refuse some
-// input, as an error.
+// guard runs fn and returns a panic as an error, see caught.
 func guard(fn func() error) (err error) {
-	defer func() {
-		if r := recover(); r != nil {
-			err = fmt.Errorf("go4wind: %v", r)
-		}
-	}()
+	defer caught(&err)
 	return fn()
+}
+
+// caught, deferred, makes an error of a panic. That is how the Go ports refuse some input, and a
+// mistake in them comes the same way.
+func caught(err *error) {
+	if r := recover(); r != nil {
+		*err = crash.Error(r)
+	}
 }
