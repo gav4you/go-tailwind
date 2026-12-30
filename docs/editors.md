@@ -168,6 +168,8 @@ From version 1.2 on, `go4wind lsp` looks through the folder that is open for sty
 
 It reads files as they are in your editor, before you save them too, and notices what changes on the disk.
 
+A mistake in the stylesheet, such as an `@apply` with a class that doesn't exist or a line that you are still writing, is reported at its place, and all the rest still counts: a color or a class that you have just written there is known at once, before you save it. Only when nobody can tell how the file goes on, as with a string or a comment that has no end, `go4wind lsp` goes by the stylesheet from before that.
+
 To choose yourself, name the stylesheet or the config in the [settings](#settings), or in the command: `go4wind lsp -i web/input.css`. If there are several, say which files each is for:
 
 ```json

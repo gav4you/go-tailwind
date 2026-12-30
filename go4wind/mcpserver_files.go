@@ -68,8 +68,9 @@ func (s *mcpServer) checkedOf(p *editorProject, isCheck bool) *askedProject {
 	start := time.Now()
 	state, isSettled := c.stateOf()
 	c.isLooked, c.looked, c.took = true, start, time.Since(start)
-	// After an error it tries again, since the reason can be something else than these files
-	if c.b != nil && c.err == nil && c.isSettled && c.state == state && !c.b.isOld() {
+	// After an error it tries again, since the reason can be something else than these files. That is
+	// not so for a mistake in a rule
+	if c.b != nil && !c.isBefore && c.isSettled && c.state == state && !c.b.isOld() {
 		return c
 	}
 	c.state, c.isSettled = state, isSettled

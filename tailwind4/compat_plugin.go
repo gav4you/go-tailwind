@@ -86,7 +86,7 @@ func (a *pluginAPI) addBase(css any) {
 		return
 	}
 	nodes := a.css(css)
-	if a.ds.substituteFunctions(&nodes) {
+	if a.ds.substituteFunctions(&nodes, nil) {
 		*a.features |= usesThemeFunction
 	}
 	a.addRule(atRule("@layer", "base", nodes...))
@@ -202,7 +202,7 @@ func (a *pluginAPI) finish(nodes []*node, name string, c *candidate) []*node {
 		throw("Maximum call stack size exceeded: the utility `%s` applies itself", c.raw)
 	}
 	defer func() { a.ds.applying-- }()
-	if a.ds.substituteApply(&nodes) {
+	if a.ds.substituteApply(&nodes, nil) {
 		*a.features |= usesApply
 	}
 	if nodes == nil {

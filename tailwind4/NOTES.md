@@ -232,6 +232,16 @@ Compared in Chrome 159: two classes of each kind, 762 in all, on a paragraph, a 
 - **The layer `properties`** is where Tailwind has the values for browsers without `@property`, first in its stylesheet and so the weakest. If the page names the other layers before that, `properties` is the last and wins against `shadow-lg`. That goes for Safari before 16.4 and Firefox before 128, and with [the import for a shadow root](#in-a-shadow-root) for all browsers.
 - **The base styles:** with them, a list next to Bootstrap, Pico or Water has no points any more. Without them, none of 62 plain elements next to any of the four looks different than before.
 
+## After a mistake
+
+`Compile` stops at the first mistake, as Tailwind does, and returns the same error. For an editor that is not enough: while somebody writes `@apply flexx`, all that the stylesheet defines has to stay known. So since version 1.2 there is a Compiler along with the error if one can tell what the rest means. A build still ends there (`go4wind/tailwind4.go`), unless its `Builder` has `goesOn`.
+
+- **`mistakes`** (`errors.go`) takes the errors of an `@apply`, of functions such as `theme()`, and of `@variant`. By then all themes, utilities and variants of the stylesheet are read, so nothing that comes later depends on the wrong part. Its `note` is deferred where one node is visited: the node stays as it is written, and the walk goes on. The first error is the one that is returned.
+- **A class that `@apply` doesn't know** becomes a comment behind those that it knows. It can't stay an `@apply`, since the walk looks at what it has put in once more. And without anything in its place the utility around it would be empty, so the class of the project that has the mistake would not exist.
+- **A declaration that somebody is still writing,** such as `col` or `--brand`, is an error of the parser. Such an error has `inDeclaration`. Then `Compile` reads the text again, with a parser that makes comments of these.
+- **What still ends all:** a bracket or a string without its end, a file that isn't there, `@theme { color: red }`, and more CSS than [`limits.go`](limits.go) allows. Nobody knows what the rest means there, or it would take too long to find out.
+- **How it is checked:** `TestAfterMistakes` has each kind. And in every recorded stylesheet we planted a mistake, four kinds in turn, and compared the list of classes, the variants and which names are classes. In 11,183 of 11,234 cases (30 December 2026) all of these are the same as without the mistake. In the other 51 the project's own `@utility` has no CSS, or the mistake is a declaration in a `@custom-variant` which is then used as in `group-x:`.
+
 ## Where it is not the same
 
 - A message about a mistake starts with its place, such as `app.css:3:10:`. In Tailwind only those about the syntax do.

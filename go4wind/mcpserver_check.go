@@ -71,7 +71,7 @@ func (s *mcpServer) filesOf(name string) ([]askedFile, error) {
 	var files []askedFile
 	for _, p := range projects {
 		c := s.checkedOf(p, true)
-		if c.err != nil {
+		if c.isBefore {
 			files = append(files, askedFile{name: s.nameOf(path), stopped: p})
 		}
 		for _, file := range slices.AppendSeq(c.files, maps.Keys(p.sheets)) {
@@ -111,6 +111,7 @@ func (s *mcpServer) checkSome(names []string) (string, error) {
 	}
 	found, shorter := map[string][]Problem{}, map[string][]Problem{} // by file
 	pages, stopped := map[*editorProject][]string{}, map[*editorProject][]string{}
+	isSaid := map[*editorProject]bool{} // the mistake that stops its builds, at its place
 	stop := func(p *editorProject, name string) {
 		if !slices.Contains(stopped[p], name) {
 			stopped[p] = append(stopped[p], name)
@@ -149,7 +150,7 @@ func (s *mcpServer) checkSome(names []string) (string, error) {
 		}
 		c := s.checkedOf(p, true)
 		if f.isIn && !isSheet {
-			if c.err != nil {
+			if c.isBefore {
 				stop(p, name)
 			} else {
 				pages[p] = append(pages[p], path)
@@ -162,9 +163,9 @@ func (s *mcpServer) checkSome(names []string) (string, error) {
 		}
 		parsed := s.document(d)
 		j.name = parsed.Name
-		j.lookInside(parsed)
+		j.lookInside(parsed, p.system)
 		looks := &c.checkedProject
-		if c.err != nil { // the rest is from before the mistake
+		if c.isBefore { // the rest is from before the mistake
 			looks = &checkedProject{o: c.o, isOwn: c.isOwn, b: c.b, err: c.err}
 		}
 		problems, errs := looks.look(j, func([]intellisense.Problem) {})
@@ -183,9 +184,12 @@ func (s *mcpServer) checkSome(names []string) (string, error) {
 		for _, list := range parsed.Lists() {
 			words += len(list.Words)
 		}
-		switch _, isHere := j.mistake(c.err); {
-		case isHere:
-		case c.err != nil:
+		if _, isHere := j.mistake(c.err); isHere {
+			isSaid[p] = true
+		}
+		switch {
+		case isSheet && isSaid[p]:
+		case c.isBefore:
 			stop(p, name)
 		case isSheet:
 			checked, classes = checked+1, classes+words
@@ -199,15 +203,16 @@ func (s *mcpServer) checkSome(names []string) (string, error) {
 	var elsewhere mistakes // in other files, or in none
 	var remarks []string
 	for _, p := range s.allProjects() {
-		if len(stopped[p]) > 0 {
-			elsewhere.add(saidAt{}, s.said(s.checked[p].err))
+		if c := s.checked[p]; c != nil && c.err != nil && !isSaid[p] && len(stopped[p])+len(pages[p]) > 0 {
+			elsewhere.add(saidAt{}, s.said(c.err))
 		}
 		if len(pages[p]) == 0 {
 			continue
 		}
 		co := s.co
 		co.Files = pages[p]
-		res, err := checkLike(s.checked[p].b, p.o, co)
+		var known error // it is said already
+		res, err := checkLike(s.checked[p].b, p.o, co, &known)
 		if err != nil {
 			return "", err
 		}
@@ -349,12 +354,16 @@ func (s *mcpServer) checkAll() (string, error) {
 		if len(s.projects) > 1 {
 			b.WriteString("Of " + s.nameOf(p.main()) + ":\n")
 		}
-		res, err := checkLike(p.b, p.o, s.co)
+		var mistake error
+		res, err := checkLike(p.b, p.o, s.co, &mistake)
 		if err != nil {
 			b.WriteString(s.said(err) + "\nThe class names can only be checked once that is corrected.\n")
 			continue
 		}
 		var found mistakes
+		if mistake != nil {
+			found.add(saidAt{}, s.said(mistake))
+		}
 		for _, one := range res.Problems {
 			found.add(s.placeOf(one), s.said(one.Message))
 		}

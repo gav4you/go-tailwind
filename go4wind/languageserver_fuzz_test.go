@@ -90,9 +90,9 @@ func editorFiles(version int) []editorFile {
 // editorPages are the pages. The last ones aren't there at the start.
 var editorPages = []string{"views/a.html", "views/b.templ", "views/c.go", "web/d.tsx", "web/e.vue", "admin/f.html", "views/deep/g.html", "views/new.html", "web/new.tsx", "static/new.html"}
 
-var editorClasses = strings.Fields("flex flexx p-4 px-2 p-[16px] mt-2 mb-2 w-4 h-4 btn card card-title own own-3 own-b own-c text-brand bg-other text-admin tw:flex tw-flex " +
-	"hover:btn hover:p-4 dark:p-2 md:flex xs:flex third:flex sm:own truncate contents outline-none sticky overflow-hidden form-input rounded [color:red] bg-[#ff0000] " +
-	"decoration-clone break-words flex-grow float-left border-1 theme part hidden group-hover:block opacity-0 invisible space-x-2 !p-2 p-2! [&_p]:mt-1 underline md:own Flex text-sm text-lg")
+var editorClasses = append([]string{"before:content-['«\u00a0']", "after:content-['😀']", "own\u3000flex"}, strings.Fields("flex flexx p-4 px-2 p-[16px] mt-2 mb-2 w-4 h-4 btn card card-title own own-3 own-b own-c text-brand bg-other text-admin tw:flex tw-flex "+
+	"hover:btn hover:p-4 dark:p-2 md:flex xs:flex third:flex sm:own truncate contents outline-none sticky overflow-hidden form-input rounded [color:red] bg-[#ff0000] "+
+	"decoration-clone break-words flex-grow float-left border-1 theme part hidden group-hover:block opacity-0 invisible space-x-2 !p-2 p-2! [&_p]:mt-1 underline md:own Flex text-sm text-lg")...)
 
 // editorSettingsOf are settings that somebody can have, besides those of the rules.
 var editorSettingsOf = []string{
@@ -280,6 +280,27 @@ func TestEditorAfterChanges(t *testing.T) {
 			s.did("app.css is another one, and nobody tells the editor")
 			s.save("app.css", admin)
 		},
+		// A stylesheet in the folder of a front end can name pages outside of it
+		"a new page elsewhere": func(s *editorSession) {
+			s.another("app.css", "")
+			s.another("admin/package.json", "{}")
+			s.another("admin/app.css", "@import \"tailwindcss\" source(none);\n@source '../pages/*.html';\n")
+			s.another("pages/a.html", `<p class="flexx">`)
+			s.show("pages/new.html", `<p class="flexx">`)
+			s.compare()
+			s.keep("pages/new.html", false)
+		},
+		"styles in a page elsewhere": func(s *editorSession) {
+			s.another("app.css", "")
+			s.another("admin/package.json", "{}")
+			s.another("admin/app.css", "@import \"tailwindcss\" source(none);\n@source '../pages/*.html';\n")
+			s.another("pages/b.html", `<p class="flexx">`)
+			s.show("pages/a.html", `<p class="flexx">`)
+			s.showSaved("pages/b.html")
+			s.compare()
+			s.write("pages/a.html", written{0, 0, "<style>.flexx { color: red }</style>"})
+			s.keep("pages/a.html", false)
+		},
 		// Files change twice, and no document of the project is open the first time
 		"another change without a document": func(s *editorSession) {
 			s.show("views/a.html", `<p class="flexx">`)
@@ -455,12 +476,12 @@ func (s *editorSession) start() (c *editorClient, server *editorServer) {
 	return c, server
 }
 
-// isBroken reports whether a server knows a project that can't be built. Then it goes by what
-// it knows from before, which a new one doesn't.
+// isBroken reports whether a server knows a project with a mistake that stops all of it. Then it
+// goes by what it knows from before, which a new one doesn't.
 func (s *editorServer) isBroken() bool {
 	return slices.ContainsFunc(s.allProjects(), func(p *editorProject) bool {
 		c := s.finder.projects[p]
-		return p.err != nil || c != nil && c.err != nil
+		return p.isBefore || c != nil && c.isBefore
 	})
 }
 
@@ -746,7 +767,8 @@ func (s *editorSession) compareWithCheck() {
 		}
 	}
 	for p, names := range pages {
-		res, err := Check(p.o, CheckOptions{})
+		var mistake error // in a rule, which the editor goes on without
+		res, err := checkLike(nil, p.o, CheckOptions{}, &mistake)
 		if err != nil {
 			if !strings.Contains(err.Error(), "no classes to check") { // with a config without content
 				s.t.Errorf("%s\ncheck says: %v", s.story(), err)

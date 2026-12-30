@@ -17,6 +17,8 @@ type Error struct {
 	Err error
 	// NotFound is set when there is no file for a name in the stylesheet.
 	NotFound bool
+
+	inDeclaration bool // the parser can go on after it
 }
 
 func isNotFound(err error) bool {
@@ -74,6 +76,54 @@ func locate(src *Place) {
 		e.Place = src.ofUser()
 	}
 	panic(thrown{err: e})
+}
+
+// mistakes are those in single rules of a stylesheet, such as an `@apply` of an unknown class.
+// Tailwind stops at the first one. What the stylesheet defines is known by then, so an editor can
+// go on with that rule as it is written. With a nil one the first mistake ends the compilation.
+type mistakes struct {
+	first  error
+	budget *budget // once it is spent, there is no going on
+}
+
+// note has a compilation go on after the function that defers it has thrown. A visit of a walk then
+// leaves the node as it is. It is to be deferred before locate, so that it runs after it.
+func (m *mistakes) note() {
+	if m == nil {
+		return
+	}
+	r := recover()
+	if r == nil {
+		return
+	}
+	t, ok := r.(thrown)
+	if !ok || m.budget.isSpent() {
+		panic(r)
+	}
+	if m.first == nil {
+		m.first = t.err
+	}
+}
+
+// end is to be deferred by what goes on after mistakes. If that has to stop all the same, it is the
+// first one that people get to know, as when nothing had gone on.
+func (m *mistakes) end() {
+	if m.first == nil {
+		return
+	}
+	if r := recover(); r != nil {
+		if _, ok := r.(thrown); ok {
+			r = thrown{err: m.first}
+		}
+		panic(r)
+	}
+}
+
+// try calls a function that can throw, and says whether it did not.
+func (m *mistakes) try(f func()) (ok bool) {
+	defer m.note()
+	f()
+	return true
 }
 
 // catch turns a thrown error into a returned one. Any other panic is a bug and
