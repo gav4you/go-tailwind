@@ -85,6 +85,9 @@ func (c *Compiler) suggestedClasses() []*suggestedClass {
 func (c *Compiler) classesToSuggest() []*suggestedClass {
 	classes := map[string]*suggestedClass{}
 	add := func(name, utility string, fraction bool, modifiers []string) {
+		if c.ds.utilities.leavesOut(name) > 0 && !c.HasClass(c.ds.withPrefix(name)) {
+			return
+		}
 		class := classes[name]
 		if class == nil {
 			class = &suggestedClass{name: name}

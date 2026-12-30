@@ -29,6 +29,7 @@ var nothing = []*node{nil}
 type utility struct {
 	compile compileFunc
 	types   []string // the types of arbitrary values that a plugin's utility takes
+	after   int      // how many patterns of utilities.leftOut were there before it
 }
 
 // isFallback reports whether a utility only gets the values that no other one
@@ -41,6 +42,8 @@ type utilities struct {
 	names  []string                // of the functional ones, in the order in which they were added
 
 	longest int // the length of the longest name
+
+	leftOut []string // the patterns of `--utility-…: initial`
 
 	suggestions map[string][]func() []suggestion // besides those of Tailwind's own
 	unlisted    map[string]bool                  // static ones that are not offered
@@ -118,17 +121,21 @@ func (u *utilities) compile(c *candidate) [][]*node {
 		return [][]*node{{decl(c.property, value)}}
 	}
 
+	leftOut := 0
+	if len(u.leftOut) > 0 {
+		leftOut = u.leavesOut(c.name())
+	}
 	kind := functionalUtility
 	var rules [][]*node
 	if c.kind == staticCandidate {
 		kind = staticUtility
-		if nodes, ok := fixedUtilities()[c.root]; ok {
+		if nodes, ok := fixedUtilities()[c.root]; ok && leftOut == 0 {
 			rules = append(rules, cloneNodes(nodes))
 		}
 	}
 	for _, fallback := range []bool{false, true} {
 		for _, u := range u.byName[kind][c.root] {
-			if u.isFallback() != fallback {
+			if u.isFallback() != fallback || u.after < leftOut {
 				continue
 			}
 			nodes := u.compile(c)
@@ -153,6 +160,7 @@ func (u *utilities) add(name string, kind utilityKind, new utility) {
 	if kind == functionalUtility && u.byName[kind][name] == nil {
 		u.names = append(u.names, name)
 	}
+	new.after = len(u.leftOut)
 	u.byName[kind][name] = append(u.byName[kind][name], new)
 	u.longest = max(u.longest, len(name))
 }

@@ -129,6 +129,7 @@ var engines = []engine{
 			{{file: "packages.mjs"}},
 			// Stops when Tailwind has got one of the classes itself
 			{{file: "extra.mjs"}},
+			{{file: "switched-off.mjs"}},
 		},
 		names:    []string{"reference/tailwind4/package.json", "reference/tailwind4/lib.mjs", "tailwind4/*.go"},
 		ported:   []string{"packages/tailwindcss/src", "packages/@tailwindcss-node/src", "packages/@tailwindcss-cli/src", "packages/@tailwindcss-postcss/src", "packages/@tailwindcss-vite/src", "packages/@tailwindcss-webpack/src", "packages/@tailwindcss-turbopack/src", "packages/tailwindcss/index.css", "packages/tailwindcss/preflight.css", "packages/tailwindcss/theme.css", "packages/tailwindcss/utilities.css", "crates"},
