@@ -108,6 +108,7 @@ func testHint(t *testing.T, b *driver, css string) {
 		"/other":  `<body><p>Another page with the same row</p>` + row + "</body>",
 		"/fits":   "<body><p>Some text</p></body>",
 		"/hidden": `<body class="overflow-x-hidden">` + row + "</body>",
+		"/field":  "<body>" + row + `<input></body>`,
 	}
 	mux := http.NewServeMux()
 	mux.Handle("/styles/", styles)
@@ -186,6 +187,22 @@ func testHint(t *testing.T, b *driver, css string) {
 	saysNothing("someone closed it")
 	open("/other")
 	saysNothing("the same on another page")
+
+	var isApple bool
+	if err := b.eval("sessionStorage.clear(); return /^Apple/.test(navigator.vendor)", &isApple); err != nil {
+		t.Fatal(err)
+	}
+	if isApple { // it would scroll to the field
+		open("/field")
+		if err := b.eval("document.querySelector('input').focus()", nil); err != nil {
+			t.Fatal(err)
+		}
+		saysNothing("someone is writing")
+		if err := b.eval("document.activeElement.blur()", nil); err != nil {
+			t.Fatal(err)
+		}
+		says("someone has finished writing", hint, "status")
+	}
 }
 
 // ---- random pages ----
@@ -228,22 +245,27 @@ var (
 // wideLook puts a page into the browser, and asks the functions of live.js for its hint. They must leave
 // everything as it was, with nothing on its slow way back: in these pages every change takes a second.
 // Whoever is writing in a field goes on writing, and a browser can take a moment to find that the field
-// is gone. The clock stands still, because the functions stop when they take too long.
+// is gone. In Safari they never look while someone is, so there it is a button that has the focus. The
+// clock stands still, because the functions stop when they take too long.
 var wideLook = func() string {
-	_, code, _ := strings.Cut(liveJS, "  function whyWide(")
+	_, code, _ := strings.Cut(liveJS, "  const isSafari = ")
 	code, _, _ = strings.Cut(code, "  function connect()")
-	return `const performance = { now: () => 0 };
-		function whyWide(` + code + `
+	return `const [isSafari, whyWide] = (() => {
+			const performance = { now: () => 0 };
+			const isSafari = ` + code + `
+			return [isSafari, whyWide];
+		})();
 		const [body, dir, isNew] = arguments, view = document.scrollingElement;
+		document.adoptedStyleSheets = []; // Safari keeps the one from the step before
 		document.body.outerHTML = body;
 		view.dir = dir;
 		view.className = 'transition-all duration-1000 **:transition-all **:duration-1000';
 		const look = async () => {
-			document.querySelector('input, button')?.focus({ preventScroll: true });
+			document.querySelector(isSafari ? 'button' : 'input, button')?.focus({ preventScroll: true });
 			for (const e of document.querySelectorAll('.overflow-x-auto')) e.scrollLeft = dir ? -7 : 7;
 			view.scrollLeft = dir ? -5 : 5;
 			const all = [...document.querySelectorAll('*')];
-			const state = () => [document.adoptedStyleSheets.length, 'focus on ' + document.activeElement.id, view.outerHTML, ...all.map((e) => {
+			const state = () => [isSafari || document.adoptedStyleSheets.length, 'focus on ' + document.activeElement.id, view.outerHTML, ...all.map((e) => {
 				const { x, y, width, height } = e.getBoundingClientRect();
 				return e.id + ': ' + [x, y, width, height, e.scrollLeft].map(Math.round);
 			})];

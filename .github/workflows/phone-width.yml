@@ -21,6 +21,7 @@ jobs:
           - { browser: chrome, os: ubuntu-latest }
           - { browser: edge, os: windows-latest }
           - { browser: safari, os: macos-latest }
+          - { browser: webkit, os: ubuntu-latest, with: xvfb-run -a }
     defaults:
       run:
         shell: bash
@@ -42,6 +43,10 @@ jobs:
             chrome) driver=$CHROMEWEBDRIVER/chromedriver ;;
             edge) driver=$(command -v msedgedriver || ls "$EDGEWEBDRIVER"/msedgedriver* /c/SeleniumWebDrivers/EdgeDriver/msedgedriver.exe 2>/dev/null | head -1) ;;
             safari) driver=safaridriver; sudo safaridriver --enable ;;
+            webkit)
+              sudo apt-get update -q && sudo apt-get install -q -y webkit2gtk-driver xvfb
+              driver=/usr/bin/WebKitWebDriver
+              echo WEBKIT_DISABLE_COMPOSITING_MODE=1 >> "$GITHUB_ENV" ;;
           esac
           if [ "$RUNNER_OS" = Windows ]; then driver=$(cygpath -w "$driver"); fi
           "$driver" --version || true
@@ -49,14 +54,14 @@ jobs:
       - run: go test -c -o "$RUNNER_TEMP/live.test.exe" ./go4windhttp
       - name: Everything, once
         working-directory: go4windhttp
-        run: LIVE_SEED=1 "$RUNNER_TEMP/live.test.exe" -test.run '^TestLiveInBrowser$' -test.v -test.timeout 40m
+        run: LIVE_SEED=1 ${{ matrix.with }} "$RUNNER_TEMP/live.test.exe" -test.run '^TestLiveInBrowser$' -test.v -test.timeout 40m
       - name: Pages that are too wide, three times more
         if: ${{ !cancelled() }}
         working-directory: go4windhttp
         run: |
           failed=0
           for seed in 2 3 4; do
-            LIVE_SEED=$seed "$RUNNER_TEMP/live.test.exe" -test.run '^TestLiveInBrowser$/^wide' -test.v -test.timeout 20m || failed=1
+            LIVE_SEED=$seed ${{ matrix.with }} "$RUNNER_TEMP/live.test.exe" -test.run '^TestLiveInBrowser$/^wide' -test.v -test.timeout 20m || failed=1
           done
           exit $failed
 
