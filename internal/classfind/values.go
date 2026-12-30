@@ -336,6 +336,10 @@ type element struct {
 	pos int    // where the value is
 }
 
+// openKeyRe matches the start of a key in brackets: {Small, Red}: in Go, and [Size.Small]: in
+// JavaScript.
+var openKeyRe = lazyregexp.New(`^(?:(?:\w+(?:\.\w+)?)?\{|\[)`)
+
 var keyRe = lazyregexp.New(`^(?:[\w$.]+|"[^"\\\n]*"|'[^'\\\n]*')\s*:\s*`)
 
 func (l literal) elements() (list []element, ok bool) {
@@ -350,6 +354,12 @@ func (l literal) elements() (list []element, ok bool) {
 		e := element{pos: p}
 		if m := keyRe.FindString(l.src[p:end]); m != "" {
 			e = element{unquoted(strings.TrimRight(m, ": \t\r\n")), p + len(m)}
+		} else if m := openKeyRe.FindString(l.src[p:end]); m != "" && (m == "[") != l.goLike {
+			if next := l.closingWithin(p+len(m)-1, maxExpression); next > 0 && next < end {
+				if next = l.skipSpace(next); next < end && l.src[next] == ':' {
+					e = element{l.src[p:next], l.skipSpace(next + 1)}
+				}
+			}
 		}
 		list = append(list, e)
 		if p = end; l.src[p] == ',' {
