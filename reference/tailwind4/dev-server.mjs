@@ -188,7 +188,7 @@ class Walk extends FrontEnd {
       const { type, path, updates, err } = args[0] ?? {}
       if (type === 'update' || type === 'full-reload') this.toldAt = Date.now()
       if (type === 'error') {
-        this.isLate = this.toldAt >= this.saves.at(-1)
+        this.isLate = this.toldAt >= (this.saves.at(-1) ?? 0)
         this.failedAt = Date.now()
       }
       if (type) this.note(`    Vite says: ${type} ${path ?? updates?.map((u) => `${u.path}${u.path === u.acceptedPath ? '' : ` for ${u.acceptedPath}`}`).join(', ') ?? err?.message.slice(0, 80) ?? ''}`)
