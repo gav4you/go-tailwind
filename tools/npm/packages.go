@@ -132,7 +132,7 @@ func (m *maker) main() (*pack, error) {
 		field{"types", "index.d.ts"},
 		field{"exports", object{
 			{".", object{{"types", "./index.d.ts"}, {"style", "./index.css"}, {"import", "./index.mjs"}, {"default", "./index.cjs"}}},
-			{"./vite", types("vite", "vite.mjs")},
+			{"./vite", object{{"types", "./vite.d.mts"}, {"default", "./vite.mjs"}}},
 			{"./postcss", types("postcss", "postcss.cjs")},
 			{"./webpack", types("webpack", "webpack.cjs")},
 			{"./index.css", css("index")},

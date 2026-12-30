@@ -64,9 +64,9 @@ func (m *maker) standIns() ([]*pack, error) {
 			{"main", "index.js"}, {"types", "types/index.d.ts"}, {"bin", object{{"tailwind", "cli.js"}, {"tailwindcss", "cli.js"}}},
 		}, v3},
 		{"vite", "@tailwindcss/vite", []field{
-			{"exports", object{{".", object{{"types", "./index.d.ts"}, {"default", "./index.mjs"}}}}},
+			{"exports", object{{".", object{{"types", "./index.d.mts"}, {"default", "./index.mjs"}}}}},
 			{"peerDependencies", object{{"vite", "^5.2.0 || ^6 || ^7 || ^8"}}},
-		}, map[string]string{"index.mjs": "=export { default } from 'go4wind/vite'\n", "index.d.ts": "=export { default, type PluginOptions } from 'go4wind/vite'\n"}},
+		}, map[string]string{"index.mjs": "=export { default } from 'go4wind/vite'\n", "index.d.mts": "=export { default, type PluginOptions } from 'go4wind/vite'\n"}},
 		{"postcss", "@tailwindcss/postcss", []field{{"exports", object{{".", both("./index.d.ts")}}}},
 			plugin("postcss", "import tailwindcss = require('go4wind/postcss')\nexport = tailwindcss\n")},
 		loader("webpack", field{"peerDependencies", object{{"@rspack/core", "^1.0.0 || ^2.0.0"}, {"webpack", "^5.0.0"}}}, field{"peerDependenciesMeta", object{{"@rspack/core", optional}, {"webpack", optional}}}),
@@ -115,16 +115,21 @@ func (m *maker) standIns() ([]*pack, error) {
 
 const standInReadme = "This package stands in for `%s`: it has the same files, and hands everything over to go4wind, which is Tailwind CSS written in Go. In `package.json`:\n\n    \"%s\": \"npm:%s@^%s\"\n\nMore about it: https://%s\n"
 
+// typed is a file that has other types for `import`, because TypeScript wants to know which kind
+// of module they are of.
+func typed(file, imported string) object {
+	return object{
+		{"import", object{{"types", file + ".d.mts"}, {"default", imported}}},
+		{"require", object{{"types", file + ".d.ts"}, {"default", file + ".js"}}},
+	}
+}
+
 func exportsOf4() object {
-	exports := object{{".", object{{"types", "./index.d.ts"}, {"style", "./index.css"}, {"require", "./index.js"}, {"import", "./index.mjs"}}}}
+	exports := object{{".", append(object{{"style", "./index.css"}}, typed("./index", "./index.mjs")...)}}
 	for _, name := range []string{"plugin", "defaultTheme", "colors", "lib/util/flattenColorPalette"} {
 		file := "./" + filepath.Base(name)
-		types := file + ".d.ts"
-		if name == "defaultTheme" || name == "colors" {
-			types = "./data.d.ts"
-		}
 		for _, ending := range []string{"", ".js"} {
-			exports = append(exports, field{"./" + name + ending, object{{"types", types}, {"default", file + ".js"}}})
+			exports = append(exports, field{"./" + name + ending, typed(file, file+".js")})
 		}
 	}
 	exports = append(exports, field{"./package.json", "./package.json"})
@@ -172,6 +177,19 @@ func (m *maker) data(version int) (map[string]string, error) {
 	}
 	files["colors.js"] = "=" + colorsFile(part("colors"), part("colorAliases"))
 	files["defaultTheme.js"] = "=" + themeFile(part("theme"), version)
+	if version == 4 {
+		files["colors.d.ts"] = "=" + typesFile(part("colors"))
+		files["defaultTheme.d.ts"] = "=" + typesFile(part("theme"))
+		for name, from := range files {
+			if name, ok := strings.CutSuffix(name, ".d.ts"); ok {
+				text, isText := strings.CutPrefix(from, "=")
+				if !isText {
+					text = m.read("npm/" + from)
+				}
+				files[name+".d.mts"] = "=" + strings.ReplaceAll(text, "'./types'", "'./types.mjs'")
+			}
+		}
+	}
 	if version == 3 {
 		for module, names := range tailwind.JSHelpers() {
 			module = strings.TrimPrefix(module, "tailwindcss/")
@@ -313,6 +331,56 @@ func keys(o *tailwind.Obj) (names []string) {
 func isExpression(v any) bool {
 	o, ok := v.(*tailwind.Obj)
 	return ok && slices.ContainsFunc(keys(o), func(key string) bool { return strings.HasPrefix(key, "$") })
+}
+
+// typesFile returns the types of the colors or of a theme for Tailwind 4.
+func typesFile(values *tailwind.Obj) string {
+	w := new(script)
+	w.WriteString("// What Tailwind has here.\nimport type { NamedUtilityValue, PluginUtils } from './types'\n\ndeclare const values: ")
+	w.typeOf(values)
+	w.WriteString("\nexport { values as default }\n")
+	return w.String()
+}
+
+func (w *script) typeOf(v any) {
+	switch v := v.(type) {
+	case string:
+		w.WriteString("string")
+	case []any:
+		var types []string
+		for _, item := range v {
+			t := &script{depth: w.depth}
+			if t.typeOf(item); !slices.Contains(types, t.String()) {
+				types = append(types, t.String())
+			}
+		}
+		w.WriteString("(" + strings.Join(types, " | ") + ")[]")
+	case *tailwind.Obj:
+		if _, ok := v.Get("..."); ok || isExpression(v) {
+			w.WriteString("(utils: PluginUtils) => any")
+			return
+		}
+		w.WriteString("{\n")
+		w.depth++
+		for name, v := range v.All() {
+			w.line(key(name)+": ", "")
+			if name == "__BARE_VALUE__" {
+				w.WriteString("(value: NamedUtilityValue) => string | undefined")
+			} else {
+				w.typeOf(v)
+			}
+			w.WriteString("\n")
+		}
+		w.depth--
+		w.line("}", "")
+	default:
+		fmt.Fprintf(w, "%s", map[bool]string{true: "number", false: "any"}[isNumber(v)])
+	}
+}
+
+func isNumber(v any) bool {
+	_, ok := v.(float64)
+	return ok
 }
 
 func colorsFile(colors, aliases *tailwind.Obj) string {

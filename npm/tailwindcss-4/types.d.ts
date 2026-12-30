@@ -21,7 +21,7 @@ export type DarkModeStrategy = false | 'media' | 'class' | ['class', string] | '
 export interface Config {
   presets?: Config[]
   theme?: ThemeConfig
-  plugins?: Plugin[]
+  plugins?: PluginsConfig
   content?: ContentFile[] | { relative?: boolean; files: ContentFile[] }
   darkMode?: DarkModeStrategy
   prefix?: string
@@ -62,3 +62,4 @@ export type PluginFn = (api: PluginAPI) => void
 export type PluginWithConfig = { handler: PluginFn; config?: Config }
 export type PluginWithOptions<T> = { (options?: T): PluginWithConfig; __isOptionsFunction: true }
 export type Plugin = PluginFn | PluginWithConfig | PluginWithOptions<any>
+export type PluginsConfig = Plugin[]
