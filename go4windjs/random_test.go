@@ -45,6 +45,16 @@ func readRandom(t *testing.T, name, variable string, data any) {
 	}
 }
 
+// passOver ends the test of a case that the engine can't do. New random ones can have that,
+// from the recording that variable names. Those in testdata have none.
+func passOver(t *testing.T, variable string, err error) {
+	t.Helper()
+	if os.Getenv(variable) == "" {
+		t.Fatal(err)
+	}
+	t.Skip(err)
+}
+
 // TestRandomProjects builds the random projects of package go4wind with their configs run
 // by the engine, and expects the same CSS as from Tailwind.
 func TestRandomProjects(t *testing.T) {
@@ -71,9 +81,9 @@ func TestRandomProjects(t *testing.T) {
 			res, err := go4wind.Build(go4wind.Options{Dir: dir, Input: filepath.Join(dir, "input.css"), Content: []string{"./" + page}, ReadConfig: ReadConfig, Pipeline: go4wind.PostCSS})
 			switch {
 			case err != nil && strings.Contains(err.Error(), "a function where Tailwind needs a plain value"):
-				t.Skip(err) // Tailwind writes the JavaScript into the CSS
+				passOver(t, "TAILWIND3_CASES", err) // Tailwind writes the JavaScript into the CSS
 			case err != nil && strings.Contains(err.Error(), needsPostCSS):
-				t.Skip(err)
+				passOver(t, "TAILWIND3_CASES", err)
 			case (err != nil) != (p.PostCSS == nil):
 				t.Errorf("%v\nwant %s\n%s\n%s", err, p.Error, p.Config, p.CSS)
 			case err == nil && res.CSS != *p.PostCSS:
@@ -112,7 +122,7 @@ func TestRandomMigrate(t *testing.T) {
 			m, err := Migrate(filepath.Join(dir, "tailwind.config.js"))
 			switch {
 			case err != nil && strings.Contains(err.Error(), needsPostCSS):
-				t.Skip(err)
+				passOver(t, "TAILWIND3_CASES", err)
 			case err != nil:
 				t.Fatalf("%v\n%s", err, config)
 			}
@@ -312,11 +322,11 @@ func TestConfigPrograms(t *testing.T) {
 				styles.Add(1)
 				if err != nil && strings.Contains(err.Error(), needsPostCSS) {
 					refused.Add(1)
-					t.Skip(err)
+					passOver(t, "CONFIG_PROGRAMS", err)
 				}
 			}
 			if err != nil && strings.Contains(err.Error(), "only for texts in ASCII") {
-				t.Skip(err)
+				passOver(t, "CONFIG_PROGRAMS", err)
 			}
 			if (err != nil) != (c.Error != "") || got != c.Want {
 				t.Errorf("%s\ngot  %s %v\nwant %s %s", c.Src, got, err, c.Want, c.Error)

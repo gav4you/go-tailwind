@@ -137,7 +137,7 @@ func (r *recorded) check(t *testing.T) {
 	c, err := r.compile("")
 	var unsupported *tailwind.UnsupportedError
 	if errors.As(err, &unsupported) {
-		t.Skip(err)
+		refuses(t, err)
 	}
 	if err != nil || r.Error != "" {
 		// It says that it was not told how to load a module
@@ -175,7 +175,7 @@ func (r *recorded) check(t *testing.T) {
 	for _, b := range r.Builds {
 		css, err := c.Build(b.Candidates)
 		if errors.As(err, &unsupported) {
-			t.Skip(err)
+			refuses(t, err)
 		}
 		if err != nil || b.Error != "" {
 			if err == nil || err.Error() != b.Error {
@@ -187,6 +187,16 @@ func (r *recorded) check(t *testing.T) {
 			t.Fatalf("%s\n\n%q\n\n%s", r.CSS, b.Candidates, difference(css, b.CSS))
 		}
 	}
+}
+
+// refuses ends the test of a stylesheet with a plugin that LoadModule can't read. New
+// random ones can have such a plugin, those in testdata have none.
+func refuses(t *testing.T, err error) {
+	t.Helper()
+	if os.Getenv("TAILWIND4_STYLESHEETS") == "" {
+		t.Fatal(err)
+	}
+	t.Skip(err)
 }
 
 // difference shows the lines around the first one that is not the same.
