@@ -335,7 +335,7 @@ In Vim and Neovim, `:make` lists them with this setting, and `:cnext` goes to th
 
     :set makeprg=go4wind\ check\ -i\ input.css
 
-**Sorting class names** as Tailwind's plugin for Prettier does is not part of `go4wind`. [rustywind](https://github.com/avencera/rustywind) sorts those in `class="…"` without Node, in templ files too: `rustywind --write .`
+**Class names in order,** as with Tailwind's plugin for Prettier: from version 1.2 on, [`go4wind sort`](sort.md) does that without Node, in templ and Go files too, and [an editor can call it](sort.md#in-an-editor) at each save.
 
 ## For AI assistants
 

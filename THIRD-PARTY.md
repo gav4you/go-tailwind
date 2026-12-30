@@ -67,6 +67,10 @@ The projects in `testdata/config/` were written for this project. Their `expecte
 
 `tailwind3.txt` and `tailwind4.txt` are lists of class names of Tailwind CSS, chosen for this project. `tailwind3.json.gz` and `tailwind4.json.gz` say for each pair of them whether npm `tailwind-merge` 2.6.2 or 3.7.3 (MIT, Dany Castillo) leaves out the first one (`reference/make-merge-fixtures.cjs`). They have none of its code.
 
+## testdata/class-order/
+
+`tailwind3.json.gz` holds random lists of class names, with the order that npm tailwindcss 3.4.19 gives them (`reference/make-order-fixtures.cjs`). `files.json.gz` holds random files written for this project, and what npm prettier 3.10.3 with prettier-plugin-tailwindcss 0.8.1 makes of them (`reference/make-prettier-fixtures.mjs`). Both are MIT, and the files have none of their code.
+
 ## tailwind4/css/ (58 KB)
 
 `index.css`, `theme.css`, `preflight.css` and `utilities.css` of npm `tailwindcss` 4.3.5, unchanged; MIT (Tailwind Labs, Inc.). They are what `@import "tailwindcss"` loads, so the package embeds them.

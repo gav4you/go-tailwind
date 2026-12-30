@@ -9,7 +9,7 @@ It gets old. Look at [the open pull requests](https://github.com/gav4you/go-tail
 - **The CSS is Tailwind's.** `main` writes the same bytes as Tailwind 4.3.5 and 3.4.19, the newest releases, for all but a few recorded cases, and every check of `main` passes. The random tests of each night find a rare difference now and then, see [below](#2-what-the-random-tests-found).
 - **Nothing is published yet.** Versions 1.0.0 and 1.1.0 are ready and wait for the owner. What `main` has beyond them is for 1.2.0.
 - **The goal since 27 December 2026** is everything that Tailwind has, and more. [The scorecard](research/scorecard/README.md) measures it, with an area for each kind of thing.
-- **In work:** [Tailwind's other tools](#1-tailwinds-other-tools), the area with the largest hole. The first of them, `go4wind canonicalize`, is finished. The second, the upgrade from version 3 to 4, is being built.
+- **In work:** [Tailwind's other tools](#1-tailwinds-other-tools), the area with the largest hole. The first of them, `go4wind canonicalize`, is finished. `go4wind sort` waits in [#261](https://github.com/gav4you/go-tailwind/pull/261). The upgrade from version 3 to 4 is being built, and the language server for editors is begun.
 
 If you start now: look at which pull requests were merged since, and bring [the scorecard](research/scorecard/README.md#how-to-go-on) and this page up to date for each. Then go on with [what comes next](#what-comes-next).
 
@@ -25,6 +25,7 @@ The owner merges, nobody else. All of them come from `main`.
 | [#246](https://github.com/gav4you/go-tailwind/pull/246) | Reads plugins that put marks of their own on CSS nodes | pass | The owner's merge |
 | [#252](https://github.com/gav4you/go-tailwind/pull/252) | Gives configs in `go4windjs` Node's `Buffer`, and more of Node | see there | The owner's merge |
 | [#258](https://github.com/gav4you/go-tailwind/pull/258) | Variants that `go4windjs migrate` wrote in another way without a note | pass | The owner's merge |
+| [#261](https://github.com/gav4you/go-tailwind/pull/261) | Puts class names in order, with `go4wind sort` | pass | The owner's merge |
 | [#248](https://github.com/gav4you/go-tailwind/pull/248) | Tailwind's corrections for version 4 that are not released yet | red on purpose | Tailwind's release after 4.3.5. Then [these steps](research/tailwind-next.md#on-the-day-of-the-release) |
 | [#249](https://github.com/gav4you/go-tailwind/pull/249) | The same for version 3 | red on purpose | Tailwind 3.4.20, then the same steps |
 | [#247](https://github.com/gav4you/go-tailwind/pull/247) | Keeps private sponsorships out of the logs of the workflow for sponsors | pass | An independent review, which `CLAUDE_REVIEW_SPONSOR_TRIAGE.md` on its branch describes, then the owner's merge |
@@ -54,8 +55,8 @@ They are at 12.6% on [the scorecard](research/scorecard/matching.md#tailwinds-ot
 |---|---|---:|---|
 | **Shorten class names,** as in `mt-2 mb-2` to `my-2` | `canonicalize-candidates.ts` and three helpers | 5,200 lines | Finished. "Shorter class names" in [tailwind4/NOTES.md](tailwind4/NOTES.md) says how it works, how it was compared and where it differs on purpose |
 | **Upgrade a project from version 3 to 4** | `packages/@tailwindcss-upgrade` | 6,000 lines | Begun on 28 December, on a branch that is not pushed yet. So ask the owner before you start with it. [Question 9](research/questions/009-which-changes-from-version-3-to-4-can-be.md) says where Tailwind's fails and what is safe |
-| **Sort class names** in files | prettier-plugin-tailwindcss | small | In work since 29 December, for both versions of Tailwind. The language server is next |
-| **A language server for editors** | @tailwindcss/language-server | 10,000 lines | Open. `go4wind check` has a part of it, on the command line. [Question 7](research/questions/007-what-is-missing-in-editors-for-class-names-in.md) says what it has to do better |
+| **Sort class names** in files | prettier-plugin-tailwindcss | small | Finished, in [#261](https://github.com/gav4you/go-tailwind/pull/261). "Sorted class names" in [NOTES.md](NOTES.md#sorted-class-names) says how it works, how it was compared and which lists it leaves alone |
+| **A language server for editors** | @tailwindcss/language-server | 10,000 lines | In work since 29 December. `go4wind check` has a part of it, on the command line. [Question 7](research/questions/007-what-is-missing-in-editors-for-class-names-in.md) says what it has to do better |
 | **Tailwind in the browser** | `packages/@tailwindcss-browser` | 340 lines | Open. go4wind runs there already, but is 3 MB to load, against 270 KB. [Question 67](research/questions/067-could-go4wind-run-in-the-browser-for-a-page-where.md) |
 
 They are ports, so start from Tailwind's repository at the tag of the version that `main` matches, `v4.3.5`. Three small things belong to them: the functions of the design system for other programs, the places of class names in a file, which are only inside go4wind today (`internal/classfind`), and how long each step of a build took (`DEBUG=tailwindcss`).

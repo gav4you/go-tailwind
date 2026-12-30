@@ -344,7 +344,8 @@
 					"missing": "Everything that changes files. The order itself is there, as part of the tool that shortens",
 					"work": "medium",
 					"how": "The list below, against its code",
-					"measured": "2026-12-29"
+					"measured": "2026-12-29",
+					"waiting": {"have": 6, "pulls": [261]}
 				},
 				{
 					"name": "Editors",
