@@ -11,6 +11,9 @@ import cjs, { b as cjsB } from './cjs'
 import * as allCjs from './cjs'
 import esModule, { named as esNamed } from './es-module.cjs'
 import data from './data.json'
+import ownDefault, { alpha } from './own-default.json'
+import * as allOfOwnDefault from './own-default.json'
+import jsonList from './list-of-two.json'
 import dir from './dir'
 import { fromTs } from './dir/file.js'
 import nodePath, { join, sep } from 'node:path'
@@ -25,6 +28,7 @@ import { cycle } from './cycle-a'
 const { spacing: { sm } } = require('tokens')
 const { default: viaDefault, one: viaRequire } = require('./module')
 const list = [require('./list').default, require('./list'), require('./list').named, require('./function').default(), require('./function')(), require('./function').named]
+const attempt = (f: () => unknown) => { try { return f() } catch (e) { return typeof e } }
 
 export const constant = 1
 export let later = 'first'
@@ -39,6 +43,8 @@ export type { Named } from './module'
 export default {
   tokens, spacing, scale, kit, preset, wild, deep, cjs, cjsB, esModule, esNamed, data, dir, fromTs, def, cycle: cycle(),
   same: [allTokens.default === tokens, allCjs.b, allCjs.default === cjs, required === cjs, require('./cjs') === cjs, require('./data.json') === data],
+  json: [Object.keys(ownDefault), alpha, (allOfOwnDefault as any).alpha, require('./own-default.json').default === ownDefault, { ...ownDefault }.alpha, Object.keys(data),
+    jsonList, (jsonList as any).default === jsonList, require('./list-of-two.json').length, attempt(() => require('./number.json'))],
   everything: everything.two,
   exported: { ...exported },
   path: [join('a', '..', 'b', 'c.js'), sep, nodePath.join('./x', '/y/'), allPath.dirname('a/b/c'), allPath.default.posix.join('', ''), nodePath.join(), nodePath.join('/', '..'), nodePath.join('a', '../'),

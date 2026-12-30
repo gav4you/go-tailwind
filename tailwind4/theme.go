@@ -29,6 +29,10 @@ type theme struct {
 	values    orderedMap[string, *themeValue]
 	keyframes []*node
 	budget    *budget
+
+	// keepsVariables is set while class names are compared: the utilities then have the
+	// variables of `@theme inline` too, not their values.
+	keepsVariables bool
 }
 
 // ignoredThemeKeys are namespaces that start like another one but are not part
@@ -183,10 +187,14 @@ func (t *theme) markUsed(key string) bool {
 }
 
 func (t *theme) print(key string, v *themeValue, options themeOptions) (string, bool) {
-	switch {
-	case v == nil:
+	if v == nil {
 		return "", false
-	case (options|v.options)&themeInline != 0:
+	}
+	if !t.keepsVariables {
+		options |= v.options
+	}
+	switch {
+	case options&themeInline != 0:
 		return v.value, true
 	}
 	return t.variable(key, v), true

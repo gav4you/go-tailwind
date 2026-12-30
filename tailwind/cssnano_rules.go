@@ -284,6 +284,9 @@ func (m *cssnano) mergePartly(first, second *Node) *Node {
 	newFirst, newSecond := first.Clone(), second.Clone()
 	newFirst.eachDecl(func(d *Node) {
 		if indexOfDecl(shared, d) >= 0 {
+			if d.orphan { // which stays in the first rule and comes into the other one as well
+				d = d.Clone()
+			}
 			d.Remove()
 			both.Append(d)
 		}

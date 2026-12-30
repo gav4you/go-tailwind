@@ -205,6 +205,83 @@ views/ui.templ:10:47: "group-hover:opacity-100" needs a mouse, so nobody sees th
 `)
 }
 
+// TestCheckPagesInGo checks pages that only the Go code of a project puts together.
+func TestCheckPagesInGo(t *testing.T) {
+	o := writeProject(t, `
+-- go.mod --
+module example.com/shop
+-- app.css --
+@import "tailwindcss";
+-- views/layout.templ --
+package views
+
+templ Layout(title string, content templ.Component) {
+	<div class="flex">
+		<nav class="w-40">{ title }</nav>
+		<main class="flex-1">@content</main>
+	</div>
+}
+
+templ Rows() {
+	<table><tbody>{ children... }</tbody></table>
+}
+-- views/pages.templ --
+package views
+
+type User struct {
+	Name string
+}
+
+templ Home(u User) {
+	<p class="truncate">{ u.Name }</p>
+}
+
+templ Row(u User, class string) {
+	<tr class={ "h-9", class }><td>{ u.Name }</td></tr>
+}
+
+templ Card(u User) {
+	<div class="w-40">
+		<p class="truncate">{ u.Name }</p>
+	</div>
+}
+-- server/server.go --
+package server
+
+import (
+	"net/http"
+
+	"example.com/shop/views"
+	"github.com/a-h/templ"
+)
+
+func page(content templ.Component) http.Handler {
+	return templ.Handler(views.Layout("Shop", content))
+}
+
+func home(w http.ResponseWriter, r *http.Request) {
+	page(views.Home(userOf(r))).ServeHTTP(w, r)
+}
+
+func card(w http.ResponseWriter, r *http.Request) {
+	page(views.Card(userOf(r))).ServeHTTP(w, r)
+}
+
+func row(w http.ResponseWriter, r *http.Request) {
+	class := "h-8"
+	ctx := templ.WithChildren(r.Context(), views.Row(userOf(r), class))
+	if err := views.Rows().Render(ctx, w); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+	}
+}
+`)
+	t.Chdir(o.Dir)
+	got := problems(t, Options{Dir: ".", Input: "app.css"}, CheckOptions{})
+	want(t, filepath.ToSlash(got), `server/server.go:23:12: "h-8" has no effect next to "h-9" in views/pages.templ:12, which comes later in Tailwind's CSS
+views/layout.templ:6:3: "truncate" in views/pages.templ:8 cuts nothing off, because this <main> is never narrower than the text in it; add "min-w-0"
+`)
+}
+
 // TestWordsIn checks which classes are in an attribute of a page, and which of them are
 // always there.
 func TestWordsIn(t *testing.T) {

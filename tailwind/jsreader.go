@@ -152,7 +152,7 @@ func (reader *JSReader) load(name string, isIt func(r *jsRun, v any) bool) (r *j
 		return r, v, nil
 	}
 
-	r = &jsRun{readFile: readFile, modules: map[string]*jsModule{}, reader: reader, required: map[string]bool{}, unsure: map[string]bool{}, failed: r.failed}
+	r = &jsRun{readFile: readFile, modules: map[string]*jsModule{}, natives: map[string]*jsModule{}, reader: reader, required: map[string]bool{}, unsure: map[string]bool{}, failed: r.failed}
 	m := r.load(abs, shown, src, r.isForNode(abs, shown, src))
 	r.loaded = true
 	exports := m.imported(name, jsread.At(0), m)
@@ -199,6 +199,16 @@ func (f JSFunc) BareValueText() string {
 		made, _ = f(NewObj("kind", "named", "value", "7/7", "fraction", "7/7")).(string)
 	}
 	return bareValueTexts[made]
+}
+
+// kept has the files that have run, or run now, which the next one that needs them gets. With
+// jiti there are two: Node doesn't know what jiti runs. So a file can run twice, for Node and
+// for jiti, each time with variables of its own. Only a JSON file is the same one for both.
+func (r *jsRun) kept(abs string, native bool) map[string]*jsModule {
+	if r.natives != nil && (native || strings.EqualFold(filepath.Ext(abs), ".json")) {
+		return r.natives
+	}
+	return r.modules
 }
 
 // inNode runs a file as every version of Node does. It returns nil if there is a
@@ -455,6 +465,10 @@ func (m *jsModule) imported(name string, at jsread.Node, file *jsModule) *jsImpo
 	commonJS := file.exported()
 	m.remember(at, commonJS, false)
 	i := &jsImported{value: commonJS, file: file, names: names}
+	isJSON := file.file == nil
+	if isJSON && (m.byJiti() || !isRequire(at)) { // and not Node, which has no import statement for it
+		m.jsonDefault(at, commonJS)
+	}
 	props := r.props(commonJS)
 	if f, ok := commonJS.(*jsNative); ok {
 		props = f.props
@@ -462,7 +476,9 @@ func (m *jsModule) imported(name string, at jsread.Node, file *jsModule) *jsImpo
 	list(props, props.keys())
 	def := r.get(props, "default")
 	switch isFunc := isFunction(def); {
-	case !props.Has("default") || isFunction(commonJS) && sameValue(def, commonJS):
+	case isJSON && r.isES(commonJS): // what import statements were compiled to looks for that
+		names.Set("default", def)
+	case isJSON || !props.Has("default") || isFunction(commonJS) && sameValue(def, commonJS):
 		names.Set("default", commonJS)
 	case file.native && !isRequire(at) && !r.required[m.path] && !(isFunc && file.saysES && r.isES(commonJS)):
 		names.Set("default", commonJS) // jiti has it from Node's import() then
@@ -690,9 +706,11 @@ func (e *jsExports) property(m *jsModule, name string, at jsread.Stmt) any {
 // exportsOf finds the file in CommonJS or JSON that exports v, or nil.
 func (r *jsRun) exportsOf(v any) *jsModule {
 	if isObject(v) || isFunction(v) {
-		for _, m := range r.modules {
-			if !m.esm && sameValue(m.exported(), v) {
-				return m
+		for _, modules := range []map[string]*jsModule{r.modules, r.natives} {
+			for _, m := range modules {
+				if !m.esm && sameValue(m.exported(), v) {
+					return m
+				}
 			}
 		}
 	}
@@ -767,10 +785,14 @@ func (m *jsModule) ofProxy(at jsread.Stmt, v any, name string) (value any, ok bo
 
 // ownInJiti is onlyInJiti for what asks v itself and not the proxy.
 func (m *jsModule) ownInJiti(at jsread.Stmt, v any, name string) {
-	if name == "default" && m.canBeProxy(v) {
-		if from := m.run.exportsOf(v); from != nil && from.file == nil {
-			m.unsupported(at, "."+name+" of a JSON file")
-		}
+	if name != "default" || !m.canBeProxy(v) {
+		return
+	}
+	if _, ok := m.run.props(v).prop(name); ok {
+		return
+	}
+	if from := m.run.exportsOf(v); from != nil && from.file == nil {
+		m.unsupported(at, "."+name+" of a JSON file")
 	}
 }
 

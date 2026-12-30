@@ -689,6 +689,12 @@ func arrayMethod(name string) func(c *jsCall) any {
 				}
 				c.m.each(c.at, x, add)
 			default:
+				if isFunction(x) { // which has a length
+					for _, v := range c.m.likeList(c.at, x).items {
+						add(v)
+					}
+					break
+				}
 				c.m.each(c.at, x, add)
 			}
 			return out

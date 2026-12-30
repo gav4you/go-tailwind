@@ -23,6 +23,9 @@ type ownClasses struct {
 	parts    []*part
 	prefix   string // Tailwind's: "tw-", or "tw:" with Tailwind 4
 	tailwind *classcheck.Checker
+	// skipsBuilt leaves out the stylesheets that Tailwind built, which have rules for the
+	// classes of the pages.
+	skipsBuilt bool
 }
 
 // part is a part of a name that a stylesheet goes by. It is about the classes of
@@ -86,29 +89,33 @@ func (own *ownClasses) addVariants(c *checker) error {
 // name, and all of the project.
 func findOwnClasses(o Options, co CheckOptions, prefix string, sheets []string) (*ownClasses, error) {
 	own := &ownClasses{names: map[string]bool{}, prefix: prefix}
+	return own, own.find(o, co, sheets)
+}
+
+func (own *ownClasses) find(o Options, co CheckOptions, sheets []string) error {
 	own.add(classfind.Styles{Patterns: co.Ignore})
 	if o.InputCSS != "" {
 		file := filepath.Join(o.inputDir(), filepath.Base(o.inputName()))
 		if err := own.styles(file, o.InputCSS, map[string]bool{}); err != nil {
-			return nil, err
+			return err
 		}
 	}
 	for _, sheet := range sheets {
 		if err := own.stylesheet(sheet, map[string]bool{}); err != nil {
-			return nil, err
+			return err
 		}
 	}
 	for _, glob := range co.CSS {
 		files, err := tailwind.GlobFiles(o.Dir, []string{glob})
 		if err != nil {
-			return nil, err
+			return err
 		}
 		if len(files) == 0 {
-			return nil, fmt.Errorf("go4wind: no stylesheet matches %s in %s", glob, o.Dir)
+			return fmt.Errorf("go4wind: no stylesheet matches %s in %s", glob, o.Dir)
 		}
 		for _, file := range files {
 			if err := own.stylesheet(file, map[string]bool{}); err != nil {
-				return nil, err
+				return err
 			}
 		}
 	}
@@ -116,9 +123,9 @@ func findOwnClasses(o Options, co CheckOptions, prefix string, sheets []string) 
 		own.source(file)
 	}
 	if err := o.walk(func(file string, _ bool) { own.source(file) }); err != nil {
-		return nil, err
+		return err
 	}
-	return own, nil
+	return nil
 }
 
 // walk calls visit for the files of a project: those in Dir and in the folders
@@ -191,11 +198,21 @@ func (own *ownClasses) source(file string) {
 		return
 	}
 	if style {
+		if own.skipsBuilt && hasUtilities(string(b)) {
+			return
+		}
 		own.add(classfind.Styled(file, string(b)))
 		return
 	}
 	own.add(classfind.InlineStyles(string(b)))
 	own.add(classfind.Styles{Classes: classfind.Selected(string(b))})
+}
+
+// hasUtilities reports whether Tailwind built a stylesheet, going by variables that only its
+// utilities have.
+func hasUtilities(css string) bool {
+	return strings.Contains(css, "! tailwindcss v") || strings.Contains(css, "--tw-") &&
+		!strings.Contains(css, "@tailwind") && !strings.Contains(css, "@import") && !strings.Contains(css, "@apply")
 }
 
 // stylesheet adds the classes of a stylesheet and of those it imports.

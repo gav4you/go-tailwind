@@ -60,7 +60,7 @@ func ReadConfig(name string, readFile func(string) ([]byte, error)) (*tailwind.O
 }
 
 // readConfig is ReadConfig. It also reports whether only later versions of Node run the
-// config, see engine.noDefault.
+// config, see engine.older.
 func readConfig(name string, readFile func(string) ([]byte, error)) (user *tailwind.Obj, newer bool, err error) {
 	if strings.EqualFold(filepath.Ext(name), ".json") {
 		user, err = tailwind.ReadConfigFile(name, readFile)
@@ -80,7 +80,7 @@ func readConfig(name string, readFile func(string) ([]byte, error)) (user *tailw
 	abs = jsmodule.RealPath(abs)
 	e := newEngine(readFile)
 	user, err = e.readConfig(name, abs, src)
-	if err != nil && e.noDefault {
+	if err != nil && e.older {
 		e := newEngine(readFile)
 		e.newer = true
 		if user, err := e.readConfig(name, abs, src); err == nil {
@@ -175,11 +175,12 @@ type engine struct {
 	natives map[string]*module // that Node runs, by absolute path; for Tailwind 3 the same as modules
 	trying  int                // how many files Node tries to run, see tryNode
 	holds   goja.Callable      // see exportHolds
-	// noDefault is set when a file imports the default export of one that was compiled from an
+	// older is set when a file imports the default export of one that was compiled from an
 	// ES module and has none. That is undefined, except in versions of Node from 20.19 and
 	// 22.12 on, where it is all that the file exports, as for any other file in CommonJS. A
-	// config that stops then runs once more, with newer.
-	noDefault, newer bool
+	// config that stops then runs once more, with newer. The same for a JSON file, see
+	// jsonDefault.
+	older, newer bool
 
 	// For Tailwind 4 (modules4.go, tailwind4.go):
 	v4         bool
@@ -191,6 +192,8 @@ type engine struct {
 	postcssKnown bool
 	containers   []*tailwind.Node // that plugins have as nodes of the package
 	marked       []*tailwind.Node // the nodes behind those, by number
+
+	buffers *goja.Object // the class Buffer, or nil if nothing has asked for it
 }
 
 func newEngine(readFile func(string) ([]byte, error)) *engine {
