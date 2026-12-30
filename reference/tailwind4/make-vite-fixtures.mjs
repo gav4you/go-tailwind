@@ -176,7 +176,8 @@ async function addFiles(plugin) {
     save(name, text)
     server.watcher.emit(event, path.join(folder, name))
     if (name === 'web/last.vue') out.push(`a page that loads right then: ${await load()}`)
-    for (const end = Date.now() + (text ? 5000 : 500); !told.length && Date.now() < end; ) await sleep(20)
+    const isNews = text || name === 'web/first.vue' // which can take a while on a busy computer
+    for (const end = Date.now() + (isNews ? LONGEST : 500); !told.length && Date.now() < end; ) await sleep(20)
     out.push(`${name} ${told.splice(0)}`)
     if (name !== 'web/new.vue') out.push(`then ${await load()}`)
   }

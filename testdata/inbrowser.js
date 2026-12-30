@@ -90,6 +90,9 @@ const looks = {
     return ['', ...others.map((section) => changes(all, styles(section.firstElementChild)))]
   },
 
+  /** Names the classes with a rule of which the browser understands nothing. */
+  unknown: (sections) => sections.map((section) => [...section.firstElementChild.classList].filter(isUnknown).join(' ')),
+
   /** Says whether the long text is cut off. */
   text: (sections) => sections.map((section) => {
     const walker = page.createTreeWalker(section, NodeFilter.SHOW_TEXT)

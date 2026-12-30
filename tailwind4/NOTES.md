@@ -76,6 +76,7 @@ The Go tests compare the output with recorded output of the npm packages, byte f
 | `TestDaisyUI` | every class of daisyUI 5, with and without a prefix, and 70 stylesheets with its options, themes and variants |
 | `TestShadowRoot` | all recorded stylesheets once more with [the import for a shadow root](#in-a-shadow-root): npm's CSS but for one block. `TestShadowRootInBrowser` in `go4wind` has Chrome compare the classes there with those on a page, if `CHROME` names it |
 | `TestPackageStylesheets` | every class of `tw-animate-css` and of shadcn's stylesheet, and 22 more stylesheets that import them: with a prefix, variants, other values, a theme of shadcn/ui or in another order |
+| `TestExtra` | every class of `go4wind/extra.css`, and 18 more stylesheets that import it: with other values, variants, a prefix, other themes, next to Tailwind's own classes or in the wrong place |
 | `TestClasses` | the 23,286 utilities that Tailwind suggests in editors, alone and with every modifier (336,085 class names); the 398 suggested variants with 12 utilities each; 52,000 unusual class names, most of them not valid |
 | `TestClassList` | the class names and the variants that Tailwind suggests in editors, with the default stylesheet and nine unusual ones, and which of them have no CSS. One of the nine has a plugin, and one a config. |
 | `TestHasClass` | which of the 52,000 unusual class names have CSS |
@@ -227,6 +228,7 @@ Compared in Chrome 159: two classes of each kind, 762 in all, on a paragraph, a 
 - A rule without a selector that has nested rules is compiled. Tailwind crashes.
 - Tailwind's own stylesheets are built in, so `LoadStylesheet` is not asked for them.
 - `LoadFile` finds `tw-animate-css` and `shadcn/tailwind.css`, which themes of shadcn/ui import, also when they are not installed. `css/` has the files of versions 1.5.0 and 4.24.1, unchanged (`node export-packages.mjs` in `reference/tailwind4`). A source map names them `tw-animate-css/tw-animate.css` and `shadcn/tailwind.css`. A mistake that has to do with them is at the `@import`, as with Tailwind's own.
+- `LoadFile` also finds `go4wind/extra.css`, with classes for CSS that Tailwind has none for, see "More classes" in the main `NOTES.md`. Without that import nothing is different (`TestExtraIsOff`). npm's Tailwind reads the file too, from a copy in the project.
 - Tailwind prints a warning about a `@utility` with a type in `--value(…)` that does not exist. Here that value is left out without one.
 - The command also scans the templ component libraries that the project imports, see "Component libraries" in the main `NOTES.md`. `-no-libraries` leaves them out.
 - Watch mode always has what a new build gives. Tailwind's command keeps classes that are no longer in any file, and does not see that `.gitignore` changed, until a stylesheet is saved.
