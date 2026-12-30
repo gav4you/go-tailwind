@@ -401,6 +401,9 @@ func TestStdioAwaited(t *testing.T) {
 		if isLate := slices.Contains(got.Missing, filepath.Join(dir, tt.want)); isLate != (tt.want != "") || (got.Error != nil) != (tt.folder == "") {
 			t.Errorf("%s: webpack waits for %q, error %v", tt.css, got.Missing, got.Error)
 		}
+		if there := filepath.Join(dir, "web/plugin.js"); slices.Contains(got.Missing, there) {
+			t.Errorf("%s: webpack waits for %s to come, which is there", tt.css, there)
+		}
 		req.Webpack, req.Bundler = nil, &bundlerRequest{}
 		got = b.ask(req)
 		if tt.folder == "" {

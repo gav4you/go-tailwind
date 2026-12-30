@@ -149,3 +149,15 @@ func TestUnlayeredLater(t *testing.T) {
 		}
 	}
 }
+
+// TestOneLine: a message has up to 200 bytes of a stylesheet, without half a character at the end.
+func TestOneLine(t *testing.T) {
+	long := strings.Repeat("a", 199)
+	for css, want := range map[string]string{
+		".a {\n\tcolor:  red;\n}": ".a { color: red; }", long + "b": long + "b", long + "bc": long + "b…", long + "é": long + "…",
+	} {
+		if got := oneLine(css); got != want {
+			t.Errorf("%q: got %q", css, got)
+		}
+	}
+}

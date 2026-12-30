@@ -606,6 +606,37 @@ func TestLibrariesWarnings(t *testing.T) {
 	}
 }
 
+// TestLibrariesVendoredWorkspace: go work vendor puts the packages of others beside go.work, and
+// from then on the go command only takes them from there.
+func TestLibrariesVendoredWorkspace(t *testing.T) {
+	offline(t)
+	dir := realPath(t.TempDir())
+	tree(t, dir, "ui", ui)
+	tree(t, dir, "templ", templStub)
+	tree(t, dir, "app", app)
+	tree(t, dir, "", map[string]string{"go.work": workspace})
+	o := Options{Dir: filepath.Join(dir, "app"), Content: TemplContent, ConfigPath: "../testdata/default-resolved-config.json"}
+	b := NewBuilder(o)
+	same := func(what string) []string {
+		t.Helper()
+		got, gotErr := b.Build()
+		want, wantErr := Build(o)
+		if gotErr != nil || wantErr != nil || got.CSS != want.CSS || !slices.Equal(got.Warnings, want.Warnings) {
+			t.Errorf("%s: warnings %q, error %v; a clean build has the warnings %q, error %v", what, got.Warnings, gotErr, want.Warnings, wantErr)
+		}
+		return want.Warnings
+	}
+	if w := same("without it"); len(w) > 0 {
+		t.Errorf("without it: warnings %q", w)
+	}
+	tree(t, dir, "", map[string]string{"vendor/modules.txt": "## workspace\n"})
+	if w := same("without the packages"); len(w) == 0 {
+		t.Error("without the packages: no warning")
+	}
+	remove(t, dir, "vendor")
+	same("without it again")
+}
+
 // TestLibrariesEdits: after every edit of an app and of its library, a Builder
 // gives what a clean build of the files gives, and that is what it gives with the
 // go command.
