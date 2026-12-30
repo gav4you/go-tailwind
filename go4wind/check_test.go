@@ -445,7 +445,7 @@ package views
 
 templ Home() {
 	<main class="flx gap-2 p-13 bg-brand text-brnd hocus:flex hocsu:flex dark:btm bg-[--brand] hovr:p-4!">
-		<p class="bg-opacity-50 bg-black hover:btn hover:tag hover:card card-title js-menu from-import from-plain">x</p>
+		<p class="bg-opacity-50 bg-black hover:btn hover:tag hover:card card-title js-menu from-import from-plain from-other">x</p>
 	</main>
 }
 -- css/app.css --
@@ -462,6 +462,10 @@ templ Home() {
 .from-import { color: red }
 -- static/plain.css --
 .from-plain { color: red }
+-- static/app.css --
+/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */
+.bg-\[--brand\] { background-color: --brand }
+.from-other { color: red }
 -- web/src/App.vue --
 <template><p class="grd p-4 dark-mode from-import" /></template>
 -- web/src/old.html --
