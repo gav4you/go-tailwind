@@ -1227,6 +1227,8 @@ Whole runs of `go4wind` on published Go projects, with their modules in the modu
 
 Tests in Go have the rest, without Node: the conversations, the compiler with 15,560 scripts, the helpers with what Tailwind's gave (`reference/make-helper-cases.cjs`), and rules inside of rules with 452 cases (`reference/make-nesting-fixtures.cjs`). Three more run when there is a Node: which files and variables a config depends on, the move to Node in the middle of a build, and the install itself.
 
+`reference/npm/jobs.yml` has the jobs with which GitHub runs these scripts after each change, and tries the install on Windows and on ARM. They aren't in `.github/workflows` yet, see [STATUS.md](STATUS.md#2-node-projects).
+
 **What was decided against:**
 
 - One package with a script that downloads the program. pnpm runs no such scripts unless a project allows it, and they are what attacks on npm use.
