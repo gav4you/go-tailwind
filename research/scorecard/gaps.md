@@ -9,85 +9,85 @@ What people need and Tailwind doesn't give them, and whether go4wind does. Made 
 
 ## New CSS without classes
 
-**0.8%.** CSS that browsers have, and for which Tailwind 4.3.5 has no class. In both, most of it can be written out, as in [text-box:trim-both]. Any class of our own is new CSS for a name that Tailwind passes over, so a project would switch these on.
+**39.6%.** CSS that browsers have, and for which Tailwind 4.3.5 has no class. In both, most of it can be written out, as in [text-box:trim-both]. go4wind has classes for much of it [in a stylesheet of its own](../../docs/extra-classes.md). A project switches them on by importing that, because they are new CSS for names that Tailwind passes over.
 
-### Movement: 10%
+### Movement: 80%
 
 | What people need | Tailwind | go4wind | How | Counts | Work | Source |
 |---|---|---|---|---:|---|---|
-| Move smoothly from one page or state to the next (view transitions) | No class | no | Classes for the name and the class of an element, and variants for the parts of the change | 3 | medium, switch | [discussion 11669](https://github.com/tailwindlabs/tailwindcss/discussions/11669), [view-transition-name](https://developer.mozilla.org/docs/Web/CSS/Reference/Properties/view-transition-name), 220 votes |
-| Let the usual transition cover visibility too | The list of transition leaves visibility out | no | One more name in the list of properties | 2 | small, switch | [discussion 3572](https://github.com/tailwindlabs/tailwindcss/discussions/3572), 20 votes |
-| Let an animation run with the scroll position | No class | no | Classes for the timeline and its range | 1 | medium, switch | [tailwindcss-intersect](https://github.com/heidkaemper/tailwindcss-intersect), [animation-timeline](https://developer.mozilla.org/docs/Web/CSS/Reference/Properties/animation-timeline), 221 stars |
-| Animate to the height of the content | No class | no | One class for the keyword | 1 | small, switch | [pull 20518](https://github.com/tailwindlabs/tailwindcss/pull/20518), [interpolate-size](https://developer.mozilla.org/docs/Web/CSS/Reference/Properties/interpolate-size), 1 vote |
 | Move an element along a path | No class | no | Classes for the path, the distance and the direction | 1 | small, switch | [offset-path](https://developer.mozilla.org/docs/Web/CSS/Reference/Properties/offset-path) |
-| Delay, repeat, reverse, hold and pause an animation | No class | partly | tw-animate-css is part of go4wind and has these classes, but the project has to import it | 2 | small, switch | [discussion 3654](https://github.com/tailwindlabs/tailwindcss/discussions/3654), [tw-animate-css](https://github.com/Wombosvideo/tw-animate-css), 44 votes, 829 stars |
+| Let the usual transition cover visibility too | The list of transition leaves visibility out | partly | transition-fade is for opacity and visibility. The usual transition stays as it is | 2 | small, switch | [discussion 3572](https://github.com/tailwindlabs/tailwindcss/discussions/3572), 20 votes |
+| Move smoothly from one page or state to the next (view transitions) | No class | yes | Classes for the name and the class of an element, and variants for the parts of the change | 3 |  | [discussion 11669](https://github.com/tailwindlabs/tailwindcss/discussions/11669), [view-transition-name](https://developer.mozilla.org/docs/Web/CSS/Reference/Properties/view-transition-name), 220 votes |
+| Delay, repeat, reverse, hold and pause an animation | No class | yes | tw-animate-css has these classes and is part of go4wind, so one line imports it | 2 |  | [discussion 3654](https://github.com/tailwindlabs/tailwindcss/discussions/3654), [tw-animate-css](https://github.com/Wombosvideo/tw-animate-css), 44 votes, 829 stars |
+| Let an animation run with the scroll position | No class | yes | Classes for the timeline and its range | 1 |  | [tailwindcss-intersect](https://github.com/heidkaemper/tailwindcss-intersect), [animation-timeline](https://developer.mozilla.org/docs/Web/CSS/Reference/Properties/animation-timeline), 221 stars |
+| Animate to the height of the content | No class | yes | interpolate-size-allow | 1 |  | [pull 20518](https://github.com/tailwindlabs/tailwindcss/pull/20518), [interpolate-size](https://developer.mozilla.org/docs/Web/CSS/Reference/Properties/interpolate-size), 1 vote |
 
-### Layout and position: 0%
+### Layout and position: 75%
 
 | What people need | Tailwind | go4wind | How | Counts | Work | Source |
 |---|---|---|---|---:|---|---|
-| Put a menu or a tooltip next to its button (anchor positioning) | No class | no | Classes for the anchor, the side and the fallbacks | 3 | medium, switch | [discussion 13790](https://github.com/tailwindlabs/tailwindcss/discussions/13790), [anchors](https://github.com/toolwind/anchors), 63 votes, 308 stars |
-| As many grid columns as fit | No class | no | Classes for auto-fill and auto-fit with a smallest width | 2 | small, switch | [discussion 8705](https://github.com/tailwindlabs/tailwindcss/discussions/8705), [pull 8812](https://github.com/tailwindlabs/tailwindcss/pull/8812), 24 votes |
-| Keep clear of the notch and the bar of a phone (safe areas) | No class | no | Values for padding, margin and position | 2 | small, switch | [pull 19921](https://github.com/tailwindlabs/tailwindcss/pull/19921), [tailwindcss-safe-area](https://github.com/mvllow/tailwindcss-safe-area), 36 votes, 262 stars |
-| Fill, rule and span text columns | No class | no | Classes for column-fill, column-rule and column-span | 2 | small, switch | [discussion 8354](https://github.com/tailwindlabs/tailwindcss/discussions/8354), [column-span](https://developer.mozilla.org/docs/Web/CSS/Reference/Properties/column-span), 34 votes |
-| Let clipped content reach a little further | No class | no | Classes for overflow-clip-margin | 2 | small, switch | [discussion 11367](https://github.com/tailwindlabs/tailwindcss/discussions/11367), 47 votes |
 | Use divide and space on the same element | The line is at the edge of the element, not in the middle of the space | no | Would need other CSS for one of the two | 2 | medium, switch | [discussion 2466](https://github.com/tailwindlabs/tailwindcss/discussions/2466), 42 votes |
-| Name the areas of a grid | No class | no | Areas in the theme, and classes for them | 1 | medium, switch | [tailwindcss-grid-areas](https://github.com/SavvyWombat/tailwindcss-grid-areas), [grid-template-areas](https://developer.mozilla.org/docs/Web/CSS/Reference/Properties/grid-template-areas), 142 stars |
-| Skip the work for what is off the screen | No class | no | Classes for content-visibility and its size | 1 | small, switch | [pull 20520](https://github.com/tailwindlabs/tailwindcss/pull/20520), [content-visibility](https://developer.mozilla.org/docs/Web/CSS/Reference/Properties/content-visibility), 1 vote |
 | Let text flow around a shape | No class | no | Classes for the shape and its margin | 1 | small, switch | [shape-outside](https://developer.mozilla.org/docs/Web/CSS/Reference/Properties/shape-outside) |
+| Fill, rule and span text columns | No class | partly | Classes for column-fill and column-span, and none for column-rule | 2 | small, switch | [discussion 8354](https://github.com/tailwindlabs/tailwindcss/discussions/8354), [column-span](https://developer.mozilla.org/docs/Web/CSS/Reference/Properties/column-span), 34 votes |
+| Put a menu or a tooltip next to its button (anchor positioning) | No class | yes | Classes for the anchor, the side and the fallbacks | 3 |  | [discussion 13790](https://github.com/tailwindlabs/tailwindcss/discussions/13790), [anchors](https://github.com/toolwind/anchors), 63 votes, 308 stars |
+| As many grid columns as fit | No class | yes | Classes for auto-fill and auto-fit with a smallest width | 2 |  | [discussion 8705](https://github.com/tailwindlabs/tailwindcss/discussions/8705), [pull 8812](https://github.com/tailwindlabs/tailwindcss/pull/8812), 24 votes |
+| Keep clear of the notch and the bar of a phone (safe areas) | No class | yes | Classes for padding, margin and position, with a smallest value or with an addition | 2 |  | [pull 19921](https://github.com/tailwindlabs/tailwindcss/pull/19921), [tailwindcss-safe-area](https://github.com/mvllow/tailwindcss-safe-area), 36 votes, 262 stars |
+| Let clipped content reach a little further | No class | yes | Classes for overflow-clip-margin | 2 |  | [discussion 11367](https://github.com/tailwindlabs/tailwindcss/discussions/11367), 47 votes |
+| Name the areas of a grid | No class | yes | Areas in the theme, and classes for them | 1 |  | [tailwindcss-grid-areas](https://github.com/SavvyWombat/tailwindcss-grid-areas), [grid-template-areas](https://developer.mozilla.org/docs/Web/CSS/Reference/Properties/grid-template-areas), 142 stars |
+| Skip the work for what is off the screen | No class | yes | Classes for content-visibility and its size | 1 |  | [pull 20520](https://github.com/tailwindlabs/tailwindcss/pull/20520), [content-visibility](https://developer.mozilla.org/docs/Web/CSS/Reference/Properties/content-visibility), 1 vote |
 
-### Text: 0%
+### Text: 76.3%
 
 | What people need | Tailwind | go4wind | How | Counts | Work | Source |
 |---|---|---|---|---:|---|---|
-| Trim the empty space above and below a text | No class | no | Classes for text-box-trim and text-box-edge | 3 | small, switch | [discussion 17634](https://github.com/tailwindlabs/tailwindcss/discussions/17634), [capsize](https://github.com/seek-oss/capsize), 68 votes, 1,741 stars |
-| Small capitals and other letter forms | No class | no | Classes for font-variant-caps and its relatives | 2 | small, switch | [discussion 3680](https://github.com/tailwindlabs/tailwindcss/discussions/3680), [font-variant-caps](https://developer.mozilla.org/docs/Web/CSS/Reference/Properties/font-variant-caps), 43 votes |
-| Any weight of a variable font, such as font-450 | Only the nine named weights, and font-[450] | no | Bare numbers for the weight, and classes for the axes | 2 | small, switch | [discussion 3225](https://github.com/tailwindlabs/tailwindcss/discussions/3225), [font-variation-settings](https://developer.mozilla.org/docs/Web/CSS/Reference/Properties/font-variation-settings), 40 votes |
 | Text and spacing that grow with the screen | No class | no | Values that go from one size to another between two screens | 2 | medium, switch | [fluid-tailwind](https://github.com/barvian/fluid-tailwind), [tailwindcss-fluid-type](https://github.com/davidhellmann/tailwindcss-fluid-type), 1,775 stars |
-| Text from top to bottom | No class | no | Classes for writing-mode and text-orientation | 2 | small, switch | [discussion 5237](https://github.com/tailwindlabs/tailwindcss/discussions/5237), 24 votes |
-| Decide whether an underline skips letters, and where it is | No class | no | Classes for skip-ink and the position | 2 | small, switch | [discussion 12503](https://github.com/tailwindlabs/tailwindcss/discussions/12503), 25 votes |
-| Outlined letters | No class | no | Classes for the width, the color and the order of painting | 1 | small, switch | [-webkit-text-stroke](https://developer.mozilla.org/docs/Web/CSS/Reference/Properties/-webkit-text-stroke), [paint-order](https://developer.mozilla.org/docs/Web/CSS/Reference/Properties/paint-order) |
-| Space between words | No class | no | Classes with the values of the theme | 1 | small, switch | [word-spacing](https://developer.mozilla.org/docs/Web/CSS/Reference/Properties/word-spacing) |
 | What Chinese, Japanese and Korean pages need: marks, small readings and line breaks | No class | no | Classes for text-emphasis, ruby and line-break | 1 | medium, switch | [text-emphasis](https://developer.mozilla.org/docs/Web/CSS/Reference/Properties/text-emphasis), [hyphenate-character](https://developer.mozilla.org/docs/Web/CSS/Reference/Properties/hyphenate-character) |
 | Numbered headings and quotation marks | No class | no | Classes for counters and quotes | 1 | small, switch | [counter-increment](https://developer.mozilla.org/docs/Web/CSS/Reference/Properties/counter-increment), [quotes](https://developer.mozilla.org/docs/Web/CSS/Reference/Properties/quotes) |
-| Keep a text from jumping while somebody edits it | No class | no | One class for text-wrap: stable | 1 | small, switch | [pull 20519](https://github.com/tailwindlabs/tailwindcss/pull/20519), 1 vote |
-| Kerning, made-up bold and colored fonts | No class | no | Classes for font-kerning, font-synthesis and font-palette | 1 | small, switch | [font-kerning](https://developer.mozilla.org/docs/Web/CSS/Reference/Properties/font-kerning) |
+| Kerning, made-up bold and colored fonts | No class | partly | Classes for font-kerning, and none for font-synthesis and font-palette | 1 | small, switch | [font-kerning](https://developer.mozilla.org/docs/Web/CSS/Reference/Properties/font-kerning) |
+| Trim the empty space above and below a text | No class | yes | Classes for text-box-trim and text-box-edge | 3 |  | [discussion 17634](https://github.com/tailwindlabs/tailwindcss/discussions/17634), [capsize](https://github.com/seek-oss/capsize), 68 votes, 1,741 stars |
+| Small capitals and other letter forms | No class | yes | Classes for small and titling capitals and for ligatures | 2 |  | [discussion 3680](https://github.com/tailwindlabs/tailwindcss/discussions/3680), [font-variant-caps](https://developer.mozilla.org/docs/Web/CSS/Reference/Properties/font-variant-caps), 43 votes |
+| Any weight of a variable font, such as font-450 | Only the nine named weights, and font-[450] | yes | Any number as the weight | 2 |  | [discussion 3225](https://github.com/tailwindlabs/tailwindcss/discussions/3225), [font-variation-settings](https://developer.mozilla.org/docs/Web/CSS/Reference/Properties/font-variation-settings), 40 votes |
+| Text from top to bottom | No class | yes | Classes for writing-mode and text-orientation | 2 |  | [discussion 5237](https://github.com/tailwindlabs/tailwindcss/discussions/5237), 24 votes |
+| Decide whether an underline skips letters, and where it is | No class | yes | Classes for skip-ink and the position | 2 |  | [discussion 12503](https://github.com/tailwindlabs/tailwindcss/discussions/12503), 25 votes |
+| Outlined letters | No class | yes | Classes for the width, the color and the order of painting | 1 |  | [-webkit-text-stroke](https://developer.mozilla.org/docs/Web/CSS/Reference/Properties/-webkit-text-stroke), [paint-order](https://developer.mozilla.org/docs/Web/CSS/Reference/Properties/paint-order) |
+| Space between words | No class | yes | Classes with the values of the theme | 1 |  | [word-spacing](https://developer.mozilla.org/docs/Web/CSS/Reference/Properties/word-spacing) |
+| Keep a text from jumping while somebody edits it | No class | yes | text-stable | 1 |  | [pull 20519](https://github.com/tailwindlabs/tailwindcss/pull/20519), 1 vote |
 
-### Drawing, borders and shadows: 0%
+### Drawing, borders and shadows: 72.7%
 
 | What people need | Tailwind | go4wind | How | Counts | Work | Source |
 |---|---|---|---|---:|---|---|
-| More for SVG: line ends, dashes, opacity, text anchors | No class | no | About ten properties | 3 | small, switch | [discussion 6089](https://github.com/tailwindlabs/tailwindcss/discussions/6089), 113 votes |
 | A picture or a gradient as the border | No class | no | Classes for border-image | 2 | small, switch | [discussion 11009](https://github.com/tailwindlabs/tailwindcss/discussions/11009), 33 votes |
-| A shadow on one side only | No class | no | Shadows with a direction | 2 | small, switch | [discussion 3590](https://github.com/tailwindlabs/tailwindcss/discussions/3590), 28 votes |
-| A shadow that shows there is more to scroll | No class | no | One utility made of backgrounds or of a scroll timeline | 2 | medium, switch | [discussion 10511](https://github.com/tailwindlabs/tailwindcss/discussions/10511), 33 votes |
-| Corners that are not round | No class | no | Classes for corner-shape | 1 | small, switch | [pull 19298](https://github.com/tailwindlabs/tailwindcss/pull/19298), [corner-shape](https://github.com/toolwind/corner-shape), 17 votes, 227 stars |
-| Keep the pixels of a small picture sharp | No class | no | One class | 1 | small, switch | [image-rendering](https://developer.mozilla.org/docs/Web/CSS/Reference/Properties/image-rendering) |
+| A shadow that shows there is more to scroll | No class | partly | shadcn/tailwind.css has scroll-fade and is part of go4wind. The edge fades there, without a shadow | 2 | medium, switch | [discussion 10511](https://github.com/tailwindlabs/tailwindcss/discussions/10511), 33 votes |
+| More for SVG: line ends, dashes, opacity, text anchors | No class | yes | Classes for eleven properties | 3 |  | [discussion 6089](https://github.com/tailwindlabs/tailwindcss/discussions/6089), 113 votes |
+| A shadow on one side only | No class | yes | Tailwind's shadows in three more directions | 2 |  | [discussion 3590](https://github.com/tailwindlabs/tailwindcss/discussions/3590), 28 votes |
+| Corners that are not round | No class | yes | Classes for corner-shape | 1 |  | [pull 19298](https://github.com/tailwindlabs/tailwindcss/pull/19298), [corner-shape](https://github.com/toolwind/corner-shape), 17 votes, 227 stars |
+| Keep the pixels of a small picture sharp | No class | yes | image-rendering-pixelated | 1 |  | [image-rendering](https://developer.mozilla.org/docs/Web/CSS/Reference/Properties/image-rendering) |
 
-### The browser's own behavior: 0%
+### The browser's own behavior: 71.4%
 
 | What people need | Tailwind | go4wind | How | Counts | Work | Source |
 |---|---|---|---|---:|---|---|
-| Take any property from the parent (inherit) | Only for colors, and a few more | no | One more value in most utilities | 3 | small, switch | [discussion 1361](https://github.com/tailwindlabs/tailwindcss/discussions/1361), 55 votes |
-| Stop a picture from being dragged | No class | no | One class for user-drag | 2 | small, switch | [discussion 8733](https://github.com/tailwindlabs/tailwindcss/discussions/8733), 44 votes |
-| Turn off the flash when a link is tapped | No class | no | Classes for the tap color | 2 | small, switch | [discussion 2984](https://github.com/tailwindlabs/tailwindcss/discussions/2984), 31 votes |
 | Own colors in fields that the browser filled in | No class | no | One utility for the field and its text | 2 | small, switch | [discussion 9621](https://github.com/tailwindlabs/tailwindcss/discussions/9621), 25 votes |
-| Hide the arrows of a number field | No class | no | One utility | 2 | small, switch | [discussion 3275](https://github.com/tailwindlabs/tailwindcss/discussions/3275), 21 votes |
-| Say what a printed page keeps: colors, page names | No class | no | Classes for print-color-adjust and page | 1 | small, switch | [print-color-adjust](https://developer.mozilla.org/docs/Web/CSS/Reference/Properties/print-color-adjust) |
-| Stop the page from jumping when something loads above | No class | no | Two classes | 1 | small, switch | [overflow-anchor](https://developer.mozilla.org/docs/Web/CSS/Reference/Properties/overflow-anchor) |
-| Set the direction of a text | No class | no | Classes for direction and unicode-bidi | 1 | small, switch | [direction](https://developer.mozilla.org/docs/Web/CSS/Reference/Properties/direction) |
+| Take any property from the parent (inherit) | Only for colors, and a few more | partly | Classes for the corners, the size, gaps, the font and the pointer. Others as in p-[inherit] | 3 | small, switch | [discussion 1361](https://github.com/tailwindlabs/tailwindcss/discussions/1361), 55 votes |
+| Say what a printed page keeps: colors, page names | No class | partly | Classes for print-color-adjust, and none for page | 1 | small, switch | [print-color-adjust](https://developer.mozilla.org/docs/Web/CSS/Reference/Properties/print-color-adjust) |
+| Stop a picture from being dragged | No class | yes | user-drag-none | 2 |  | [discussion 8733](https://github.com/tailwindlabs/tailwindcss/discussions/8733), 44 votes |
+| Turn off the flash when a link is tapped | No class | yes | Classes for the tap color | 2 |  | [discussion 2984](https://github.com/tailwindlabs/tailwindcss/discussions/2984), 31 votes |
+| Hide the arrows of a number field | No class | yes | spin-button-none | 2 |  | [discussion 3275](https://github.com/tailwindlabs/tailwindcss/discussions/3275), 21 votes |
+| Stop the page from jumping when something loads above | No class | yes | Two classes | 1 |  | [overflow-anchor](https://developer.mozilla.org/docs/Web/CSS/Reference/Properties/overflow-anchor) |
+| Set the direction of a text | No class | yes | Classes for direction and unicode-bidi | 1 |  | [direction](https://developer.mozilla.org/docs/Web/CSS/Reference/Properties/direction) |
 
-### States and conditions: 0%
+### States and conditions: 14.2%
 
 | What people need | Tailwind | go4wind | How | Counts | Work | Source |
 |---|---|---|---|---:|---|---|
 | Styles by the height of the screen or the container | Variants only for the width | no | Variants for heights | 1 | small, switch | [pull 13389](https://github.com/tailwindlabs/tailwindcss/pull/13389), 5 votes |
-| Styles for an app that somebody installed | No class | no | Variants for display-mode | 1 | small, switch | [pull 20199](https://github.com/tailwindlabs/tailwindcss/pull/20199), 2 votes |
 | Styles while a header sticks to the top | No class | no | Variants for scroll-state | 1 | medium, switch | [@container](https://developer.mozilla.org/docs/Web/CSS/Reference/At-rules/@container) |
 | Styles for fullscreen and picture in picture | No class | no | Two variants | 1 | small, switch | [:fullscreen](https://developer.mozilla.org/docs/Web/CSS/Reference/Selectors/:fullscreen) |
 | Styles by language | No class | no | One variant with a value | 1 | small, switch | [:lang](https://developer.mozilla.org/docs/Web/CSS/Reference/Selectors/:lang) |
 | Styles for less transparency and for better screens | No class | no | Variants for the media features | 1 | small, switch | [prefers-reduced-transparency](https://developer.mozilla.org/docs/Web/CSS/Reference/At-rules/@media/prefers-reduced-transparency), [dynamic-range](https://developer.mozilla.org/docs/Web/CSS/Reference/At-rules/@media/dynamic-range) |
 | Style the parts of a web component from outside | No class | no | Variants for part, slotted and host | 1 | small, switch | [::part](https://developer.mozilla.org/docs/Web/CSS/Reference/Selectors/::part) |
+| Styles for an app that somebody installed | No class | yes | The variant standalone | 1 |  | [pull 20199](https://github.com/tailwindlabs/tailwindcss/pull/20199), 2 votes |
 
 ## Tailwind's known mistakes
 

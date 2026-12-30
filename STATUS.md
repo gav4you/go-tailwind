@@ -76,7 +76,7 @@ Besides, the script that makes random folders, `reference/tailwind4/trees.mjs`, 
 
 ### 4. After that
 
-The lowest areas of [the scorecard](research/scorecard/README.md#the-scores). On the side of beating Tailwind that is [new CSS without classes](research/scorecard/gaps.md#new-css-without-classes): 48 gaps, 39 of them small work, and the wish with the most votes of all.
+The lowest areas of [the scorecard](research/scorecard/README.md#the-scores). On the side of beating Tailwind these are [themes and design](research/scorecard/gaps.md#themes-and-design) and [Tailwind's known mistakes](research/scorecard/gaps.md#tailwinds-known-mistakes). [New CSS without classes](research/scorecard/gaps.md#new-css-without-classes) was the lowest, and has [a stylesheet](docs/extra-classes.md) now that fills most of its gaps. What is left there is hardly in any public project: "More classes" in [NOTES.md](NOTES.md) has the numbers. Look there before you add another class.
 
 ## Branches
 
