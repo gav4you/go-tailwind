@@ -4,6 +4,7 @@ package tailwind
 // collapseAdjacentRules.js and collapseDuplicateDeclarations.js.
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"slices"
@@ -67,9 +68,8 @@ type Options struct {
 	// like Autoprefixer. If From is no file, it is for those that the CLI takes
 	// then: a config in Tailwind's own package says which.
 	Minify bool
-	// Around, when set, are other plugins for PostCSS, for the command go4wind. Those before
-	// Tailwind have run then, and @imports were up to them. The others run before Autoprefixer
-	// and Minify.
+	// Around, when set, are other plugins for PostCSS, for the command go4wind. They run before
+	// Autoprefixer and Minify.
 	Around *around.Plugins[*Node]
 	// Tree, when set, gets the finished stylesheet before it is printed.
 	Tree func(root *Node)
@@ -104,18 +104,49 @@ func (c *Context) Build(inputCSS string, candidates []string) (out string, err e
 	if from != "" {
 		from = absPath(from)
 	}
-	inlined := c.opts.Around != nil && c.opts.Around.Before != nil // or nobody does it
 	var root *Node
-	if inlined {
-		root = c.runBefore(inputCSS)
+	other := c.opts.Around
+	if other != nil && other.All != nil {
+		root = c.around(func(from string, uses func(string)) (around.Sheet[*Node], error) {
+			return other.All(inputCSS, from, uses, func(sheet around.Sheet[*Node]) (out around.Sheet[*Node], err error) {
+				defer catchBuildError(&err)
+				root := fromSheet(sheet)
+				c = c.process(root, candidates)
+				return toSheet(root), nil
+			})
+		})
 	} else {
 		root = parseCSSFile(inputCSS, from)
+		c = c.process(root, candidates)
+		if other != nil {
+			root = c.around(func(from string, uses func(string)) (around.Sheet[*Node], error) {
+				return other.After(toSheet(root), from, uses)
+			})
+		}
 	}
+	if c.opts.Autoprefixer && (other == nil || !other.Prefixes) {
+		if c.opts.PostCSS {
+			fail("go4wind: autoprefixer is only supported in the CLI pipeline")
+		}
+		c.autoprefix(root)
+	}
+	if c.opts.Minify && (other == nil || !other.Minifies) {
+		c.minify(root)
+	}
+	if c.opts.Tree != nil {
+		c.opts.Tree(root)
+	}
+	return Format(root), nil
+}
+
+// process does what the plugin tailwindcss does, with what its command has right before and
+// after it. It returns the Context that it was done with.
+func (c *Context) process(root *Node, candidates []string) *Context {
 	root.src.input = true
 	root.overwrites = parsePostCSSVersion(c.opts.PostCSSVersion).before(5, 19)
 	c.warnOpen(root)
 	switch {
-	case inlined:
+	case c.opts.Around != nil && c.opts.Around.All != nil: // another plugin does it, or nobody
 	case !c.opts.PostCSS:
 		c.inlineImportsCLI(root)
 	case c.opts.InlineImports:
@@ -143,25 +174,10 @@ func (c *Context) Build(inputCSS string, candidates []string) (out string, err e
 	if !c.opts.PostCSS && !c.opts.Minify {
 		formatNodes(root)
 	}
-	if c.opts.Around != nil {
-		root = c.runAfter(root)
-	}
-	if c.opts.Autoprefixer && (c.opts.Around == nil || !c.opts.Around.Prefixes) {
-		if c.opts.PostCSS {
-			fail("go4wind: autoprefixer is only supported in the CLI pipeline")
-		}
-		c.autoprefix(root)
-	}
-	if c.opts.Minify && (c.opts.Around == nil || !c.opts.Around.Minifies) {
-		c.minify(root)
-	}
-	if c.opts.Tree != nil {
-		c.opts.Tree(root)
-	}
-	return Format(root), nil
+	return c
 }
 
-// around runs the plugins that come before Tailwind, or after it.
+// around runs other plugins for PostCSS.
 func (c *Context) around(run func(from string, uses func(file string)) (around.Sheet[*Node], error)) *Node {
 	from := c.opts.From
 	if info, err := os.Stat(from); err == nil && info.IsDir() {
@@ -172,9 +188,17 @@ func (c *Context) around(run func(from string, uses func(file string)) (around.S
 		read = jsmodule.FromDisk
 	}
 	sheet, err := run(from, func(file string) { _, _ = read(file) }) // so that a change in it counts
+	if known := (*BuildError)(nil); errors.As(err, &known) {
+		panic(known)
+	}
 	if err != nil {
 		panic(&BuildError{Msg: err.Error()})
 	}
+	return fromSheet(sheet)
+}
+
+// fromSheet notes in the nodes where they come from.
+func fromSheet(sheet around.Sheet[*Node]) *Node {
 	sources := map[string]*cssSource{}
 	for n, s := range sheet.Sources {
 		src := sources[s.File]
@@ -184,20 +208,13 @@ func (c *Context) around(run func(from string, uses func(file string)) (around.S
 		}
 		n.src, n.pos = src, min(s.Offset, len(s.CSS))
 	}
+	if sheet.Root.src == nil {
+		sheet.Root.src = &cssSource{}
+	}
 	return sheet.Root
 }
 
-func (c *Context) runBefore(css string) *Node {
-	root := c.around(func(from string, uses func(string)) (around.Sheet[*Node], error) {
-		return c.opts.Around.Before(css, from, uses)
-	})
-	if root.src == nil {
-		root.src = &cssSource{css: css}
-	}
-	return root
-}
-
-func (c *Context) runAfter(root *Node) *Node {
+func toSheet(root *Node) around.Sheet[*Node] {
 	sources := map[*Node]around.Source{}
 	note := func(n *Node) {
 		from := n
@@ -210,9 +227,7 @@ func (c *Context) runAfter(root *Node) *Node {
 	}
 	note(root)
 	root.Walk(func(n *Node) bool { note(n); return true })
-	return c.around(func(from string, uses func(string)) (around.Sheet[*Node], error) {
-		return c.opts.Around.After(around.Sheet[*Node]{Root: root, Sources: sources}, from, uses)
-	})
+	return around.Sheet[*Node]{Root: root, Sources: sources}
 }
 
 // expandTailwind replaces the @tailwind directives with the generated layers

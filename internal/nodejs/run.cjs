@@ -115,7 +115,7 @@ async function runAround({ postcss: request, ...sheet }) {
   dropGlobals()
   const require = module_.createRequire(request.config || request.also[0])
   link ??= new Link(exchange, require)
-  around ??= new Around(importFile, require)
+  around ??= new Around(importFile, require, exchange)
   const answer = await around.run(request, sheet)
   for (const name of Object.keys(require.cache)) files.add(name)
   return { ...answer, files: [...files] }

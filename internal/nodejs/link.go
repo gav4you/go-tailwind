@@ -54,11 +54,13 @@ type Message struct {
 	Variables []string `json:"variables,omitempty"`
 
 	// PostCSS asks for what the plugins around Tailwind make of a stylesheet. That is Tree, and
-	// its nodes come from the Inputs. Needs has the files that it depends on.
-	PostCSS *Half    `json:"postcss,omitempty"`
-	Tree    *cssNode `json:"tree,omitempty"`
-	Inputs  []Input  `json:"inputs,omitempty"`
-	Needs   []string `json:"needs,omitempty"`
+	// its nodes come from the Inputs. Needs has the files that it depends on. Tailwind asks for
+	// what Tailwind makes of a Tree, before the answer comes.
+	PostCSS  *Around  `json:"postcss,omitempty"`
+	Tailwind bool     `json:"tailwind,omitempty"`
+	Tree     *cssNode `json:"tree,omitempty"`
+	Inputs   []Input  `json:"inputs,omitempty"`
+	Needs    []string `json:"needs,omitempty"`
 
 	// Find and Compile (a file) are questions of load.cjs. The answers are the File, and its
 	// Code. Node is set if the loader lets Node run the file first, ES if it is an ES module

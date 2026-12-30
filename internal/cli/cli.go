@@ -35,6 +35,7 @@ func Main(name string, o go4wind.Options, more ...Command) {
 	command, others = name, more
 	if node := nodejs.FromEnvironment(); node != nil && o.ReadConfig == nil && o.LoadModule == nil {
 		o.ReadConfig, o.LoadModule = node.ReadConfig, node.LoadModule
+		projectNode = node
 		jsmodule.HasNode.Store(true)
 	}
 	run, args := runBuild, os.Args[1:]
@@ -60,6 +61,9 @@ func Main(name string, o go4wind.Options, more ...Command) {
 	}
 	os.Exit(run(o, args, os.Stdout, os.Stderr))
 }
+
+// projectNode runs the project's configs and plugins, if the package from npm started this.
+var projectNode nodejs.Node
 
 // Command is a command of a program, such as "migrate". Run returns its exit
 // status.
@@ -197,15 +201,14 @@ func runBuild(o go4wind.Options, args []string, stdout, stderr io.Writer) int {
 			return fail(noBuild, err)
 		}
 	}
-	node := nodejs.FromEnvironment()
 	own, prefixes, minifies := ownPlugins(o)
-	if len(own) > 0 && node != nil {
-		o.Around = node.After(own...)
+	if len(own) > 0 && projectNode != nil {
+		o.Around = projectNode.After(own...)
 	}
 	if postcss.Given {
 		switch is3 := usesTailwind3(o); {
-		case is3 && node != nil:
-			o.Around = node.Around(PathIn(*cwd, postcss.Value), *cwd, own...)
+		case is3 && projectNode != nil:
+			o.Around = projectNode.Around(PathIn(*cwd, postcss.Value), *cwd, own...)
 		case is3:
 			return fail(2, fmt.Errorf("the plugins of a PostCSS config are written in JavaScript, which %s does not run. Without -postcss it inlines imports and adds vendor prefixes by itself", command))
 		default:

@@ -62,7 +62,7 @@ They are ports, so start from Tailwind's repository at the tag of the version th
 
 The owner asked for them on 29 December 2026, as "the best measure" of go4wind, and with one rule: [Go does the work, everywhere](AGENTS.md#what-it-is-for). [NOTES.md](NOTES.md#packages-for-npm) says how they work and which scripts to run after a change, and [question 133](research/questions/133-can-node-projects-use-go4wind-in-place-of-tailwind.md) what was measured. Left to do, the most useful first:
 
-1. **Compare them on real projects,** with their own builds. So far it is 21 small apps, 11 programs and the recorded builds. Real projects have packages of their own to install and run their own code while they build, so ask the owner before that.
+1. **Compare them on real projects,** with their own builds. So far it is 22 small apps, 11 programs and the recorded builds. Real projects have packages of their own to install and run their own code while they build, so ask the owner before that.
 2. **Tailwind's own tests of whole builds,** which are such apps too. The same question comes first.
 3. **`npx go4wind init`** still writes a plugin into a file, as it does next to Go code. In a project that got go4wind from npm, it should name the lines in `package.json` instead. The variable `GO4WIND_NPM` tells it.
 4. **Plugins that change the theme while they run.** go4wind doesn't see that when they run in Node. `tailwind.Twins` is the way to do it, and `changesTheme` in `internal/nodejs/recorded_test.go` has the 59 cases.

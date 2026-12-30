@@ -6,6 +6,7 @@
 //   node reference/npm/commands.mjs /tmp/npm /tmp/commands [names of cases, or none for all]
 import { spawn, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { settingsFor, startRegistry } from './registry.mjs'
 import { swap } from './swap.mjs'
@@ -140,10 +141,19 @@ let other = 0
 try {
   const dirs = {}
   const work = Object.entries(cases).filter(([name]) => !names.length || names.includes(name))
+  for (const more of new Set(work.map(([, one]) => one[2] ?? ''))) dirs[more] = await Promise.all([install('tailwind', more), install('go4wind', more)])
+  const waiting = [...work]
+  const outcomes = new Map()
+  const workers = Array.from({ length: os.availableParallelism() }, async () => {
+    for (let next; (next = waiting.shift()); ) {
+      const [name, one] = next
+      outcomes.set(name, [await outcome(dirs[one[2] ?? ''][0], name, one), await outcome(dirs[one[2] ?? ''][1], name, one)])
+    }
+  })
+  await Promise.all(workers)
   for (const [name, one] of work) {
     const more = one[2] ?? ''
-    dirs[more] ??= [await install('tailwind', more), await install('go4wind', more)]
-    const [theirs, ours] = await Promise.all(dirs[more].map((dir) => outcome(dir, name, one)))
+    const [theirs, ours] = outcomes.get(name)
     const differs = ['fails', 'output', 'files'].filter((part) => JSON.stringify(theirs[part]) !== JSON.stringify(ours[part]))
     console.log(`${differs.length ? 'OTHER' : 'same '} ${name}${theirs.fails ? ', which fails' : ''}`)
     if (!differs.length) {

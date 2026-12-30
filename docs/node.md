@@ -57,7 +57,15 @@ A new project needs no stand-ins:
 - **webpack, Rspack and Turbopack:** `go4wind/webpack` as the last loader.
 - **The command:** `npx go4wind -i src/app.css -o dist/app.css`, with [all of its options](command.md), `check` and `canonicalize` included.
 
-They have the options of [the plugins in one file](front-ends.md#in-a-node-build). In the stylesheet, `@import 'tailwindcss'` stays: `go4wind` has that built in. Only the PostCSS plugin inside of Vite needs `@import 'go4wind'` for it, because Vite looks for the package first.
+The options of the plugins are those of [the plugins in one file](front-ends.md#in-a-node-build). In the stylesheet, `@import 'tailwindcss'` stays: `go4wind` has that built in. Only the PostCSS plugin inside of Vite needs `@import 'go4wind'` for it, because Vite looks for the package first.
+
+## The command of Tailwind 3
+
+With the stand-in for version 3, `npx tailwindcss` does what the guides of your framework expect:
+
+- **`npx tailwindcss init -p`** writes the same `tailwind.config.js` and `postcss.config.js` as Tailwind, with `--ts`, `--esm` and `--full` too.
+- **`--postcss`** runs the plugins of your PostCSS config in your project's Node, and Tailwind between them. With `--watch`, it takes over changes to that config and to your own plugins, for which Tailwind has to be started again.
+- **Your own `autoprefixer` and `cssnano`** are used if they are installed, as by Tailwind, because they can know newer browsers. That takes about 0.2 seconds more than with those in `go4wind`.
 
 ## Configs and plugins
 

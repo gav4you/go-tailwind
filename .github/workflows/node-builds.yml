@@ -98,6 +98,8 @@ jobs:
       - run: node reference/npm/apps.mjs "$PACKAGES" "$WORK/apps"
       - run: node reference/npm/programs.mjs "$PACKAGES" "$WORK/programs"
         if: ${{ !cancelled() }}
+      - run: node reference/npm/commands.mjs "$PACKAGES" "$WORK/commands"
+        if: ${{ !cancelled() }}
       - run: node reference/npm/types.mjs "$PACKAGES" "$WORK/types"
         if: ${{ !cancelled() }}
       - run: node reference/npm/link.mjs "$PACKAGES" "$WORK/link"

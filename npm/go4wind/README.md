@@ -20,4 +20,4 @@ A project that has Tailwind already can put go4wind [in the place of its package
 
 [Node projects](https://github.com/gav4you/go4wind/blob/main/docs/node.md) has all of it: configs and plugins, what differs from Tailwind's own packages, the functions, and for which systems there is a program.
 
-go4wind is not made by Tailwind Labs. It is under the Apache License 2.0, and [NOTICE](NOTICE) has the licences of what is ported.
+go4wind is not made by Tailwind Labs. It is under the Apache License 2.0, and [NOTICE](https://github.com/gav4you/go4wind/blob/main/NOTICE) has the licences of what is ported.

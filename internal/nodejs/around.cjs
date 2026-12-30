@@ -1,5 +1,5 @@
-// Runs the other plugins of a PostCSS config before and after Tailwind, for the option
-// --postcss of Tailwind 3. The config is read as the package postcss-load-config does it.
+// Runs the plugins of a PostCSS config with Tailwind, which is in Go, between them. That is the
+// option --postcss of the command of Tailwind 3. The config is read as the package postcss-load-config does it.
 'use strict'
 
 const fs = require('fs')
@@ -12,41 +12,58 @@ const { makeNode, toPlain } = exports
 const isTailwind = (plugin) => ['tailwindcss', 'go4wind'].includes(typeof plugin === 'function' ? plugin.name : plugin?.postcssPlugin)
 
 exports.Around = class Around {
-  // importFile runs a file that is a module and returns its exports, and require is that of the
-  // config
-  constructor(importFile, require) {
-    Object.assign(this, { importFile, require })
+  // importFile runs a file that is a module and returns its exports, require is that of the
+  // config, and exchange asks Go
+  constructor(importFile, require, exchange) {
+    Object.assign(this, { importFile, require, exchange })
   }
 
-  async run({ config, after, css, from, also = [] }, sheet) {
-    this.halves ??= config ? await this.load(config) : { postcss: this.postcss(), before: [], after: [], options: {} }
-    const { postcss, before, options } = this.halves
-    const plugins = after ? [...this.halves.after, ...also.map((file) => this.require(file))] : before
-    if (after && !plugins.length) return sheet
+  async run({ config, css, from, also = [] }, sheet) {
+    this.loaded ??= config ? await this.load(config) : { plugins: [], options: {} }
+    const { plugins, options } = this.loaded
     const { parser, syntax, stringifier, ...others } = options
-    const reads = after ? {} : { parser: parser ?? syntax?.parse ?? postcss.parse }
-    const result = await postcss(plugins).process(after ? this.sheet(postcss, sheet) : css, { ...others, ...reads, from: from || undefined, map: false })
+    const postcss = (this.postcss ??= this.findPostCSS())
+    const all = [...plugins, ...also.map((file) => this.require(file))]
+    const given = sheet.tree ? this.toRoot(sheet) : css
+    const result = await postcss(all).process(given, { ...others, parser: parser ?? syntax?.parse, from: from || undefined, map: false })
+    const needs = result.messages.filter(({ type, file }) => type === 'dependency' && file).map(({ file }) => path.resolve(file))
+    return { ...this.toSheet(result.root), needs }
+  }
 
+  // toSheet makes a tree for Go
+  toSheet(root) {
     const inputs = new Map()
-    const sourceOf = (source) => {
+    const tree = toPlain(root, (source) => {
       if (!source?.input) return undefined
       if (!inputs.has(source.input)) inputs.set(source.input, inputs.size)
       return [inputs.get(source.input), source.start?.offset ?? 0]
-    }
-    const tree = toPlain(result.root, sourceOf)
-    const needs = result.messages.filter(({ type, file }) => type === 'dependency' && file).map(({ file }) => path.resolve(file))
-    return { tree, inputs: [...inputs.keys()].map(({ file, css }) => ({ file, css })), needs }
+    })
+    return { tree, inputs: [...inputs.keys()].map(({ file, css }) => ({ file, css })) }
   }
 
-  // sheet makes nodes of PostCSS of a stylesheet from Go
-  sheet(postcss, { tree, inputs = [] }) {
-    const all = inputs.map(({ file, css }) => new postcss.Input(css, { from: file }))
-    return makeNode(postcss, tree, ([number, offset]) => {
+  // toRoot makes nodes of PostCSS of such a tree
+  toRoot({ tree, inputs = [] }) {
+    const all = inputs.map(({ file, css }) => new this.postcss.Input(css, { from: file }))
+    return makeNode(this.postcss, tree, ([number, offset]) => {
       const input = all[number]
       const { line, col: column } = input.fromOffset(offset) ?? { line: 1, col: 1 }
       const place = { offset, line, column }
       return { input, start: place, end: place }
     })
+  }
+
+  // tailwind is the plugin that stands where tailwindcss does in the config
+  tailwind() {
+    return {
+      postcssPlugin: 'tailwindcss',
+      Once: (root) => {
+        const made = this.toRoot(this.exchange({ tailwind: true, ...this.toSheet(root) }))
+        root.removeAll()
+        root.raws = made.raws
+        root.nodes = made.nodes // as they are, while append() would give them the space of others
+        for (const node of root.nodes) node.parent = root
+      },
+    }
   }
 
   async load(file) {
@@ -58,14 +75,22 @@ exports.Around = class Around {
       if (typeof options[name] === 'string') options[name] = await this.package(options[name])
     }
 
-    let at = -1
     const plugins = []
+    let hasTailwind = false
+    const add = (plugin) => {
+      if (plugin === 'tailwindcss' || isTailwind(plugin)) {
+        if (!hasTailwind) plugins.push(this.tailwind())
+        hasTailwind = true
+      } else {
+        plugins.push(plugin)
+      }
+    }
     if (!Array.isArray(list)) list = Object.entries(list).filter(([, options]) => options !== false)
     for (let plugin of list) {
       if (!plugin) continue
       const [name, options] = Array.isArray(plugin) ? plugin : typeof plugin === 'string' ? [plugin] : []
       if (name === 'tailwindcss') {
-        if (at < 0) at = plugins.length
+        add(name)
         continue
       }
       if (name) {
@@ -73,11 +98,10 @@ exports.Around = class Around {
         if (options && Object.keys(options).length) plugin = plugin(options)
       }
       if (plugin.default) plugin = plugin.default
-      if (plugin.postcss === true) plugin = plugin()
-      if (isTailwind(plugin) && at < 0) at = plugins.length
-      else plugins.push(plugin)
+      add(plugin.postcss === true ? plugin() : plugin)
     }
-    return { postcss: this.postcss(), before: plugins.slice(0, Math.max(at, 0)), after: plugins.slice(Math.max(at, 0)), options }
+    if (!hasTailwind) plugins.unshift(this.tailwind())
+    return { plugins, options }
   }
 
   async read(file) {
@@ -108,8 +132,8 @@ exports.Around = class Around {
     }
   }
 
-  // postcss is the one that the package tailwindcss brings along, or else the project's
-  postcss() {
+  // findPostCSS returns the one that the package tailwindcss brings along, or else the project's
+  findPostCSS() {
     try {
       return createRequire(this.require.resolve('tailwindcss/package.json'))('postcss')
     } catch {

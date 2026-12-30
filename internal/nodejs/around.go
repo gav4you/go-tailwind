@@ -18,11 +18,11 @@ import (
 //go:embed around.cjs
 var aroundScript string
 
-// Half asks for the plugins of the PostCSS config that come before Tailwind, or After it.
-type Half struct {
+// Around asks for what plugins for PostCSS make of a stylesheet: those of a config, with
+// Tailwind between them, or without one only more plugins, on a tree that Go has made.
+type Around struct {
 	Config string `json:"config"` // "" if there is none
-	After  bool   `json:"after,omitempty"`
-	CSS    string `json:"css,omitempty"` // for those before
+	CSS    string `json:"css,omitempty"`
 	From   string `json:"from,omitempty"`
 	// Also are the files of more plugins that come last.
 	Also []string `json:"also,omitempty"`
@@ -39,17 +39,24 @@ type (
 	sheet   = around.Sheet[*tailwind.Node]
 )
 
-// Around returns the plugins of a PostCSS config around Tailwind, and those in the files also,
-// which come last. config is its path, or "" to look for it in dir and the folders above, as
-// PostCSS does. When the config changes, it is loaded again before the next stylesheet.
+// Around returns the plugins of a PostCSS config, and those in the files also, which come last.
+// config is its path, or "" to look for it in dir and the folders above, as PostCSS does. When
+// the config changes, it is loaded again before the next stylesheet.
 func (n Node) Around(config, dir string, also ...string) *plugins {
 	p := &postCSS{node: n, config: config, dir: dir, also: also}
-	return &plugins{Before: p.before, After: p.after}
+	return &plugins{All: func(css, from string, uses func(string), tailwind func(sheet) (sheet, error)) (sheet, error) {
+		return p.run(Message{PostCSS: &Around{CSS: css, From: from}}, uses, tailwind)
+	}}
 }
 
 // After returns the plugins in some files, which come after Tailwind.
 func (n Node) After(files ...string) *plugins {
-	return &plugins{After: (&postCSS{node: n, also: files, isAlone: true}).after}
+	p := &postCSS{node: n, also: files, isAlone: true}
+	return &plugins{After: func(s sheet, from string, uses func(string)) (sheet, error) {
+		m := sheetToJS(s)
+		m.PostCSS = &Around{From: from}
+		return p.run(m, uses, nil)
+	}}
 }
 
 type postCSS struct {
@@ -63,32 +70,10 @@ type postCSS struct {
 	files       map[string]time.Time // that the config is made of, and when they were saved
 }
 
-func (p *postCSS) before(css, from string, uses func(string)) (sheet, error) {
-	return p.run(Message{PostCSS: &Half{CSS: css, From: from}}, uses)
-}
-
-func (p *postCSS) after(s sheet, from string, uses func(string)) (sheet, error) {
-	m := Message{PostCSS: &Half{After: true, From: from, Also: p.also}}
-	inputs := map[string]int{}
-	m.Tree = nodeToJS(s.Root, func(n *tailwind.Node, out *cssNode) {
-		at, ok := s.Sources[n]
-		if !ok {
-			return
-		}
-		number, isKnown := inputs[at.File]
-		if !isKnown {
-			number = len(m.Inputs)
-			inputs[at.File], m.Inputs = number, append(m.Inputs, Input{at.File, at.CSS})
-		}
-		out.Source = &[2]int{number, at.Offset}
-	})
-	return p.run(m, uses)
-}
-
-func (p *postCSS) run(m Message, uses func(string)) (changed sheet, err error) {
+func (p *postCSS) run(m Message, uses func(string), tailwind func(sheet) (sheet, error)) (changed sheet, err error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if p.link == nil || !m.PostCSS.After && p.isOld() {
+	if p.link == nil || p.isOld() {
 		p.files = map[string]time.Time{}
 		if !p.isAlone {
 			if p.at, err = findPostCSS(p.config, p.dir); err != nil {
@@ -109,13 +94,14 @@ func (p *postCSS) run(m Message, uses func(string)) (changed sheet, err error) {
 		}
 	}()
 	defer Catch(p.at, &err)
-	m.PostCSS.Config = p.at
+	m.PostCSS.Config, m.PostCSS.Also = p.at, p.also
 	answer := p.link.send(m)
-	if answer.Error != nil {
-		if err = answer.Error.err(); !p.isAlone {
-			err = fmt.Errorf("with the plugins of %s: %w", jsmodule.RelPath(p.at), err)
+	for answer.Tailwind {
+		built, err := tailwind(sheetToGo(answer))
+		if err != nil {
+			return changed, err
 		}
-		return changed, err
+		answer = p.link.send(sheetToJS(built))
 	}
 	for _, file := range answer.Files {
 		if _, ok := p.files[file]; !ok && !isInstalled(file) {
@@ -125,14 +111,41 @@ func (p *postCSS) run(m Message, uses func(string)) (changed sheet, err error) {
 	for _, file := range answer.Needs {
 		uses(file)
 	}
-	changed.Sources = map[*tailwind.Node]around.Source{}
-	changed.Root = nodeToGo(answer.Tree, func(n *cssNode, out *tailwind.Node) {
-		if at := n.Source; at != nil && at[0] < len(answer.Inputs) {
-			input := answer.Inputs[at[0]]
-			changed.Sources[out] = around.Source{File: input.File, CSS: input.CSS, Offset: at[1]}
+	if answer.Error != nil {
+		if err = answer.Error.err(); !p.isAlone {
+			err = fmt.Errorf("with the plugins of %s: %w", jsmodule.RelPath(p.at), err)
+		}
+		return changed, err
+	}
+	return sheetToGo(answer), nil
+}
+
+func sheetToJS(s sheet) (m Message) {
+	inputs := map[string]int{}
+	m.Tree = nodeToJS(s.Root, func(n *tailwind.Node, out *cssNode) {
+		at, ok := s.Sources[n]
+		if !ok {
+			return
+		}
+		number, isKnown := inputs[at.File]
+		if !isKnown {
+			number = len(m.Inputs)
+			inputs[at.File], m.Inputs = number, append(m.Inputs, Input{at.File, at.CSS})
+		}
+		out.Source = &[2]int{number, at.Offset}
+	})
+	return m
+}
+
+func sheetToGo(m Message) sheet {
+	s := sheet{Sources: map[*tailwind.Node]around.Source{}}
+	s.Root = nodeToGo(m.Tree, func(n *cssNode, out *tailwind.Node) {
+		if at := n.Source; at != nil && at[0] < len(m.Inputs) {
+			input := m.Inputs[at[0]]
+			s.Sources[out] = around.Source{File: input.File, CSS: input.CSS, Offset: at[1]}
 		}
 	})
-	return changed, nil
+	return s
 }
 
 func (p *postCSS) isOld() bool {

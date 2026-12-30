@@ -2,14 +2,15 @@
 // as the plugins of a PostCSS config do.
 package around
 
-// Plugins are the two halves of such a config. Each says which other files its stylesheet
+// Plugins are those of such a config. Their functions say which other files the stylesheet
 // depends on.
 type Plugins[Node comparable] struct {
-	// Before gets the input CSS with the path of its file, or "" without one. It also has to
-	// inline the @imports. If it is nil, that is done as usual.
-	Before func(css, from string, uses func(file string)) (Sheet[Node], error)
-	After  func(sheet Sheet[Node], from string, uses func(file string)) (Sheet[Node], error)
-	// Prefixes and Minifies say that After has the project's own autoprefixer and cssnano.
+	// All runs all plugins on the input CSS, and Tailwind where it stands between them. from is
+	// the path of its file, or "" without one. The plugins also have to inline the @imports.
+	All func(css, from string, uses func(file string), tailwind func(Sheet[Node]) (Sheet[Node], error)) (Sheet[Node], error)
+	// After runs plugins that all come after Tailwind. It is for when there is no All.
+	After func(sheet Sheet[Node], from string, uses func(file string)) (Sheet[Node], error)
+	// Prefixes and Minifies say that the project's own autoprefixer and cssnano are among them.
 	Prefixes, Minifies bool
 }
 
