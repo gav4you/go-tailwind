@@ -1462,10 +1462,26 @@ Whole runs of `go4wind` on published Go projects, with their modules in the modu
 - **Tried on public Go projects** (29 December 2026), in memory: 967 stylesheets, of which 9 don't build, with 81,868 files. It sorts 172,230 lists and leaves 11, ten for a component or function and one for an `@apply`. Afterwards sorting again changes nothing, no file has other words, no joined text such as `"p-4 " + more` lost its space, and the 153 stylesheets with sorted lists in `@apply` give the same CSS, or in 27 cases one that looks the same. The largest project, 2,524 files, takes one second.
 - **Decided:**
   - It writes without asking git, unlike `canonicalize`. It takes nothing away, and running a formatter is something that people do all the time.
-  - Line ends in a list stay, while Prettier's plugin puts all on one line. In templ and HTML that people wrote by hand the lines are there on purpose, and a change of the layout would hide the change of the order in the diff.
+  - Line ends in a list stay, while Prettier's plugin puts all on one line. In templ and HTML that people wrote by hand the lines are there on purpose.
   - Between two names on a line there is one space, as with Prettier. A text in code keeps its space at both ends: it can be joined with another one.
   - A list with `{{` or an expression is sorted in pieces, because no name goes past the expression.
-- **Not done:** breaking a long list into lines, which [people ask for](research/scorecard/gaps.md). Tailwind's own tests of its plugin for Prettier aren't recorded, because npm's package doesn't have them.
+- **Not done:** Tailwind's own tests of its plugin for Prettier aren't recorded, because npm's package doesn't have them.
+
+### Long lists on several lines
+
+- **What it is:** `Wrap` in `go4wind.SortOptions` and in `go4wind.Sorter`, and the option `-wrap` of `go4wind sort` and `go4wind lsp`. All of it is in `go4wind/sort_wrap.go`. [People ask for it](research/scorecard/gaps.md): of the lists in `class="…"` in the templ files of public projects, a quarter ends after column 100.
+- **The form** is that of the rule `enforce-consistent-line-wrapping` in eslint-plugin-better-tailwindcss with its option `preferSingleLine`, so that a project can have the same in its front end. 40 random files with what the rule makes of them are in the repository (`reference/tailwind4/make-line-fixtures.mjs`), and 1,000 more gave the same. Left out are lists that end within one character of the limit: in some languages the rule counts one more. `testdata/class-order/lines.txt` has the cases that the rule doesn't know, such as templ and `{{ .Color }}`.
+- **It only changes space.** A line can end between two names in the value of a `class` attribute, and in an `@apply` that is the first on its line. A list has to stay on its line, and is only sorted, when:
+  - *It is in a text of code,* as in `"<p class='flex'>"`. `isInString` goes by the quotes before the tag on its line and knows nothing of the language. So it also leaves some alone that could go over lines.
+  - *Something in it is neither a class name nor in `{{ }}`,* or a block such as `{{ if .On }}…{{ end }}` goes over lines or out of the attribute.
+  - *A selector looks for a space before a name,* such as `[class*=" sm:p-"]`.
+  - *Lines mean something in the file,* as in Pug and Markdown, or it is a test, which can say what a page has to look like.
+- **In templ the attribute gets its own line** because `templ fmt` puts it there, and then the names would no longer be one level below it. `templ fmt` 0.3.833, 0.3.924 and 0.3.1118 leave what we write, apart from the place of the `>`. But the last one asks Prettier about attributes with a constant value if it finds it, and Prettier puts the names on one line.
+- **Tried on the same projects** (30 December 2026) with 100 characters a line. It breaks 57,800 lists in 9,900 files. A second run changes nothing, and `-wrap` with a very large number gives the first text again, but for the lines of the attributes in templ. Read before and after, without space:
+  - templ makes the same Go code of 6,790 changed templates, except for the hash in the name of a script in 7. That is so with 30 characters a line too.
+  - esbuild makes the same of 1,397 files of JavaScript and TypeScript and of the scripts in 1,300 pages, and Svelte of 380 components. In 19 more there is an element twice, at two levels, so the space in its list is no longer the same, and Svelte makes two templates of it in place of one.
+  - Chromium reads the same elements in 814 pages and templates, vue-eslint-parser in 38 components, and PostCSS the same rules in 124 stylesheets.
+- **Decided:** there is no width by default. Lines that are there stay unless somebody asks for others, because a change of the layout would hide the change of the order.
 
 ## The language server
 
