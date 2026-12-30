@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"regexp"
 	"runtime"
 	"slices"
@@ -75,7 +76,8 @@ func TestReadAhead(t *testing.T) {
 				t.Errorf("%s: whether the search counts is %v", name, !tt.isUsed)
 			}
 		}
-		if s := ahead.files[p.path("a.html")]; s == nil || b.files[p.path("a.html")] != s {
+		path := filepath.ToSlash(p.path("a.html")) // the scanner names them so, also on Windows
+		if s := ahead.files[path]; s == nil || b.files[path] != s {
 			t.Errorf("%s: it has read a file again", name)
 		}
 	}
