@@ -58,6 +58,24 @@ func TestHeadroom(t *testing.T) {
 	head = headroom()
 	wait(func() bool { return percent() == 100 })
 	runtime.KeepAlive(head)
+
+	// Nor does it stay at 1600 if a command starts just when the one before puts it back
+	stop := make(chan bool)
+	go func() {
+		for {
+			select {
+			case <-stop:
+				return
+			default:
+				runtime.GC()
+			}
+		}
+	}()
+	for start := time.Now(); time.Since(start) < 100*time.Millisecond; {
+		collectLater()
+	}
+	close(stop)
+	wait(func() bool { return percent() == 100 })
 }
 
 func TestMessage(t *testing.T) {

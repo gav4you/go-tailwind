@@ -341,14 +341,19 @@ func inputMissing(err error, input string) error {
 // use has doubled, which is often in a program that has just started. It counts these
 // 32 MB too, although the system provides no memory for them, as nothing writes there.
 func headroom() []byte {
-	// Its first run would be at 4 MB, and so at once because of these. With 1600 percent
-	// it is at 64 MB, and after it everything is as usual.
+	collectLater()
+	return make([]byte, 32<<20)
+}
+
+// collectLater puts off the garbage collector's first run. It would be at 4 MB, and so
+// at once because of these 32. With 1600 percent it is at 64 MB, and after it everything
+// is as usual.
+func collectLater() {
 	if percent := debug.SetGCPercent(1600); percent == 100 {
 		runtime.AddCleanup(new([64]byte), func(percent int) { debug.SetGCPercent(percent) }, percent)
 	} else if percent != 1600 { // it is with two commands in one program, as in tests: the first puts it back
 		debug.SetGCPercent(percent) // someone chose it, with GOGC
 	}
-	return make([]byte, 32<<20)
 }
 
 // report prints the version of Tailwind CSS that a stylesheet was built with, and the
