@@ -198,7 +198,7 @@ func (l *Link) load(path, kind string, readFile func(string) ([]byte, error)) an
 			files = l.withImports(append(files, path))
 		}
 		for _, file := range files {
-			if !strings.Contains(filepath.ToSlash(file), "/node_modules/") {
+			if !isInstalled(file) {
 				_, _ = readFile(file)
 			}
 		}
@@ -213,7 +213,7 @@ func (l *Link) withImports(names []string) []string {
 	files := jsmodule.ReadFile(jsmodule.FromDisk)
 	for len(names) > 0 {
 		name := names[0]
-		if names = names[1:]; seen[name] || strings.Contains(filepath.ToSlash(name), "/node_modules/") {
+		if names = names[1:]; seen[name] || isInstalled(name) {
 			continue
 		}
 		seen[name], all = true, append(all, name)
@@ -255,7 +255,7 @@ type process struct {
 
 func (n Node) start() (*process, error) {
 	script := runScript
-	for _, file := range []string{LoadScript, Script} {
+	for _, file := range []string{aroundScript, LoadScript, Script} {
 		script = "(() => { const __filename = '';\n" + file + "\n})();\n" + script
 	}
 	cmd := exec.Command(n[0], append(n[1:len(n):len(n)], "-e", script)...)

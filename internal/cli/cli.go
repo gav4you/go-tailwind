@@ -49,6 +49,11 @@ func Main(name string, o go4wind.Options, more ...Command) {
 			run, args = runCheck, args[1:]
 		case "init":
 			run, args = runInit, args[1:]
+			if isTailwind3() {
+				run = func(_ go4wind.Options, args []string, stdout, stderr io.Writer) int {
+					return runInit3(args, stdout, stderr)
+				}
+			}
 		case "canonicalize":
 			run, args = runCanonicalize, args[1:]
 		}
@@ -138,6 +143,9 @@ func runBuild(o go4wind.Options, args []string, stdout, stderr io.Writer) int {
 		*content = *purge
 	}
 
+	if *version == 0 && isTailwind3() {
+		*version = 3
+	}
 	o.Version, o.Input, o.ConfigPath, o.Dir = *version, PathIn(*cwd, *input), PathIn(*cwd, *config), *cwd
 	o.Minify, o.Optimize, o.SourceMap, o.NoLibraries = *minify, *optimize, sourceMap.Given, *noLibraries
 	o.Pipeline, o.NoAutoprefixer, o.InlineImports = go4wind.Pipeline(*pipeline), *noPrefix, *inlineImports
@@ -189,11 +197,23 @@ func runBuild(o go4wind.Options, args []string, stdout, stderr io.Writer) int {
 			return fail(noBuild, err)
 		}
 	}
+	node := nodejs.FromEnvironment()
+	own, prefixes, minifies := ownPlugins(o)
+	if len(own) > 0 && node != nil {
+		o.Around = node.After(own...)
+	}
 	if postcss.Given {
-		if usesTailwind3(o) {
+		switch is3 := usesTailwind3(o); {
+		case is3 && node != nil:
+			o.Around = node.Around(PathIn(*cwd, postcss.Value), *cwd, own...)
+		case is3:
 			return fail(2, fmt.Errorf("the plugins of a PostCSS config are written in JavaScript, which %s does not run. Without -postcss it inlines imports and adds vendor prefixes by itself", command))
+		default:
+			notes = append(notes, "ignoring -postcss, because only Tailwind 3 has it")
 		}
-		notes = append(notes, "ignoring -postcss, because only Tailwind 3 has it")
+	}
+	if o.Around != nil {
+		o.Around.Prefixes, o.Around.Minifies = prefixes, minifies
 	}
 	news := stderr
 	if *silent {

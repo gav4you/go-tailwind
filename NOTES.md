@@ -1219,7 +1219,7 @@ Whole runs of `go4wind` on published Go projects, with their modules in the modu
 | `reference/npm/programs.mjs` | What 11 programs print that use Tailwind: Prettier, linters, the language server, React Email, NativeWind | all the same |
 | `reference/npm/calls.mjs` | The answers of each function for version 4: every class, variant and value of the theme | 118,772 of 118,778 the same. For the other 6 go4wind has Tailwind's next version |
 | `reference/npm/types.mjs` | The errors of TypeScript in a program that uses all types | none that Tailwind's packages don't have |
-| `reference/npm/link.mjs` | The recorded builds with their configs and plugins run in Node | 3,800 the same, 59 as said above |
+| `reference/npm/link.mjs` | The recorded builds with their configs and plugins run in Node | 5,735 the same. 59 are not, as said above, and 36 on purpose or in odd cases (`other4` and `better3` in the test say why) |
 
 Tests in Go have the rest, without Node: the conversations, the compiler with 15,560 scripts, the helpers with what Tailwind's gave (`reference/make-helper-cases.cjs`), and rules inside of rules with 452 cases (`reference/make-nesting-fixtures.cjs`). Three more run when there is a Node: which files and variables a config depends on, the move to Node in the middle of a build, and the install itself.
 

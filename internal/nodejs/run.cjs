@@ -1,9 +1,9 @@
 // Runs the configs and plugins of a project for the program go4wind, which starts Node with
-// this script, link.cjs and load.cjs. It gets a message on each line of its input and answers
+// this script, link.cjs, load.cjs and around.cjs. It gets a message on each line of its input and answers
 // each with one line. It ends when its input does.
 'use strict'
 
-const { Link, Loader, problem } = exports
+const { Around, Link, Loader, problem } = exports
 const fs = require('fs')
 const module_ = require('module')
 const path = require('path')
@@ -110,6 +110,17 @@ function ask(message) {
   return answer
 }
 
+let around
+async function runAround({ postcss: request, ...sheet }) {
+  dropGlobals()
+  const require = module_.createRequire(request.config || request.also[0])
+  link ??= new Link(exchange, require)
+  around ??= new Around(importFile, require)
+  const answer = await around.run(request, sheet)
+  for (const name of Object.keys(require.cache)) files.add(name)
+  return { ...answer, files: [...files] }
+}
+
 const isPlugin = (value) => typeof value === 'function' || typeof value?.handler === 'function'
 const isConfig = (value) => ['blocklist', 'content', 'darkMode', 'important', 'plugins', 'prefix', 'presets', 'theme'].some((name) => name in value)
 
@@ -143,12 +154,12 @@ async function importFile(file, require, kind) {
   await null // Node sets the globals after this script has run
   for (;;) {
     const message = receive()
-    if (message.load === undefined) {
+    if (message.load === undefined && !message.postcss) {
       send(link.run(message))
       continue
     }
     try {
-      send(await load(message))
+      send(await (message.postcss ? runAround(message) : load(message)))
     } catch (error) {
       send({ error: problem(error), missing: error?.code === 'MODULE_NOT_FOUND' || error?.code === 'ERR_MODULE_NOT_FOUND' })
     }

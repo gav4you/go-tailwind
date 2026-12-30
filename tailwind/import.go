@@ -133,6 +133,8 @@ func (c *Context) warnImports(root *Node) {
 			hint = "Use the `@tailwind` directives to include them."
 		case c.opts.PostCSS && !c.opts.InlineImports:
 			hint = "Set InlineImports (go4wind -inline-imports) to include them."
+		case c.opts.Around != nil && c.opts.Around.Before != nil:
+			hint = "Put postcss-import before tailwindcss in the PostCSS config to include them."
 		}
 		c.warnAt(n, "`@import %s` is not inlined, so the output lacks the styles of that file. %s", n.Params, hint)
 	})

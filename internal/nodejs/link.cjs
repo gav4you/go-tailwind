@@ -153,14 +153,7 @@ exports.Link = class Link {
   // most variants need.
   #node(plain) {
     this.#postcss ??= this.#findPostCSS()
-    const { type, nodes, hasNodes, ...properties } = plain
-    const node = this.#postcss[type === 'atrule' ? 'atRule' : type](properties)
-    if (hasNodes) {
-      // As they are, while append() would give them the space of others
-      node.nodes = (nodes ?? []).map((child) => this.#node(child))
-      for (const child of node.nodes) child.parent = node
-    }
-    return node
+    return makeNode(this.#postcss, plain)
   }
 
   #findPostCSS() {
@@ -195,20 +188,36 @@ exports.Link = class Link {
   }
 }
 
+// makeNode makes a node of one from JSON. sourceOf says where it comes from.
+function makeNode(postcss, plain, sourceOf) {
+  const { type, nodes, hasNodes, source, ...properties } = plain
+  const node = postcss[type === 'atrule' ? 'atRule' : type](properties)
+  if (source) node.source = sourceOf(source)
+  if (hasNodes) {
+    // As they are, while append() would give them the space of others
+    node.nodes = (nodes ?? []).map((child) => makeNode(postcss, child, sourceOf))
+    for (const child of node.nodes) child.parent = node
+  }
+  return node
+}
+exports.makeNode = makeNode
+
 // Whether it is a node that PostCSS made. One that isn't in a tree yet has no parent
 const isNode = (value) => typeof value.type === 'string' && typeof value.raws === 'object' && Object.getPrototypeOf(value) !== Object.prototype
 
 // toPlain makes something of a node that JSON can carry.
 const TEXTS = ['selector', 'name', 'params', 'prop', 'value', 'text']
 const RAWS = ['before', 'between', 'afterName', 'semicolon', 'after', 'important', 'left', 'right', 'ownSemicolon', 'selector', 'params', 'value', 'tailwind']
-function toPlain(node) {
+function toPlain(node, sourceOf) {
   const plain = { type: node.type, raws: {} }
+  if (sourceOf) plain.source = sourceOf(node.source)
   for (const name of TEXTS) if (node[name] !== undefined && node[name] !== null) plain[name] = String(node[name])
   if (node.important !== undefined) plain.important = Boolean(node.important)
   for (const name of RAWS) if (node.raws?.[name] !== undefined) plain.raws[name] = node.raws[name]
-  if (node.nodes) Object.assign(plain, { hasNodes: true, nodes: node.nodes.map(toPlain) })
+  if (node.nodes) Object.assign(plain, { hasNodes: true, nodes: node.nodes.map((child) => toPlain(child, sourceOf)) })
   return plain
 }
+exports.toPlain = toPlain
 
 // PlainNode stands in for a node of PostCSS, which has far more functions.
 class PlainNode {

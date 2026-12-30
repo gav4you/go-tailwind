@@ -21,6 +21,9 @@ type cssNode struct {
 	Raws      cssRaws    `json:"raws"`
 	Nodes     []*cssNode `json:"nodes,omitempty"`
 	HasNodes  bool       `json:"hasNodes,omitempty"` // it has a list of them, which can be empty
+	// Source is the place that it comes from, for the plugins around Tailwind: the number of an
+	// [Input], and an offset in that.
+	Source *[2]int `json:"source,omitempty"`
 }
 
 // cssRaws is the space around the parts of a node, as it is in the source. PostCSS makes up what
@@ -65,12 +68,19 @@ func optional[T any](v T, set bool) *T {
 
 // cssToJS converts a node with all that is in it.
 func (l *Link) cssToJS(n *tailwind.Node) *cssNode {
+	return nodeToJS(n, func(n *tailwind.Node, out *cssNode) {
+		l.nodes = append(l.nodes, n)
+		out.Raws.Tailwind = &struct {
+			Node int `json:"node"`
+		}{len(l.nodes) - 1}
+	})
+}
+
+// nodeToJS converts a node. It calls add for each.
+func nodeToJS(n *tailwind.Node, add func(n *tailwind.Node, out *cssNode)) *cssNode {
 	out := &cssNode{Type: nodeTypes[n.Type]}
 	r := &out.Raws
-	l.nodes = append(l.nodes, n)
-	r.Tailwind = &struct {
-		Node int `json:"node"`
-	}{len(l.nodes) - 1}
+	add(n, out)
 	r.Before = optional(n.Before, n.BeforeSet)
 	r.Between = optional(n.Open, n.OpenSet)
 	r.After = optional(n.After, n.AfterSet)
@@ -99,7 +109,7 @@ func (l *Link) cssToJS(n *tailwind.Node) *cssNode {
 	}
 	out.HasNodes = n.Type == tailwind.RootNode || n.Type == tailwind.RuleNode || n.Type == tailwind.AtRuleNode && n.HasBody
 	for _, child := range n.Nodes {
-		out.Nodes = append(out.Nodes, l.cssToJS(child))
+		out.Nodes = append(out.Nodes, nodeToJS(child, add))
 	}
 	return out
 }
@@ -114,7 +124,11 @@ func (l *Link) css(v any) *tailwind.Node {
 	if err != nil {
 		fail("a node of PostCSS has a property of another type: %v", err)
 	}
-	return l.cssToGo(&n)
+	return nodeToGo(&n, func(n *cssNode, out *tailwind.Node) {
+		if mark := n.Raws.Tailwind; mark != nil && mark.Node < len(l.nodes) {
+			out.CopyMarks(l.nodes[mark.Node])
+		}
+	})
 }
 
 func value[T any](v *T) (value T, set bool) {
@@ -124,7 +138,8 @@ func value[T any](v *T) (value T, set bool) {
 	return value, v != nil
 }
 
-func (l *Link) cssToGo(n *cssNode) *tailwind.Node {
+// nodeToGo converts a node from JavaScript. It calls add for each.
+func nodeToGo(n *cssNode, add func(n *cssNode, out *tailwind.Node)) *tailwind.Node {
 	out := &tailwind.Node{}
 	for typ, name := range nodeTypes {
 		if name == n.Type {
@@ -167,11 +182,9 @@ func (l *Link) cssToGo(n *cssNode) *tailwind.Node {
 			out.Text = left + out.Text + right
 		}
 	}
-	if r.Tailwind != nil && r.Tailwind.Node < len(l.nodes) {
-		out.CopyMarks(l.nodes[r.Tailwind.Node])
-	}
+	add(n, out)
 	for _, child := range n.Nodes {
-		c := l.cssToGo(child)
+		c := nodeToGo(child, add)
 		c.Parent = out
 		out.Nodes = append(out.Nodes, c)
 	}

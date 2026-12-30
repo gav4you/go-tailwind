@@ -219,6 +219,36 @@ export default function Client() {
     files: { 'index.html': html(page), 'src/index.css': css3, 'tailwind.config.js': config3(['./*.html']) },
     build: 'tailwindcss -i src/index.css -o dist/index.css --minify', out: 'dist',
   },
+  // Tailwind 3 between other plugins for PostCSS, some of the project's own
+  'cli-postcss-3': {
+    needs: { ...TW3, 'postcss-import': '*', 'postcss-custom-media': '*', autoprefixer: '*' },
+    files: {
+      'index.html': html(page), 'tailwind.config.js': config3(['./*.html']),
+      'postcss.config.js': `module.exports = ({ env }) => ({
+  plugins: {
+    'postcss-import': {}, './before.js': { env }, 'tailwindcss/nesting': {}, tailwindcss: {}, autoprefixer: {},
+    'postcss-custom-media': {}, './after.js': {}, cssnano: false,
+  },
+})
+`,
+      'before.js': `module.exports = ({ env }) => ({ postcssPlugin: 'before', Declaration: { '--from-before': (decl) => { decl.value = env } } })
+module.exports.postcss = true
+`,
+      'after.js': `module.exports = () => ({
+  postcssPlugin: 'after',
+  Once(root, { result }) {
+    root.append({ selector: '.count', nodes: [] })
+    root.last.append({ prop: '--rules', value: String(root.nodes.length) }, { prop: 'user-select', value: 'none' })
+    root.walkRules('.p-4', (rule) => rule.cloneAfter({ selector: '.like-p-4' }))
+  },
+})
+module.exports.postcss = true
+`,
+      'src/index.css': `@import './more.css';\n${css3}\n@custom-media --small (max-width: 30em);\n@media (--small) { .card { @apply p-2; &:hover { @apply underline; } } }\n:root { --from-before: x; }\n`,
+      'src/more.css': '.more { @apply flex select-none; }\n@layer components { .part { color: theme(colors.red.500); } }\n',
+    },
+    build: 'tailwindcss -i src/index.css -o dist/index.css --postcss', out: 'dist',
+  },
   // Rules inside of rules, a config that the PostCSS config holds, and plugins that are programs
   'nested-3': {
     needs: { ...TW3, vite: '^7.0.0', postcss: '*', 'postcss-nesting': '*', autoprefixer: '*', '@tailwindcss/forms': '*', '@tailwindcss/typography': '*' },

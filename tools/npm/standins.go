@@ -61,7 +61,7 @@ func (m *maker) standIns() ([]*pack, error) {
 	for _, s := range []standIn{
 		{"tailwindcss", "tailwindcss", []field{{"exports", exportsOf4()}, {"style", "index.css"}}, v4},
 		{"tailwindcss", "tailwindcss 3", []field{
-			{"main", "index.js"}, {"types", "types/index.d.ts"}, {"bin", object{{"tailwind", "cli.js"}, {"tailwindcss", "cli.js"}}},
+			{"main", "index.js"}, {"types", "types/index.d.ts"}, {"bin", object{{"tailwind", "lib/cli.js"}, {"tailwindcss", "lib/cli.js"}}},
 		}, v3},
 		{"vite", "@tailwindcss/vite", []field{
 			{"exports", object{{".", object{{"types", "./index.d.mts"}, {"default", "./index.mjs"}}}}},
@@ -71,8 +71,8 @@ func (m *maker) standIns() ([]*pack, error) {
 			plugin("postcss", "import tailwindcss = require('go4wind/postcss')\nexport = tailwindcss\n")},
 		loader("webpack", field{"peerDependencies", object{{"@rspack/core", "^1.0.0 || ^2.0.0"}, {"webpack", "^5.0.0"}}}, field{"peerDependenciesMeta", object{{"@rspack/core", optional}, {"webpack", optional}}}),
 		loader("turbopack"),
-		{"cli", "@tailwindcss/cli", []field{{"bin", object{{"tailwindcss", "index.cjs"}}}, {"exports", object{{"./package.json", "./package.json"}}}},
-			map[string]string{"index.cjs": "cli/index.cjs"}},
+		{"cli", "@tailwindcss/cli", []field{{"bin", object{{"tailwindcss", "dist/index.mjs"}}}, {"exports", object{{"./package.json", "./package.json"}}}},
+			map[string]string{"dist/index.mjs": "cli/index.mjs"}},
 		{"node", "@tailwindcss/node", []field{{"exports", object{
 			{".", both("./index.d.ts")},
 			{"./require-cache", object{{"types", "./require-cache.d.ts"}, {"default", "./require-cache.js"}}},
@@ -162,8 +162,6 @@ func (m *maker) data(version int) (map[string]string, error) {
 		for _, css := range []string{"index", "theme", "preflight", "utilities"} {
 			files[css+".css"] = "=" + m.read("tailwind4/css/"+css+".css")
 		}
-	} else {
-		files["cli.js"] = "cli/index.cjs"
 	}
 	parsed, err := tailwind.ParseJSON([]byte(m.read(name)))
 	if err != nil {

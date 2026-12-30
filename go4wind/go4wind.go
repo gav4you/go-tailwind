@@ -65,6 +65,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/gav4you/go4wind/internal/around"
 	"github.com/gav4you/go4wind/internal/jsmodule"
 	"github.com/gav4you/go4wind/internal/lightningcss"
 	"github.com/gav4you/go4wind/internal/outfile"
@@ -226,6 +227,9 @@ type Options struct {
 	Browsers []string
 	// SourceMap makes Result.SourceMap. Only Tailwind 4 has it.
 	SourceMap bool
+	// Around are other plugins for PostCSS that run before and after Tailwind 3. It is for the
+	// command, which runs them in Node.
+	Around *around.Plugins[*tailwind.Node]
 }
 
 // Result is a built stylesheet and what went into it.
@@ -432,7 +436,7 @@ func (o Options) isOptimized() bool {
 
 // engineOptions are Tailwind's options for the pipeline.
 func (o Options) engineOptions() tailwind.Options {
-	opts := tailwind.Options{From: o.Dir, InlineImports: o.InlineImports}
+	opts := tailwind.Options{From: o.Dir, InlineImports: o.InlineImports, Around: o.Around}
 	if o.hasInput() {
 		opts.From = filepath.Join(o.inputDir(), filepath.Base(o.inputName()))
 	}
