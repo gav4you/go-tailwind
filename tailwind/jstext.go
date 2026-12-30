@@ -6,7 +6,6 @@ package tailwind
 import (
 	"iter"
 	"math"
-	"math/big"
 	"math/bits"
 	"net/url"
 	"slices"
@@ -651,6 +650,11 @@ func newRegExp(c *jsCall) any {
 	if c.arg(1) != nil {
 		re.Flags = c.str(1)
 	}
+	for i, flag := range re.Flags {
+		if strings.ContainsRune(re.Flags[:i], flag) {
+			c.m.fail(c.at, "a regular expression has the flag %q twice", flag)
+		}
+	}
 	c.m.run.steps += 8 * len(re.Source)
 	if _, err := compileJSRegexFlags(re.Source, re.Flags); err != nil {
 		c.m.unsupported(c.at, "the regular expression "+re.String())
@@ -705,10 +709,13 @@ func numberMethod(name string) func(c *jsCall) any {
 	case "toPrecision":
 		return func(c *jsCall) any {
 			x := c.this.(float64)
-			if c.arg(0) == nil || x-x != 0 {
+			if c.arg(0) == nil {
 				return jsmath.Format(x)
 			}
 			digits := c.integer(0, 0)
+			if x-x != 0 {
+				return jsmath.Format(x)
+			}
 			if digits < 1 || digits > 100 {
 				c.m.fail(c.at, "toPrecision() needs a number from 1 to 100")
 			}
@@ -753,65 +760,7 @@ func (c *jsCall) parseFloat() any {
 }
 
 func (c *jsCall) parseInt() any {
-	x, exact := parseInt(c.str(0), toInt32(c.m.num(c.at, orZero(c.arg(1)))))
-	if !exact {
-		c.m.unsupported(c.at, "parseInt with so large a number")
-	}
-	return x
-}
-
-// parseInt is JavaScript's parseInt. exact is false for a number with another base
-// than 10 that is so large that Node rounds it in a way of its own.
-func parseInt(s string, base int32) (x float64, exact bool) {
-	digits, negative := strings.CutPrefix(jsTrim(s), "-")
-	if !negative {
-		digits = strings.TrimPrefix(digits, "+")
-	}
-	if base == 0 || base == 16 {
-		if len(digits) > 1 && digits[0] == '0' && (digits[1] == 'x' || digits[1] == 'X') {
-			digits, base = digits[2:], 16
-		} else if base == 0 {
-			base = 10
-		}
-	}
-	if base < 2 || base > 36 {
-		return math.NaN(), true
-	}
-	end := 0
-	for end < len(digits) && digit(digits[end]) < base {
-		end++
-	}
-	digits, exact = digits[:end], base == 10
-	switch {
-	case digits == "":
-		return math.NaN(), true
-	case exact:
-		x, _ = strconv.ParseFloat(digits, 64) // infinite if it is too large
-	default:
-		if digits = strings.TrimLeft(digits, "0"); len(digits) > 1024 {
-			x = math.Inf(1)
-			break
-		}
-		n := new(big.Int)
-		n.SetString("0"+digits, int(base))
-		x, _ = new(big.Float).SetInt(n).Float64()
-		exact = n.BitLen() <= 53
-	}
-	if negative {
-		x = -x
-	}
-	return x, exact
-}
-
-// digit is the value of a digit, or a large number.
-func digit(c byte) int32 {
-	switch {
-	case '0' <= c && c <= '9':
-		return int32(c - '0')
-	case 'a' <= c|0x20 && c|0x20 <= 'z':
-		return int32(c|0x20-'a') + 10
-	}
-	return 99
+	return jsmath.ParseInt(c.str(0), toInt32(c.m.num(c.at, orZero(c.arg(1)))))
 }
 
 func orZero(v any) any {

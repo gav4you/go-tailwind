@@ -99,7 +99,7 @@ templ Toolbar() {
 
 It finds that for fields such as `Props.Class` too, for constants, and for functions that choose the classes for a size. In a component that [merges its classes](go.md#merge-conflicting-classes) the ones from the page win without the `!`, and the check knows that as well.
 
-To do this it puts the components of the project together to whole pages, without running any code. So the rules below also find what no file shows by itself, such as a long text in one component inside a flex row in another. The check doesn't know what is around a page that other Go code puts together, as in `Layout(Home(user))`.
+To do this it puts the components of the project together to whole pages, as the project does it in its templ files and in the rest of its Go code, such as `Layout("Users", Home(user)).Render(ctx, w)` in a handler. It only reads that code and runs none of it. So the rules below also find what no file shows by itself, such as a long text in one component inside a flex row in another. When it can't tell what the code does, it leaves that open and says nothing about it.
 
 Classes for form fields are often written for Tailwind's plugin `@tailwindcss/forms`. Without it a field has no border and no ring, and a browser draws checkboxes in a color of its own:
 
@@ -335,7 +335,7 @@ In Vim and Neovim, `:make` lists them with this setting, and `:cnext` goes to th
 
     :set makeprg=go4wind\ check\ -i\ input.css
 
-**Sorting class names** as Tailwind's plugin for Prettier does is not part of `go4wind`. [rustywind](https://github.com/avencera/rustywind) sorts those in `class="…"` without Node, in templ files too: `rustywind --write .`
+**Class names in order,** as with Tailwind's plugin for Prettier: from version 1.2 on, [`go4wind sort`](sort.md) does that without Node, in templ and Go files too, and [an editor can call it](sort.md#in-an-editor) at each save.
 
 ## For AI assistants
 

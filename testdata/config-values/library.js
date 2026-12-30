@@ -251,6 +251,12 @@ module.exports = {
     const of = (name, value) => ({ valueOf: () => log(name) && value }), a = 1.5
     return [of('x', 1) + of('y', 2) + a + 'px' + of('z', 4) + null + [1, [2]], 1 + 2 + 'a' + 1 + 2, '' + 1 + 2 + 3, 1 + +'2' + '3', 'a' + ('b' + 'c') + ('d' + 1 + 1), 0.1 + 0.2 + '' + -0 + 1e21, a + a + a, true + true + undefined + 'x']
   }),
+  odd: [
+    ...[() => new RegExp('a', 'gg'), () => (1.5).toPrecision(0), () => Object.create({}, null), () => Object.defineProperties({}, null)].map((f) => { try { return f() } catch (e) { return typeof e } }),
+    Array.from((a, b) => a).length, Array.from(function (x) {}, (x, i) => i), String(NaN.toPrecision(200)),
+    ...['123456789012345678901234567890', '9'.repeat(400), '0x' + 'f'.repeat(40), '1e3', ' -0012px'].map((s) => String(parseInt(s))), parseInt('zz'.repeat(9), 36), parseInt('21'.repeat(30), 3), parseInt('1'.repeat(70), 2),
+    [Function.prototype, 1] + '',
+  ],
   sites: [['b', 'a'], 'ba', { at: (i) => 'own ' + i }, Object.assign(['x'], { at: () => 'changed' }), [7], { __proto__: { at: () => 'from above' } }, 'c'].map((x) => x.at(0))
     .concat([12.5, 'text', [1, [2]], true, /re/g, 'x', 7].map((x) => x.toString())),
   cuts: ['tailwind', 'täilwind', 'il😀wind', ''].map((s) => [

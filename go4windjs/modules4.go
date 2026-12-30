@@ -66,15 +66,12 @@ func (e *engine) require4(from *module, name string, statement bool) goja.Value 
 		}
 	}
 
-	m := e.modules[file]
-	if ext == ".json" {
-		if m == nil {
-			m = e.load(file, src, by)
-			e.jsonDefault(m)
-		}
+	if ext == ".json" { // jiti has the object from Node, so Node's files have the same one
+		m := e.byNode(file, src)
+		e.jsonDefault(m)
 		return m.exports()
 	}
-	if m != nil {
+	if m := e.modules[file]; m != nil {
 		return e.interop4(m.exports())
 	}
 	forNode := ext == ".cjs" || ext == ".js" && !esModule.Match(src)
