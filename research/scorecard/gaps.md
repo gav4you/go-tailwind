@@ -336,14 +336,14 @@ What people need and Tailwind doesn't give them, and whether go4wind does. Made 
 
 ## Themes and design
 
-**47.2%.** What a project needs around colors, sizes and themes.
+**51.3%.** What a project needs around colors, sizes and themes.
 
-### Themes: 50%
+### Themes: 75%
 
 | What people need | Tailwind | go4wind | How | Counts | Work | Source |
 |---|---|---|---|---:|---|---|
-| A switch for the theme that remembers the choice and does not flash | By hand | no | A small script and a handler for Go | 3 | small | [next-themes](https://github.com/pacocoursey/next-themes), 6,366 stars |
 | Try a theme out and see it | No | no | go4wind runs in a browser already, in 3 MB | 3 | large | [tweakcn](https://github.com/jnsahaj/tweakcn), [Q67](../questions/067-could-go4wind-run-in-the-browser-for-a-page-where.md), 10,676 stars |
+| A switch for the theme that remembers the choice and does not flash | By hand | yes | A script for the head of a page: `styles.ThemeSwitch = true` in a Go app, and `go4wind theme -switch` for all others. Any button, list or checkbox with `data-set-theme` then changes the theme. The check says when `dark:` does not go by it. [How](../../docs/themes.md#a-switch-for-the-theme) | 3 |  | [next-themes](https://github.com/pacocoursey/next-themes), 6,366 stars, 177 of 896 projects |
 | One color with a value for light and one for dark | By hand, in two places | yes | With `@import "go4wind/theme.css"` in the stylesheet, `@theme dark { … }` has the values that count where `dark:` does, also for shadows. Any other variant about the page can be there too. The check, the language server and the server for assistants know it | 2 |  | [discussion 15083](https://github.com/tailwindlabs/tailwindcss/discussions/15083), [tw-colors](https://github.com/L-Blondy/tw-colors), 21 votes, 509 stars |
 | Base styles in one part of the page only | By hand, or with a package | yes | `@scope (.app) { @import "go4wind/preflight.css"; }` keeps them to a part of the page, and `to (.text)` leaves something in there out. [How](../../docs/config.md#base-styles-for-a-part-of-the-page) | 2 |  | [discussion 7050](https://github.com/tailwindlabs/tailwindcss/discussions/7050), [discussion 7436](https://github.com/tailwindlabs/tailwindcss/discussions/7436), [tailwindcss-scoped-preflight](https://github.com/Roman86/tailwindcss-scoped-preflight), 46 votes, 203 stars |
 | Leave out utilities that nobody should use | Version 3 could, version 4 can not | yes | With `@import "go4wind/theme.css"` in the stylesheet, `--utility-float-*: initial` in the theme leaves them out. The check and the language server know it | 2 |  | [discussion 16132](https://github.com/tailwindlabs/tailwindcss/discussions/16132), 29 votes |

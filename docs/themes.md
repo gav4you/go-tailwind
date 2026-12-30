@@ -6,9 +6,10 @@ With Tailwind 4 the colors, sizes and fonts of a project are in its stylesheet, 
 
 - [Give a color one value for light and one for dark](#light-dark-and-other-themes), and more for other themes
 - [Leave out classes that nobody should use](#leave-out-classes)
+- [Put a button for light and dark on the page](#a-switch-for-the-theme) that remembers what somebody chose
 - [Take the values of the theme into a program](#the-theme-in-a-program), for mails, images and charts
 
-Tailwind has nothing for this. The last one is a command, and it works for Tailwind 3 as well. The others are off until your stylesheet asks for them:
+Tailwind has nothing for this. The last two work for Tailwind 3 as well. The first two are off until your stylesheet asks for them:
 
 ```css
 @import "tailwindcss";
@@ -61,6 +62,7 @@ With Tailwind, dark mode is a second class at each place: `bg-white dark:bg-zinc
 - **A file for each theme:** `@import "./dark.css" theme(dark);` makes `@theme { … }` in that file a `@theme dark { … }`.
 - **A light part in a dark page** needs a variant of its own, `@custom-variant light (&:where(.light, .light *));`, and a `@theme light` with the light values. If they are in a file, import it twice: `@import "./light.css"; @import "./light.css" theme(light);`.
 - **Scroll bars and fields** are the browser's. `<html class="scheme-light dark:scheme-dark">` tells it which ones to draw. Without that the list of a `<select>` can have white text on white, which [`go4wind check`](check.md) finds from version 1.2 on.
+- **A button** that changes the theme needs a script. go4wind [has one](#a-switch-for-the-theme).
 - **Mistakes:** a value for `dark` needs one without it, or there is a warning. And [`go4wind check`](check.md) says so when a script or a page switches to `dark`, but your theme goes by the setting of the system.
 - **Your editor** shows both colors with [`go4wind lsp`](editors.md), from version 1.2 on. Tailwind's extension for Visual Studio Code shows one of them, the one that is last in your stylesheet.
 
@@ -85,6 +87,65 @@ These classes then have no CSS, also not with `md:` or `!`. `@apply` stops at th
 - **There is a warning** when a line leaves nothing out, because the name is misspelled.
 - **Your editor** doesn't suggest them, if it has [`go4wind lsp`](editors.md), which is there from version 1.2 on.
 - **A property in brackets** such as `[color:red]` always works. To find these in your pages, use [`go4wind check -forbid`](check.md#rules-of-your-own).
+
+## A switch for the theme
+
+A button for light and dark needs a script. It has to remember what somebody chose, and set it before the page shows, or else the page is white for a moment on each click in the dark. go4wind has such a script, from version 1.2 on, for Tailwind 3 and 4.
+
+**In a web app in Go,** switch it on where the app [serves the stylesheet](go.md#serve-it-from-a-go-web-app). `styles.Tags()` in the head of your pages then has it:
+
+```go
+styles := go4windhttp.New("/styles/", appCSS)
+styles.ThemeSwitch = true
+```
+
+**For all other pages** this command writes it into a file. Load that in the `<head>`, without `defer`:
+
+    go4wind theme -switch -o static/theme.js
+
+```html
+<script src="/theme.js"></script>
+```
+
+Then let `dark:` go by the page, and not by the system. For Tailwind 4 this line in the stylesheet does it, and for Tailwind 3 `darkMode: "selector"` in the config. [`go4wind check`](check.md) says so when it is missing.
+
+```css
+@custom-variant dark (&:where(.dark, .dark *));
+```
+
+Now any element can change the theme, with `data-set-theme`. It needs no script of yours:
+
+```html
+<button data-set-theme="light,dark" aria-label="Dark">
+  <span class="dark:hidden">☾</span>
+  <span class="hidden dark:inline">☀</span>
+</button>
+
+<select data-set-theme aria-label="Theme">
+  <option value="system">Like my device</option>
+  <option value="light">Light</option>
+  <option value="dark">Dark</option>
+</select>
+```
+
+| What you write | What it does |
+|---|---|
+| `<button data-set-theme="light,dark">` | Goes from light to dark and back |
+| `<button data-set-theme="system,light,dark">` | Goes from each to the next one |
+| `<button data-set-theme="dark">` | Chooses dark. Two more, for `light` and `system`, make a row of three |
+| `<select data-set-theme>` | Chooses the `value` of the option |
+| `<input type="checkbox" data-set-theme value="dark">` | Is for a page that is dark while it is on |
+| `<input type="radio" name="theme" data-set-theme value="dark">` | Chooses dark |
+
+- **Until somebody chooses,** the page goes by the setting of the system, and changes with it in the evening. `<html class="dark">` makes it dark until somebody chooses.
+- **Other tabs** change too, and so does what htmx brings into the page later. If a browser stores nothing, the choice is for as long as the page is open.
+- **Screen readers** say which one is on, because the script sets `aria-pressed`. So `aria-pressed:font-bold` marks the button in a row. `<html>` has `data-theme-choice`, which is `system`, `light` or `dark`, for a button that goes through all three.
+- **Scroll bars and fields,** which the browser draws, become dark as well.
+- **[Themes with a name](#light-dark-and-other-themes)** get it in `data-theme`, so `data-set-theme="ocean"` is for `[data-theme=ocean]`. It stays light or dark as it was with `"ocean *"`, and `"night dark"` is a theme that is always dark. The other way round, `"* light,* dark"` leaves the name as it is.
+- **daisyUI** goes by the same attribute: `data-set-theme="cupcake"`. If your light and dark have other names there, say so with `<html data-light-theme="cupcake" data-dark-theme="dracula">`.
+- **A script of yours,** for a chart or a map, hears of each change: `document.addEventListener("themechange", (event) => draw(event.detail.dark))`.
+- **A Content-Security-Policy** with `script-src 'self'` allows the script, because it is a file of your app. If yours has only nonces, leave out `styles.ThemeSwitch = true`, and write `<script nonce="…" src="/styles/theme.js"></script>` before `styles.Tags()`.
+- **What it stores** is the choice, in `localStorage` as `theme`. It sets no cookie, and your server doesn't hear of it. `<html data-theme-key="shop">` gives it another name.
 
 ## The theme in a program
 

@@ -29,12 +29,13 @@ func TestNotice(t *testing.T) {
 func TestServeOnly(t *testing.T) {
 	const module = "github.com/gav4you/go4wind/"
 	alone := []string{module + "go4windhttp", module + "go4windmerge"}
+	own := append(alone, module+"internal/themeswitch") // it was written for go4wind too
 	out, err := exec.Command("go", append([]string{"list", "-deps"}, alone...)...).CombinedOutput()
 	if err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
 	for _, pkg := range strings.Fields(string(out)) {
-		if strings.HasPrefix(pkg, module) && !slices.Contains(alone, pkg) {
+		if strings.HasPrefix(pkg, module) && !slices.Contains(own, pkg) {
 			t.Errorf("go4windhttp or go4windmerge imports %s", pkg)
 		}
 	}

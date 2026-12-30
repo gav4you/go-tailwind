@@ -106,6 +106,10 @@ Its other plugins are those in `tailwind/`, see above.
 
 `css/go4wind/extra.css` was written for go4wind. The names of its classes for the safe areas of a phone, such as `pb-safe-or-4`, are those of [tailwindcss-safe-area](https://github.com/mvllow/tailwindcss-safe-area) (MIT, mvllow), and `corner-*`, `content-visibility-*`, `interpolate-size-*`, `text-stable` and `standalone` are named as in open pull requests of tailwindcss. The CSS is not from there.
 
+The idea of [base styles for a part of the page](docs/config.md#base-styles-for-a-part-of-the-page) is from [tailwindcss-scoped-preflight](https://github.com/Roman86/tailwindcss-scoped-preflight) (MIT, Roman Kozodoi). No code of it is here.
+
+[The switch for the theme](docs/themes.md#a-switch-for-the-theme), `internal/themeswitch/switch.js`, was written for go4wind. The attribute `data-set-theme` is the one of [theme-change](https://github.com/saadeghi/theme-change) (MIT, Pouya Saadeghi). That a script in the head sets the theme before the page shows, and that all tabs follow, is as in [next-themes](https://github.com/pacocoursey/next-themes) (MIT, Paco Coursey).
+
 Most of [the corrections](docs/fixes.md) behind `@import "go4wind/fixes.css"` are ported from pull requests of tailwindcss (MIT) that were open on 30 December 2026. They are in the files of the port, each with the number of its pull request, and `reference/tailwind4/fixes.patch` has them for Tailwind's own source. It also has six corrections for shorter class names that Tailwind has merged and not released. [The notes](tailwind4/NOTES.md#corrected-mistakes) say where go4wind goes further, and which corrections are its own. These are the authors, with the numbers of their pull requests:
 
 - abdelrhmanahmed: 20521

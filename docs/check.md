@@ -218,7 +218,7 @@ button.onclick = () => document.documentElement.classList.toggle("dark")
 
 From version 1.2 on it says the same about the values in [a theme for `dark`](themes.md#light-dark-and-other-themes).
 
-With Tailwind 3 it is `darkMode` in the config, which Tailwind 4 only reads if the stylesheet names it with `@config`. The check finds such scripts, and pages with `class="dark"` or `data-theme="light"`. It says nothing about scripts that only do what the system says, nor when your config or your stylesheet has a line that asks for the system: `darkMode: "media"`, or `@custom-variant dark (@media (prefers-color-scheme: dark));`.
+With Tailwind 3 it is `darkMode` in the config, which Tailwind 4 only reads if the stylesheet names it with `@config`. The check finds such scripts, and pages with `class="dark"` or `data-theme="light"`. From version 1.2 on it finds [the script that go4wind has for this](themes.md#a-switch-for-the-theme) too. It says nothing about scripts that only do what the system says, nor when your config or your stylesheet has a line that asks for the system: `darkMode: "media"`, or `@custom-variant dark (@media (prefers-color-scheme: dark));`.
 
 Chrome and Edge draw the list of a drop-down field on white, also in a dark page, and the icon of a date field in black. They only do it for a dark page when that says `color-scheme: dark`. From version 1.2 on the check finds such fields:
 
