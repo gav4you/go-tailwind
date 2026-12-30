@@ -385,7 +385,7 @@ func (t *contrary) losses(c *checker, isAll bool) (map[string][]lost, error) {
 	all := map[string][]lost{}
 	for group := range t.files {
 		classes, isOptional := strings.CutPrefix(group, optional)
-		words := strings.Fields(classes)
+		words := strings.FieldsFunc(classes, isSpaceRune)
 		first := words[0]
 		place := map[string]int{} // the last one, for a class that is there twice
 		for i, word := range words {

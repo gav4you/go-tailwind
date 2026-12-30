@@ -305,6 +305,14 @@ func (m *jsModule) isPrototypeOf(at jsread.Stmt, proto, v any) bool {
 
 // enumerable lists the names that for (... in v) visits.
 func (m *jsModule) enumerable(at jsread.Stmt, v any) []any {
+	if o, ok := v.(*Obj); ok && o.js == nil { // most are like this
+		m.lists(at, o)
+		out := make([]any, o.Len())
+		for i, k := range o.names {
+			out[i] = k
+		}
+		return out
+	}
 	kvs := m.listed(at, v)
 	out := make([]any, len(kvs))
 	for i, kv := range kvs {

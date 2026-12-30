@@ -3,6 +3,7 @@ package go4wind
 import (
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -98,6 +99,31 @@ var path = "M 7 h30 v14 h-12 v50 h-8 v-50 h-10"
 		}
 		want(t, problems(t, o, CheckOptions{}), all)
 		want(t, problems(t, o, CheckOptions{Ignore: []string{"hidden", "mt-2"}}), some)
+	}
+}
+
+// TestCheckSpaceInName: in a browser only a few characters separate two classes. Others that look
+// the same are a part of a name.
+func TestCheckSpaceInName(t *testing.T) {
+	t.Parallel()
+	for _, space := range []string{"\u00a0", "\u3000", "\u0085", "\v"} {
+		o := writeProject(t, strings.ReplaceAll(`
+-- app.css --
+@import "tailwindcss";
+-- views/a.html --
+<p class="before:content-['␣'] px-2 py-1 p-2"></p>
+<p class="content-['a␣c'] content-['a␣b']"></p>
+<input type="checkbox" class="before:content-['␣'] border-red-500">
+<p><span class="[--x:a␣block␣b] truncate">{{.Name}}</span></p>
+`, "␣", space))
+		for _, o := range []Options{{Dir: o.Dir, Content: []string{"./views/*"}}, {Dir: o.Dir, Input: filepath.Join(o.Dir, "app.css")}} {
+			want(t, problems(t, o, CheckOptions{}), strings.ReplaceAll(`
+views/a.html:1:42: "p-2" has no effect next to "px-2" and "py-1", which come later in Tailwind's CSS
+views/a.html:2:27: "content-['a␣b']" has no effect next to "content-['a␣c']", which comes later in Tailwind's CSS
+views/a.html:3:52: "border-red-500" has no effect, because a browser draws checkboxes itself; load the plugin @tailwindcss/forms
+views/a.html:4:4: "truncate" cuts nothing off, because this <span> is a part of a line of text; add "block"
+`, "␣", strings.Trim(strconv.Quote(space), `"`)))
+		}
 	}
 }
 

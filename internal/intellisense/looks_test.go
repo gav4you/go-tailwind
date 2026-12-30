@@ -2,6 +2,7 @@ package intellisense
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -92,5 +93,24 @@ func TestPieces(t *testing.T) {
 				t.Errorf("Tailwind %d, %s: got %s, want %s", s.Version, c.text, got, c.want)
 			}
 		}
+	}
+}
+
+// TestFindWithPattern: with the setting classRegex a list is read as a browser does. A no-break
+// space is a part of a name.
+func TestFindWithPattern(t *testing.T) {
+	settings := &Settings{ClassRegex: []Pattern{{Container: regexp.MustCompile(`(?s)Class\((.*?)\)`)}}}
+	const text = "Class(p-4 [--x:a\u00a0b]\n\tm-2\fflex\r\ngrid)"
+	var got []string
+	for _, l := range settings.Find("a.txt", text) {
+		for _, w := range l.Words {
+			got = append(got, w.Text)
+			if !strings.HasPrefix(text[w.Pos:], w.Text) {
+				t.Errorf("%q isn't at %d", w.Text, w.Pos)
+			}
+		}
+	}
+	if want := []string{"p-4", "[--x:a\u00a0b]", "m-2", "flex", "grid"}; !slices.Equal(got, want) {
+		t.Errorf("got  %q\nwant %q", got, want)
 	}
 }

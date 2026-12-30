@@ -190,6 +190,7 @@ func TestSortKeeps(t *testing.T) {
 		{"one for other elements", `.b[class^="p-"] {}`, "a.html", `<p class="p-4 flex"><p class="p-4 flex b">`, `1:31: p-4 flex b stays as it is, because of the selector [class^="p-"]`},
 		{"one for all but some", `p:not([class$="b"]) {}`, "a.html", `<p class="p-4 flex"><p class="p-4 flex b">`, `1:31: p-4 flex b stays as it is, because of the selector [class$="b"]`},
 		{"a component", ``, "a.jsx", `<Card className="p-4 flex" /><Card className="px-2 p-4 flex" />`, `1:47: px-2 p-4 flex stays as it is, because "px-2" and "p-4" are for the same, and the last one can win here`},
+		{"names with a no-break space", ``, "a.jsx", "<Card className=\"content-['a\u00a0c'] content-['a\u00a0b'] flex\" />", "1:18: content-['a\u00a0c'] content-['a\u00a0b'] flex stays as it is, because \"content-['a\\u00a0c']\" and \"content-['a\\u00a0b']\" are for the same, and the last one can win here"},
 		{"the same for all", ``, "a.jsx", `<Card className="overflow-hidden truncate flex" /><Card className="truncate overflow-hidden flex" />`, ``},
 		{"a merging function", ``, "a.templ", `<p class={ utils.TwMerge("px-2 p-4 flex", c) } />`, `1:27: px-2 p-4 flex stays as it is, because "px-2" and "p-4" are for the same, and the last one can win here`},
 		{"an element", ``, "a.jsx", `<p className="px-2 p-4 flex" />`, ``},

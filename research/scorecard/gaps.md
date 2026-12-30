@@ -243,7 +243,7 @@ What people need and Tailwind doesn't give them, and whether go4wind does. Made 
 | A button without a name on a phone | No | no | Open question | 1 | medium | [Q127](../questions/127-which-buttons-have-no-name-on-a-phone-because-the.md) |
 | A focus that is invisible in a contrast theme of Windows | No | partly | Three lines in the documentation. The check could name the places | 3 | small | [Q123](../questions/123-should-go4wind-check-say-that-a-contrast-theme-of.md), 102 of 407 projects |
 | A page that is wider than a phone | No | yes | In the page itself, in the live preview: with the element, and a class that was tried | 3 |  | [Q126](../questions/126-which-pages-are-wider-than-a-phone-because-of-a.md), [Q132](../questions/132-can-the-live-preview-name-the-element-that-makes.md), 163 of 716 projects |
-| A field at which an iPhone makes the whole page larger | No | yes | In the page itself, in the live preview, when somebody taps the field: with the class to write | 3 |  | [Q136](../questions/136-on-how-many-pages-does-an-iphone-zoom-in-when.md), 225 of 492 projects |
+| A field at which an iPhone makes the whole page larger | No | yes | In the page itself, in the live preview, when somebody taps the field: with the class to write | 3 |  | [Q136](../questions/136-on-how-many-pages-does-an-iphone-zoom-in-when.md), 194 of 482 projects |
 | A button without a focus outline | No | yes | With what to write | 2 |  | [Q116](../questions/116-which-elements-lose-the-browser-s-focus-outline.md), 57 of 949 projects |
 | A page that a phone shows very small | No | yes | With the line to add, which an editor can write. The live preview says so on a phone too | 2 |  | [Q134](../questions/134-which-pages-lack-the-tag-viewport-so-that-a-phone.md), 45 of 948 projects |
 | A button that only shows under the mouse | No | yes | With the class for phones and the keyboard | 1 |  | [Q115](../questions/115-which-elements-only-show-under-the-mouse-so-that.md), 28 of 949 projects |
@@ -335,9 +335,9 @@ What people need and Tailwind doesn't give them, and whether go4wind does. Made 
 
 ## Themes and design
 
-**2.7%.** What a project needs around colors, sizes and themes.
+**4.1%.** What a project needs around colors, sizes and themes.
 
-### Themes: 16.6%
+### Themes: 25%
 
 | What people need | Tailwind | go4wind | How | Counts | Work | Source |
 |---|---|---|---|---:|---|---|
@@ -345,7 +345,7 @@ What people need and Tailwind doesn't give them, and whether go4wind does. Made 
 | Try a theme out and see it | No | no | go4wind runs in a browser already, in 3 MB | 3 | large | [tweakcn](https://github.com/jnsahaj/tweakcn), [Q67](../questions/067-could-go4wind-run-in-the-browser-for-a-page-where.md), 10,676 stars |
 | One color with a value for light and one for dark | By hand, in two places | no | A form of @theme that takes both | 2 | medium, switch | [discussion 15083](https://github.com/tailwindlabs/tailwindcss/discussions/15083), [tw-colors](https://github.com/L-Blondy/tw-colors), 21 votes, 509 stars |
 | Base styles in one part of the page only | By hand, or with a package | partly | Builds with the package that does it, which has to be there | 2 | small, switch | [discussion 7050](https://github.com/tailwindlabs/tailwindcss/discussions/7050), [discussion 7436](https://github.com/tailwindlabs/tailwindcss/discussions/7436), [tailwindcss-scoped-preflight](https://github.com/Roman86/tailwindcss-scoped-preflight), 46 votes, 203 stars |
-| Leave out utilities that nobody should use | Version 3 could, version 4 can not | partly | The check can forbid them, the build still writes them | 2 | small, switch | [discussion 16132](https://github.com/tailwindlabs/tailwindcss/discussions/16132), 29 votes |
+| Leave out utilities that nobody should use | Version 3 could, version 4 can not | yes | With `@import "go4wind/theme.css"` in the stylesheet, `--utility-float-*: initial` in the theme leaves them out. The check and the language server know it | 2 |  | [discussion 16132](https://github.com/tailwindlabs/tailwindcss/discussions/16132), 29 votes |
 
 ### Colors and tokens: 0%
 

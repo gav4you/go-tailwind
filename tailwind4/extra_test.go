@@ -18,7 +18,7 @@ const (
 
 func compiled(t *testing.T, css string) *Compiler {
 	t.Helper()
-	c, err := Compile(css, Options{Base: t.TempDir(), LoadStylesheet: LoadFile})
+	c, err := Compile(css, Options{Base: t.TempDir(), LoadStylesheet: LoadFile, LoadModule: LoadModule})
 	if err != nil {
 		t.Fatal(err)
 	}

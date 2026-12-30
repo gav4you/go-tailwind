@@ -764,6 +764,14 @@ func (m *jsModule) properties(at jsread.Stmt, v any) []keyVal {
 	return out
 }
 
+// lists counts what it takes to list the properties of an object.
+func (m *jsModule) lists(at jsread.Stmt, o *Obj) {
+	m.grow(at, o.Len(), entrySize*o.Len())
+	if o.many != nil {
+		m.run.steps += 6 * o.Len() // to find a name among many takes longer
+	}
+}
+
 // listed is properties for the names. A value can be a jsGetter.
 func (m *jsModule) listed(at jsread.Stmt, v any) []keyVal {
 	if p, ok := v.(*jsProxy); ok {
@@ -776,10 +784,7 @@ func (m *jsModule) listed(at jsread.Stmt, v any) []keyVal {
 	switch x := unboxed(behind(v)).(type) {
 	case *Obj:
 		m.sure(at, x, "")
-		m.grow(at, x.Len(), entrySize*x.Len())
-		if x.many != nil {
-			m.run.steps += 6 * x.Len() // to find a name among many takes longer
-		}
+		m.lists(at, x)
 		kvs := forIn(x)
 		if _, ok := v.(*jsExports); ok && x.Has("default") {
 			def := m.property(v, "default", at) // stops if jiti has another one than Node
