@@ -79,6 +79,10 @@ func (s *Search) Folders() iter.Seq[string] { return maps.Keys(s.walk.folders) }
 // programs that watch files: not everything that they match is one of them.
 func (s *Search) Globs() []Glob { return s.walk.globs() }
 
+// Missing returns the folders and files that sources name and that are not there, sorted. They
+// have no Globs, as in the npm package.
+func (s *Search) Missing() []string { return s.walk.missing() }
+
 // Extract returns what looks like a class name or a CSS variable in a text,
 // sorted. The extension is that of the file the text is from, without a dot. In
 // a stylesheet only the CSS variables that var() reads count, and in a compiled

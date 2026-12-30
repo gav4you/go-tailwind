@@ -26,6 +26,7 @@ The owner merges, nobody else. All of them come from `main`.
 | [#249](https://github.com/gav4you/go-tailwind/pull/249) | The same for version 3 | red on purpose | Tailwind 3.4.20, then the same steps |
 | [#247](https://github.com/gav4you/go-tailwind/pull/247) | Keeps private sponsorships out of the logs of the workflow for sponsors | pass | An independent review, which `CLAUDE_REVIEW_SPONSOR_TRIAGE.md` on its branch describes, then the owner's merge |
 | [#254](https://github.com/gav4you/go-tailwind/pull/254) | Corrects the crash of `go4wind check` at classes such as `[color:red]/50` | pass | Whoever opened it calls it ready, then the owner's merge |
+| [#272](https://github.com/gav4you/go4wind/pull/272) | Keeps pages and builds right while a front end changes, in Vite, webpack, esbuild and Bun | see there | The owner's merge |
 | [#273](https://github.com/gav4you/go-tailwind/pull/273) | Adds `go4wind lsp`, which helps with class names in editors | see there | The owner's merge |
 | [#274](https://github.com/gav4you/go-tailwind/pull/274) | Adds `go4wind mcp`, which answers AI assistants about class names | see there | #273, then the owner's merge |
 | [#275](https://github.com/gav4you/go-tailwind/pull/275) | Adds `go4wind docs`, which prints the documentation, also in one text for AI assistants | see there | #274, then the owner's merge |

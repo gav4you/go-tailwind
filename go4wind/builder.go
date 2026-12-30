@@ -57,6 +57,7 @@ type Builder struct {
 	inGo    *goFiles           // finds what the stylesheet for Tailwind 4 names by its path in Go
 	lost    []string           // warnings about sources that it doesn't find
 	scan    *scanner.Search    // the last search of Tailwind 4's scanner, or nil
+	noRoot  string             // the folder that the stylesheet names with `source(…)`, if it is not there, or ""
 	libs    libraryTracker     // the component libraries that content files import
 	ahead   *aheadReader       // for the first build, or nil
 	files   map[string]*source // the content files, libraries included

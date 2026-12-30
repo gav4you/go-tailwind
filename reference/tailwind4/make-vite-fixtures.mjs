@@ -155,16 +155,16 @@ async function addFiles(plugin) {
   client.hot.send = ({ updates }) => told.push(...updates.map(({ path }) => path))
   second.environments.client.hot.send = ({ updates }) => told.push(...updates.map(({ path }) => `${path} in the second`))
 
-  // Vite does not watch this folder
+  // Vite does not watch this folder yet. When a page loads and gets more classes, the open ones hear of it too
   save('views/new.templ', 'package views\nimport "example.com/icons"\n// m-1')
-  out.push(`views/new.templ: ${await load()}`)
+  out.push(`views/new.templ: ${await load()} ${told.splice(0)}`)
   save('views/newer.templ', '// m-2')
   ssr.moduleGraph.invalidateAll()
   await ssr.transformRequest('/app.css')
-  out.push(`views/newer.templ after the server has seen it: ${await load()}`)
+  out.push(`views/newer.templ after the server has seen it: ${await load()} ${told.splice(0)}`)
 
   const events = [
-    ['add', 'web/first.vue', ''], // from now on an open page knows of the files in views/
+    ['add', 'web/first.vue', ''],
     ['add', 'web/new.vue', 'm-3'],
     ['add', 'web/plain.vue', ''],
     ['add', 'web/empty.vue', ''],
@@ -181,13 +181,217 @@ async function addFiles(plugin) {
     out.push(`${name} ${told.splice(0)}`)
     if (name !== 'web/new.vue') out.push(`then ${await load()}`)
   }
-  const modules = plugin.handleHotUpdate.handler({ file: vite.normalizePath(path.join(folder, 'views/home.templ')), modules: [], server })
+  const modules = plugin[0].handleHotUpdate.handler({ file: vite.normalizePath(path.join(folder, 'views/home.templ')), modules: [], server })
   out.push(`in Vite 5: ${modules.map(({ file }) => path.basename(file))}`)
   site.close()
   await Promise.all([server.close(), second.close()])
   fs.rmSync(folder, { recursive: true })
   return out
 }
+
+/**
+ * Saves files while a page is open that has, or had, a mistake, and files that other stylesheets have classes from. The page
+ * has the stylesheet from a script, as a text in one, or from a link. Returns what Vite tells the page after each save.
+ */
+async function mendFiles(plugin, kind) {
+  const css = '@import "tailwindcss" source("..");'
+  const script = { script: 'import "./app.css"', text: 'import "./other.css"; import css from "./app.css?inline"', link: '' }[kind]
+  const folder = write({ 'web/main.js': script, 'web/app.css': `${css}\n.x { @apply nothing-here }`, 'web/other.css': '@import "tailwindcss" source("..");', 'views/home.templ': '' })
+  const server = await vite.createServer(settings(path.join(folder, 'web'), {}, { plugins: [plugin], server: { host: '127.0.0.1', port: 0, watch: null, ws: false }, optimizeDeps: { noDiscovery: true }, appType: 'custom' }))
+  await server.listen()
+  const { client } = server.environments
+  const get = (name) => fetch(server.resolvedUrls.local[0] + name, { headers: { accept: kind === 'link' ? 'text/css' : '*/*' } })
+  const load = async () => {
+    for (const name of kind === 'text' ? ['other.css', 'main.js'] : ['main.js']) await get(name)
+    const answer = await get(kind === 'text' ? 'app.css?inline' : 'app.css')
+    return answer.ok ? `has ${(await answer.text()).match(/\.(m-\d|x)/g) ?? 'nothing'}` : 'has a mistake'
+  }
+  const told = [], watched = [], out = [`at first the page ${await load()}`]
+  client.hot.send = ({ type, path, updates }) => type !== 'error' && told.push(updates?.map(({ path }) => path) ?? `${type} ${path}`)
+  server.watcher.add = (files) => watched.push(...[files].flat().map(shortener(folder)))
+  const steps = [
+    ['web/app.css', css], // until now it always had a mistake
+    ['web/app.css', `${css}\n@import "./part.css"; @import "./new.css";`],
+    ['web/part.css', '.x { @apply nothing-here }'],
+    ['web/new.css', ''],
+    ['web/part.css', '.x { @apply m-1 }'],
+    ['views/new.templ', ''], // Vite does not look there, so only the next page has it built
+    ['views/new.templ', 'm-2'],
+    ['views/other.templ', 'm-3'],
+    ['web/new.html', ''],
+    ['web/new.html', 'm-4'],
+  ]
+  for (const [name, text] of steps) {
+    const file = path.join(folder, name), event = fs.existsSync(file) ? 'change' : 'add'
+    fs.writeFileSync(file, text)
+    if (event === 'change' || name.startsWith('web')) server.watcher.emit(event, vite.normalizePath(file))
+    for (const end = Date.now() + 1000; !told.length && Date.now() < end; ) await sleep(20)
+    await sleep(100)
+    const before = told.splice(0).sort().join(', ') || 'nothing'
+    watched.length = 0
+    const has = await load()
+    out.push(`${name}: ${before}, ${has}${told.length ? `, then ${told.splice(0).sort().join(', ')}` : ''}${watched.includes('views/new.templ') ? ', watched' : ''}`)
+  }
+  client.moduleGraph.invalidateAll()
+  const [file, main] = ['views/home.templ', 'web/main.js'].map((name) => vite.normalizePath(path.join(folder, name)))
+  const modules = plugin[0].handleHotUpdate.handler({ file, modules: [server.moduleGraph.getModuleById(main)], server })
+  out.push(`in Vite 5: ${modules?.map(({ file }) => path.basename(file))}`)
+  await server.close()
+  fs.rmSync(folder, { recursive: true })
+  return out
+}
+
+/**
+ * A plugin that makes modules of components as the one for Vue does: the styles are modules of their own, an update has only
+ * the parts that are new, and it stops if a page asks for styles that are gone. Both can take a while.
+ */
+function vue(waits) {
+  const texts = new Map(), last = new Map()
+  const textOf = (file) => texts.get(file) ?? texts.set(file, fs.readFileSync(file, 'utf8')).get(file)
+  const split = (id) => id?.match(/^(.*\.vue)\?vue&type=style&index=(\d)/)?.slice(1) ?? []
+  return {
+    name: 'components',
+    resolveId: (id) => (split(id).length ? id : undefined),
+    async load(id) {
+      const [file, index] = split(id)
+      if (!file) return
+      const css = textOf(file).split('<style>')[Number(index) + 1]
+      if (!css) throw new Error('these styles are gone')
+      waits.isRead = true
+      await sleep(waits.load)
+      return css
+    },
+    transform(text, id) {
+      if (!id.endsWith('.vue')) return
+      for (const map of [texts, last]) map.set(id, text)
+      const names = text.split('<style>').slice(1).map((_, i) => `${id}?vue&type=style&index=${i}&lang.css`)
+      return names.map((name) => `import ${JSON.stringify(name)}\n`).join('') + 'import.meta.hot.accept()'
+    },
+    async handleHotUpdate({ file, modules, read }) {
+      if (!file.endsWith('.vue')) return
+      const text = await read()
+      await sleep(waits.update)
+      const [[template, ...before], [newTemplate, ...after]] = [last.get(file), text].map((text) => text.split('<style>'))
+      last.set(file, text)
+      texts.delete(file)
+      const isNew = (index) => (index ? after[index] && after[index] !== before[index] : newTemplate !== template || after.length < before.length)
+      return modules.filter(({ id }) => !id || isNew(split(id)[1])) // those without an id are for stylesheets with classes from the file
+    },
+  }
+}
+
+/**
+ * The same for Svelte. Its plugin reads a component again after all others have answered a change, and takes any file for one
+ * if the update has styles of a component. It has these from the last time that it read the component.
+ */
+function svelte(waits) {
+  const styles = new Map(), results = new Map()
+  const fileOf = (id) => id.match(/^(.*\.svelte)\?svelte&type=style/)?.[1]
+  const components = {
+    name: 'components',
+    resolveId: (id) => (fileOf(id) ? id : undefined),
+    load: (id) => (fileOf(id) ? { code: styles.get(fileOf(id)) } : undefined),
+    async transform(text, id) {
+      if (!id.endsWith('.svelte')) return
+      await sleep(waits.update)
+      const [template, css] = text.split('<style>')
+      styles.set(id, css)
+      return `import ${JSON.stringify(`${id}?svelte&type=style&lang.css`)}\nimport.meta.hot.accept()\nexport default ${JSON.stringify(template)}`
+    },
+  }
+  const updates = {
+    name: 'updates',
+    enforce: 'post',
+    transform: (code, id) => void (/\.svelte\b/.test(id) && results.set(id, code)),
+    hotUpdate: {
+      order: 'post',
+      async handler({ file, modules }) {
+        const before = new Map(modules.filter(({ id }) => results.has(id)).map(({ id }) => [id, results.get(id)]))
+        if (!before.size) return
+        for (const url of [file, ...modules.filter(({ id }) => before.has(id)).map(({ url }) => url)]) await this.environment.transformRequest(url)
+        return modules.filter(({ id }) => results.get(id) !== before.get(id) || !before.has(id))
+      },
+    },
+  }
+  return [components, updates]
+}
+
+/**
+ * Saves components while a page has them open. Returns what Vite tells the page after each save, and what it has then. The styles
+ * of App are the main stylesheet. In the steps, load and update are how long the plugin for components takes for that.
+ * After a step with isFollowed the next save comes as soon as the styles of this one are read.
+ */
+async function saveComponents(plugin, components, query, steps) {
+  const ext = components.name
+  const main = `<style>@import "tailwindcss" source(none); @source "./App.${ext}"; @source "./*.{js,txt}";`
+  const styles = (css) => `<style>@reference "tailwindcss"; .x { ${css} }`
+  const folder = write({ 'main.js': `import "./App.${ext}"\nimport "./Part.${ext}"`, [`App.${ext}`]: main, [`Part.${ext}`]: styles('top: 1px'), 'later.js': '' })
+  const waits = {}, told = [], has = new Map(), out = []
+  const server = await vite.createServer(settings(folder, {}, { plugins: [components(waits), plugin], server: { middlewareMode: true, watch: null, ws: false }, optimizeDeps: { noDiscovery: true }, appType: 'custom' }))
+  const { client } = server.environments
+  const [app, part] = ['App', 'Part'].map((name) => `/${name}.${ext}?${query}`)
+  let loading = 0
+  const load = async (url) => {
+    loading++
+    const code = await client.transformRequest(url).then(({ code }) => code, (e) => (e.message.includes('gone') ? e.message : 'a mistake'))
+    loading--
+    has.set(url, code.match(/^these.*|^a mistake$|(?<=\.)m-\d|(?<=top: )\dpx/g)) // a page has what comes last
+  }
+  for (const url of ['/main.js', `/App.${ext}`, `/Part.${ext}`, app, part]) await load(url)
+  client.hot.send = ({ updates = [], err }) => {
+    if (err || updates[0]) told.push(err?.message ?? updates.map(({ path }) => path.replace(/\?.*/, ' has styles')).join(', '))
+    for (const { path } of updates) load(path)
+  }
+  for (const [name, text, { isFollowed, isSameTime, isUnread, ...wait } = {}] of steps(main, styles)) {
+    const file = path.join(folder, name), event = fs.existsSync(file) ? 'change' : 'add'
+    Object.assign(waits, { load: 0, update: 0, isRead: false }, wait)
+    if (isSameTime) (await client.moduleGraph.getModuleByUrl(part)).lastHMRTimestamp = Date.now() + 1000
+    if (isUnread) {
+      const module = await client.moduleGraph.ensureEntryFromUrl(`/${name}`, false)
+      module.importers.add(await client.moduleGraph.getModuleByUrl(app))
+      client.moduleGraph.fileToModulesMap.set(module.file, new Set([module]))
+    }
+    fs.writeFileSync(file, text)
+    server.watcher.emit(event, vite.normalizePath(file))
+    if (wait.update) sleep(20).then(() => load(part))
+    if (isFollowed) {
+      for (const end = Date.now() + LONGEST; !waits.isRead && Date.now() < end; ) await sleep(5)
+      continue
+    }
+    await sleep(1000)
+    while (loading) await sleep(20)
+    out.push(`${name}: ${told.splice(0).join('; ')}. The page has ${has.get(app)} and ${has.get(part)}`)
+  }
+  await server.close()
+  fs.rmSync(folder, { recursive: true })
+  return out
+}
+
+const saveVue = (plugin) =>
+  saveComponents(plugin, vue, 'vue&type=style&index=0&lang.css', (main, styles) => [
+    ['App.vue', `m-1${main}`],
+    ['Part.vue', '<style>@import "tailwindcss/utilities" source(none); @source inline("m-[{1..30000}px]"); .x { top: 2px }', { isFollowed: true }],
+    ['Part.vue', styles('top: 3px')], // the answer for this one comes first
+    ['Part.vue', styles('top: 4px'), { load: 100, update: 50 }], // the page asks before the new ones are read, because of another file
+    ['Part.vue', styles('top: 5px'), { isSameTime: true }], // up to version 6, that of another file can have the same address
+    ['Part.vue', styles('@apply nothing-here')],
+    ['new.txt', 'm-2'],
+    ['App.vue', `m-3${main}`],
+    ['Part.vue', `new ${styles('@apply nothing-here')}`],
+    ['Part.vue', '', { isSameTime: true }],
+  ])
+
+const saveSvelte = (plugin) =>
+  saveComponents(plugin, svelte, 'svelte&type=style&lang.css', (main, styles) => [
+    ['App.svelte', `m-1${main}`],
+    ['Part.svelte', styles('top: 2px'), { update: 50 }], // the page asks before the new ones are read, because of another file
+    ['new.txt', 'm-2'],
+    ['new.txt', 'm-3'],
+    ['later.js', '"m-4"', { isUnread: true }], // up to version 6, Vite tells nothing of what a page could load and has not yet
+    ['Part.svelte', styles('@apply nothing-here')],
+    ['new.txt', 'm-5'],
+    ['App.svelte', `m-6${main}`],
+  ])
 
 /** Saves a file in one step. A watcher can hear twice of a file that is emptied and then written. */
 function save(file, text) {
@@ -277,6 +481,8 @@ async function buildBothAndWatch(plugin, isSvelteKit) {
   const out = []
   for (const [name, text] of [['start'], ['new.html', 'm-1'], ['nothing'], ['main.js', 'import "./app.css" // m-2'], ['nothing'], ['newer.html', 'm-3']]) {
     if (text) save(path.join(folder, name), text)
+    // Vite can build so soon after a save that the date of the file looks later than the build
+    if (name === 'main.js') fs.utimesSync(path.join(folder, name), new Date(), new Date(Date.now() + 1000))
     for (const end = Date.now() + (name === 'nothing' ? 1500 : LONGEST); !builds && Date.now() < end; ) await sleep(20)
     await sleep(500)
     out.push(`${name}: ${builds} build, ${fs.readFileSync(path.join(folder, 'dist/client/app.css'), 'utf8').match(/\.m-\d/g)}`)
@@ -285,6 +491,59 @@ async function buildBothAndWatch(plugin, isSvelteKit) {
   await Promise.all(watchers.map((watcher) => watcher.close()))
   fs.rmSync(folder, { recursive: true })
   return out
+}
+
+/**
+ * Runs `vite build --watch` while something happens of which no version of Vite hears: a stylesheet is saved while the first
+ * build still reads files, and a folder comes and goes that has nothing in it. Returns the builds and classes after each.
+ */
+async function buildAndMiss(plugin) {
+  const folder = write({ 'main.js': 'import "./app.css"\nimport "virtual.css"', 'app.css': '.first { color: red }' }), sub = path.join(folder, 'sub')
+  const css = '@import "tailwindcss/utilities" source("./sub");\n.second { color: red }'
+  let builds = 0, isWrong = false, isLate = false
+  const late = {
+    name: 'late',
+    resolveId: (id) => (id === 'virtual.css' ? '\0virtual.css' : undefined), // no file has such a name
+    load: (id) => (id === '\0virtual.css' ? '.virtual { color: red }' : undefined),
+    async buildEnd() {
+      if (isLate) return
+      isLate = true
+      await sleep(50)
+      save(path.join(folder, 'app.css'), css)
+    },
+  }
+  const output = { assetFileNames: 'app.css' }
+  const watcher = await vite.build(settings(folder, {}, { plugins: [plugin, late], build: { watch: {}, rollupOptions: { input: path.join(folder, 'main.js'), output } } }))
+  watcher.on('event', ({ code }) => {
+    if (code === 'START' || code === 'ERROR') isWrong = code === 'ERROR'
+    builds += code === 'END'
+  })
+  const out = []
+  const steps = [['start'], ['the save'], ['a folder', () => fs.mkdirSync(sub)], ['nothing'], ['no folder', () => fs.rmdirSync(sub)], ['nothing']]
+  for (const [name, step] of steps) {
+    step?.()
+    for (const end = Date.now() + (name === 'nothing' ? 1500 : LONGEST); !builds && Date.now() < end; ) await sleep(20)
+    await sleep(name === 'start' ? 0 : 500)
+    out.push(`${name}: ${builds} build, ${isWrong ? 'a mistake' : fs.readFileSync(path.join(folder, 'dist/app.css'), 'utf8').match(/\.(first|second)/g)}`)
+    builds = 0
+  }
+  await watcher.close()
+  fs.rmSync(folder, { recursive: true })
+  return out
+}
+
+/** Builds a stylesheet as in a build that watches, and returns which files the plugin names in which hook. */
+async function nameFiles(plugin, meta) {
+  const folder = write({ 'src/app.css': '@import "tailwindcss";', 'a.html': 'm-1' })
+  const config = await vite.resolveConfig(settings(folder, {}, { plugins: [plugin] }), 'build')
+  const named = []
+  const addWatchFile = (hook) => (name) => named.push(`${path.basename(name).replace(/^go4wind-.+/, 'the signal')} in ${hook}`)
+  const contextOf = (hook) => ({ meta, environment: { name: 'client', config }, warn() {}, addWatchFile: addWatchFile(hook) })
+  const id = vite.normalizePath(path.join(folder, 'src/app.css'))
+  plugin[0].buildStart.call(contextOf('buildStart'))
+  await plugin[0].transform.handler.call(contextOf('transform'), fs.readFileSync(id, 'utf8'), id)
+  fs.rmSync(folder, { recursive: true })
+  return named.sort()
 }
 
 const [program = buildProgram('-vite-plugin', 'go4wind.mjs'), part, parts] = process.argv.slice(2)
@@ -320,9 +579,9 @@ if (parts) {
   }
   const wanted = [
     'packages that templates import',
-    'views/new.templ: .m-1',
-    'views/newer.templ after the server has seen it: .m-1,.m-2',
-    'web/first.vue /app.css,/app.css in the second,/unused.css',
+    'views/new.templ: .m-1 /app.css,/app.css in the second',
+    'views/newer.templ after the server has seen it: .m-1,.m-2 /app.css,/app.css in the second',
+    'web/first.vue /unused.css',
     'then .m-1,.m-2',
     'web/new.vue /app.css,/app.css in the second',
     'web/plain.vue ',
@@ -352,17 +611,76 @@ if (parts) {
     'views/old.templ: 1 build, .m-2,.m-3,.m-5,.m-7,.x',
   ]
   const builtBoth = ['start: 1 build, null', 'new.html: 1 build, .m-1', 'nothing: 0 build, .m-1', 'main.js: 1 build, .m-1,.m-2', 'nothing: 0 build, .m-1,.m-2', 'newer.html: 1 build, .m-1,.m-2,.m-3']
-  const [added, watched, ...watchedBoth] = await Promise.all([addFiles(go4wind()), buildAndWatch(go4wind()), buildBothAndWatch(go4wind(), false), buildBothAndWatch(go4wind(), true)])
+  // What the page gets told in each way to have the stylesheet: to load that again, or itself. The page that
+  // has it as a text has another one too, and hears of each if the plugin tells it and not Vite
+  const mended = (styles, each = styles, modules = 'main.js,app.css') => [
+    'at first the page has a mistake',
+    'web/app.css: full-reload *, has nothing',
+    `web/app.css: ${styles}, has a mistake`,
+    `web/part.css: ${styles}, has a mistake`,
+    `web/new.css: ${styles}, has a mistake`,
+    `web/part.css: ${styles}, has .x`,
+    'views/new.templ: nothing, has .x, watched',
+    `views/new.templ: ${styles}, has .m-2,.x, watched`,
+    `views/other.templ: nothing, has .m-2,.m-3,.x, then ${each}, watched`,
+    'web/new.html: full-reload /new.html, has .m-2,.m-3,.x',
+    `web/new.html: ${each}, full-reload /new.html, has .m-2,.m-3,.m-4,.x, watched`,
+    `in Vite 5: ${modules}`,
+  ]
+  const kinds = { script: ['/app.css'], text: ['full-reload *', '/other.css, full-reload *', 'main.js,other.css,app.css'], link: ['/app.css?direct'] }
+  for (const [kind, told] of Object.entries(kinds)) check(`files in the dev server, for a page with the stylesheet from a ${kind}`, mended(...told), await mendFiles(go4wind(), kind))
+  const missed = [
+    'start: 1 build, .first',
+    'the save: 1 build, a mistake',
+    'a folder: 1 build, .second',
+    'nothing: 0 build, .second',
+    'no folder: 1 build, a mistake',
+    'nothing: 0 build, a mistake',
+  ]
+  const savedVue = [
+    'App.vue: /App.vue has styles, /App.vue. The page has m-1 and 1px',
+    'Part.vue: /Part.vue has styles; /Part.vue has styles. The page has m-1 and 3px',
+    'Part.vue: /Part.vue has styles. The page has m-1 and 4px',
+    'Part.vue: /Part.vue has styles; /Part.vue has styles. The page has m-1 and 5px',
+    'Part.vue: /Part.vue has styles. The page has m-1 and a mistake',
+    'new.txt: /App.vue has styles; /Part.vue has styles. The page has m-1,m-2 and a mistake',
+    'App.vue: /App.vue has styles, /Part.vue has styles, /App.vue. The page has m-2,m-3 and a mistake',
+    'Part.vue: /Part.vue has styles, /Part.vue. The page has m-2,m-3 and a mistake',
+    'Part.vue: /Part.vue. The page has m-2,m-3 and a mistake',
+  ]
+  const savedSvelte = [
+    'App.svelte: /App.svelte has styles, /App.svelte. The page has m-1 and 1px',
+    'Part.svelte: /Part.svelte has styles. The page has m-1 and 2px',
+    'new.txt: /App.svelte has styles. The page has m-1,m-2 and 2px',
+    'new.txt: /App.svelte has styles. The page has m-1,m-3 and 2px',
+    'later.js: /App.svelte has styles. The page has m-1,m-3,m-4 and 2px',
+    'Part.svelte: Cannot apply unknown utility class `nothing-here`. The page has m-1,m-3,m-4 and 2px',
+    'new.txt: /App.svelte has styles; /Part.svelte has styles. The page has m-1,m-4,m-5 and a mistake',
+    'App.svelte: /App.svelte has styles, /App.svelte; /Part.svelte has styles. The page has m-4,m-5,m-6 and a mistake',
+  ]
+  const [added, vueComponents, svelteComponents, watched, watchedMore, ...watchedBoth] = await Promise.all([
+    addFiles(go4wind()),
+    saveVue(go4wind()),
+    saveSvelte(go4wind()),
+    buildAndWatch(go4wind()),
+    buildAndMiss(go4wind()),
+    buildBothAndWatch(go4wind(), false),
+    buildBothAndWatch(go4wind(), true),
+  ])
   check('new files in the dev server', wanted, added)
+  check('Vue components in the dev server', savedVue, vueComponents)
+  check('Svelte components in the dev server', savedSvelte, svelteComponents)
   check('vite build --watch', built, watched)
+  check('vite build --watch, and what Vite does not hear of', missed, watchedMore)
   check('vite build --watch with two builds', [builtBoth, builtBoth], watchedBoth)
-  // The watcher of Vite 5 to 7 ignores what matches a pattern that it no longer gets
-  const folder = write({ 'src/app.css': '@import "tailwindcss";' })
-  const [{ globs }] = await run(go4wind(), folder, { command: 'build', meta: { watchMode: true } })
-  check('patterns in vite build --watch', [], globs)
-  fs.rmSync(folder, { recursive: true })
+  // The watcher of Vite 5 to 7 ignores what matches a pattern that it no longer gets. And a file that is named in
+  // transform it loses when an editor puts a new one in its place. So each build has to make the stylesheets again
+  const meta = { rollupVersion: '4.71.1', watchMode: true }, names = ['a.html', 'the signal']
+  check('files in vite build --watch of Vite 5 to 7', names.map((name) => `${name} in buildStart`), await nameFiles(go4wind(), meta))
+  check('files in vite build --watch', names.map((name) => `${name} in transform`), await nameFiles(go4wind(), { ...meta, rolldownVersion: '1.0.0' }))
+  check('stylesheets in vite build --watch of Vite 5 to 7', ['true', 'undefined'], ['a.css', 'a.js'].map((id) => `${go4wind()[0].shouldTransformCachedModule.handler({ id })}`))
   const isKept = []
-  go4wind().configureVitest({ defineCacheKeyGenerator: (keyOf) => isKept.push(...['app.css?inline', 'app.vue?vue&type=style&index=0&lang.css', 'app.vue'].map((id) => keyOf({ id }) !== false)) })
+  go4wind()[0].configureVitest({ defineCacheKeyGenerator: (keyOf) => isKept.push(...['app.css?inline', 'app.vue?vue&type=style&index=0&lang.css', 'app.vue'].map((id) => keyOf({ id }) !== false)) })
   check('what Vitest keeps on the disk', [false, false, true], isKept)
   ok = await runParts(import.meta.url, [program])
 }
