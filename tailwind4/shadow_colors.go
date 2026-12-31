@@ -19,8 +19,8 @@ func isShadowLength(value string) bool {
 	return value != "" && isDigit(value[0])
 }
 
-func isColorFunction(name string) bool {
-	switch asciiLower(name) {
+func (f fixes) isColorFunction(name string) bool {
+	switch f.asWritten(name) {
 	case "color", "color-mix", "contrast-color", "device-cmyk", "hsl", "hsla", "hwb", "lab",
 		"lch", "light-dark", "oklab", "oklch", "rgb", "rgba", "--alpha":
 		return true
@@ -28,10 +28,12 @@ func isColorFunction(name string) bool {
 	return false
 }
 
-func isLengthFunction(name string) bool {
-	switch asciiLower(name) {
+func (f fixes) isLengthFunction(name string) bool {
+	switch f.asWritten(name) {
 	case "calc", "clamp", "max", "min", "--spacing":
 		return true
+	case "abs", "hypot", "mod", "rem", "round":
+		return f.corrected // #20875
 	}
 	return false
 }
@@ -39,16 +41,16 @@ func isLengthFunction(name string) bool {
 // replaceShadowColors gives every shadow in a `box-shadow` value another
 // color: replacement gets the color that is there, `currentcolor` when there
 // is none.
-func replaceShadowColors(input string, replacement func(color string) string) string {
+func (f fixes) replaceShadowColors(input string, replacement func(color string) string) string {
 	shadows := segment(input, ',')
 	for i, shadow := range shadows {
-		shadows[i] = replaceShadowColor(trim(shadow), replacement)
+		shadows[i] = f.replaceShadowColor(trim(shadow), replacement)
 	}
 	return strings.Join(shadows, ", ")
 }
 
-func replaceShadowColor(shadow string, replacement func(color string) string) string {
-	ast := parseValue(shadow)
+func (f fixes) replaceShadowColor(shadow string, replacement func(color string) string) string {
+	ast := f.parseValue(shadow)
 
 	var unknown *valueNode // what may be a color
 	unknowns, lengths := 0, 0
@@ -57,7 +59,7 @@ func replaceShadowColor(shadow string, replacement func(color string) string) st
 	replace := func(n *valueNode) valueAction {
 		replaced = true
 		color := valueToCSS([]*valueNode{n})
-		return valueAction{kind: walkReplaceStop, nodes: parseValue(replacement(color))}
+		return valueAction{kind: walkReplaceStop, nodes: f.parseValue(replacement(color))}
 	}
 
 	walk(&ast, func(n *valueNode, _ *visit[*valueNode]) valueAction {
@@ -76,9 +78,9 @@ func replaceShadowColor(shadow string, replacement func(color string) string) st
 			unknowns++
 		case functionValue:
 			switch {
-			case isColorFunction(n.value):
+			case f.isColorFunction(n.value):
 				return replace(n)
-			case isLengthFunction(n.value):
+			case f.isLengthFunction(n.value):
 				lengths++
 			default:
 				unknown = n

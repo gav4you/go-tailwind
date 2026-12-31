@@ -176,8 +176,11 @@ func (b *Builder) compile() error {
 		inOrder:  b.o.Candidates != nil,
 	}
 	c, err := engine.compile()
-	if err != nil {
-		return b.explain4(err, options)
+	if b.mistake = nil; err != nil {
+		if err = b.explain4(err, options); c == nil || !b.goesOn {
+			return err
+		}
+		b.mistake = err
 	}
 	folder, err := findRoot(c.Root())
 	if err != nil {
@@ -410,7 +413,7 @@ func installed(read jsmodule.ReadFile, name, base string) bool {
 	if err != nil {
 		return false
 	}
-	_, ok := read.Installed(base, name)
+	_, ok := jsmodule.New(read).Installed(base, name)
 	return ok
 }
 

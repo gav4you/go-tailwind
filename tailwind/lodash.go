@@ -10,7 +10,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/gav4you/go4wind/internal/jsmodule"
 	"github.com/gav4you/go4wind/internal/lazyregexp"
 )
 
@@ -79,7 +78,7 @@ func (m *jsModule) lodash(name string) (any, bool) {
 	if pkg != "lodash" && (!single || function != "") {
 		return nil, false
 	}
-	version := jsmodule.ReadFile(m.run.readFile).Version(filepath.Dir(m.path), pkg)
+	version := m.run.finder.Version(filepath.Dir(m.path), pkg)
 	function = strings.TrimSuffix(function, ".js")
 	switch {
 	case single:

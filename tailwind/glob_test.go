@@ -328,13 +328,29 @@ func TestMatchGlobs(t *testing.T) {
 			}
 		}
 	}
-	if _, err := MatchGlobs(root, []string{"a/{1..3}/*.css"}); err == nil || !strings.Contains(err.Error(), `pattern "a/{1..3}/*.css": `) {
+	if _, err := MatchGlobs(root, []string{"a/{1..1001}/*.css"}); err == nil || !strings.Contains(err.Error(), `pattern "a/{1..1001}/*.css": `) {
 		t.Errorf("got %v", err)
 	}
 }
 
+// TestExpandRange has what fill-range 7.1.1 makes of these.
+func TestExpandRange(t *testing.T) {
+	for text, want := range map[string]string{
+		"1..3": "1 2 3", "3..1": "3 2 1", "1..1": "1", "-1..1": "-1 0 1", "1..6..2": "1 3 5", "6..1..-2": "6 4 2", "1..2..0": "1 2",
+		"08..11": "08 09 10 11", "9..010": "009 010", "-01..1": "-01 000 001", "1..4..02": "01 03", "0..00": "00", "0..0": "0", "-0..1": "0 1",
+		"a..c": "a b c", "C..A": "C B A", "a..f..2": "a c e", "a..f..02": "a c e",
+	} {
+		if got := strings.Join(expandRange(text), " "); got != want {
+			t.Errorf("%s: got %s, want %s", text, got, want)
+		}
+	}
+	if got := len(expandRange("1..1000")); got != 1000 {
+		t.Errorf("1..1000 has %d parts", got)
+	}
+}
+
 func TestGlobFilesErrors(t *testing.T) {
-	for _, p := range []string{"./{1..3}/*.tsx", strings.Repeat("a/", 64) + "*.tsx"} {
+	for _, p := range []string{"./{1..1001}/*.tsx", "./{A..z}.tsx", "./{foo..bar}.tsx", "./{1.5..3}.tsx", "./{5..-9223372036854775808}.tsx", strings.Repeat("a/", 64) + "*.tsx"} {
 		if files, err := GlobFiles(t.TempDir(), []string{p}); err == nil || len(files) > 0 {
 			t.Errorf("%q: got %q, %v; want an error", p, files, err)
 		}

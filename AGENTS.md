@@ -40,9 +40,9 @@ The code:
 | `go4wind` | The package behind it: builds, watching, `check`, `init`, `-diff` and the plugins for Node builds |
 | `tailwind`, `tailwind4`, `tailwind4/scanner` | The engines for version 3 and version 4, and what finds class names |
 | `internal/lightningcss` | The minifier |
-| `internal/jsread`, `internal/jsmodule` | Read configs and plugins in JavaScript, without running them |
+| `internal/jsread`, `internal/jsmodule`, `internal/jslink` | Read configs and plugins in JavaScript, without running them |
 | `internal/classcheck`, `internal/templpages` | What `go4wind check` knows, and templ components put together to pages |
-| `go4windhttp`, `go4windmerge` | Serving a stylesheet, and merging classes |
+| `go4windhttp`, `go4windmerge`, `go4windcolor` | Serving a stylesheet, merging classes, and shades of a color while an app runs |
 | `go4windjs` | The add-on with an engine for JavaScript. A module of its own, because it has dependencies and the rest has none |
 | `testdata` | What the real tools wrote. Recorded by the scripts in `reference/`, never edited by hand |
 | `tools` | Small programs for releases, speed and licences |
@@ -65,6 +65,7 @@ The code:
     (cd research && go vet ./... && go test ./...)    # needs Go 1.26 too, if you changed something there
 
 - The change has a test that fails without it.
+- A test in the package `go4wind` that takes more than half a second has `t.Parallel()`. [Why, and what to look out for](NOTES.md#how-long-the-tests-take).
 - `docs/`, `CHANGELOG.md` and `NOTES.md` say what is new, for whom, and how it was checked.
 - The [scorecard](research/scorecard/README.md#how-to-go-on) and [STATUS.md](STATUS.md) are up to date.
 - One thing in each pull request, with a title that says what it does in plain words.

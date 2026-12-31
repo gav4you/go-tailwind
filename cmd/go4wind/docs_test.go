@@ -71,6 +71,14 @@ func output(t *testing.T, dir string, env []string, name string, args ...string)
 	return string(out)
 }
 
+// wordsOf splits a command as a shell does, where some of them are in quotes.
+func wordsOf(command string) (words []string) {
+	for _, word := range regexp.MustCompile(`"[^"]*"|\S+`).FindAllString(command, -1) {
+		words = append(words, strings.Trim(word, `"`))
+	}
+	return words
+}
+
 // TestDocs makes a new project with the Go code in the documentation, and builds it
 // with both versions of Tailwind. The generator, the command and the server for
 // development all have to give the same stylesheet, also with a vendor folder.
@@ -299,7 +307,7 @@ func TestDocsAssistants(t *testing.T) {
 	}
 	dir := t.TempDir()
 	run := func(command string) {
-		words := strings.Fields(command)
+		words := wordsOf(command)
 		output(t, dir, nil, words[0], words[1:]...)
 	}
 	for path, text := range (files{
@@ -322,13 +330,62 @@ import (
 		run(command)
 	}
 	run("go test .")
-	if about := "go tool go4wind docs"; !strings.Contains(text, "`"+about+"`") {
-		t.Errorf("the text doesn't name %s", about)
-	} else {
+	for _, about := range []string{"docs", "theme", `find "padding: 18px"`} {
+		if about = "go tool go4wind " + about; !strings.Contains(text, "`"+about+"`") {
+			t.Errorf("the text doesn't name %s", about)
+		}
 		run(about)
 	}
 	save(t, filepath.Join(dir, "AGENTS.md"), text)
 	run(commands[2]) // fails if the stylesheet would be another one now
+}
+
+// TestDocsSkill puts the skill for AI assistants into a project as the documentation says, and runs
+// the commands that it has.
+func TestDocsSkill(t *testing.T) {
+	dir := t.TempDir()
+	for path, text := range (files{
+		"go.mod":               goMod(t),
+		"input.css":            `@import "tailwindcss";`,
+		"templates/index.html": `<body class="p-4 md:flex">`,
+	}) {
+		save(t, filepath.Join(dir, path), text)
+	}
+	run := func(command string) string {
+		words := wordsOf(command)
+		return output(t, dir, nil, words[0], words[1:]...)
+	}
+	lines := regexp.MustCompile(`(?m)^    (go tool go4wind docs skill -o (\S+))`).FindAllStringSubmatch(read(t, "../../docs/assistants.md"), -1)
+	if len(lines) != 2 {
+		t.Fatalf("the documentation has the commands %q; want two", lines)
+	}
+	var skill string
+	for _, line := range lines {
+		run(line[1])
+		if skill = read(t, filepath.Join(dir, line[2])); !strings.HasPrefix(skill, "---\nname: go4wind\n") {
+			t.Errorf("%s wrote %.99q", line[1], skill)
+		}
+	}
+	commands := regexp.MustCompile("go tool go4wind [^`\n#]+(#\\S+)?").FindAllString(skill, -1)
+	if len(commands) != 9 {
+		t.Errorf("the skill has the commands %q", commands)
+	}
+	for _, command := range commands {
+		run(command)
+	}
+	if css := read(t, filepath.Join(dir, "static/app.css")); !strings.Contains(css, ".md\\:flex") {
+		t.Errorf("the commands wrote the stylesheet %.99q", css)
+	}
+
+	// What the skill says about a project that has go4wind, or gets it
+	line := regexp.MustCompile("if `go.mod` has the line `([^`]+)`").FindStringSubmatch(skill)
+	if line == nil || !strings.Contains(goMod(t), "\n"+line[1]+"\n") {
+		t.Errorf("the go.mod of a project hasn't the line %q", line)
+	}
+	add := regexp.MustCompile("run `(go get -tool [^`]+)`").FindStringSubmatch(skill)
+	if add == nil || !strings.Contains(read(t, "../../README.md"), "\n    "+add[1]+"\n") {
+		t.Errorf("the README hasn't the command %q", add)
+	}
 }
 
 // TestDocsAssistantServer starts the server for AI assistants as the files for them say.
@@ -369,10 +426,20 @@ func TestDocsAssistantServer(t *testing.T) {
 	cmd.Stdin = strings.NewReader(`{"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-11-25", "capabilities": {}, "clientInfo": {"name": "test", "version": "1"}}}
 {"jsonrpc": "2.0", "method": "notifications/initialized"}
 {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "explain_classes", "arguments": {"classes": ["bg-brand"]}}}
+{"jsonrpc": "2.0", "id": 3, "method": "tools/list"}
 `)
 	out, err := cmd.Output()
 	if err != nil || !strings.Contains(string(out), "background-color: #123456") {
 		t.Errorf("%v\n%s", err, out)
+	}
+	tools := regexp.MustCompile(`"name":"(\w+)","(?:title|description)"`).FindAllStringSubmatch(string(out), -1)
+	if len(tools) != 4 {
+		t.Errorf("the server has the questions %q", tools)
+	}
+	for _, tool := range tools {
+		if name := "`" + tool[1] + "`"; !strings.Contains(read(t, "../../docs/assistants.md"), "\n| "+name+" | ") || !strings.Contains(read(t, "../../skills/go4wind/SKILL.md"), name) {
+			t.Errorf("the documentation or the skill doesn't name the question %s", name)
+		}
 	}
 }
 

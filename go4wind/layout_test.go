@@ -26,9 +26,11 @@ func TestBoxes(t *testing.T) {
 		{"a.html", `<table><tr><td width="10"></td><td></td></tr></table>`, "table, tr in table, td? in tr, td in tr"},
 		{"a.templ", "templ A() {\n<div>\n}\ntempl B() {\n<p></p>\n}", "div?, p"},
 		{"a.templ", `<div>@ui.Card("a)", x) { <p></p> }<b>@icon("x")</b></div>`, "div, ? in div, p in , b in div"},
+		{"a.templ", `<div>@ui.Card("", "a)") { <p></p> }</div>`, "div, ? in div, p in "},
 		{"a.templ", `<div>me@home.de <b></b> @big( <p></p>`, "div?, b in div"},
 		{"a.html", `<div>@big { <p></p> }</div>`, "div, p in div"},
 		{"a.templ", `<p { attrs... }></p><p class={ "a", b }></p><p data-x={ y }></p>`, "p?, p?, p"},
+		{"a.tsx", `<p className="a" {...b}><i onClick={() => set({ ...old, on: true })} className="c d"/></p>`, "p?, i.c.d in p"},
 		{"a.tsx", `const [a] = useState<string>(""); n<max && n > 1; return <><Card className="x"><p className="a"></p></Card><i {...props}/></>`, "Card.x?, p.a in Card, i?"},
 		{"a.tsx", `<Button asChild><a className="b"><i/></a></Button><Menu.Item as={Fragment}><p></p></Menu.Item><Menu as="p"><p></p></Menu>`,
 			"Button?, a.b? in Button, i in a, Menu.Item?, p? in Menu.Item, Menu?, p in Menu"},
@@ -252,5 +254,39 @@ func TestScreens(t *testing.T) {
 		if from, to, ok := screens(query); from != want.from || to != want.to || ok != want.ok {
 			t.Errorf("%s: %v to %v, %v", query, from, to, ok)
 		}
+	}
+}
+
+// TestReadable has rules that can't be read, in and around others.
+func TestReadable(t *testing.T) {
+	const css = `@layer utilities {
+  .a {
+    b(c: d;
+  }
+  .e {
+    f: g;
+    &:hover {
+      h(i: j;
+    }
+  }
+}
+@media )x {
+  .k {
+    l: m;
+  }
+}
+.n {
+  o: p;
+}
+`
+	const want = "@layer utilities {\n  .e {\n    f: g;\n  }\n}\n.n {\n  o: p;\n}\n"
+	if got := readable(css); got != want {
+		t.Errorf("got\n%s\nwant\n%s", got, want)
+	}
+	if _, err := nodesOf(css); err != nil {
+		t.Error(err)
+	}
+	if _, err := nodesOf(".a { b(c: d }"); err == nil {
+		t.Error("no error")
 	}
 }

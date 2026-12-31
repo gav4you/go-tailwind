@@ -26,10 +26,17 @@ const maxAsked = 20_000
 // NewEditor returns an [Editor] for a config and an input stylesheet, whose classes in
 // @layer it knows too. A stylesheet that Tailwind can't read gives an error.
 func NewEditor(cfg *Config, inputCSS string, opts Options) (e *Editor, err error) {
+	return NewBuilder(cfg, "", opts).Editor(inputCSS, opts)
+}
+
+// Editor is [NewEditor] with the config of b. The two share what [Builder.Sheet] says.
+func (b *Builder) Editor(inputCSS string, opts Options) (e *Editor, err error) {
 	defer catchBuildError(&err)
-	c := &Context{cfg: cfg, opts: opts}
+	c := &Context{cfg: b.cfg, opts: opts, builder: b.Sheet(inputCSS, opts)}
 	root := c.read(inputCSS)
-	return &Editor{base: c.withPlugins(collectLayerPlugins(root))}, nil
+	base := c.withPlugins(collectLayerPlugins(root))
+	base.builder = nil // which keeps what it finds out about each class
+	return &Editor{base: base}, nil
 }
 
 // context returns where to look up a class.

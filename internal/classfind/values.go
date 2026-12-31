@@ -13,8 +13,9 @@ import (
 // Project is the code of a project, to look up in it what the values are that
 // class names are put together with.
 type Project struct {
-	files []*source
-	named map[string][]mention // by name and the bracket after it
+	files   []*source
+	named   map[string][]mention // by name and the bracket after it
+	exports map[string][]*source // see allExports
 }
 
 // source is a file. Its comments are blanked, which leaves the offsets as they
@@ -24,9 +25,12 @@ type source struct {
 	name, folder string
 	raw          string // the file as it is; what follows is there once it is read
 	isRead       bool
-	tops         []int             // where the declarations at the top level start
-	imports      map[string]string // of a Go file: the folder of a package, by its name here
-	packages     []string          // and the paths of all
+	tops         []int                    // where the declarations at the top level start
+	imports      map[string]string        // of a Go file: the folder of a package, by its name here
+	packages     []string                 // and the paths of all
+	names        map[string][]declaration // in JavaScript, once declared needs them
+	others       map[string]imported      // the names in there from other files, once imported needs them
+	set          map[place][]set          // where a declaration sets a name, once sets needs it
 }
 
 var packagesRe = lazyregexp.New(`(?m)^[ \t]*(?:import[ \t]+)?(?:(\w+)[ \t]+)?"([^"\n]+)"[ \t]*\r?$`)
@@ -36,7 +40,7 @@ func (pr *Project) Add(name, src string) {
 	if utf8.ValidString(src) {
 		ext := path.Ext(name)
 		pr.files = append(pr.files, &source{name: name, folder: path.Dir(name), raw: src, finder: finder{goLike: ext == ".go" || ext == ".templ"}})
-		pr.named = map[string][]mention{}
+		pr.named, pr.exports = map[string][]mention{}, nil
 	}
 }
 
@@ -108,7 +112,7 @@ func (pr *Project) Values(file string, v Value) (values []string, all bool) {
 	if i < 0 || v.End == 0 || v.End > len(pr.files[i].raw) {
 		return nil, false
 	}
-	l := lookup{Project: pr, left: 1000}
+	l := lookup{Project: pr, known: map[place]answer{}, left: maxSteps}
 	found, all := l.value(pr.files[i].read(), v.Start, v.End, nil)
 	for _, lit := range found {
 		if text := lit.text(); lit.kind == objectPart {
@@ -125,6 +129,34 @@ func (pr *Project) Values(file string, v Value) (values []string, all bool) {
 func (pr *Project) Imports(folder string) bool {
 	return slices.ContainsFunc(pr.files, func(s *source) bool {
 		return s.goLike && s.has("/"+folder+`"`) && slices.ContainsFunc(s.packages, func(p string) bool { return strings.HasSuffix(p, "/"+folder) })
+	})
+}
+
+var buildRe = lazyregexp.New(`(?m)^//go:generate[ \t].*\bbuild[ \t](.*)$`)
+
+// Builds reports whether go generate builds the package in a folder, as Go Web
+// does with the code of a page:
+//
+//	//go:generate go tool goweb build --out static ./page
+//
+// The folder is in the form of the names that Add gets.
+func (pr *Project) Builds(folder string) bool {
+	return slices.ContainsFunc(pr.files, func(s *source) bool {
+		if path.Ext(s.name) != ".go" || !strings.Contains(s.raw, "//go:generate") {
+			return false
+		}
+		for _, m := range buildRe.FindAllStringSubmatch(s.raw, -1) {
+			for _, arg := range strings.Fields(m[1]) {
+				if !strings.HasPrefix(arg, ".") {
+					continue // an option, or a package elsewhere
+				}
+				arg, isAll := strings.CutSuffix(arg, "/...")
+				if arg = path.Join(s.folder, arg); arg == folder || isAll && strings.HasPrefix(folder, strings.TrimSuffix(arg, "/")+"/") {
+					return true
+				}
+			}
+		}
+		return false
 	})
 }
 
@@ -162,6 +194,7 @@ const (
 	fieldPart                  // .Color
 	indexPart                  // [kind]
 	argsPart                   // (a, b)
+	otherPart                  // any other expression, such as on && "red"
 )
 
 // part is a part of an operand: ui.Color(kind) is a name, a field and args.
@@ -197,8 +230,9 @@ func (s *source) operands(p, end int) [][]part {
 			brackets++
 		}
 	}
+	const longest = 1 << 10 // of on ? "red" : "blue"
 	var out [][]part
-	if m := choiceRe.FindStringSubmatchIndex(s.src[p:]); m != nil && !s.goLike {
+	if m := choiceRe.FindStringSubmatchIndex(s.src[p:min(len(s.src), p+longest)]); m != nil && !s.goLike && !isOpen(s.src[p:p+m[2]]) {
 		out = [][]part{{{textPart, p + m[2] + 1, p + m[3] - 1}}, {{textPart, p + m[4] + 1, p + m[5] - 1}}}
 		p += m[1]
 	} else {
@@ -219,6 +253,9 @@ func (s *source) operands(p, end int) [][]part {
 	}
 	return out
 }
+
+// isOpen reports whether a bracket in a piece of code closes after it: pick(on ? "red" : "blue").
+func isOpen(code string) bool { return strings.Count(code, "(") > strings.Count(code, ")") }
 
 // operand returns the parts of one operand and where it ends.
 func (s *source) operand(p int) (parts []part, end int) {
@@ -299,6 +336,10 @@ type element struct {
 	pos int    // where the value is
 }
 
+// openKeyRe matches the start of a key in brackets: {Small, Red}: in Go, and [Size.Small]: in
+// JavaScript.
+var openKeyRe = lazyregexp.New(`^(?:(?:\w+(?:\.\w+)?)?\{|\[)`)
+
 var keyRe = lazyregexp.New(`^(?:[\w$.]+|"[^"\\\n]*"|'[^'\\\n]*')\s*:\s*`)
 
 func (l literal) elements() (list []element, ok bool) {
@@ -313,6 +354,12 @@ func (l literal) elements() (list []element, ok bool) {
 		e := element{pos: p}
 		if m := keyRe.FindString(l.src[p:end]); m != "" {
 			e = element{unquoted(strings.TrimRight(m, ": \t\r\n")), p + len(m)}
+		} else if m := openKeyRe.FindString(l.src[p:end]); m != "" && (m == "[") != l.goLike {
+			if next := l.closingWithin(p+len(m)-1, maxExpression); next > 0 && next < end {
+				if next = l.skipSpace(next); next < end && l.src[next] == ':' {
+					e = element{l.src[p:next], l.skipSpace(next + 1)}
+				}
+			}
 		}
 		list = append(list, e)
 		if p = end; l.src[p] == ',' {
@@ -446,14 +493,34 @@ func (m mention) isIn(folder string) bool {
 
 // ---- values ----
 
+// place is what a lookup can get to again and again: a function, one of its parameters, or a
+// name at the top level.
+type place struct {
+	*source
+	pos  int
+	name string
+}
+
+// answer is what a lookup found there.
+type answer struct {
+	found []literal
+	all   bool
+}
+
 // lookup finds the literals that an expression can be.
 type lookup struct {
 	*Project
-	left  int // steps
-	depth int
+	known      map[place]answer
+	left       int // steps
+	depth      int
+	isSpecial  bool // what it found last holds only for the way that it took: for a call, or at a depth
+	forClasses bool // it is for Follow, which reads any expression itself
 }
 
-const maxDepth = 8
+const (
+	maxSteps = 1000
+	maxDepth = 8
+)
 
 // call is a call that the lookup followed into a function.
 type call struct {
@@ -463,15 +530,35 @@ type call struct {
 	up   *call   // of the function that it is in
 }
 
+// once returns what find does, which it calls only once for a place if the answer is the same
+// for all that get there. A project can use a function thousands of times.
+func (l *lookup) once(at place, find func() ([]literal, bool)) ([]literal, bool) {
+	if known, ok := l.known[at]; ok {
+		return known.found, known.all
+	}
+	left, isSpecial := l.left, l.isSpecial
+	l.left, l.isSpecial = maxSteps, false
+	found, all := find()
+	if !l.isSpecial {
+		l.known[at] = answer{slices.Clip(found), all}
+	}
+	l.left, l.isSpecial = left-(maxSteps-l.left), l.isSpecial || isSpecial
+	return found, all
+}
+
 // value looks up the expression at p, which ends at end if that is not 0. in is
 // the call of the function that it is in, nil for any.
 func (l *lookup) value(s *source, p, end int, in *call) (found []literal, all bool) {
 	if l.left--; l.left < 0 || l.depth > maxDepth {
+		l.isSpecial = l.isSpecial || l.depth > maxDepth
 		return nil, false
 	}
 	l.depth++
 	defer func() { l.depth-- }()
 	ways := s.operands(p, end)
+	if l.forClasses && len(ways) == 0 {
+		return []literal{{s, part{otherPart, p, max(p, end)}}}, false
+	}
 	all = len(ways) > 0
 	for _, parts := range ways {
 		more, ok := l.operand(s, parts, in)
@@ -511,7 +598,7 @@ func (l *lookup) variable(s *source, parts []part, in *call) (found []literal, a
 	declared := false
 	for _, set := range sets {
 		declared = declared || set.declares
-		if set.pos == 0 || set.declares && len(sets) > 1 { // which may replace it every time
+		if set.pos == 0 || set.declares && len(sets) > 1 && !l.forClasses { // which may replace it every time
 			all = false
 			continue
 		}
@@ -534,12 +621,20 @@ func (l *lookup) elsewhere(s *source, parts []part, start int, in *call) ([]lite
 	first, last := s.text(parts[0]), parts[len(parts)-1]
 	if last.kind == fieldPart {
 		if folder := s.imports[first]; folder != "" && len(parts) == 2 {
-			return l.global(s.text(last), func(f *source) bool { return path.Base(f.folder) == folder })
+			return l.once(place{name: folder + "." + s.text(last)}, func() ([]literal, bool) {
+				return l.global(s.text(last), func(f *source) bool { return path.Base(f.folder) == folder })
+			})
 		}
 		objects, all := l.operand(s, parts[:len(parts)-1], in)
 		return l.elements(objects, all, s.text(last), in)
 	}
 	if !s.goLike {
+		if !l.forClasses {
+			return nil, false
+		}
+		if from, d, ok := l.stands(s, first, parts[0].start); ok && !d.isFunction {
+			return l.value(from, d.value, 0, nil)
+		}
 		return nil, false
 	}
 	if fn, ok := s.function(start); ok {
@@ -550,7 +645,9 @@ func (l *lookup) elsewhere(s *source, parts []part, start int, in *call) ([]lite
 			return l.objects(fn), false
 		}
 	}
-	return l.global(first, func(f *source) bool { return f.folder == s.folder })
+	return l.once(place{name: s.folder + "/." + first}, func() ([]literal, bool) {
+		return l.global(first, func(f *source) bool { return f.folder == s.folder })
+	})
 }
 
 // elements returns what the elements of objects are: those with a key or, when
@@ -589,6 +686,7 @@ func (in *call) of(o literal) *call {
 // parameter returns what a function gets for its parameter i.
 func (l *lookup) parameter(fn function, i int, in *call) (found []literal, all bool) {
 	if in != nil && in.source == fn.source && in.start == fn.start {
+		l.isSpecial = true
 		if i >= len(in.args) {
 			return nil, false
 		}
@@ -597,22 +695,24 @@ func (l *lookup) parameter(fn function, i int, in *call) (found []literal, all b
 	if fn.typ != "" {
 		return nil, false // x.Color(...) can be another type's
 	}
-	calls := 0
-	all = true
-	for _, m := range l.mentions(fn.own, '(') {
-		if m.declares || m.method || !m.isIn(fn.folder) {
-			continue
+	return l.once(place{fn.source, fn.start, fn.params[i]}, func() (found []literal, all bool) {
+		calls := 0
+		all = true
+		for _, m := range l.mentions(fn.own, '(') {
+			if m.declares || m.method || !m.isIn(fn.folder) {
+				continue
+			}
+			calls++
+			args := m.list(m.pos + len(fn.own))
+			if i >= len(args) {
+				all = false
+				continue
+			}
+			more, ok := l.value(m.source, args[i].Start, args[i].End, nil)
+			found, all = append(found, more...), all && ok
 		}
-		calls++
-		args := m.list(m.pos + len(fn.own))
-		if i >= len(args) {
-			all = false
-			continue
-		}
-		more, ok := l.value(m.source, args[i].Start, args[i].End, nil)
-		found, all = append(found, more...), all && ok
-	}
-	return found, all && calls > 0
+		return found, all && calls > 0
+	})
 }
 
 // objects returns the values that the code has of a method's type: Badge{...}.
@@ -653,12 +753,16 @@ var returnRe = lazyregexp.New(`\breturn\b`)
 // returned returns what the function that is called gives back.
 func (l *lookup) returned(s *source, called []part, with part, in *call) (found []literal, all bool) {
 	args := s.list(with.start)
-	switch s.src[called[0].start:called[len(called)-1].end] {
+	name := s.src[called[0].start:called[len(called)-1].end]
+	switch name {
 	case "string", "int", "strconv.Itoa", "fmt.Sprint", "String":
 		if len(args) != 1 {
 			return nil, false
 		}
 		return l.value(s, args[0].Start, args[0].End, in)
+	}
+	if !s.goLike && l.forClasses {
+		return l.returnedInScript(s, name, called[0].start, args)
 	}
 	own := s.text(called[len(called)-1])
 	pkg := s.imports[s.text(called[0])]
@@ -679,25 +783,29 @@ func (l *lookup) returned(s *source, called []part, with part, in *call) (found 
 		return nil, false
 	}
 	fn := fns[0]
-	body := fn.src[fn.body:fn.end]
-	if strings.Contains(body, "func(") {
-		return nil, false
-	}
-	all = true
-	into := &call{fn, args, s, in}
-	returns := returnRe.FindAllStringIndex(body, -1)
-	for _, m := range returns {
-		more, ok := l.value(fn.source, fn.body+m[1], 0, into)
-		found, all = append(found, more...), all && ok
-	}
-	return found, all && len(returns) > 0
+	return l.once(place{source: fn.source, pos: fn.start}, func() (found []literal, all bool) {
+		body := fn.src[fn.body:fn.end]
+		if strings.Contains(body, "func(") {
+			return nil, false
+		}
+		all = true
+		into := &call{fn, args, s, in}
+		returns := returnRe.FindAllStringIndex(body, -1)
+		for _, m := range returns {
+			more, ok := l.value(fn.source, fn.body+m[1], 0, into)
+			found, all = append(found, more...), all && ok
+		}
+		return found, all && len(returns) > 0
+	})
 }
 
 // set is a place where a variable or field gets a value.
 type set struct {
+	at       int  // where the name is
 	pos      int  // of the value, 0 when it is not plain to see
 	declares bool // this is where the variable is declared
 	ranges   bool // the value is each element of what is at pos
+	counts   bool // it is counted up
 }
 
 var (
@@ -708,29 +816,66 @@ var (
 	keywordRe = lazyregexp.New(`(?:^|[^\w$.])(?:var|let|const)$`)
 )
 
+// isOnlyUsed reports whether what follows a name can't set it. That is so for most, and the
+// expressions above take longer to find it out.
+func isOnlyUsed(after string) bool {
+	if after != "" && strings.IndexByte(".]", after[0]) >= 0 {
+		return true
+	}
+	next := strings.TrimLeft(after, " \t\r\n\f")
+	return next == "" || strings.IndexByte(");(}<>?!{\"'`", next[0]) >= 0
+}
+
 // sets returns where src[start:end] sets a variable or field. In Go and
 // JavaScript only what is before p counts. ok is false when that does not say
 // what the values are: it is counted up, or there are two of that name.
 func (s *source) sets(written string, start, end, p int) (list []set, ok bool) {
+	key := place{pos: start, name: written}
+	all, isKnown := s.set[key]
+	if !isKnown {
+		all = s.allSets(written, start, end)
+		if s.set == nil {
+			s.set = map[place][]set{}
+		}
+		s.set[key] = all
+	}
 	declared := 0
+	for _, one := range all {
+		switch {
+		case one.at >= p && len(s.tops) > 0:
+			return list, declared < 2
+		case one.counts:
+			return nil, false
+		case one.declares:
+			declared++
+		}
+		list = append(list, one)
+	}
+	return list, declared < 2
+}
+
+func (s *source) allSets(written string, start, end int) (list []set) {
 	for i := start; ; i += len(written) {
 		j := strings.Index(s.src[i:end], written)
 		if j < 0 {
-			break
+			return list
 		}
-		if i += j; i >= p && len(s.tops) > 0 {
-			break
-		}
-		after := s.src[i+len(written) : end]
+		i += j
+		const longest = 1 << 9 // from a name to the = after it
+		after := s.src[i+len(written) : min(end, i+len(written)+longest)]
 		if i > 0 && (isNameByte(s.src[i-1]) || s.src[i-1] == '.') || after != "" && isNameByte(after[0]) {
 			continue
 		}
-		if stepRe.MatchString(after) {
-			return nil, false
-		}
 		before := strings.TrimRight(s.src[start:i], " \t\r\n")
+		if isOnlyUsed(after) && !strings.HasSuffix(before, "&") {
+			continue
+		}
+		if stepRe.MatchString(after) {
+			list = append(list, set{at: i, counts: true})
+			continue
+		}
 		if tupleRe.MatchString(after) || strings.HasSuffix(before, "&") {
-			list = append(list, set{})
+			list = append(list, set{at: i})
 			continue
 		}
 		m := setRe.FindStringSubmatchIndex(after)
@@ -741,19 +886,45 @@ func (s *source) sets(written string, start, end, p int) (list []set, ok bool) {
 		if m[2] >= 0 && !keyword {
 			continue // color of f(color string) (x = ...
 		}
-		one := set{declares: keyword || m[4] >= 0, pos: i + len(written) + max(m[5], m[7])}
+		one := set{at: i, declares: keyword || m[4] >= 0, pos: i + len(written) + max(m[5], m[7])}
 		isSecond := strings.HasSuffix(before, ",")
 		if r := rangeRe.FindString(s.src[one.pos:end]); r != "" && isSecond {
 			one.pos, one.ranges = one.pos+len(r), true
 		} else if r != "" || isSecond {
 			one.pos = 0
 		}
-		if one.declares {
-			declared++
-		}
 		list = append(list, one)
 	}
-	return list, declared < 2
+}
+
+var caseRe = lazyregexp.New(`\bcase\b[^:]*$`)
+
+// isCompared reports whether code compares something with a text.
+func isCompared(src, text string) bool {
+	const spaces = " \t\r\n\f"
+	isEqual := func(op string) bool { return op == "==" || op == "!=" }
+	for at := 0; at <= len(src); at++ {
+		i := strings.Index(src[at:], text)
+		if i < 0 {
+			return false
+		}
+		at += i
+		end := at + len(text)
+		if at == 0 || !isQuote(src[at-1]) || end == len(src) || !isQuote(src[end]) {
+			continue
+		}
+		if after := strings.TrimLeft(src[end+1:], spaces); len(after) > 1 && isEqual(after[:2]) {
+			return true
+		}
+		before := src[:at-1]
+		if op := strings.TrimRight(before, spaces); len(op) > 1 && isEqual(op[len(op)-2:]) {
+			return true
+		}
+		if line := before[strings.LastIndexByte(before, '\n')+1:]; strings.Contains(line, "case") && caseRe.MatchString(line) {
+			return true
+		}
+	}
+	return false
 }
 
 // compares reports whether src[start:end] compares a variable or field with a
@@ -763,11 +934,7 @@ func (s *source) compares(start, end int, written string, l literal) bool {
 	isThere := strings.Contains(src, l.text()) // most are not, and an expression takes longer to find that out
 	switch l.kind {
 	case textPart:
-		if !isThere {
-			return false
-		}
-		value = "[\"'`]" + value + "[\"'`]"
-		return regexp.MustCompile(`(?:[=!]=\s*|\bcase\b[^:\n]*)` + value + `|` + value + `\s*[=!]=`).MatchString(src)
+		return isThere && isCompared(src, l.text())
 	case numberPart:
 		if l.text() == "0" || isThere && regexp.MustCompile(`(?:[=!]=\s*|\bcase\b[^:\n]*\b)`+value+`\b`).MatchString(src) {
 			return true

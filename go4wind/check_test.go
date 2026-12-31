@@ -246,8 +246,10 @@ func TestCheckSpaces(t *testing.T) {
 <p class="flex hovr:w-[calc(100% - 2rem)] p-4">
 <p class="flex hover: underline p-4">
 <p class="flex w-[calc(100% flex p-4">
+-- b.js --
+const looks = { open: "data-[state='is-open':flex", closed: "hidden", small: "text-sm", other: "p-4" }
 `)
-	o.Content = []string{"./*.html"}
+	o.Content = []string{"./*.{html,js}"}
 	want(t, problems(t, o, CheckOptions{}), `
 a.html:1:16: "w-[calc(100% - 2rem)]" has a space in it; did you mean "w-[calc(100%_-_2rem)]"?
 a.html:2:16: "w-[calc(100% - 2rem]" has a space in it; did you mean "w-[calc(100%_-_2rem)]"?
@@ -255,6 +257,7 @@ a.html:3:16: "h-calc(100% - 2rem)" has a space in it; did you mean "h-[calc(100%
 a.html:4:16: unknown variant "hovr" in "hovr:w-[calc(100% - 2rem)]"; did you mean "hover:w-[calc(100%_-_2rem)]"?
 a.html:5:16: "hover: underline" has a space in it; did you mean "hover:underline"?
 a.html:6:16: unknown class "w-[calc(100%"; did you mean "w-[calc(100%)]"?
+b.js:1:24: unknown class "data-[state='is-open':flex"
 `)
 }
 
@@ -281,8 +284,10 @@ templ A() {
 -- more.css --
 .from-import { color: red }
 -- node_modules/ui/theme.css --
+@import "./more.css";
 .from-package { color: red }
 -- node_modules/ui/more.css --
+@import "./theme.css";
 .from-tilde { color: red }
 -- node_modules/ui/parts/_part.scss --
 .from-partial { color: red }
@@ -445,7 +450,7 @@ package views
 
 templ Home() {
 	<main class="flx gap-2 p-13 bg-brand text-brnd hocus:flex hocsu:flex dark:btm bg-[--brand] hovr:p-4!">
-		<p class="bg-opacity-50 bg-black hover:btn hover:tag hover:card card-title js-menu from-import from-plain">x</p>
+		<p class="bg-opacity-50 bg-black hover:btn hover:tag hover:card card-title js-menu from-import from-plain from-other">x</p>
 	</main>
 }
 -- css/app.css --
@@ -462,6 +467,10 @@ templ Home() {
 .from-import { color: red }
 -- static/plain.css --
 .from-plain { color: red }
+-- static/app.css --
+/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */
+.bg-\[--brand\] { background-color: --brand }
+.from-other { color: red }
 -- web/src/App.vue --
 <template><p class="grd p-4 dark-mode from-import" /></template>
 -- web/src/old.html --
@@ -747,6 +756,23 @@ a.html:1:80: unknown variant "xs" in "xs:flex": the theme has no breakpoint "xs"
 `)
 }
 
+// TestCheckProperty has a class at which the check stopped, among others that it still has
+// to report.
+func TestCheckProperty(t *testing.T) {
+	o := writeProject(t, `
+-- a.html --
+<p class="flx [a:0]/0 hover:[color:red]/50 text-[red]/50 [color:red]">
+-- tailwind.config.js --
+module.exports = { content: ["./*.html"] }
+`)
+	const reason = "has no CSS, because Tailwind 3 takes no / after a property in brackets"
+	want(t, problems(t, Options{Dir: o.Dir}, CheckOptions{}), `
+a.html:1:11: unknown class "flx"; did you mean "flex"?
+a.html:1:15: "[a:0]/0" `+reason+`; did you mean "[a:0]"?
+a.html:1:23: "hover:[color:red]/50" `+reason+`; did you mean "hover:[color:red]"?
+`)
+}
+
 // TestCheckTheme has themes with values of their own in place of Tailwind's, and
 // pages that still use some of those.
 func TestCheckTheme(t *testing.T) {
@@ -787,6 +813,7 @@ a.html:1:71: unknown class "shadow": only Tailwind's default theme has it`+curre
 
 // TestCheckParts has classes that are only in the rule of another class.
 func TestCheckParts(t *testing.T) {
+	t.Parallel()
 	o := writeProject(t, `
 -- a.html --
 <ul class="steps"><li class="step step-primary"></li></ul><p class="p-4 gap-2 mt-2 step stat stp"></p>
@@ -853,6 +880,7 @@ module.exports = { content: ["./*.html"], plugins: [({ addBase, addUtilities }) 
 
 // TestCheckDaisyUI has classes that only an older daisyUI has.
 func TestCheckDaisyUI(t *testing.T) {
+	t.Parallel()
 	const page = `
 -- a.templ --
 package a
@@ -1002,6 +1030,7 @@ a.html:2:67: unknown class "a-box-2"
 // TestCheckLanguages: the classes in the <style> of a page are known, whatever it is
 // written in.
 func TestCheckLanguages(t *testing.T) {
+	t.Parallel()
 	for _, ending := range strings.Fields("templ html tmpl gohtml template jet qtpl django pongo2 gsx vugu goht got ego ace amber pug haml slim") {
 		p := newProject(t, map[string]string{"input.css": "@import 'tailwindcss';", "a." + ending: `<style>.gp-4 { gap: 1px }</style>
 <p class="gp-4 flx p-4 gap-2"></p>`})
@@ -1015,6 +1044,7 @@ func TestCheckLanguages(t *testing.T) {
 // TestCheckEveryClass has each class of Tailwind on the elements that the rules look for, and
 // around them. Of those with numbers it has one of a kind, and of the colors one.
 func TestCheckEveryClass(t *testing.T) {
+	t.Parallel()
 	numberRe := regexp.MustCompile(`\d+`)
 	for _, version := range []int{3, 4} {
 		r := randomPages{version: version}
@@ -1029,6 +1059,7 @@ func TestCheckEveryClass(t *testing.T) {
 			for _, one := range []string{"truncate", "hidden hover:block", "group-hover:opacity-100 opacity-0", "outline-none", "sticky top-0"} {
 				page = append(page, fmt.Sprintf(`<button class="%s %s">{{.Name}}</button><div class="%[2]s"><p class="%[1]s">{{.Name}}</p></div>`, one, class))
 			}
+			page = append(page, fmt.Sprintf(`<div class="%[1]s"><select class="border %[1]s"><option class="%[1]s">1</option></select><input type="date" class="border %[1]s"></div>`, class))
 		}
 		res, err := Check(r.project(t, []markup{page}), CheckOptions{})
 		if err != nil {
@@ -1041,6 +1072,7 @@ func TestCheckEveryClass(t *testing.T) {
 // TestCheckStops: Check has the error of a stylesheet that does not build, unless a
 // bundler could build it.
 func TestCheckStops(t *testing.T) {
+	t.Parallel()
 	for name, input := range map[string]string{
 		"Tailwind 3":                   "@tailwind utilities; .a { @apply bg-blu-500 }",
 		"Tailwind 3, in another file":  "@import './b.css'; @tailwind utilities;",
@@ -1077,6 +1109,28 @@ func TestCheckStops(t *testing.T) {
 		res, err := Check(tt.o, CheckOptions{})
 		if tt.want == "" && (err != nil || len(res.Problems) != 1) || tt.want != "" && !strings.Contains(fmt.Sprint(err), tt.want) {
 			t.Errorf("%s: %d problems, error %v, want %q", tt.input, len(res.Problems), err, tt.want)
+		}
+	}
+}
+
+// TestCheckUnreadable has classes for which Tailwind writes CSS that nothing can read. The
+// others of the page get checked as without them.
+func TestCheckUnreadable(t *testing.T) {
+	for input, class := range map[string]string{"@import 'tailwindcss';": "[a(b:c]", "@tailwind utilities;": "[@media_)x]:flex"} {
+		check := func(class string) string {
+			p := newProject(t, map[string]string{"input.css": input, "a.html": `<button class="outline-none flx ` + class + `">x</button><p class="mt-2 mt-1">x</p>`})
+			res, err := Check(Options{Dir: p.dir, Input: p.path("input.css")}, CheckOptions{})
+			if err != nil {
+				t.Fatalf("%s: %v", class, err)
+			}
+			var found []string
+			for _, p := range res.Problems {
+				found = append(found, p.Class+": "+p.Message)
+			}
+			return strings.Join(found, "\n")
+		}
+		if got, want := check(class), check("underline"); got != want || strings.Count(want, "\n") < 2 {
+			t.Errorf("%s: got\n%s\nwant\n%s", class, got, want)
 		}
 	}
 }

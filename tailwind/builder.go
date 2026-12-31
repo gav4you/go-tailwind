@@ -19,8 +19,9 @@ type Builder struct {
 	css  string
 	opts Options
 
-	plain *kept // for stylesheets without @layer rules, shared with those of Sheet
-	kept  *kept // for this one: plain or its own, nil before the first build
+	runs  *pluginRuns // shared with the Builders of Sheet
+	plain *kept       // for stylesheets without @layer rules, shared in the same way
+	kept  *kept       // for this one: plain or its own, nil before the first build
 
 	ctx   *Context        // the last to generate rules
 	last  *Context        // the Context that generated the last good build's rules
@@ -38,17 +39,44 @@ type kept struct {
 	prefixes map[string]*apPrefixes // by the browsers they are for
 }
 
+// pluginRuns has the Contexts as the plugins of a config leave them. Those of all its
+// stylesheets are forks of these. A plugin can take seconds, such as one that makes a class of
+// each icon in a set, and Tailwind runs it once too.
+type pluginRuns struct {
+	of   [2]*Context  // the second one with Context.command
+	warn func(string) // of the first Builder: what plugins say while they run is not for one stylesheet
+}
+
+// context returns the Context for a config, which is always the same one. opts are those of the
+// first stylesheet that needs it.
+func (r *pluginRuns) context(cfg *Config, opts Options, command bool) *Context {
+	at := 0
+	if command {
+		at = 1
+	}
+	for i, ran := range r.of {
+		if ran != nil && (i == at || !ran.asksCommand) {
+			return ran
+		}
+	}
+	opts.Warn = r.warn
+	r.of[at] = newContext(cfg, opts, command)
+	return r.of[at]
+}
+
 // NewBuilder returns a [Builder] for a config and an input stylesheet. It reads
 // each file that the stylesheet imports only once: when one changes, make a new
 // Builder.
 func NewBuilder(cfg *Config, inputCSS string, opts Options) *Builder {
-	return &Builder{cfg: cfg, css: inputCSS, opts: opts.readingOnce(), plain: &kept{}}
+	return &Builder{cfg: cfg, css: inputCSS, opts: opts.readingOnce(), runs: &pluginRuns{warn: opts.Warn}, plain: &kept{}}
 }
 
 // Sheet returns a [Builder] for another input stylesheet with the same config.
-// If that has no @layer rules, the two share the work that depends only on the
-// config, so don't use them at the same time. It can also `@apply` the classes in
-// the @layer rules of b's stylesheet then, if b has built that.
+// The two share the work that depends only on the config, so don't use them at the
+// same time. The plugins of the config run once for both, and what they warn about
+// then goes to the Warn of the first [Builder]. If the new stylesheet has no @layer
+// rules, it can also `@apply` the classes in those of b's stylesheet, if b has built
+// that.
 func (b *Builder) Sheet(inputCSS string, opts Options) *Builder {
 	plain := b.plain
 	if b.kept != nil && b.kept.base != nil {
@@ -57,7 +85,14 @@ func (b *Builder) Sheet(inputCSS string, opts Options) *Builder {
 	if opts.PostCSS != b.opts.PostCSS || opts.PostCSSVersion != b.opts.PostCSSVersion {
 		plain = &kept{}
 	}
-	return &Builder{cfg: b.cfg, css: inputCSS, opts: opts.readingOnce(), plain: plain}
+	return &Builder{cfg: b.cfg, css: inputCSS, opts: opts.readingOnce(), runs: b.runs, plain: plain}
+}
+
+// Context is [NewContext] for the config of b. The two share what [Builder.Sheet] says.
+func (b *Builder) Context() *Context {
+	c := b.runs.context(b.cfg, Options{}, false).fork()
+	c.opts = Options{}
+	return c
 }
 
 // readingOnce returns the options with a ReadFile that reads a file only once.
@@ -146,24 +181,49 @@ func (b *Builder) generating(candidates []string) []string {
 // plugins and then these, which stand for the sheet's @layer rules. They
 // belong to the sheet, not to the next Build of c.
 func (c *Context) withPlugins(layers []Plugin) *Context {
-	n := c
-	switch b := c.builder; {
-	case b != nil:
-		if b.kept == nil { // its sheet is always the same
-			if b.kept = b.plain; len(layers) > 0 {
-				b.kept = &kept{}
-			}
+	b := c.builder
+	if b == nil {
+		if c.offs == nil || len(layers) > 0 { // not one of NewContext, or not enough
+			c = newContext(c.config(), c.opts, !c.opts.PostCSS)
+			c.addLayers(layers)
 		}
-		if b.kept.base == nil {
-			b.kept.base = newContext(c.config(), c.opts, !c.opts.PostCSS, layers)
-		}
-		b.kept.base.opts = c.opts // the plugins of the config know this Context
-		n = b.kept.base.fork()
-	case c.offs == nil || len(layers) > 0: // not one of NewContext, or not enough
-		n = newContext(c.config(), c.opts, !c.opts.PostCSS, layers)
+		return c
 	}
-	n.opts, n.builder = c.opts, c.builder
+	if b.kept == nil { // its sheet is always the same
+		if b.kept = b.plain; len(layers) > 0 {
+			b.kept = &kept{}
+		}
+	}
+	if b.kept.base == nil {
+		base := b.runs.context(b.cfg, c.opts, !c.opts.PostCSS)
+		if len(layers) > 0 {
+			base = base.fork()
+			base.ownEntries()
+			base.addLayers(layers)
+		}
+		b.kept.base = base
+	}
+	n := b.kept.base.fork()
+	n.opts, n.builder = c.opts, b
 	return n
+}
+
+// addLayers adds the @layer rules of a stylesheet, as the last plugins (createContext with a
+// root).
+func (c *Context) addLayers(layers []Plugin) {
+	api := c.api()
+	for _, add := range layers {
+		add(api)
+	}
+}
+
+// ownEntries copies what addLayers writes to, for a fork.
+func (c *Context) ownEntries() {
+	entries := make(map[string][]*pluginEntry, len(c.candidateRuleMap))
+	for name, list := range c.candidateRuleMap {
+		entries[name] = slices.Clip(list)
+	}
+	c.candidateRuleMap = entries
 }
 
 // fork returns a copy of the Context for one build, so that what the build

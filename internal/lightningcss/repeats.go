@@ -205,7 +205,7 @@ func (ctx *minifyContext) setCategories(c categories) {
 // because others have been added, for a style sheet of this size. Long ones count
 // for several. After that, rules that could be put together stay as they are. The
 // most that a real one took was 30,162.
-func maxRepeats(size int) int { return 200_000 + size/10 }
+func maxRepeats(size int) int { return room * (200_000 + size/10) }
 
 func (ctx *minifyContext) mayRepeat() bool { return ctx.repeats < ctx.mostRepeats }
 

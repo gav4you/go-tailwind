@@ -103,18 +103,40 @@ This is the same for Tailwind 3 and 4. All files in the folder that the app runs
 
 This also works with htmx and Turbo, and on a phone in the same network, if the app listens on `:8080` instead of `localhost:8080`.
 
+From version 1.2 on, a page that is wider than the phone it is open on says why. Such a page can be moved to the side, and a part of it is always cut off. On a computer it looks right, unless you make the window narrower than 640 pixels. The message at the bottom has the element that makes the page so wide, and a class with which it fits. `go4winddev` has tried that in the page before it says so:
+
+    This page is 218 pixels wider than the window, because of
+
+    <nav class="flex gap-6">
+
+    With "flex-wrap" it fits.
+
+It goes when the page fits. If something else is too wide as well, it says so, and names that next. If you close it, it stays away in this tab.
+
+A phone shows all of a page very small when its `<head>` lacks `<meta name="viewport" content="width=device-width, initial-scale=1">`. Then `md:flex` is on, and nobody can read the text. Such a page says that too, and [`go4wind check`](check.md) finds it in your templates.
+
+An iPhone makes the whole page larger when someone taps a field to write in whose text is smaller than 16 pixels, as with `text-sm`, and leaves it so. No other phone does that, and no browser on a computer, so it is easy to miss. The page says so when you tap such a field, on each phone, and also in Chrome on a computer while it acts as one:
+
+    On an iPhone the page gets larger when someone taps this field, and stays so, because its text has 14 pixels and not 16:
+
+    <input name="email" class="w-full border text-sm">
+
+    With "text-base md:text-sm" in place of "text-sm" it stays as it is.
+
 [`examples/webapp`](../examples/webapp) does both, with Tailwind 4. Try it with `go run . -dev` in that folder, then edit `templates/index.html` or `input.css`.
 
 Good to know:
 
 - Run `go generate` before `go build`. The example has a test that fails when `app.css` [is out of date](#publish-the-stylesheet-or-not).
-- If git doesn't ignore `app.css`, keep Tailwind 4 from [scanning it](config.md#tailwind-4): write `@source not "./app.css";` in `input.css`, or name the folder with your templates, `@import "tailwindcss" source("./templates");`.
+- If git doesn't ignore `app.css`, keep Tailwind 4 from [scanning it](config.md#tailwind-4): write `@source not "./app.css";` in `input.css`, or name the folder with your templates, `@import "tailwindcss" source("./templates");`. The second leaves your Go code out too. If a package has classes in it, add a line such as `@source "./page";`.
 - `go4winddev` brings the CSS engine, 11 to 15 MB, into the binary. To leave it out of production, put the two calls in files with opposite build tags (`//go:build dev` and `//go:build !dev`), each in a function that returns a `*go4windhttp.Styles`. Then develop with `go run -tags dev .`.
 - Put files that your app writes next to its code, such as sessions and uploads, into `.gitignore`. Tailwind scans all others, so pages load again when one changes. With a config for Tailwind 3, no pattern in `content` may match them. If that happens again and again, the page stops and names the file. JSON, CSV and binary files, such as a database, don't make pages load again.
 - With templ, run `templ generate --watch --proxy=http://localhost:8080 --cmd="go run -tags dev ."` and open the address it prints. Edits of `.templ` and Go files then show by themselves too.
 - With [air](https://github.com/air-verse/air), you don't need its proxy. Pages notice by themselves that the app was restarted.
 - The stylesheet is under `/styles/`, so write addresses in `url()` in full: `url(/images/logo.svg)`.
 - If your app sends a `Content-Security-Policy`, it has to allow `'self'` in `script-src`, `style-src` and `connect-src` for `go4winddev`. With nonces alone, the browser blocks the script that follows your edits. In production `style-src 'self'` is enough.
+- From version 1.2 on, `styles.ThemeSwitch = true` puts [a script for a light and a dark page](themes.md#a-switch-for-the-theme) into `styles.Tags()`. It remembers what somebody chose, and sets it before the page shows. A policy then needs `script-src 'self'` in production too.
+- If each customer of your app has a color, one stylesheet is enough. From version 1.2 on, [`go4windcolor.Shades`](themes.md#a-color-for-each-customer) makes the shades of a color while the app runs.
 
 ## Component libraries
 
@@ -344,7 +366,107 @@ Good to know:
 
 - A class goes when the ones after it set everything it sets, under the same variants. So `px-4 pl-8` stays as it is, and so does `p-2 hover:p-4`. The others keep their order.
 - Classes that aren't in the stylesheet stay. With Tailwind 4, so do your own classes that are no utilities, such as those in `@layer components`.
-- daisyUI's components replace each other, so `btn btn-primary btn-error` becomes `btn btn-error`. They replace no utilities.
+- daisyUI's components replace each other, so `btn btn-primary btn-error` becomes `btn btn-error`. They replace no utilities. With [`@import "go4wind/fixes.css";`](fixes.md) from version 1.2 on, your own classes in `@layer components` do the same, as with Tailwind 3.
 - When a class is missing in a page, `Explain` takes the same lists and tells which later classes replaced it.
 - It takes about 2 µs for a button with 25 classes.
 - Version 1.1 is the first that has it.
+
+## Sizes and colors of a component
+
+A button in three sizes and two colors needs no package of its own. A type with a constant for each size, and a map with the classes, are enough:
+
+```templ
+type Size int
+
+const (
+	Medium Size = iota // the first one is for a button that doesn't say
+	Small
+	Large
+)
+
+var sizes = map[Size]string{
+	Small:  "px-3 py-1 text-sm",
+	Medium: "px-4 py-2 text-base",
+	Large:  "px-6 py-3 text-lg",
+}
+
+type Color int
+
+const (
+	Blue Color = iota
+	Red
+)
+
+var colors = map[Color]string{
+	Blue: "bg-blue-600 text-white hover:bg-blue-700",
+	Red:  "bg-red-600 text-white hover:bg-red-700",
+}
+
+type Look struct {
+	Size  Size
+	Color Color
+	Class string // more classes, for this button only
+}
+
+templ Button(look Look) {
+	<button class={ styles.Merge("rounded-md font-medium", sizes[look.Size], colors[look.Color], look.Class) }>
+		{ children... }
+	</button>
+}
+```
+
+A page only says what it needs:
+
+```templ
+templ Page() {
+	@Button(Look{}) {
+		Save
+	}
+	@Button(Look{Size: Large, Color: Red, Class: "px-8"}) {
+		Delete
+	}
+}
+```
+
+The second button has `px-8` and no `px-6`, because [`Merge`](#merge-conflicting-classes) leaves out what `Class` replaces.
+
+With html/template, a method gives the classes, and the template has `<button class="{{.Classes}}">`:
+
+```go
+func (look Look) Classes() string {
+	return styles.Merge("rounded-md font-medium", sizes[look.Size], colors[look.Color], look.Class)
+}
+```
+
+Classes that only one combination has, or a component with several elements, are maps too:
+
+```templ
+type SizeAndColor struct {
+	Size  Size
+	Color Color
+}
+
+var both = map[SizeAndColor]string{
+	{Small, Red}: "font-bold uppercase",
+}
+
+var cards = map[Size]struct{ Box, Title string }{
+	Medium: {Box: "p-4", Title: "text-lg"},
+	Large:  {Box: "p-6", Title: "text-xl"},
+}
+
+templ Card(size Size, title string) {
+	<div class={ cards[size].Box }>
+		<h2 class={ cards[size].Title }>{ title }</h2>
+		<button class={ colors[Red], both[SizeAndColor{Small, Red}] }>Close</button>
+	</div>
+}
+```
+
+Good to know:
+
+- A misspelled size doesn't compile, and [`go4wind check`](check.md) finds a misspelled class. From version 1.2 on it also finds one that stands alone in such a map.
+- The build finds the classes in the maps, and `go4wind sort` sorts them. Write each one out, because `"bg-" + color + "-600"` makes no CSS.
+- A function with a `switch` does the same as a map.
+
+In JavaScript there are packages for this, such as `cva` and `tailwind-variants`. What they call `variants` are the maps here, `defaultVariants` is the first constant of each type, `compoundVariants` is `both`, and `slots` are the fields of `cards`.

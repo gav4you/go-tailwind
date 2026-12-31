@@ -4,6 +4,8 @@ import (
 	"math"
 	"slices"
 	"strings"
+
+	"github.com/gav4you/go4wind/internal/lazyregexp"
 )
 
 // Port of variants.ts: the conditions in front of a class name, such as
@@ -28,9 +30,13 @@ type variantDefinition struct {
 	apply         func(n *node, v *variant) bool
 	compoundsWith compounds // compound variants: what they can be applied to
 	compounds     compounds // what the variant makes
+	// findCompounds works that out for a variant that is made of others. It is not nil until
+	// somebody asks, because the others can come later: see compoundsOf.
+	findCompounds func() compounds
 }
 
 type variants struct {
+	fixes
 	theme   *theme
 	byName  map[string]*variantDefinition
 	names   []string // in the order of their definitions
@@ -58,6 +64,7 @@ func (vs *variants) nextOrder() int {
 func (vs *variants) set(name string, d variantDefinition) {
 	if existing := vs.byName[name]; existing != nil {
 		existing.kind, existing.apply, existing.compounds = d.kind, d.apply, d.compounds
+		existing.findCompounds = nil
 		return
 	}
 	if d.order == 0 {
@@ -123,7 +130,7 @@ func (vs *variants) fromAST(name string, ast []*node, ds *designSystem) {
 				throw("`@custom-variant %s` uses itself, or more than %d others in a row", name, maxChain)
 			}
 			defer func() { ds.using-- }()
-			ds.substituteVariants(&body)
+			ds.substituteVariants(&body, nil)
 		}
 		if usesScope {
 			ds.substituteSlots(&body, []*node{context(contextValues{source: "user"}, n.nodes...)})
@@ -133,6 +140,46 @@ func (vs *variants) fromAST(name string, ast []*node, ds *designSystem) {
 			n.nodes = body
 		}
 	})
+	if vs.corrected && usesVariant && len(selectors) == 0 {
+		vs.get(name).findCompounds = func() compounds { return ds.compoundsForBody(ast) }
+	}
+}
+
+// compoundsForBody works out what a custom variant makes that has only other variants in its
+// body, as in `@custom-variant hocus { @variant hover, focus { @slot; } }`: #20827.
+func (ds *designSystem) compoundsForBody(ast []*node) (c compounds) {
+	defer func() {
+		switch r := recover().(type) {
+		case nil:
+		case thrown:
+			c = compoundsNever // its first use says what is wrong with it
+		default:
+			panic(r)
+		}
+	}()
+	body := ds.budget.clone(ast)
+	ds.substituteVariants(&body, nil)
+	var selectors []string
+	walk(&body, func(n *node, _ *visit[*node]) nodeAction {
+		switch {
+		case n.kind == ruleNode:
+			selectors = append(selectors, n.selector)
+		case n.kind == atRuleNode && n.name != "@slot":
+			selectors = append(selectors, n.name+" "+n.params)
+		}
+		return nodeAction{}
+	}, nil)
+	return compoundsForSelectors(selectors)
+}
+
+// compoundsOf says what a variant makes.
+func (vs *variants) compoundsOf(name string) compounds {
+	d := vs.get(name)
+	if find := d.findCompounds; find != nil {
+		d.findCompounds = nil // it can ask for itself
+		d.compounds = find()
+	}
+	return d.compounds
 }
 
 // compoundsWith reports whether a compound variant can be applied to another
@@ -142,7 +189,7 @@ func (vs *variants) compoundsWith(parent string, child *variant) bool {
 	if child.kind == arbitraryVariant {
 		makes = compoundsForSelectors([]string{child.selector})
 	} else {
-		makes = vs.get(child.root).compounds
+		makes = vs.compoundsOf(child.root)
 	}
 	return vs.get(parent).compoundsWith&makes != 0
 }
@@ -248,7 +295,7 @@ func (vs *variants) applyVariant(n *node, v *variant, depth int) bool {
 		if v.relative && depth == 0 {
 			return false
 		}
-		child := rule(v.selector, n.nodes...)
+		child := vs.rule(v.selector, n.nodes...)
 		// The variant decides where its `@scope` goes, but not where one in
 		// the contents goes
 		if child.kind == atRuleNode && child.name == "@scope" {
@@ -293,6 +340,7 @@ func (vs *variants) applyVariant(n *node, v *variant, depth int) bool {
 
 func newVariants(t *theme) *variants {
 	vs := &variants{
+		fixes:        t.fixes,
 		theme:        t,
 		byName:       map[string]*variantDefinition{},
 		suggested:    map[string]func() []string{},
@@ -304,7 +352,7 @@ func newVariants(t *theme) *variants {
 		vs.static(name, compoundsForSelectors(selectors), func(n *node) {
 			nodes := make([]*node, len(selectors))
 			for i, selector := range selectors {
-				nodes[i] = rule(selector, shared(n.nodes)...)
+				nodes[i] = vs.rule(selector, shared(n.nodes)...)
 			}
 			n.nodes = nodes
 		})
@@ -330,7 +378,7 @@ func newVariants(t *theme) *variants {
 	vs.get("*").compounds = compoundsNever
 	vs.get("**").compounds = compoundsNever
 
-	vs.compound("not", compoundsStyleRules|compoundsAtRules, applyNot)
+	vs.compound("not", compoundsStyleRules|compoundsAtRules, vs.applyNot)
 	for _, relation := range [][2]string{{"group", " "}, {"peer", " ~ "}} {
 		name, combinator := relation[0], relation[1]
 		vs.compound(name, compoundsStyleRules, func(n *node, v *variant) bool {
@@ -392,7 +440,7 @@ func newVariants(t *theme) *variants {
 
 	// Interactive
 	vs.static("hover", compoundsStyleRules, func(n *node) {
-		n.nodes = []*node{styleRule("&:hover", atRule("@media", "(hover: hover)", n.nodes...))}
+		n.nodes = []*node{styleRule("&:hover", atRule("@media", vs.hasMouse(), n.nodes...))}
 	})
 	for _, name := range []string{"focus", "focus-visible", "active", "enabled", "disabled"} {
 		simple(name, "&:"+name)
@@ -439,7 +487,7 @@ func newVariants(t *theme) *variants {
 		})
 	}
 	value("supports", compoundsAtRules, func(v *variantValue) *node {
-		return atRule("@supports", supportsQuery(v.value))
+		return atRule("@supports", vs.supportsQuery(v.value))
 	})
 
 	simple("motion-safe", "@media (prefers-reduced-motion: no-preference)")
@@ -617,8 +665,19 @@ func mapSelector(n *node, change func(selector string) string) bool {
 	return changed
 }
 
+// hasMouse is the condition of `hover:`. Without it the styles stay on a phone after a tap.
+// Chromium says about some Windows computers that they have no mouse, although they do: #16531.
+// They have a wider screen than any phone or iPad.
+func (f fixes) hasMouse() string {
+	const condition = "(hover: hover)"
+	if f.corrected {
+		return condition + " or (device-width >= 1200px)"
+	}
+	return condition
+}
+
 // applyNot negates the rules of a variant, for `not-*`.
-func applyNot(n *node, v *variant) bool {
+func (f fixes) applyNot(n *node, v *variant) bool {
 	if isRelative(v.variant) || v.modifier != nil {
 		return false
 	}
@@ -658,7 +717,7 @@ func applyNot(n *node, v *variant) bool {
 			rules = append(rules, styleRule(selector))
 		}
 		for _, n := range atRules {
-			negated := negateAtRule(n)
+			negated := f.negateAtRule(n)
 			if negated == nil {
 				applied = false
 				return stop
@@ -684,7 +743,7 @@ func negateSelector(selector string) (string, bool) {
 	return "&:not(" + strings.Join(selectors, ", ") + ")", true
 }
 
-func negateAtRule(n *node) *node {
+func (f fixes) negateAtRule(n *node) *node {
 	switch n.name {
 	case "@media", "@supports", "@container":
 	default:
@@ -695,21 +754,42 @@ func negateAtRule(n *node) *node {
 		return nil
 	}
 	if n.name == "@container" {
-		return atRule(n.name, negateContainerQuery(n.params))
+		return atRule(n.name, f.negateContainerQuery(n.params))
 	}
 	condition := trim(n.params)
-	if parts := segment(condition, ' '); parts[0] == "not" {
+	parts := segment(condition, ' ')
+	switch {
+	case parts[0] == "not":
 		return atRule(n.name, strings.Join(parts[1:], " "))
+	case !f.corrected || n.name != "@media":
+	case parts[0] == "only": // that can't be next to a `not`
+		return atRule(n.name, "not "+strings.Join(parts[1:], " "))
+	case mediaType.MatchString(parts[0]): // in front of one, `not` is for all that comes after it
+		return atRule(n.name, "not "+condition)
 	}
-	return atRule(n.name, "not "+condition)
+	return atRule(n.name, "not "+f.asOne(condition))
 }
 
-func negateContainerQuery(query string) string {
-	ast := parseValue(trim(query))
+var mediaType = lazyregexp.New(`^[a-zA-Z-]+$`)
+
+// asOne puts conditions between brackets that `and` or `or` combine. A `not` is only for the
+// one after it: #20664.
+func (f fixes) asOne(condition string) string {
+	if condition = trim(condition); f.corrected && len(segment(condition, ' ')) > 1 {
+		return "(" + condition + ")"
+	}
+	return condition
+}
+
+func (f fixes) negateContainerQuery(query string) string {
+	ast := f.parseValue(trim(query))
 	is := func(i int, kind valueKind) bool { return i < len(ast) && ast[i].kind == kind }
 	switch {
 	// (width > 1px)
 	case is(0, functionValue):
+		if f.corrected {
+			query = f.asOne(query)
+		}
 		return "not " + query
 
 	// not (width > 1px)
@@ -722,13 +802,16 @@ func negateContainerQuery(query string) string {
 
 	// name (width > 1px)
 	case is(0, wordValue) && ast[0].value != "not" && is(2, functionValue):
+		if f.corrected {
+			return valueToCSS(ast[:2]) + "not " + f.asOne(valueToCSS(ast[2:]))
+		}
 		return valueToCSS(slices.Insert(ast, 1, &valueNode{kind: separatorValue, value: " "}, word("not")))
 	}
 	return "not " + query
 }
 
 // supportsQuery is the condition of a `supports-[…]` variant.
-func supportsQuery(value string) string {
+func (f fixes) supportsQuery(value string) string {
 	// `selector(…)`, `not(…)` and the like are complete
 	name := strings.TrimLeftFunc(value, func(r rune) bool {
 		return r < 0x80 && (isIdentByte(byte(r)) || r == '-')
@@ -736,7 +819,7 @@ func supportsQuery(value string) string {
 	if strings.HasPrefix(trimStart(name), "(") {
 		// Chrome needs the spaces in `(condition1) or (condition2)`
 		changed := false
-		ast := parseValue(value)
+		ast := f.parseValue(value)
 		walk(&ast, func(n *valueNode, _ *visit[*valueNode]) valueAction {
 			if n.kind == functionValue {
 				switch n.value {
@@ -801,7 +884,7 @@ func (ds *designSystem) substituteSlots(ast *[]*node, nodes []*node) {
 
 // substituteVariants replaces every `@variant` with the rules of that variant.
 // It reports whether there was any.
-func (ds *designSystem) substituteVariants(ast *[]*node) bool {
+func (ds *designSystem) substituteVariants(ast *[]*node, m *mistakes) bool {
 	found := false
 	walkShared(ast, changedLists[*node]{}, func(n *node, _ *visit[*node]) nodeAction {
 		// A variant can put its nodes in more than one place. They are replaced only
@@ -810,6 +893,7 @@ func (ds *designSystem) substituteVariants(ast *[]*node) bool {
 		if n.kind != atRuleNode || n.name != "@variant" {
 			return nodeAction{}
 		}
+		defer m.note()
 		defer locate(n.src)
 		found = true
 

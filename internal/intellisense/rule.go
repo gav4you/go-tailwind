@@ -26,11 +26,11 @@ func (s *System) nested(class string) []*tailwind4.TreeNode {
 }
 
 // OwnRule is Rule for a class that the project has without Tailwind. It is about the stylesheet that
-// Tailwind makes, where @apply is the CSS that it stands for. If that one does not have the class,
+// Tailwind makes, where @apply is the CSS that it stands for. If that one has nothing for the class,
 // it goes by the rules of another one.
 func (s *System) OwnRule(class string, others func() []*tailwind4.TreeNode) string {
 	rules := rulesFor(class, s.built())
-	if rules = rules[:min(len(rules), maxRules)]; len(rules) == 0 {
+	if rules = rules[:min(len(rules), maxRules)]; len(Declarations(rules)) == 0 { // as with a mistake in its @apply
 		rules = others()
 	}
 	if len(rules) == 0 {
@@ -51,7 +51,7 @@ func (s *System) built() []*tailwind4.TreeNode {
 func (s *System) inside(class string, nodes []*tailwind4.TreeNode, isInside bool) (out []*tailwind4.TreeNode) {
 	for _, n := range nodes {
 		switch {
-		case n.Type == "decl":
+		case n.Type == "decl", n.Type == "comment": // in place of something with a mistake
 			out = append(out, n)
 		case n.Type == "rule":
 			selector, isIn := withAmpersand(n.Selector, class), isInside
@@ -138,11 +138,18 @@ func (v *Values) oneLine(nodes []*tailwind4.TreeNode) string {
 		for _, n := range withoutNoise(nodes) {
 			switch n.Type {
 			case "decl":
-				b.WriteString(n.Prop + ": " + v.plain(n.Value))
+				value := v.plain(n.Value)
+				if value == "" { // transform only puts together what other classes have in variables
+					value = strings.TrimSpace(n.Value)
+				}
+				b.WriteString(n.Prop + ": " + value)
 				if n.Important {
 					b.WriteString(" !important")
 				}
 				b.WriteString("; ")
+				continue
+			case "comment":
+				b.WriteString("/*" + n.Text + "*/ ")
 				continue
 			case "rule":
 				b.WriteString(n.Selector + " ")
@@ -170,20 +177,33 @@ func (v *Values) oneLine(nodes []*tailwind4.TreeNode) string {
 // plain is Inlined with calc() worked out in the values of the theme too, and with comments that
 // say all colors as #ff0000, the way in which designs have them.
 func (v *Values) plain(value string) string {
-	withoutPixels := *v
-	withoutPixels.Pixels = false
-	value = strings.ReplaceAll(value, ")var(", ") var(") // which is the same in CSS
-	value = withoutPixels.Inlined(oneSpaced(withoutPixels.Inlined(value)))
-	comments := colors(value, nearly)
-	if v.Pixels {
-		comments = append(comments, v.pixels(value)...)
-	}
-	if v.inUse != nil {
-		if is := v.inUse(value); is != "" {
-			comments = append(comments, comment{len(value), is})
+	return remembered(v.plains, value, func() string {
+		withoutPixels := *v
+		withoutPixels.Pixels = false
+		value := strings.ReplaceAll(value, ")var(", ") var(") // which is the same in CSS
+		value = withoutPixels.Inlined(oneSpaced(withoutPixels.Inlined(value)))
+		comments := colors(value, nearly)
+		if v.Pixels {
+			comments = append(comments, v.pixels(value)...)
+		}
+		if v.inUse != nil {
+			if is := v.inUse(value); is != "" {
+				comments = append(comments, comment{len(value), is})
+			}
+		}
+		return withComments(value, comments)
+	})
+}
+
+// remembered returns what a function makes of a value. If known is not nil, it asks only once.
+func remembered[T any](known map[string]T, value string, make func() T) T {
+	is, ok := known[value]
+	if !ok {
+		if is = make(); known != nil {
+			known[value] = is
 		}
 	}
-	return withComments(value, comments)
+	return is
 }
 
 // oneSpaced returns a value with one space in place of several, but not in strings.
@@ -229,6 +249,21 @@ func leftOut(nodes []*tailwind4.TreeNode) (properties string) {
 		properties += leftOut(n.Nodes)
 	}
 	return properties
+}
+
+// variablesIn returns the variables in the values of some CSS, with a space around each. In its
+// place, oneLine has the values of those in the theme.
+func variablesIn(nodes []*tailwind4.TreeNode) (names string) {
+	for _, n := range nodes {
+		replaceVariables(n.Value, false, func(r reference) (string, bool) {
+			if name := strings.TrimSpace(r.name); !strings.Contains(names, " "+name+" ") {
+				names += " " + name + " "
+			}
+			return "", false
+		})
+		names += variablesIn(n.Nodes)
+	}
+	return names
 }
 
 // withoutNoise leaves out the declarations that only matter to other classes, as in Line. The

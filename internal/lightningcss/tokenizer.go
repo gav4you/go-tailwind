@@ -98,6 +98,7 @@ type tokenizer struct {
 type reading struct {
 	tokens, most int                 // how many have been read, see maxTokens
 	features     map[string]Features // of the declarations in conditions
+	likeBrowsers bool                // works out colors as browsers do, see PlainColor
 }
 
 // place is where it is in the style sheet.

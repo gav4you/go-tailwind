@@ -3,44 +3,44 @@ package go4wind
 import (
 	"bytes"
 	"strings"
-	"time"
 
 	"github.com/gav4you/go4wind/internal/filekind"
 	"github.com/gav4you/go4wind/internal/intellisense"
 	"github.com/gav4you/go4wind/internal/jsmodule"
+	"github.com/gav4you/go4wind/internal/workers"
 )
 
 // usage knows in how many files of a project each class is. A color can have several names, and the
 // one that the pages have most is the one that a new page should have.
 type usage struct {
 	system *intellisense.System // whose names it has counted
-	read   time.Time
+	state  uint64               // of the files, see askedProject
 	files  map[string]usedNames
 	counts map[string]int
 }
 
 // usedNames are the classes in a file as it was once.
 type usedNames struct {
-	of    entry
-	names []string
+	of        entry
+	isSettled bool // it can't change without another time or size
+	names     []string
 }
 
 // update reads the files that have changed.
 func (u *usage) update(system *intellisense.System, files []string) {
-	u.read = time.Now()
-	known := u.files
+	known, now := u.files, clock()
 	if u.system != system {
 		u.system, known = system, nil
 	}
 	found := make([]usedNames, len(files))
 	system.HasName("") // which gets the names ready for several goroutines
-	parallel(len(files), func(i int) {
+	workers.Each(len(files), func(i int) {
 		of := stat(files[i])
-		if old, ok := known[files[i]]; ok && old.of == of {
+		if old, ok := known[files[i]]; ok && old.of == of && old.isSettled {
 			found[i] = old
 			return
 		}
-		found[i].of = of
+		found[i].of, found[i].isSettled = of, settled(of.mod, now)
 		if of.size > maxSource {
 			return
 		}

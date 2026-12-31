@@ -2,14 +2,17 @@
 // the changes no test notices.
 //
 //	go run ./mutate [-n N] [-seed N] [-cover PROFILE] [-files REGEXP] DIR PACKAGE TESTS... > mutants.jsonl
+//	go run ./mutate -again mutants.jsonl DIR PACKAGE TESTS... > again.jsonl
 //
 // DIR is a copy of the repository, PACKAGE the folder of the package in it, and
 // each of TESTS one step: the packages whose tests run, and other arguments of go
 // test, with spaces between them. A change that a step notices does not come to
-// the next one. With a
-// profile that go test -coverprofile wrote, only code is changed that a test
-// runs. The files stay as they are, because go test gets the changed one with
-// -overlay.
+// the next one. With a profile that go test -coverprofile wrote, only code is
+// changed that a test runs. The files stay as they are, because go test gets the
+// changed one with -overlay.
+//
+// With -again it tries those that no test noticed before, for example once there
+// are new tests. Their lines can have moved since.
 package main
 
 import (
@@ -23,6 +26,7 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"io"
 	"math/rand/v2"
 	"os"
 	"os/exec"
@@ -69,6 +73,7 @@ func run() error {
 	timeout := flag.Duration("timeout", 10*time.Minute, "stop a step after this time, which counts as noticed")
 	skip := flag.Int("skip", 0, "leave out the first changes")
 	list := flag.Bool("list", false, "only print the changes, without trying them")
+	again := flag.String("again", "", "try the changes that no test noticed according to this `file`, which mutate wrote")
 	flag.Parse()
 	if flag.NArg() < 3 {
 		return errors.New("name the folder, the package and the tests")
@@ -89,8 +94,14 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	random := rand.New(rand.NewPCG(*seed, 1))
-	random.Shuffle(len(changes), func(i, j int) { changes[i], changes[j] = changes[j], changes[i] })
+	if *again != "" {
+		if changes, err = unnoticed(*again, changes); err != nil {
+			return err
+		}
+	} else {
+		random := rand.New(rand.NewPCG(*seed, 1))
+		random.Shuffle(len(changes), func(i, j int) { changes[i], changes[j] = changes[j], changes[i] })
+	}
 	fmt.Fprintln(os.Stderr, len(changes), "places")
 	scratch, err := os.MkdirTemp("", "mutate")
 	if err != nil {
@@ -114,6 +125,41 @@ func run() error {
 		}
 	}
 	return nil
+}
+
+// unnoticed returns those of the changes that no test noticed according to a file with
+// results. Of equal lines in a function it takes the one that is nearest.
+func unnoticed(file string, changes []change) (out []change, err error) {
+	f, err := os.Open(file)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	for in := json.NewDecoder(f); ; {
+		var old result
+		if err := in.Decode(&old); errors.Is(err, io.EOF) {
+			return out, nil
+		} else if err != nil {
+			return nil, err
+		}
+		if old.Noticed != "" {
+			continue
+		}
+		var found *change
+		away := func(c *change) int { return max(c.Line-old.Line, old.Line-c.Line) }
+		for i := range changes {
+			c := &changes[i]
+			isSame := c.File == old.File && c.Func == old.Func && c.Text == old.Text && c.Column == old.Column && c.Kind == old.Kind && c.New == old.New
+			if isSame && (found == nil || away(c) < away(found)) {
+				found = c
+			}
+		}
+		if found == nil {
+			fmt.Fprintf(os.Stderr, "%s:%d: %q is no longer there\n", old.File, old.Line, old.Text)
+			continue
+		}
+		out = append(out, *found)
+	}
 }
 
 // block is a part of a file that a test runs.
@@ -254,10 +300,18 @@ func try(dir, scratch string, c change, steps []string, timeout time.Duration) (
 	begin := time.Now()
 	defer func() { r.Seconds = time.Since(begin).Seconds() }()
 	command := func(args ...string) (string, error) {
-		ctx, cancel := context.WithTimeout(context.Background(), timeout)
+		// The tests stop by themselves after this time. go gets longer, since what is
+		// stopped from outside leaves its files behind.
+		ctx, cancel := context.WithTimeout(context.Background(), timeout+time.Minute)
 		defer cancel()
+		temporary, err := os.MkdirTemp(scratch, "go")
+		if err != nil {
+			return "", err
+		}
+		defer os.RemoveAll(temporary)
 		cmd := exec.CommandContext(ctx, "go", args...)
 		cmd.Dir, cmd.WaitDelay = dir, 5*time.Second
+		cmd.Env = append(os.Environ(), "GOTMPDIR="+temporary)
 		out, err := cmd.CombinedOutput()
 		if ctx.Err() != nil {
 			out = append(out, "\n--- FAIL: (too slow)"...)
@@ -269,11 +323,15 @@ func try(dir, scratch string, c change, steps []string, timeout time.Duration) (
 		return r, nil
 	}
 	for _, step := range steps {
-		args := append([]string{"test", "-overlay", overlay, "-failfast", "-vet=off", "-timeout", timeout.String()}, strings.Fields(step)...)
+		// Without -count, go writes down each file that a test opens. A test that
+		// opened one again and again filled the disk with that.
+		args := append([]string{"test", "-overlay", overlay, "-failfast", "-vet=off", "-count=1", "-timeout", timeout.String()}, strings.Fields(step)...)
 		if out, err := command(args...); err != nil {
 			r.Noticed = step
 			if m := failedRe.FindStringSubmatch(out); m != nil {
 				r.By = m[1]
+			} else if strings.Contains(out, "panic: test timed out") {
+				r.By = "(too slow)"
 			} else if strings.Contains(out, "signal: killed") {
 				r.Noticed = "killed" // the change, or something else, took all the memory
 			} else {

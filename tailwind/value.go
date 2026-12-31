@@ -62,15 +62,39 @@ func NewObj(kv ...any) *Obj {
 func SizedObj(n int) *Obj { return sizedObj(n) }
 
 func sizedObj(n int) *Obj {
-	o := &Obj{}
-	if n > 0 {
-		o.names = make([]string, 0, n)
+	switch { // one piece of memory is quicker to get than three
+	case n == 0:
+		return &Obj{}
+	case n <= 2:
+		x := &struct {
+			Obj
+			names [2]string
+			few   [2]any
+		}{}
+		return x.with(x.names[:0], x.few[:0])
+	case n <= 4:
+		x := &struct {
+			Obj
+			names [4]string
+			few   [4]any
+		}{}
+		return x.with(x.names[:0], x.few[:0])
+	case n <= 8:
+		x := &struct {
+			Obj
+			names [8]string
+			few   [8]any
+		}{}
+		return x.with(x.names[:0], x.few[:0])
+	case n <= maxFew:
+		return (&Obj{}).with(make([]string, 0, n), make([]any, 0, n))
 	}
-	if n > maxFew {
-		o.many = make(map[string]any, n)
-	} else if n > 0 {
-		o.few = make([]any, 0, n)
-	}
+	return &Obj{names: make([]string, 0, n), many: make(map[string]any, n)}
+}
+
+// with gives an object its lists.
+func (o *Obj) with(names []string, few []any) *Obj {
+	o.names, o.few = names, few
 	return o
 }
 
@@ -122,7 +146,11 @@ func (o *Obj) set(k string, v any) {
 		return
 	}
 	if o.names == nil {
-		o.names, o.few = make([]string, 0, 4), make([]any, 0, 4)
+		x := &struct {
+			names [4]string
+			few   [4]any
+		}{}
+		o.names, o.few = x.names[:0], x.few[:0]
 	}
 	i := o.insertKey(k)
 	if o.many == nil && len(o.names) <= maxFew {

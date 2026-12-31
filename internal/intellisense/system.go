@@ -49,8 +49,10 @@ type System struct {
 	sheet         []*tailwind4.TreeNode // see built
 	outside       map[string][]themed   // see setOutside
 	inThemes      map[string][]themed   // see themes
-	entries       []entry               // see everything
-	made          map[string]entry      // of Tailwind's classes, which SetOwn does not change
+	entries       []entry               // see everyName
+	meanings      map[string]*meaning   // of Tailwind's classes, which SetOwn does not change
+	inlined       map[string]string     // see expand; only while withSets asks about all classes
+	hexes         map[string]withHexes  // see comparable; the same
 	roots         map[string][]string
 	settings      map[pagePart]map[setting][]*entry // see setIn
 	table         *variantTable                     // see knownFrom
@@ -87,13 +89,28 @@ func For4(c *tailwind4.Compiler) *System {
 	}
 	var z *tailwind4.Canonicalizer
 	return &System{
-		Version: 4, Values: Values{Variable: e.Variable, Pixels: true, Root: 16}, Separator: ":", Prefix: prefix, Indent: "  ", four: e, CSS: e.CSS, excludes: e.Excludes,
+		Version: 4, Values: Values{Variable: e.Variable, Others: othersIn(e.ThemeParts()), Pixels: true, Root: 16}, Separator: ":", Prefix: prefix, Indent: "  ", four: e, CSS: e.CSS, excludes: e.Excludes,
 		shorter: func(variant string) string {
 			if z == nil {
 				z = c.Canonicalizer(tailwind4.CanonicalizeOptions{})
 			}
 			return z.Variant(variant)
 		},
+	}
+}
+
+// othersIn returns the function for Values.Others.
+func othersIn(parts []tailwind4.ThemePart) func(name string) []OtherValue {
+	if len(parts) == 0 {
+		return nil
+	}
+	return func(name string) (others []OtherValue) {
+		for _, part := range parts {
+			if value, ok := part.Values[name]; ok && (len(others) == 0 || others[len(others)-1].Variant != part.Variant) {
+				others = append(others, OtherValue{part.Variant, value})
+			}
+		}
+		return others
 	}
 }
 

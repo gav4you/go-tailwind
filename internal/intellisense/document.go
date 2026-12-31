@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/gav4you/go4wind/internal/classfind"
 	"github.com/gav4you/go4wind/internal/filekind"
@@ -159,6 +160,9 @@ type List struct {
 	Words []Word
 	// Applied says that it is in an @apply rule.
 	Applied bool
+	// InCode says that it is a string in code that has to do with classes by a name around it,
+	// as in Class: "p-4". It can be a text about them.
+	InCode bool
 	// Unsure says that it is only a text that can be a list of class names. It is one when
 	// Tailwind has some of them.
 	Unsure bool
@@ -191,7 +195,7 @@ func findLists(name, text string, settings *Settings) (lists []List) {
 		add(words, List{Applied: true})
 	}
 	for _, found := range settings.Find(name, text) {
-		add(found.Words, List{Unsure: found.Kind == classfind.Text || found.Kind == classfind.Loose})
+		add(found.Words, List{InCode: found.Kind == classfind.Code, Unsure: found.Kind == classfind.Text || found.Kind == classfind.Loose})
 	}
 	slices.SortStableFunc(lists, func(a, b List) int { return a.Words[0].Start - b.Words[0].Start })
 	return lists
@@ -199,12 +203,16 @@ func findLists(name, text string, settings *Settings) (lists []List) {
 
 // Find is [classfind.Find] with what the settings add. s can be nil. In a stylesheet it only
 // goes by the patterns.
-func (s *Settings) Find(name, text string) (lists []classfind.List) {
+func (s *Settings) Find(name, text string) []classfind.List { return s.FindValues(name, text, nil) }
+
+// FindValues is Find that also gives the values, as Also.Values in classfind does.
+func (s *Settings) FindValues(name, text string, values *[]classfind.Value) (lists []classfind.List) {
 	if !filekind.IsStylesheet(name) {
 		var also classfind.Also
 		if s != nil {
 			also = s.also()
 		}
+		also.Values = values
 		lists = classfind.FindAlso(name, text, also)
 	}
 	if s == nil || len(s.ClassRegex) == 0 {
@@ -214,7 +222,7 @@ func (s *Settings) Find(name, text string) (lists []classfind.List) {
 	for _, at := range s.matches(text) {
 		start := at[0]
 		found := classfind.List{Kind: classfind.Code, Value: at[0]}
-		for _, word := range strings.Fields(text[at[0]:at[1]]) {
+		for _, word := range strings.FieldsFunc(text[at[0]:at[1]], func(r rune) bool { return r < utf8.RuneSelf && isSpace(byte(r)) }) {
 			start += strings.Index(text[start:], word)
 			found.Words = append(found.Words, classfind.Word{Text: word, Pos: start})
 			start += len(word)

@@ -633,8 +633,7 @@ func (m *cssnano) uniqueSelectors(root *Node) {
 			return true
 		}
 		n.RawText, n.RawOf = "", ""
-		if slices.ContainsFunc([]string{")(", " )", "](", "|"}, func(s string) bool { return strings.Contains(n.Selector, s) }) {
-			// The original reads all of them, but changes no others.
+		if changesWhenRead(n.Selector) {
 			if selector, ok := spParse(n.Selector); ok {
 				n.Selector = selector.String()
 			}
@@ -643,6 +642,29 @@ func (m *cssnano) uniqueSelectors(root *Node) {
 		n.SetSelectors(n.selectors(m.postcss))
 		return true
 	})
+}
+
+// changesWhenRead reports whether a selector that minifySelectors wrote can become
+// another one when it is read and written again. The original does that with all.
+func changesWhenRead(selector string) bool {
+	last := byte(0)
+	for i := range len(selector) {
+		c := selector[i]
+		switch c {
+		case '|':
+			return true
+		case '(':
+			if last == ')' || last == ']' {
+				return true
+			}
+		case ')', ',':
+			if isSpace(last) {
+				return true
+			}
+		}
+		last = c
+	}
+	return false
 }
 
 // ---- cssnano-util-raw-cache ----

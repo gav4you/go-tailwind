@@ -65,7 +65,7 @@ func segment(input string, separator byte) []string {
 
 // isValidArbitrary reports whether a string can be an arbitrary value: its
 // brackets are balanced and it has no `;` outside them.
-func isValidArbitrary(input string) bool {
+func (f fixes) isValidArbitrary(input string) bool {
 	var buf [16]byte
 	stack := buf[:0]
 	for i := 0; i < len(input); i++ {
@@ -79,13 +79,19 @@ func isValidArbitrary(input string) bool {
 			stack = append(stack, closing(c))
 		case '{':
 			// Not tracked on purpose: `[&{color:red}]:flex` is not valid.
+			if f.corrected { // Then also not `[a:{b]`, but `[a:var(--b,{})]` is: #20766
+				if len(stack) == 0 {
+					return false
+				}
+				stack = append(stack, closing(c))
+			}
 		case ')', ']', '}':
 			if len(stack) == 0 {
 				return false
 			}
 			if c == stack[len(stack)-1] {
 				stack = stack[:len(stack)-1]
-			} else if c != '}' {
+			} else if f.corrected || c != '}' {
 				return false
 			}
 		case ';':

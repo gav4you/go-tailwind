@@ -212,6 +212,7 @@ func (c *Context) splitWithSeparator(input string) []string {
 }
 
 func (c *Context) resolveMatches(candidate string) []*match {
+	*c.asking = c
 	parts := c.splitWithSeparator(candidate)
 	if len(parts)-1 > maxStackedVariants {
 		return nil

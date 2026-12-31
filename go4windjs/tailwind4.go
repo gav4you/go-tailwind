@@ -49,11 +49,13 @@ func newEngine4(readFile func(string) ([]byte, error)) *engine {
 	e := newEngine(readFile)
 	e.v4, e.natives, e.twins = true, map[string]*module{}, tailwind.NewTwins(twinValues{e}, true)
 	e.proxied, e.namespaces = map[*goja.Object]*goja.Object{}, map[*goja.Object]bool{}
+	e.links, e.failed = map[string]*linkedFile{}, map[string]error{}
 	return e
 }
 
 func (e *engine) module(path string, src []byte, kind tailwind4.ModuleKind) (module tailwind4.Module, err error) {
 	defer inFile(path, &err)
+	defer e.finder.Forget()
 	module.Base, module.Repeatable = filepath.Dir(path), func() bool { return !e.isUnsteady }
 	e.run(func() {
 		v := e.main(path, src)

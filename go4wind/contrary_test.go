@@ -3,6 +3,7 @@ package go4wind
 import (
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -52,6 +53,9 @@ templ Home(open bool, class string) {
 	<p class="bg-none bg-gradient-to-r from-red-500 md:to-blue-500"></p>
 	<p class="[line-height:2] leading-6 text-lg"></p>
 	<p class="inline-flex inline-block"></p>
+	<p class="mix-blend-plus-darker mix-blend-multiply">most browsers don't know the first</p>
+	<p class="[break-before:all] break-before-column">here too</p>
+	<p class="[break-before:page] break-before-column"></p>
 }
 -- views/list.go --
 package views
@@ -76,6 +80,7 @@ var path = "M 7 h30 v14 h-12 v50 h-8 v-50 h-10"
 3 4 views/home.templ:22:24: "blur-sm" has no effect next to "filter-none", which comes later in Tailwind's CSS
 3 4 views/home.templ:25:20: "bg-gradient-to-r" has no effect next to "bg-none", which comes later in Tailwind's CSS
 3 4 views/home.templ:26:28: "leading-6" has no effect next to "[line-height:2]", which comes later in Tailwind's CSS
+3 views/home.templ:30:32: "break-before-column" has no effect next to "[break-before:page]", which comes later in Tailwind's CSS
 3 4 views/list.go:3:22: "px-2" has no effect next to "px-3", which comes later in Tailwind's CSS
 `
 	for version, o := range map[string]Options{
@@ -94,6 +99,31 @@ var path = "M 7 h30 v14 h-12 v50 h-8 v-50 h-10"
 		}
 		want(t, problems(t, o, CheckOptions{}), all)
 		want(t, problems(t, o, CheckOptions{Ignore: []string{"hidden", "mt-2"}}), some)
+	}
+}
+
+// TestCheckSpaceInName: in a browser only a few characters separate two classes. Others that look
+// the same are a part of a name.
+func TestCheckSpaceInName(t *testing.T) {
+	t.Parallel()
+	for _, space := range []string{"\u00a0", "\u3000", "\u0085", "\v"} {
+		o := writeProject(t, strings.ReplaceAll(`
+-- app.css --
+@import "tailwindcss";
+-- views/a.html --
+<p class="before:content-['␣'] px-2 py-1 p-2"></p>
+<p class="content-['a␣c'] content-['a␣b']"></p>
+<input type="checkbox" class="before:content-['␣'] border-red-500">
+<p><span class="[--x:a␣block␣b] truncate">{{.Name}}</span></p>
+`, "␣", space))
+		for _, o := range []Options{{Dir: o.Dir, Content: []string{"./views/*"}}, {Dir: o.Dir, Input: filepath.Join(o.Dir, "app.css")}} {
+			want(t, problems(t, o, CheckOptions{}), strings.ReplaceAll(`
+views/a.html:1:42: "p-2" has no effect next to "px-2" and "py-1", which come later in Tailwind's CSS
+views/a.html:2:27: "content-['a␣b']" has no effect next to "content-['a␣c']", which comes later in Tailwind's CSS
+views/a.html:3:52: "border-red-500" has no effect, because a browser draws checkboxes itself; load the plugin @tailwindcss/forms
+views/a.html:4:4: "truncate" cuts nothing off, because this <span> is a part of a line of text; add "block"
+`, "␣", strings.Trim(strconv.Quote(space), `"`)))
+		}
 	}
 }
 
@@ -189,5 +219,36 @@ views/tabs.templ:25:19: "border-amber-500" has no effect next to "border-gray-30
 			all = strings.Join(slices.DeleteFunc(lines, func(line string) bool { return strings.Contains(line, `"hidden"`) }), "")
 		}
 		want(t, problems(t, o, CheckOptions{}), all)
+	}
+}
+
+// TestCheckLayerOfComponents: with the corrections of Tailwind's mistakes the components of plugins are
+// in a layer of their own, and the checks find the same.
+func TestCheckLayerOfComponents(t *testing.T) {
+	for _, line := range []string{"", `@import "go4wind/fixes.css"; `} {
+		o := writeProject(t, `
+-- app.css --
+@import "tailwindcss"; `+line+`@plugin "daisyui"; @plugin "./plugin.js";
+-- plugin.js --
+module.exports = ({ addComponents }) => addComponents({
+	'.shelf': { display: 'flex' }, '.thin': { 'min-width': '0' }, '.sticky-head': { position: 'sticky' },
+})
+-- home.templ --
+package views
+
+templ Home(name string) {
+	<b class="btn btn-primary btn-error p-4"></b>
+	<b class="btn p-4 px-2"></b>
+	<div class="shelf"><div class="flex-1"><p class="truncate">{ name }</p></div></div>
+	<div class="shelf"><div class="flex-1 thin"><p class="truncate">{ name }</p></div></div>
+	<div class="sticky-head">{ name }</div>
+}
+`)
+		o = Options{Dir: o.Dir, Input: filepath.Join(o.Dir, "app.css")}
+		want(t, strings.ReplaceAll(filepath.ToSlash(problems(t, o, CheckOptions{})), filepath.ToSlash(o.Dir)+"/", ""), `
+home.templ:4:28: "btn-error" has no effect next to "btn-primary", which comes later in Tailwind's CSS
+home.templ:6:21: "truncate" in line 6 cuts nothing off, because this <div> is never narrower than the text in it; add "min-w-0"
+home.templ:8:2: "sticky-head" never sticks, because it has no side to stick to; add "top-0" or another one
+`)
 	}
 }

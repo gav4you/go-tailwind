@@ -16,9 +16,17 @@ import (
 // that sets the same takes nothing away from a class.
 
 type values struct {
-	page    map[string]string // the variables for all elements: the theme, and what Tailwind's own start with
-	classes map[string]*classRule
-	words   []string // one of these is in each rule for the classes, or nil when there are many
+	page        map[string]string // the variables for all elements: the theme, and what Tailwind's own start with
+	classes     map[string]*classRule
+	words       []string // one of these is in each rule for the classes, or nil when there are many
+	isComponent bool     // what it reads now is in the layer for components, see hasComponents
+}
+
+// hasComponents reports whether the components of plugins are in the layer of that name, and
+// not among the utilities. They are with `@import "go4wind/fixes.css"`, and the first comment in
+// the stylesheet says that it has that.
+func hasComponents(sheet []*tailwind4.TreeNode) bool {
+	return len(sheet) > 0 && sheet[0].Type == "comment" && strings.Contains(sheet[0].Text, "| go4wind/fixes.css")
 }
 
 // newValues returns the values for these classes, before read.
@@ -60,11 +68,25 @@ type classRule struct {
 	isImportant bool
 	isNested    bool // it is in a layer inside of Tailwind's, as those of daisyUI are
 	isForMore   bool // it has something for other elements too, as prose-sm has
+	isComponent bool // it is in the layer for components, see hasComponents
 }
 
-// read finds the variables and, in the layer for utilities, the rules for the classes.
-// depth is 0 outside of that layer, 1 in it, and more in a layer inside of it. isPlain is
-// false in a condition such as @media.
+// readSheet finds the variables and, in the layer for utilities, the rules for the classes.
+func (v *values) readSheet(sheet []*tailwind4.TreeNode) {
+	v.read(sheet, 0, true)
+	if hasComponents(sheet) {
+		v.isComponent = true
+		for _, n := range sheet {
+			if n.Type == "atrule" && n.Name == "layer" && n.Params == "components" {
+				v.read(n.Nodes, 1, true)
+			}
+		}
+		v.isComponent = false
+	}
+}
+
+// read is readSheet for a part of it. depth is 0 outside of that layer, 1 in it, and more in a
+// layer inside of it. isPlain is false in a condition such as @media.
 func (v *values) read(nodes []*tailwind4.TreeNode, depth int, isPlain bool) {
 	for _, n := range nodes {
 		switch {
@@ -90,6 +112,7 @@ func (v *values) read(nodes []*tailwind4.TreeNode, depth int, isPlain bool) {
 				own, isAlone := ownClass(selector)
 				if class := v.classes[own]; class != nil {
 					class.isNested = class.isNested || depth > 1
+					class.isComponent = class.isComponent || v.isComponent
 					class.add(n.Nodes, isPlain && isAlone)
 				}
 				for _, name := range oneClassRe.FindAllStringSubmatch(selector, -1) {
@@ -212,6 +235,8 @@ func parts(property, value string) (out []string) {
 	return out
 }
 
+const unknownVariable = "unknown"
+
 // resolve puts the values of variables in a value.
 func resolve(value string, variables ...map[string]string) string {
 	for range 50 { // a variable can have others in it, or itself
@@ -230,7 +255,7 @@ func resolve(value string, variables ...map[string]string) string {
 				with = v
 			}
 		}
-		value = value[:i] + cmp.Or(strings.TrimSpace(with), "unknown"+name) + value[i+n+1:]
+		value = value[:i] + cmp.Or(strings.TrimSpace(with), unknownVariable+name) + value[i+n+1:]
 	}
 	return value
 }

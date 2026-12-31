@@ -44,6 +44,7 @@ type missing struct {
 	css     map[string]bool // the classes in it
 	tried   map[string]bool // what added found out
 	project *classfind.Project
+	scheme  *schemeSaid     // once saysScheme has looked for it
 	inGit   map[string]bool // the project's files that git does not ignore
 	others  *ownClasses     // those of its other stylesheets, once isElsewhere needs them
 }
@@ -128,7 +129,7 @@ func (m *missing) has(class string) bool { return m.build() && m.css[class] }
 // lacks reports whether the stylesheet has no CSS for a class that Tailwind has,
 // and the project has none of its own.
 func (m *missing) lacks(c *checker, class string) bool {
-	return c.Has(class) && !m.own.has(class) && !m.written()[class] && m.build() && !m.css[class]
+	return c.Has(class) && !m.own.has(class) && !m.own.built[class] && !m.written()[class] && m.build() && !m.css[class]
 }
 
 // added returns those of the classes that the stylesheet has CSS for once a page
@@ -238,7 +239,7 @@ func (m *missing) hasNone(name string) bool {
 		}
 		return false
 	}
-	return !hasOne(m.own.names) && !hasOne(m.written()) && m.build() && !hasOne(m.css)
+	return !hasOne(m.own.names) && !hasOne(m.own.built) && !hasOne(m.written()) && m.build() && !hasOne(m.css)
 }
 
 // filledIn returns a name with what the code says that its values are.
@@ -400,7 +401,7 @@ func (c *checker) page(name string) (p page, ok bool) {
 	p = page{name: name, src: string(text)}
 	words, exist := 0, 0
 	utilities := map[string]bool{}
-	for _, l := range c.lists(name, p.src) {
+	for _, l := range c.lists(name, p.src, nil) {
 		if l.Kind != classfind.Attr && l.Kind != classfind.Code {
 			continue
 		}
@@ -522,8 +523,8 @@ func (m *missing) used(pages []page) ([]page, error) {
 }
 
 // isImported reports whether the package that a templ or Go file is in is a part
-// of the app: it is the program, it has a file that is scanned, or another file
-// imports it.
+// of the app: it is the program, it has a file that is scanned, another file
+// imports it, or go generate builds it, as it does with one for the browser.
 func (m *missing) isImported(p page) bool {
 	folder := path.Dir(p.name)
 	if mainRe.MatchString(p.src) {
@@ -536,7 +537,7 @@ func (m *missing) isImported(p page) bool {
 	}
 	rel, ok := m.rel(folder)
 	parts := strings.Split(rel, "/")
-	return ok && m.code().Imports(strings.Join(parts[max(0, len(parts)-2):], "/"))
+	return ok && (m.code().Imports(strings.Join(parts[max(0, len(parts)-2):], "/")) || m.code().Builds(folder))
 }
 
 func isGo(file string) bool { return path.Ext(file) == ".go" || path.Ext(file) == ".templ" }

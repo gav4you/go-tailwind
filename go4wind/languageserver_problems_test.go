@@ -84,7 +84,7 @@ func (c *editorClient) shows(name, want string) {
 	c.mu.Lock()
 	problems := c.problemsOf(c.uri(name))
 	c.mu.Unlock()
-	got, timeout := "nothing", time.After(30*time.Second)
+	got, timeout := "nothing", time.After(2*time.Minute)
 	for {
 		select {
 		case p := <-problems:
@@ -109,6 +109,17 @@ func TestEditorThroughLink(t *testing.T) {
 	c := startEditor(t, Options{}, link, allCapabilities, nil)
 	c.open("new.html", "html", `<p class="flexx">`)
 	c.shows("new.html", "1:11-16 unknownClass: unknown class \"flexx\"; did you mean \"flex\"?\n")
+}
+
+// TestEditorFollows has a wrong class that is in no class attribute itself.
+func TestEditorFollows(t *testing.T) {
+	c := editor(t, "\n-- app.css --\n@import \"tailwindcss\";\n", `{}`)
+	const page = "templ A(big bool) {\n\t<p class={ sizeOf(big) }></p>\n}\n\nfunc sizeOf(big bool) string {\n\treturn \"text-smm\"\n}\n"
+	c.open("a.templ", "templ", page)
+	c.shows("a.templ", "6:10-18 unknownClass: unknown class \"text-smm\"; did you mean \"text-sm\"?\n")
+	if got, want := c.repairs("a.templ", page, "6:12-12", "quickfix"), "quickfix: Replace with 'text-sm'\n"+strings.Replace(page, "text-smm", "text-sm", 1)+"\n"; got != want {
+		t.Errorf("repairs: got\n%s\nwant\n%s", got, want)
+	}
 }
 
 // repairs returns what the editor offers for a part of a document with the given text: each
@@ -140,6 +151,7 @@ func (c *editorClient) repairs(name, text, part string, only ...string) string {
 }
 
 func TestEditorProblems(t *testing.T) {
+	t.Parallel()
 	c := editor(t, `
 -- go.mod --
 module example.com/app
@@ -246,6 +258,8 @@ func TestEditorProblemsInPages(t *testing.T) {
 <div class="group"><button class="opacity-0 group-hover:opacity-100">Delete</button></div>
 <a class="outline-none" href="/">Home</a>
 <div><div class="overflow-hidden rounded-lg"><h2 class="sticky top-0">Name</h2></div></div>
+<p class="w-[500] h-[100vh-4rem]"></p>
+<div class="bg-gray-900 text-white"><select class="rounded-md bg-white/5"><option>1</option></select></div>
 `, `{}`)
 	c.openFile("views/a.html")
 	c.shows("views/a.html", `
@@ -254,10 +268,14 @@ func TestEditorProblemsInPages(t *testing.T) {
 3:45-68 needsMouse: "group-hover:opacity-100" needs a mouse, so nobody sees this <button> on a phone or with the keyboard; add "pointer-coarse:opacity-100 focus-visible:opacity-100"
 4:11-23 noFocusOutline: "outline-none" hides the keyboard focus on this <a>; leave it out, since a click shows no outline anyway
 5:6-10 neverSticks: "sticky" in line 5 never sticks, because "overflow-hidden" keeps it to this <div>, which never scrolls; write "overflow-clip" in its place
+6:11-18 invalidValue: "w-[500]" has a value that browsers ignore, because 500 has no unit; did you mean "w-[500px]"?
+6:19-33 invalidValue: "h-[100vh-4rem]" has a value that browsers ignore, because they only calculate in calc(); did you mean "h-[calc(100vh-4rem)]"?
+7:37-44 noColorScheme: the list of this <select> has light text on white in Chrome and Edge on Windows and Linux, because its options have no dark background; give it the class "*:bg-gray-800"
 `)
 }
 
 func TestEditorProblemsInStylesheets(t *testing.T) {
+	t.Parallel()
 	c := editor(t, `
 -- package.json --
 {}
@@ -316,6 +334,7 @@ func TestEditorProblemsInStylesheets(t *testing.T) {
 }
 
 func TestEditorProblemsWithTailwind3(t *testing.T) {
+	t.Parallel()
 	c := editor(t, `
 -- package.json --
 {}
@@ -355,6 +374,103 @@ module.exports = {content: ['./views/*.html'], theme: {extend: {colors: {brand: 
 `)
 }
 
+// TestEditorGoesOn: with a mistake in one rule of a stylesheet, all else that it defines counts.
+func TestEditorGoesOn(t *testing.T) {
+	t.Parallel()
+	const flexx = "invalidApply: can't apply the unknown class \"flexx\"; did you mean \"flex\"?"
+	for name, tt := range map[string]struct{ files, sheet, inSheet, page, inPage string }{
+		"Tailwind 4": {
+			"\n-- app.css --\n@import \"tailwindcss\";\n",
+			`@import "tailwindcss";
+@theme { --color-navy: navy; --spacing-bay: 9px; }
+@utility tab { @apply flexx; }
+@utility box { color: theme(colors.none); top: 0; }
+@utility row-* { @apply p-bay flexx; width: --value(integer); }
+.btn { @variant nope { @apply p-bay; } }
+`,
+			"3:23-28 " + flexx + `
+4:29-40 invalidConfigPath: the theme has no "colors.none"
+5:31-36 ` + flexx + `
+6:17-21 invalidVariant: unknown variant "nope"
+`,
+			`<p class="hover:tab hover:box row-2 hover:btn text-navy text-navyy m-bay">`,
+			`1:37-46 unknownClass: "hover:btn" does nothing, because "btn" is not a @utility
+1:57-67 unknownClass: unknown class "text-navyy"; did you mean "text-navy"?
+`,
+		},
+		"Tailwind 3": {
+			"\n-- tailwind.config.js --\nmodule.exports = {content: ['./page.html'], theme: {extend: {colors: {navy: 'navy'}}}}\n-- app.css --\n@tailwind utilities;\n",
+			`@tailwind components;
+@tailwind utilities;
+@layer components { .tab { @apply flexx; } .box { color: theme('colors.none'); top: 0; } }
+@layer utilities { @screen nope { .row { @apply p-4 flexx; } } }
+.btn { top: 0; }
+`,
+			"3:35-40 " + flexx + `
+3:65-76 invalidConfigPath: the theme has no "colors.none"
+4:28-32 invalidScreen: the theme has no screen "nope"
+4:53-58 ` + flexx + `
+`,
+			`<p class="hover:tab hover:box hover:row btn text-navy text-navyy">`,
+			`1:55-65 unknownClass: unknown class "text-navyy"; did you mean "text-navy"?
+`,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			c := editor(t, "\n-- package.json --\n{}\n-- page.html --\n"+tt.page+tt.files, `{}`)
+			c.save("app.css", tt.sheet, false)
+			c.openFile("page.html")
+			c.shows("page.html", "\n"+tt.inPage)
+			c.openFile("app.css")
+			c.shows("app.css", "\n"+tt.inSheet)
+		})
+	}
+}
+
+// TestEditorTypedTheme: what somebody adds to a stylesheet counts in it before it is saved, and in
+// others that are open.
+func TestEditorTypedTheme(t *testing.T) {
+	t.Parallel()
+	const page = `<p class="hover:tab text-navy"></p>`
+	c := editor(t, `
+-- package.json --
+{}
+-- app.css --
+@import "tailwindcss";
+@import "./more.css";
+-- more.css --
+.a { top: 0; }
+-- page.html --
+`+page, `{}`)
+	c.openFile("page.html")
+	c.shows("page.html", `
+1:11-20 unknownClass: unknown class "hover:tab"
+`)
+	c.openFile("app.css")
+	c.shows("app.css", "")
+	c.openFile("more.css")
+	c.shows("more.css", "")
+	const text = `@import "tailwindcss";
+@import "./more.css";
+@theme { --color-navy: navy; }
+@utility tab { color: theme(colors.navy); @apply text-navy text-navyy; }
+.b { color: theme(colors.navyy); @apply tab hover:tabb; }
+`
+	c.write("app.css", text)
+	c.shows("app.css", `
+4:60-70 invalidApply: can't apply the unknown class "text-navyy"; did you mean "text-navy"?
+5:19-31 invalidConfigPath: the theme has no "colors.navyy"; did you mean "--color-navy"?
+5:45-55 invalidApply: can't apply the unknown class "hover:tabb"; did you mean "hover:tab"?
+`)
+	c.write("more.css", ".a { @apply tab text-navy text-navyy; }\n")
+	c.shows("more.css", `
+1:27-37 invalidApply: can't apply the unknown class "text-navyy"; did you mean "text-navy"?
+`)
+	c.save("app.css", text, true)
+	c.shows("page.html", "")
+}
+
 func TestFinderKeepsProjects(t *testing.T) {
 	f := newProblemFinder(nil)
 	a, b := &editorProject{}, &editorProject{}
@@ -372,6 +488,7 @@ func TestFinderKeepsProjects(t *testing.T) {
 
 // A project that has only a stylesheet yet
 func TestEditorProblemsWithoutPages(t *testing.T) {
+	t.Parallel()
 	for name, files := range map[string]string{
 		"Tailwind 4": `
 -- package.json --
@@ -404,6 +521,7 @@ module.exports = {content: ['./*.html']}
 }
 
 func TestEditorRepairs(t *testing.T) {
+	t.Parallel()
 	c := editor(t, `
 -- package.json --
 {}
@@ -464,9 +582,51 @@ source.sortClasses.go4wind: Sort all class names
 	want(c.repairs("page.html", text, "2:12-12"), "")
 	c.write("page.html", `<p class="flex p-2"></p>`)
 	want(c.repairs("page.html", text, "1:1-1", "source"), "")
+
+	// With lines of at most 20 characters
+	c = startEditor(t, Options{}, c.dir, allCapabilities, nil, EditorOptions{Sort: SortOptions{Wrap: 20}})
+	text = "templ A() {\n\t<p class=\"flex p-2\"></p>\n\t<p class=\"p-2 flex\"></p>\n}\n"
+	c.open("a.templ", "templ", text)
+	want(c.repairs("a.templ", text, "2:13-13", "refactor"), `
+refactor.rewrite.sortClasses: Wrap the class names
+templ A() {
+	<p
+		class="
+			flex p-2
+		"></p>
+	<p class="p-2 flex"></p>
+}
+
+`)
+	want(c.repairs("a.templ", text, "3:13-13", "refactor"), `
+refactor.rewrite.sortClasses: Sort the class names
+templ A() {
+	<p class="flex p-2"></p>
+	<p
+		class="
+			flex p-2
+		"></p>
+}
+
+`)
+	want(c.repairs("a.templ", text, "1:1-1", "source"), `
+source.sortClasses.go4wind: Sort and wrap all class names
+templ A() {
+	<p
+		class="
+			flex p-2
+		"></p>
+	<p
+		class="
+			flex p-2
+		"></p>
+}
+
+`)
 }
 
 func TestEditorLevels(t *testing.T) {
+	t.Parallel()
 	c := editor(t, `
 -- package.json --
 {}

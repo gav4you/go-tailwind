@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"slices"
 	"strings"
-	"time"
 	"unicode/utf8"
 
 	"github.com/gav4you/go4wind/internal/classfind"
@@ -26,6 +25,7 @@ const (
 	longestRule   = 2_000
 	shortRule     = 400 // of one of the classes that were found
 	mostProblems  = 50
+	noLimit       = 1 << 30
 )
 
 func (s *mcpServer) tools() []mcp.Tool {
@@ -36,7 +36,7 @@ func (s *mcpServer) tools() []mcp.Tool {
 		Takes: []mcp.Argument{{
 			Name: "classes", Kind: mcp.List, IsNeeded: true,
 			Description: `The class names of an element, such as ["px-4", "md:hover:bg-brand/50"]`,
-		}, file},
+		}, {Name: "whole", Kind: mcp.Switch, Description: "Whether to have long CSS to its end, such as that of prose. The answer can get very long"}, file},
 		Call: s.explain,
 	}, {
 		Name: "find_classes", Title: "Find class names",
@@ -84,7 +84,7 @@ func (s *mcpServer) tools() []mcp.Tool {
 // ---- explain_classes ----
 
 func (s *mcpServer) explain(a mcp.Arguments) (string, error) {
-	classes := classesIn(a.List("classes"))
+	classes, pieces := classesIn(a.List("classes"))
 	if len(classes) == 0 {
 		return "", errors.New("there are no class names in that")
 	}
@@ -92,64 +92,89 @@ func (s *mcpServer) explain(a mcp.Arguments) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	c := s.checkedOf(p, 30*time.Second)
+	longest, longestRule := longestAnswer, longestRule
+	if a.Switch("whole") {
+		longest, longestRule = noLimit, noLimit
+	}
+	c := s.checkedOf(p, false)
 	var b strings.Builder
 	b.WriteString(about)
 	for i, class := range classes {
-		if b.Len() > longestAnswer {
+		if b.Len() > longest {
 			fmt.Fprintf(&b, "… and %d more class names. Ask about fewer at once\n", len(classes)-i)
 			break
 		}
-		b.WriteString(s.explainOne(p, c, class) + "\n")
+		b.WriteString(s.explainOne(p, c, class, longestRule) + "\n")
 	}
-	for i, about := range s.together(p, c, classes) {
-		if i == 0 {
-			b.WriteString("\nAs the classes of one element:\n")
-		} else if b.Len() > longestAnswer {
+	before := "  "
+	for i, about := range s.together(p, c, pieces) {
+		if i == 0 && len(classes) > 1 {
+			b.WriteString("\nOn the same element:\n")
+			before = "- "
+		} else if b.Len() > longest {
 			b.WriteString("- …\n")
 			break
 		}
-		b.WriteString("- " + shortened(about, longestRule) + "\n")
+		b.WriteString(before + shortened(about, longestRule) + "\n")
 	}
 	return b.String(), nil
 }
 
-// classesIn returns the class names in some texts, each of them once. A text can be a class
-// attribute, or an element with one.
-func classesIn(texts []string) (classes []string) {
-	add := func(class string) {
-		if class != "" && !slices.Contains(classes, class) {
-			classes = append(classes, class)
+// asPage is the name for a piece of a page that has none.
+const asPage = "classes.html"
+
+// classesIn returns the class names in some texts, each of them once, and the pieces of a page that
+// have them. A text can be such a piece, or a class attribute. Names alone are for one element.
+func classesIn(texts []string) (classes, pieces []string) {
+	add := func(classes *[]string, class string) {
+		if class != "" && !slices.Contains(*classes, class) {
+			*classes = append(*classes, class)
 		}
 	}
+	var names []string
 	for _, text := range texts {
 		if strings.Contains(text, "class") && strings.ContainsAny(text, "=<") {
 			if !strings.Contains(text, "<") {
 				text = "<p " + text + ">"
 			}
-			if lists := classfind.Find("classes.html", text); len(lists) > 0 {
+			if lists := classfind.Find(asPage, text); len(lists) > 0 {
 				for _, list := range lists {
 					for _, w := range list.Words {
-						add(w.Text)
+						add(&classes, w.Text)
 					}
 				}
+				pieces = append(pieces, text)
 				continue
 			}
 		}
 		for _, word := range strings.Fields(text) {
-			add(strings.TrimPrefix(strings.Trim(word, `"'`+"`,"), "."))
+			name := strings.TrimPrefix(strings.Trim(word, `"'`+"`,"), ".")
+			add(&classes, name)
+			add(&names, name)
 		}
 	}
-	return classes
+	if len(names) > 0 {
+		list := strings.Join(names, " ")
+		quote := `"`
+		if strings.Contains(list, quote) { // as in content-["x"]
+			quote = "'"
+		}
+		pieces = append(pieces, "<p class="+quote+list+quote+">")
+	}
+	return classes, pieces
 }
 
 // explainOne says what a class does.
-func (s *mcpServer) explainOne(p *editorProject, c *checkedProject, class string) string {
+func (s *mcpServer) explainOne(p *editorProject, c *askedProject, class string, longestRule int) string {
 	system := p.system
 	isExcluded := system.IsExcluded(class)
 	if rule := system.Rule(class); rule != "" && !isExcluded {
-		if c.c != nil && !c.c.Exists(class) { // it is only there for older projects
-			return class + " " + shortened(rule, longestRule) + "\n  " + c.c.message(class, c.c.Judge(class))
+		if c.c != nil && !c.c.Exists(class) { // it is only there for older projects, or no browser can read its value
+			f := c.c.Judge(class)
+			if bad := c.c.badValueOf(class); bad != nil {
+				f = bad.finding()
+			}
+			return class + " " + shortened(rule, longestRule) + "\n  " + c.c.message(class, f)
 		}
 		return class + " " + shortened(rule, longestRule)
 	}
@@ -165,9 +190,15 @@ func (s *mcpServer) explainOne(p *editorProject, c *checkedProject, class string
 		return class + ": the project excludes this class, so there is no CSS for it"
 	case c.c == nil:
 		return class + ": there is no such class in Tailwind CSS"
-	case isMark(class):
-		name, _, _ := strings.Cut(class, "/")
-		return class + ": has no CSS of its own. It marks an element, so that others can have variants such as " + name + "-hover:"
+	case system.IsMark(class):
+		mark, name, isNamed := strings.Cut(class, "/")
+		if system.Version == 3 { // tw-group is for group-hover:tw-flex, and tw:group for tw:group-hover:flex
+			mark = strings.TrimPrefix(mark, system.Prefix)
+		}
+		if mark += "-hover"; isNamed {
+			mark += "/" + name
+		}
+		return class + ": has no CSS of its own. It marks an element, so that others can have variants such as " + mark + ":"
 	case c.c.Exists(class):
 		return class + ": there is no CSS for this class itself, but the project's stylesheets, scripts or variants look for it"
 	}
@@ -189,12 +220,6 @@ func ownRule(system *intellisense.System, class, file string) string {
 	})
 }
 
-// isMark reports whether a class is only there for the variants of other elements.
-func isMark(class string) bool {
-	name, _, _ := strings.Cut(class[strings.LastIndexByte(class, ':')+1:], "/")
-	return name == "group" || name == "peer" || strings.HasSuffix(name, "-group") || strings.HasSuffix(name, "-peer")
-}
-
 // shortened cuts off a long rule.
 func shortened(rule string, longest int) string {
 	if len(rule) <= longest+50 {
@@ -208,20 +233,20 @@ func shortened(rule string, longest int) string {
 	return fmt.Sprintf("%s … (%d more characters)", rule[:end], utf8.RuneCountInString(rule[end:]))
 }
 
-// together returns what is to say about classes on the same element.
-func (s *mcpServer) together(p *editorProject, c *checkedProject, classes []string) (all []string) {
-	if len(classes) < 2 {
-		return nil
-	}
-	const name = "classes.html"
-	text := `<p class="` + strings.Join(classes, " ") + `">`
-	j := &toLook{
-		doc: &editorDoc{text: lsp.NewText(text, false)}, project: p, o: p.o, name: name, text: text, settings: s.settings.forDocs, root: s.settings.Tailwind.RootFontSize,
-		severities: map[string]string{unknownClass: "ignore", hiddenClass: "ignore", buildError: "ignore"},
-	}
-	found, _ := c.look(j, func([]intellisense.Problem) {})
-	for _, one := range found {
-		all = append(all, about(one))
+// together returns what is to say about the classes that are together on an element, in some pieces
+// of a page.
+func (s *mcpServer) together(p *editorProject, c *askedProject, pieces []string) (all []string) {
+	for _, text := range pieces {
+		j := &toLook{
+			doc: &editorDoc{text: lsp.NewText(text, false)}, project: p, o: p.o, name: asPage, text: text, settings: s.settings.forDocs, root: s.settings.Tailwind.RootFontSize,
+			severities: map[string]string{unknownClass: "ignore", invalidValue: "ignore", hiddenClass: "ignore", buildError: "ignore"},
+		}
+		found, _ := c.look(j, func([]intellisense.Problem) {})
+		for _, one := range found {
+			if text := about(one); !slices.Contains(all, text) {
+				all = append(all, text)
+			}
+		}
 	}
 	return all
 }
@@ -340,7 +365,7 @@ func (s *mcpServer) show(a mcp.Arguments) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	s.checkedOf(p, 30*time.Second)
+	s.checkedOf(p, false)
 	part := a.Text("about")
 	answer := p.system.About(part)
 	if answer == "" {

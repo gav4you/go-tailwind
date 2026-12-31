@@ -129,6 +129,8 @@ func normalizeURL(s string) (short string, ok bool) {
 	} else {
 		scheme, rest, _ := strings.Cut(s, ":")
 		switch strings.ToLower(scheme) {
+		case "data":
+			return normalizeDataURL(s)
 		case "http", "https", "file":
 			if !strings.HasPrefix(rest, "//") {
 				s = "http:" + s
@@ -150,8 +152,8 @@ func normalizeURL(s string) (short string, ok bool) {
 	if decoded, ok := jsuri.Decode(u.pathname()); ok {
 		u.setPath(decoded)
 	}
-	if host := strings.TrimSuffix(u.host, "."); host != "" {
-		u.host = host
+	if before := u.host; strings.HasSuffix(before, ".") && !u.setHost(before[:len(before)-1]) { // 1.. is an address now
+		u.host = before
 	}
 	u.setPath(strings.TrimSuffix(u.pathname(), "/"))
 
@@ -161,6 +163,59 @@ func normalizeURL(s string) (short string, ok bool) {
 	}
 	if relative {
 		short = strings.TrimPrefix(short, "http:")
+	}
+	return short, true
+}
+
+// normalizeDataURL shortens the type that is in front of the data. An address gets here only
+// when that has a line break.
+func normalizeDataURL(s string) (short string, ok bool) {
+	s, found := strings.CutPrefix(s, "data:")
+	kind, data, hasData := strings.Cut(s, ",")
+	data, hash, _ := strings.Cut(data, "#")
+	if !found || !hasData || strings.ContainsAny(hash, "\n\r\u2028\u2029") {
+		return "", false
+	}
+	parts := strings.Split(kind, ";")
+	isBase64 := parts[len(parts)-1] == "base64"
+	if isBase64 {
+		data, parts = jsTrim(data), parts[:len(parts)-1]
+	}
+	var attributes []string
+	for i, part := range parts {
+		if i == 0 {
+			kind = strings.ToLower(part)
+			continue
+		}
+		key, value, _ := strings.Cut(part, "=")
+		value, _, _ = strings.Cut(value, "=")
+		key, value = jsTrim(key), jsTrim(value)
+		if key == "charset" {
+			if value = strings.ToLower(value); value == "us-ascii" {
+				continue
+			}
+		}
+		if value != "" {
+			key += "=" + value
+		}
+		if key != "" {
+			attributes = append(attributes, key)
+		}
+	}
+	if len(parts) == 0 {
+		kind = ""
+	}
+	if isBase64 {
+		attributes = append(attributes, "base64")
+	}
+	if len(attributes) > 0 || kind != "text/plain" {
+		kind = strings.Join(append([]string{kind}, attributes...), ";")
+	} else {
+		kind = ""
+	}
+	short = "data:" + kind + "," + data
+	if hash != "" {
+		short += "#" + hash
 	}
 	return short, true
 }

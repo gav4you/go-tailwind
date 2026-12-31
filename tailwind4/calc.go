@@ -35,9 +35,9 @@ func (d dimension) String() string { return numberString(d.n) + d.unit }
 
 // foldConstants calculates what it can in a value. rem is how many pixels a `rem` has, or
 // 0 when that is not known.
-func foldConstants(input string, rem float64) string {
-	ast := parseValue(input)
-	if foldValue(&ast, rem, true) {
+func (f fixes) foldConstants(input string, rem float64) string {
+	ast := f.parseValue(input)
+	if f.foldValue(&ast, rem, true) {
 		return valueToCSS(ast)
 	}
 	return input
@@ -45,7 +45,7 @@ func foldConstants(input string, rem float64) string {
 
 // foldValue does it in a tree, and reports whether it changed something. With units, all
 // lengths, angles and times get the same unit where that is possible.
-func foldValue(ast *[]*valueNode, rem float64, units bool) (folded bool) {
+func (f fixes) foldValue(ast *[]*valueNode, rem float64, units bool) (folded bool) {
 	replace := func(n *valueNode) valueAction {
 		folded = true
 		return valueAction{kind: walkReplaceSkip, nodes: []*valueNode{n}}
@@ -53,13 +53,13 @@ func foldValue(ast *[]*valueNode, rem float64, units bool) (folded bool) {
 	walk(ast, nil, func(n *valueNode, at *visit[*valueNode]) valueAction {
 		inFunction := at.parent != nil
 		if n.kind == wordValue && n.value != "0" {
-			canonical, ok := canonicalDimension(n.value, rem, units)
+			canonical, ok := f.canonicalDimension(n.value, rem, units)
 			if !ok || canonical == n.value {
 				return valueAction{}
 			}
 			if canonical == "0" && inFunction {
 				// `calc(0px + 1rem)` is valid and `calc(0 + 1rem)` is not
-				canonical, _ = canonicalDimension(n.value, rem, false)
+				canonical, _ = f.canonicalDimension(n.value, rem, false)
 			}
 			return replace(word(canonical))
 		}
@@ -183,7 +183,7 @@ func calculate(l dimension, operator string, r dimension) (result dimension, ok 
 // canonicalDimension writes a dimension in its shortest form: `+0.0px` is `0`, or `0px`
 // without units. ok is false for a value that is not a dimension, and for a `rem` when it
 // is not known how many pixels it has.
-func canonicalDimension(input string, rem float64, units bool) (string, bool) {
+func (f fixes) canonicalDimension(input string, rem float64, units bool) (string, bool) {
 	n, unit, ok := parseDimension(input)
 	if !ok {
 		return "", false
@@ -192,7 +192,7 @@ func canonicalDimension(input string, rem float64, units bool) (string, bool) {
 	switch {
 	case unit == "":
 		return d.String(), true
-	case n == 0 && isLength(input):
+	case n == 0 && f.isLength(input):
 		return zero(unit, !units), true
 	case !units:
 		return input, true

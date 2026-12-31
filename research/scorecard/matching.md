@@ -192,7 +192,7 @@ How much of what Tailwind has go4wind has too. [How the scores are made](README.
 | Section | Score | Counted | What is missing | Work |
 |---|---:|---|---|---|
 | Whole builds | 100% | 8 of 8 cases where go4wind is as fast or faster |  |  |
-| In Node builds and with icon sets | 88.2% | 15 of 17 cases where go4wind is as fast or faster | The first build with a plugin that draws two whole icon sets, 1.8 s against 1.7 in the add-on, and all icons of a set in go4wind itself | large |
+| In Node builds and with icon sets | 88.2% | 15 of 17 cases where go4wind is as fast or faster | The first build with a plugin that draws two whole icon sets, 1.8 s against 1.7 in the add-on, and in go4wind itself all icons of a set for a page that uses one, 1.8 s against 1.0 | large |
 | Memory | 100% | 8 of 8 cases where go4wind takes as much or less |  |  |
 
 - **Whole builds** is at 100% when: in every case. Measured on 2026-12-28. How: Both commands, small and large projects, versions 3 and 4, with and without minify.

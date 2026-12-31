@@ -64,8 +64,8 @@ type Files struct {
 	// them, but not for what is in the folders in them. One that isn't there counts from
 	// when it comes.
 	Folders []string
-	// Files are the files in them that matter. macOS and the BSDs only tell about these
-	// when a program writes to a file.
+	// Files are the files in them that matter. When a program writes to another one, such
+	// as a log, the Listener says nothing.
 	Files []string
 }
 
@@ -80,12 +80,14 @@ func nearest(folder string) string {
 	return folder
 }
 
-// told says that something changed. More changes often follow at once, and are worth
-// nothing more.
-func (l *Listener) told() {
-	select {
-	case l.C <- struct{}{}:
-	default:
+// told says that something changed, if it matters. More changes often follow at once, and
+// are worth nothing more.
+func (l *Listener) told(matters bool) {
+	if matters {
+		select {
+		case l.C <- struct{}{}:
+		default:
+		}
 	}
 	time.Sleep(10 * time.Millisecond)
 }

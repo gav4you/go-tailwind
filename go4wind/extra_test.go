@@ -10,23 +10,38 @@ import (
 	"github.com/gav4you/go4wind/tailwind4"
 )
 
-// TestExtraStylesheet: go4wind/extra.css is there for files and for texts. With @reference it
-// gets through Vite's own postcss-import. A project can also have a copy of it, for editors
-// and for npm's Tailwind.
+// TestExtraStylesheet: go4wind/extra.css is there for files and for texts, see checkOwnStylesheet.
 func TestExtraStylesheet(t *testing.T) {
-	const page = `<p class="pb-safe-or-4 md:rounded-inherit clear-icon:hidden flex pb-[env(safe-area-inset-bottom)]">`
-	sheet, ok := tailwind4.PackageStylesheet("go4wind/extra.css")
+	checkOwnStylesheet(t, "extra", `<p class="pb-safe-or-4 md:rounded-inherit clear-icon:hidden flex pb-[env(safe-area-inset-bottom)]">`,
+		`.pb-safe-or-4{padding-bottom:max(env(safe-area-inset-bottom), calc(var(--spacing) * 4))}`,
+		`.md\:rounded-inherit{border-radius:inherit}`,
+		`.clear-icon\:hidden::-webkit-search-cancel-button{display:none}`)
+}
+
+// TestTypographyStylesheet is the same for go4wind/typography.css.
+func TestTypographyStylesheet(t *testing.T) {
+	checkOwnStylesheet(t, "typography", `<article class="prose dark:prose-invert prose-inline-code:underline">`,
+		`:where(.prose :not(.not-prose,.not-prose *)):where(p){margin-block:1.25em}`,
+		`.dark\:prose-invert{--tw-prose-body:var(--tw-prose-invert-body);`,
+		`:where(.prose-inline-code\:underline code:not(pre *):not(.not-prose,.not-prose *)){text-decoration-line:underline}`)
+}
+
+// checkOwnStylesheet builds a page with a stylesheet of go4wind itself, from files and from texts.
+// With @reference it gets through Vite's own postcss-import. A project can also have a copy of
+// it, for editors and for npm's Tailwind. The CSS has the parts, and is always the same.
+func checkOwnStylesheet(t *testing.T, own, page string, parts ...string) {
+	sheet, ok := tailwind4.PackageStylesheet("go4wind/" + own + ".css")
 	if !ok {
-		t.Fatal("there is no go4wind/extra.css")
+		t.Fatalf("there is no go4wind/%s.css", own)
 	}
 	var want string
-	for _, name := range []string{`@import "go4wind/extra.css"`, `@import "go4wind/extra"`, `@reference "go4wind/extra.css"`, `@import "./extra.css"`} {
+	for _, name := range []string{`@import "go4wind/` + own + `.css"`, `@import "go4wind/` + own + `"`, `@reference "go4wind/` + own + `.css"`, `@import "./` + own + `.css"`} {
 		css := `@import "tailwindcss"; ` + name + `;`
 		p := newProject(t, map[string]string{"app.css": css, "a.html": page})
 		files := []string{"app.css"}
 		if strings.Contains(name, "./") {
-			files = append(files, "extra.css")
-			p.write("extra.css", sheet.Content)
+			files = append(files, own+".css")
+			p.write(own+".css", sheet.Content)
 		}
 		res, err := Build(Options{Dir: p.dir, Input: p.path("app.css"), Minify: true})
 		if err != nil {
@@ -35,11 +50,7 @@ func TestExtraStylesheet(t *testing.T) {
 		if want == "" {
 			want = res.CSS
 		}
-		for _, part := range []string{
-			`.pb-safe-or-4{padding-bottom:max(env(safe-area-inset-bottom), calc(var(--spacing) * 4))}`,
-			`.md\:rounded-inherit{border-radius:inherit}`,
-			`.clear-icon\:hidden::-webkit-search-cancel-button{display:none}`,
-		} {
+		for _, part := range parts {
 			if !strings.Contains(res.CSS, part) {
 				t.Errorf("%s: %s is not in\n%s", name, part, res.CSS)
 			}

@@ -8,7 +8,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/gav4you/go4wind/internal/filekind"
 	"github.com/gav4you/go4wind/internal/intellisense"
@@ -20,6 +19,7 @@ import (
 // This file has the question of an assistant about mistakes in files.
 
 func (s *mcpServer) check(a mcp.Arguments) (string, error) {
+	before := s.searches
 	if err := s.find(); err != nil {
 		return "", err
 	}
@@ -29,6 +29,9 @@ func (s *mcpServer) check(a mcp.Arguments) (string, error) {
 		return err == nil && slices.ContainsFunc(s.folders, func(folder string) bool { return realFile(path) == realFile(folder) })
 	}
 	if len(names) == 0 || slices.ContainsFunc(names, isFolder) {
+		if s.searches == before { // to find all projects takes less than to check them
+			s.findProjects()
+		}
 		return s.checkAll()
 	}
 	return s.checkSome(names)
@@ -39,6 +42,8 @@ type askedFile struct {
 	path string
 	name string // the file's, or that of the folder that the assistant has named
 	isIn bool   // it is in a folder
+	// stopped is a project with a mistake, so that nobody knows its files in the folder
+	stopped *editorProject
 }
 
 // filesOf returns the files that a name stands for. A folder stands for those in it that the
@@ -48,6 +53,7 @@ func (s *mcpServer) filesOf(name string) ([]askedFile, error) {
 	if err != nil {
 		return nil, err
 	}
+	s.named(path)
 	if info, err := os.Stat(path); err != nil || !info.IsDir() {
 		return []askedFile{{path: path, name: s.nameOf(path)}}, err
 	}
@@ -64,11 +70,15 @@ func (s *mcpServer) filesOf(name string) ([]askedFile, error) {
 	}
 	var files []askedFile
 	for _, p := range projects {
-		for _, file := range slices.AppendSeq(s.checkedOf(p, 30*time.Second).files, maps.Keys(p.sheets)) {
+		c := s.checkedOf(p, true)
+		if c.isBefore {
+			files = append(files, askedFile{name: s.nameOf(path), stopped: p})
+		}
+		for _, file := range slices.AppendSeq(c.files, maps.Keys(p.sheets)) {
 			file = realFile(file)
 			rel, err := filepath.Rel(folder, file)
 			if err == nil && filepath.IsLocal(rel) && !slices.ContainsFunc(strings.Split(filepath.ToSlash(rel), "/"), filekind.IsOthers) {
-				files = append(files, askedFile{file, s.nameOf(path), true})
+				files = append(files, askedFile{path: file, name: s.nameOf(path), isIn: true})
 			}
 		}
 	}
@@ -82,15 +92,14 @@ func (s *mcpServer) filesOf(name string) ([]askedFile, error) {
 // saidByCheck are the rules of an editor that go4wind check has too, which knows the whole pages that
 // a component is in.
 var saidByCheck = map[string]string{
-	unknownClass: "ignore", forbiddenClass: "ignore", hiddenClass: "ignore", classNameRule: "ignore", needsPlugin: "ignore",
-	textNotCut: "ignore", needsMouse: "ignore", noFocus: "ignore", neverSticks: "ignore", darkBySystem: "ignore", unseenPage: "ignore",
+	unknownClass: "ignore", invalidValue: "ignore", forbiddenClass: "ignore", hiddenClass: "ignore", classNameRule: "ignore", needsPlugin: "ignore",
+	textNotCut: "ignore", needsMouse: "ignore", noFocus: "ignore", neverSticks: "ignore", smallOnPhones: "ignore", noColorScheme: "ignore", darkBySystem: "ignore", unseenPage: "ignore",
 }
 
 // checkSome checks files as go4wind check does. What an editor says about stylesheets is there too, and
 // for files that have a name of their own what it says about classes that have no effect next to
 // others and about shorter forms.
 func (s *mcpServer) checkSome(names []string) (string, error) {
-	start := time.Now()
 	var files []askedFile
 	var wrong []string // why some can't be checked
 	for _, name := range names {
@@ -102,6 +111,7 @@ func (s *mcpServer) checkSome(names []string) (string, error) {
 	}
 	found, shorter := map[string][]Problem{}, map[string][]Problem{} // by file
 	pages, stopped := map[*editorProject][]string{}, map[*editorProject][]string{}
+	isSaid := map[*editorProject]bool{} // the mistake that stops its builds, at its place
 	stop := func(p *editorProject, name string) {
 		if !slices.Contains(stopped[p], name) {
 			stopped[p] = append(stopped[p], name)
@@ -112,6 +122,10 @@ func (s *mcpServer) checkSome(names []string) (string, error) {
 	checked, classes := 0, 0
 	for _, f := range files {
 		path, name := f.path, f.name
+		if f.stopped != nil {
+			stop(f.stopped, name)
+			continue
+		}
 		if asked[realFile(path)] != "" {
 			continue
 		}
@@ -134,9 +148,9 @@ func (s *mcpServer) checkSome(names []string) (string, error) {
 			wrong = append(wrong, name+" belongs to no project with Tailwind CSS")
 			continue
 		}
-		c := s.checkedOf(p, time.Since(start))
+		c := s.checkedOf(p, true)
 		if f.isIn && !isSheet {
-			if c.err != nil {
+			if c.isBefore {
 				stop(p, name)
 			} else {
 				pages[p] = append(pages[p], path)
@@ -149,8 +163,12 @@ func (s *mcpServer) checkSome(names []string) (string, error) {
 		}
 		parsed := s.document(d)
 		j.name = parsed.Name
-		j.lookInside(parsed)
-		problems, errs := c.look(j, func([]intellisense.Problem) {})
+		j.lookInside(parsed, p.system)
+		looks := &c.checkedProject
+		if c.isBefore { // the rest is from before the mistake
+			looks = &checkedProject{o: c.o, isOwn: c.isOwn, b: c.b, err: c.err}
+		}
+		problems, errs := looks.look(j, func([]intellisense.Problem) {})
 		for _, one := range append(j.sure, problems...) {
 			of := found
 			if one.Code == shorterClass || one.Code == fewerClasses {
@@ -166,9 +184,12 @@ func (s *mcpServer) checkSome(names []string) (string, error) {
 		for _, list := range parsed.Lists() {
 			words += len(list.Words)
 		}
-		switch _, isHere := j.mistake(c.err); {
-		case isHere:
-		case c.err != nil:
+		if _, isHere := j.mistake(c.err); isHere {
+			isSaid[p] = true
+		}
+		switch {
+		case isSheet && isSaid[p]:
+		case c.isBefore:
 			stop(p, name)
 		case isSheet:
 			checked, classes = checked+1, classes+words
@@ -182,15 +203,16 @@ func (s *mcpServer) checkSome(names []string) (string, error) {
 	var elsewhere mistakes // in other files, or in none
 	var remarks []string
 	for _, p := range s.allProjects() {
-		if len(stopped[p]) > 0 {
-			elsewhere.add(saidAt{}, s.said(s.checked[p].err))
+		if c := s.checked[p]; c != nil && c.err != nil && !isSaid[p] && len(stopped[p])+len(pages[p]) > 0 {
+			elsewhere.add(saidAt{}, s.said(c.err))
 		}
 		if len(pages[p]) == 0 {
 			continue
 		}
 		co := s.co
 		co.Files = pages[p]
-		res, err := Check(p.o, co)
+		var known error // it is said already
+		res, err := checkLike(s.checked[p].b, p.o, co, &known)
 		if err != nil {
 			return "", err
 		}
@@ -332,12 +354,16 @@ func (s *mcpServer) checkAll() (string, error) {
 		if len(s.projects) > 1 {
 			b.WriteString("Of " + s.nameOf(p.main()) + ":\n")
 		}
-		res, err := Check(p.o, s.co)
+		var mistake error
+		res, err := checkLike(p.b, p.o, s.co, &mistake)
 		if err != nil {
 			b.WriteString(s.said(err) + "\nThe class names can only be checked once that is corrected.\n")
 			continue
 		}
 		var found mistakes
+		if mistake != nil {
+			found.add(saidAt{}, s.said(mistake))
+		}
 		for _, one := range res.Problems {
 			found.add(s.placeOf(one), s.said(one.Message))
 		}

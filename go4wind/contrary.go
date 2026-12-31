@@ -272,7 +272,7 @@ func (t *contrary) problems(c *checker) (findings, error) {
 		}
 		src := string(text)
 		known := map[int]bool{} // the places that have a problem
-		for _, g := range c.groups(src, c.lists(file, src)) {
+		for _, g := range c.groups(src, c.lists(file, src, nil)) {
 			lost := groups[g.key()]
 			if len(lost) > mostLosses {
 				continue
@@ -385,7 +385,7 @@ func (t *contrary) losses(c *checker, isAll bool) (map[string][]lost, error) {
 	all := map[string][]lost{}
 	for group := range t.files {
 		classes, isOptional := strings.CutPrefix(group, optional)
-		words := strings.Fields(classes)
+		words := strings.FieldsFunc(classes, isSpaceRune)
 		first := words[0]
 		place := map[string]int{} // the last one, for a class that is there twice
 		for i, word := range words {
@@ -437,11 +437,11 @@ func (c *checker) values(css string, names []string) (*values, error) {
 	if err != nil {
 		return nil, err
 	}
-	depth := 0
 	if c.missing.version == 3 {
-		depth = 1 // it has no layers
+		v.read(nodes, 1, true) // it has no layers
+	} else {
+		v.readSheet(nodes)
 	}
-	v.read(nodes, depth, true)
 	for _, class := range v.classes {
 		class.findVariables()
 	}

@@ -22,26 +22,25 @@ const root = path.join(here, '../..')
 
 // A comparison is a script that records what the real tool gives for count
 // random cases, and the Go test that reads the recording named by a variable. With two
-// packages, both have a test of that name. (With two tests, only go4windjs has the second,
-// which migrates the configs.) Those with builders have scripts in place of
-// the test, which build the recorded cases in Node with go4wind's plugins and the real ones.
-// With a seed, the Go test makes the cases itself, from the seed in that variable, and has a
-// browser judge them, or compares two ways to write the same page. Those with walks have a
-// program that goes through front ends for a minute, while they change. The others are Go fuzz
-// tests, which mostly look for crashes. minimize is how much Go does to make each new input
-// shorter: by default it spends up to a minute.
+// packages, both have a test of that name, or each has its own in the list. Those with
+// builders have scripts in place of the test, which build the recorded cases in Node with
+// go4wind's plugins and the real ones. With a seed, the Go test makes the cases itself, from
+// the seed in that variable, and has a browser judge them, or compares two ways to write the
+// same page. Those with walks have a program that goes through front ends for a minute, while
+// they change. The others are Go fuzz tests, which mostly look for crashes. minimize is how
+// much Go does to make each new input shorter: by default it spends up to a minute.
 const HUNTS = {
-  projects: { title: 'Tailwind 3: projects', script: 'tailwind3.mjs', count: 2000, cases: 'cases', pkg: ['go4wind', 'go4windjs'], test: '(TestRandomProjects|TestRandomMigrate)', variable: 'TAILWIND3_CASES' },
+  projects: { title: 'Tailwind 3: projects', script: 'tailwind3.mjs', count: 2000, cases: 'cases', pkg: ['go4wind', 'go4windjs'], test: ['(TestRandomProjects|TestQuestions)', '(TestRandomProjects|TestRandomMigrate)'], variable: 'TAILWIND3_CASES' },
   extractor: { title: 'Tailwind 3: class names in texts', script: 'extractor.mjs', count: 60000, cases: 'texts', pkg: 'tailwind', test: 'TestExtractorRandom', variable: 'EXTRACTOR_CASES' },
   globs: { title: 'Tailwind 3: file patterns', script: 'globs.mjs', count: 2000, cases: 'trees', pkg: 'tailwind', test: 'TestGlobFilesRandom', variable: 'GLOB_CASES' },
   imports: { title: 'Tailwind 3: stylesheets that import others', script: 'imports.mjs', count: 4000, cases: 'projects', pkg: 'tailwind', test: 'TestImportRandom', variable: 'IMPORT_CASES' },
-  loading3: { title: 'Tailwind 3: imports of plugins and configs', script: 'loading3.mjs', count: 1500, cases: 'projects', pkg: ['tailwind', 'go4windjs'], test: '(TestLoadingRandom|TestLoadingMigrate)', variable: 'TAILWIND3_LOADING' },
+  loading3: { title: 'Tailwind 3: imports of plugins and configs', script: 'loading3.mjs', count: 1500, cases: 'projects', pkg: ['tailwind', 'go4windjs'], test: ['TestLoadingRandom', '(TestLoadingRandom|TestLoadingMigrate)'], variable: 'TAILWIND3_LOADING' },
   minified: { title: 'Tailwind 3: minified stylesheets', script: 'cssnano.mjs', count: 30000, cases: 'cases', pkg: 'tailwind', test: 'TestRandomMinify', variable: 'CSSNANO_CASES' },
   images: { title: 'Tailwind 3: images in minified stylesheets', script: 'images.mjs', count: 10000, cases: 'cases', pkg: 'internal/svgo', test: 'TestRandomImages', variable: 'IMAGE_CASES' },
   prefixes: { title: 'Tailwind 3: prefixes for the browsers of a project', script: 'autoprefixer.mjs', count: 20000, cases: 'cases', pkg: 'tailwind', test: 'TestRandomPrefixes', variable: 'AUTOPREFIXER_CASES' },
   postcss: { title: 'Tailwind 3: what the versions of PostCSS read and write', script: 'postcss.mjs', count: 20000, cases: 'cases', pkg: 'tailwind', test: 'TestPostCSSRandom', variable: 'POSTCSS_CASES' },
-  classes: { title: 'Tailwind 4: class names', script: 'tailwind4.mjs', count: 3000, cases: 'cases', pkg: 'tailwind4', test: 'TestStylesheets', variable: 'TAILWIND4_STYLESHEETS' },
-  stylesheets: { title: 'Tailwind 4: stylesheets', script: '../tailwind4/stylesheets.mjs', count: 6000, cases: 'cases', pkg: 'tailwind4', test: 'TestStylesheets', variable: 'TAILWIND4_STYLESHEETS' },
+  classes: { title: 'Tailwind 4: class names', script: 'tailwind4.mjs', count: 3000, cases: 'cases', pkg: ['tailwind4', 'go4wind'], test: ['TestStylesheets', 'TestQuestions'], variable: 'TAILWIND4_STYLESHEETS' },
+  stylesheets: { title: 'Tailwind 4: stylesheets', script: '../tailwind4/stylesheets.mjs', count: 6000, cases: 'cases', pkg: ['tailwind4', 'go4wind'], test: ['TestStylesheets', 'TestQuestions'], variable: 'TAILWIND4_STYLESHEETS' },
   daisyui: { title: 'Tailwind 4: options and themes of daisyUI', script: '../tailwind4/daisyui-options.mjs', count: 1500, cases: 'cases', pkg: 'tailwind4', test: 'TestStylesheets', variable: 'TAILWIND4_STYLESHEETS' },
   optimize: { title: 'Tailwind 4: minified', script: '../tailwind4/optimize.mjs', count: 3000, cases: 'cases', pkg: 'internal/lightningcss', test: 'TestOptimize', variable: 'TAILWIND4_OPTIMIZE' },
   css: { title: 'Minifier: any CSS, for old browsers too', script: '../tailwind4/any-css.mjs', count: 30000, cases: 'cases', pkg: 'internal/lightningcss', test: 'TestOptimize', variable: 'TAILWIND4_OPTIMIZE' },
@@ -54,6 +53,10 @@ const HUNTS = {
   reading: { title: 'Tailwind 4: imports of plugins and configs, without an engine', script: '../tailwind4/loading.mjs', count: 1500, cases: 'projects', pkg: 'tailwind4', test: 'TestLoading', variable: 'TAILWIND4_LOADING' },
   plugin3: { title: 'Tailwind 3: the plugin for PostCSS', script: 'tailwind3.mjs', count: 2000, cases: 'cases', builders: ['make-postcss-plugin-fixtures.cjs'], variable: 'TAILWIND3_CASES' },
   plugins4: { title: 'Tailwind 4: the plugins for PostCSS, Vite, webpack, Bun and esbuild', script: '../tailwind4/stylesheets.mjs', count: 6000, cases: 'cases', builders: ['tailwind4/make-postcss-fixtures.mjs', 'tailwind4/make-vite-fixtures.mjs', 'tailwind4/make-webpack-fixtures.mjs', 'tailwind4/make-bun-fixtures.mjs'], variable: 'TAILWIND4_STYLESHEETS' },
+  order3: { title: 'Tailwind 3: the order of class names', script: '../make-order-fixtures.cjs', count: 2000, cases: 'cases', pkg: 'tailwind', test: 'TestClassOrder', variable: 'GO4WIND_CLASS_ORDER' },
+  order4: { title: 'Tailwind 4: the order of class names', script: '../tailwind4/class-order.mjs', count: 5000, cases: 'cases', pkg: 'tailwind4', test: 'TestClassOrder', variable: 'GO4WIND_CLASS_ORDER' },
+  sorted: { title: 'go4wind sort: files', script: '../make-prettier-fixtures.mjs', count: 150, cases: 'files', pkg: 'go4wind', test: 'TestSortPrettier', variable: 'GO4WIND_SORTED' },
+  commands: { title: 'Command lines', script: 'commands.mjs', count: 1000, cases: 'commands', pkg: 'cmd/go4wind', test: 'TestRandomCommands', variable: 'COMMAND_CASES' },
   programs: { title: 'Configs: programs', script: 'programs.mjs', count: 20000, cases: 'cases', pkg: ['tailwind', 'go4windjs'], test: 'TestConfigPrograms', variable: 'CONFIG_PROGRAMS' },
   browser: { title: 'go4wind check: what a browser says', pkg: 'go4wind', test: 'TestInBrowser', seed: 'BROWSER_SEED' },
   components: { title: 'go4wind check: pages cut into components', pkg: 'go4wind', test: 'TestCheckComponents', seed: 'COMPONENTS_SEED' },
@@ -74,6 +77,9 @@ const HUNTS = {
   pattern: { title: 'Crashes: Tailwind 4 file patterns', pkg: 'tailwind4/scanner', test: 'FuzzPattern' },
   slow: { title: 'Texts that take too long', pkg: 'go4wind', test: 'FuzzSlowTexts', minimize: '0x' },
   edits: { title: 'Files that change while go4wind runs', pkg: 'go4wind', test: 'FuzzEdits', minimize: '0x' },
+  init: { title: 'Setting projects up: go4wind init', pkg: 'internal/cli', test: 'FuzzInit', minimize: '0x' },
+  editor: { title: 'What an editor shows: go4wind lsp', pkg: 'go4wind', test: 'FuzzEditor', minimize: '0x' },
+  assistant: { title: 'What an AI assistant hears: go4wind mcp', pkg: 'go4wind', test: 'FuzzAssistant', minimize: '0x' },
 }
 const ENOUGH = 3 // rounds with a difference: more would mostly show the same again
 
@@ -125,26 +131,28 @@ function compare(result, seed) {
     // random programs that fill 2 GB in the one second that they get: by default
     // Node gives up there on a machine with 16 GB
     must('node', ['--disable-wasm-trap-handler', '--max-old-space-size=8000', recorder, count, seed, recording])
-    for (const name of builders ?? [pkg].flat()) {
+    for (const [i, name] of (builders ?? [pkg].flat()).entries()) {
+      const own = Array.isArray(test) ? test[i] : test
       const { ok, output } = builders
         ? run('node', [path.join('reference', name)], { env: { [variable]: recording, NODE_OPTIONS: '--disable-wasm-trap-handler' } })
-        : run(binary(name), ['-test.run', `^${test}$`, '-test.timeout', '15m'], { cwd: path.join(root, name), env: { [variable]: recording } })
-      if (!ok) return { name, output }
+        : run(binary(name), ['-test.run', `^${own}$`, '-test.timeout', '15m'], { cwd: path.join(root, name), env: { [variable]: recording } })
+      if (!ok) return { name, own, output }
     }
   }
   let failed = attempt()
-  result.compared += JSON.parse(gunzipSync(fs.readFileSync(recording)))[cases].length
+  const recorded = JSON.parse(gunzipSync(fs.readFileSync(recording)))[cases]
+  result.compared += recorded.reduce((sum, c) => sum + (c.lists?.length ?? 1), 0) // a config can have many lists of class names
   // The real tools make mistakes too: in one of 128 processes, lightningcss
   // takes a rule for a repetition of another and drops it. So look twice.
   if (failed) failed = attempt()
   if (!failed) return fs.rmSync(recording)
-  const { name, output } = failed
+  const { name, own, output } = failed
   fs.writeFileSync(path.join(folder, `${result.name}-${seed}.txt`), output)
   const counted = builders
     ? Array.from(output.matchAll(/^\d+ stylesheets, (\d+) not the same/gm), (m) => +m[1]).reduce((a, b) => a + b, 0)
-    : output.match(new RegExp(`^ +--- FAIL: ${test}/`, 'gm'))?.length
+    : output.match(new RegExp(`^ +--- FAIL: ${own}/`, 'gm'))?.length
   const different = counted || 1
-  const again = builders ? `node reference/${name}` : `go -C ${name} test -run '${test}'`
+  const again = builders ? `node reference/${name}` : `go -C ${name} test -run '${own}'`
   const repeat = `node ${recorder} ${count} ${seed} /tmp/cases.json.gz && ${variable}=/tmp/cases.json.gz ${again}`
   result.differences.push({ different, repeat, output: output.slice(0, 5000) })
 }
@@ -156,6 +164,7 @@ function judge(result, seed) {
     { cwd: path.join(root, pkg), env: { [variable]: seed }, memory: 0 }) // a browser takes far more addresses than memory
   const count = (what) => Array.from(output.matchAll(new RegExp(`(\\d+) ${what}`, 'g')), (m) => +m[1]).reduce((a, b) => a + b, 0)
   result.compared += count('compared, ')
+  if (ok && !count('compared, ')) throw new Error(`${test} in ${pkg} has compared nothing\n${output.slice(-2000)}`)
   if (ok) return
   const lines = output.replace(/^=== .*\n/gm, '')
   const driver = process.env.WEBDRIVER ? `WEBDRIVER=${process.env.WEBDRIVER} ` : ''
@@ -198,10 +207,15 @@ function fuzz(result, time) {
     '-fuzzminimizetime', minimize, './' + pkg], { memory: 1 / 3 })
   result.compared = Math.max(0, ...Array.from(output.matchAll(/execs: (\d+)/g), (m) => +m[1]))
   const input = /Failing input written to (\S+)/.exec(output)?.[1]
+  if (ok && !result.compared && seconds >= 60) {
+    console.error(`${test} in ${pkg} has tried nothing in ${seconds} seconds\n${output.slice(-2000)}`)
+    process.exitCode = 1
+  }
   if (ok || (!input && /^ +context deadline exceeded$/m.test(output))) return // Go says that at times when the time is over
   fs.writeFileSync(path.join(folder, `${result.name}.txt`), output)
   const found = output.slice(Math.max(0, output.indexOf('--- FAIL'))).slice(0, 5000)
-  if (!input) return result.differences.push({ different: 1, repeat: `go test -run ${test} ./${pkg}`, output: found })
+  // Go writes no file for one that the test begins with, and -fuzz can begin with more of them
+  if (!input) return result.differences.push({ different: 1, repeat: `go test -run '^$' -fuzz '^${test}$' -fuzztime 1x ./${pkg}`, output: found })
   const text = fs.readFileSync(path.join(root, pkg, input), 'utf8')
   result.differences.push({ different: 1, repeat: `go test -run ${test}/${path.basename(input)} ./${pkg}`, output: `${pkg}/${input}:\n${text}\n${found}` })
 }

@@ -85,23 +85,17 @@ type Also struct {
 	Functions func(name string) bool
 	// Attributes reports whether an attribute does, such as enter-from.
 	Attributes func(name string) bool
+	// Values gets what stands where classes do without being a string, unless it is nil: the
+	// sizes[size] of class={ "font-bold", sizes[size] }. [Project.Follow] goes on from there.
+	Values *[]Value
 }
 
 // FindAlso is [Find] for a project with names of its own.
 func FindAlso(name, src string, also Also) []List {
 	ext := path.Ext(name)
-	src = WithoutComments(src)
-	left := 1<<20 + 8*len(src)
-	f := &finder{
-		src:    src,
-		goLike: ext == ".go" || ext == ".templ",
-		svelte: ext == ".svelte",
-		binary: strings.Contains(src, Unknown),
-		done:   make([]bool, len(src)),
-		joined: map[int]bool{},
-		lists:  &[]List{},
-		left:   &left,
-		also:   also,
+	f := newFinder(ext, WithoutComments(src))
+	if f.also = also; !f.goLike && !hasScript(ext) {
+		f.also.Values = nil
 	}
 	f.attributes()
 	f.named()
@@ -113,10 +107,31 @@ func FindAlso(name, src string, also Also) []List {
 	return lists
 }
 
+func newFinder(ext, src string) *finder {
+	left := 1<<20 + 8*len(src)
+	return &finder{
+		src:    src,
+		goLike: ext == ".go" || ext == ".templ",
+		svelte: ext == ".svelte",
+		hashes: hashesRe.MatchString(ext),
+		dots:   ext == ".php" || ext == ".phtml",
+		binary: strings.Contains(src, Unknown),
+		done:   make([]bool, len(src)),
+		joined: map[int]bool{},
+		lists:  &[]List{},
+		left:   &left,
+	}
+}
+
+// hashesRe matches the extensions of Elixir and Ruby, and of their templates.
+var hashesRe = lazyregexp.New(`^\.(?:exs?|[hl]?eex|rb|erb|haml|slim)$`)
+
 type finder struct {
 	src    string
 	goLike bool         // backquotes are raw strings, without ${...}
 	svelte bool         // class:name={...} names a class
+	hashes bool         // #{...} in a "..." is code, with strings of its own
+	dots   bool         // a dot joins two strings, as in PHP
 	code   bool         // strings hold JavaScript: ":class": "{ 'hidden': !open }"
 	whole  bool         // src ends where the expression does, such as in :class="n > 0 ? ..."
 	binary bool         // it is not a text: Unknown is in it
@@ -124,14 +139,17 @@ type finder struct {
 	when   When         // when an element has the string that is being read
 	done   []bool       // bytes of the strings already read
 	joined map[int]bool // strings that are joined to one before them, by their offsets
+	quotes quotes       // for stringAt
 	lists  *[]List
 	left   *int // steps left, far more than any real file takes
+	nested int  // how many brackets of code in strings closing is in
 	also   Also
 }
 
 const (
 	maxExpression = 1 << 16 // how long an expression can be
 	maxFilledIn   = 1 << 12 // and a value filled in, such as {{ .Color }}
+	maxNested     = 100     // and how deep code can be in strings: `${ `${ a }` }`
 )
 
 func (f *finder) add(kind Kind, words []Word, built []Built) {
@@ -256,7 +274,7 @@ func (f *finder) named() {
 			continue
 		}
 		c := f.src[p]
-		if op == "=" && (c == '=' || c == '>') || op == ":" && c == ':' {
+		if op == "=" && (c == '=' || c == '>' || c == '~') || op == ":" && c == ':' {
 			continue // a comparison, or Foo::bar
 		}
 		if before != "" && strings.HasPrefix(f.src[m[3]:], "cls") && before[len(before)-1] != '_' && isNameByte(before[len(before)-1]) {
@@ -292,8 +310,11 @@ func (f *finder) named() {
 				continue
 			}
 		}
-		bound := isBound(before)
+		bound := isBound(before, f.src[m[3]:m[4]])
 		attribute := op == "=" && touching && !isSpace(f.src[m[4]-1]) && !strings.HasSuffix(before, ".")
+		if attribute && f.isLast(start) {
+			continue
+		}
 		if attribute && start > 0 && quote != "`" {
 			f.attribute(bound, p, quote, start)
 			continue
@@ -322,7 +343,7 @@ func (f *finder) attributes() {
 			continue
 		}
 		quote, start := f.openQuote(p)
-		if start == 0 && f.src[p] != '{' {
+		if start == 0 && f.src[p] != '{' || f.isLast(start) {
 			continue
 		}
 		const longest = 100
@@ -388,11 +409,17 @@ func (f *finder) afterType(p int) int {
 	return 0
 }
 
-// isBound reports whether the attribute that starts with before holds
-// JavaScript: :class, x-bind:class and v-bind:class, [class], [ngClass] and
-// ng-class.
-func isBound(before string) bool {
-	return strings.HasSuffix(before, ":") || strings.HasSuffix(before, "[") || strings.HasSuffix(before, "ng-") || before == "ng" || before == "[ng"
+// isBound reports whether an attribute holds JavaScript: :class, x-bind:class
+// and v-bind:class, :popper-class, [class], [ngClass], [panelClass] and
+// ng-class. before is its name up to the word class, and name the rest of it.
+func isBound(before, name string) bool {
+	for _, start := range [...]string{":", "v-bind:", "x-bind:"} {
+		if strings.HasPrefix(before, start) {
+			return true
+		}
+	}
+	return strings.HasSuffix(before, ":") || strings.HasSuffix(before, "[") || strings.HasSuffix(before, "ng-") || before == "ng" ||
+		strings.HasPrefix(before, "[") && strings.Contains(name, "]")
 }
 
 // openQuote returns the quote that opens a string at p and where the string's
@@ -408,9 +435,74 @@ func (f *finder) openQuote(p int) (string, int) {
 	return "", 0
 }
 
+// isLast reports whether the quote before start isn't the first one of a value, but the last one
+// of a string, as in "?class=" + class. No class starts with what comes after such a string.
+// UnoCSS has lists that start with :uno:, but there a letter follows.
+func (f *finder) isLast(start int) bool {
+	next := f.skipSpace(start)
+	if start == 0 || next >= len(f.src) {
+		return false
+	}
+	if f.src[next] == ':' {
+		return next+1 < len(f.src) && !isNameByte(f.src[next+1])
+	}
+	return strings.IndexByte("+),;]}=|&?", f.src[next]) >= 0 || f.dots && f.src[next] == '.'
+}
+
+// stringAt returns the quote of the string that p is in, going by the text before it on its
+// line, or 0: the ' of '<p class="flex '. A quote at p itself doesn't count.
+func (f *finder) stringAt(p int) byte {
+	q := &f.quotes
+	if p < q.at || strings.Contains(f.src[q.at:p], "\n") {
+		*q = quotes{at: strings.LastIndexByte(f.src[:p], '\n') + 1}
+	}
+	for ; q.at < p; q.at++ {
+		switch c := f.src[q.at]; {
+		case q.open == 0:
+			if isQuote(c) && !f.isApostrophe(q.at) {
+				q.open = c
+			}
+		case c == q.open:
+			q.open = 0
+		case c == '\\':
+			q.at++
+		}
+	}
+	if q.at > p || q.open == f.src[p] {
+		return 0
+	}
+	return q.open
+}
+
+// quotes says which string is open at an offset, if any.
+type quotes struct {
+	at   int
+	open byte
+}
+
+var (
+	prefixRe   = lazyregexp.New(`(?:^|\W)(?i:[frbu]|[fb]r|r[fb])$`) // of a string in Python: f'...'
+	genitiveRe = lazyregexp.New(`^'s\b`)
+)
+
+// isApostrophe reports whether the quote at p opens no string: that of Don't, 5" or
+// {{ .Name }}'s.
+func (f *finder) isApostrophe(p int) bool {
+	if p > 0 && isNameByte(f.src[p-1]) {
+		return !prefixRe.MatchString(f.src[max(0, p-3):p])
+	}
+	return genitiveRe.MatchString(f.src[p:min(len(f.src), p+3)]) && p > 0 && strings.IndexByte("}>)", f.src[p-1]) >= 0
+}
+
 // attribute reads a quoted attribute value: a list of classes or, when bound,
 // an expression.
 func (f *finder) attribute(bound bool, p int, quote string, start int) {
+	around := byte(0) // the quote of the string that the attribute is in
+	if len(quote) == 2 {
+		around = quote[1]
+	} else if !bound {
+		around = f.stringAt(p)
+	}
 	end, cut := start, false
 	for ; ; end++ {
 		// a template action can have quotes of its own:
@@ -430,8 +522,12 @@ func (f *finder) attribute(bound bool, p int, quote string, start int) {
 		}
 		// w.WriteString("<p class=\"flex "): the string that the attribute is
 		// in ends before the attribute does
-		if cut = len(quote) == 2 && f.src[end] == quote[1] || f.goLike && !bound && f.src[end] == '`'; cut {
+		c := f.src[end]
+		if cut = c == around || f.goLike && !bound && c == '`'; cut {
 			break
+		}
+		if c == '\\' && end+1 < len(f.src) && f.src[end+1] == around {
+			end++
 		}
 	}
 	value := strings.TrimSpace(f.src[start:end])
@@ -487,6 +583,10 @@ func (f *finder) isAlso(name string) bool {
 // Val: "..."}, xml.Attr{Name: xml.Name{Local: "class"}, Value: "..."}.
 var pairRe = lazyregexp.New("^(?:Name)?[\"'`]\\s*(?:\\}\\s*,\\s*Val(?:ue)?\\s*:|,(?:\\s*Val(?:ue)?\\s*:)?)\\s*")
 
+// isSettingRe matches what is before the string "class" when it is no name of an attribute:
+// darkMode: "class".
+var isSettingRe = lazyregexp.New(`(?:^|[^\w$])[\w$]*[mM]ode["']?\s*:\s*$`)
+
 // listCallRe matches what follows the name classList where Go calls one of its
 // methods: el.Get("classList").Call("add", "...").
 var listCallRe = lazyregexp.New(`^(?:"\))?\s*\.\s*Call\(\s*"(?:add|remove|toggle|replace|contains)"\s*,`)
@@ -505,7 +605,7 @@ func (f *finder) pairs() {
 			if m := listCallRe.FindStringIndex(rest[len(list):]); m != nil {
 				f.expression(at+len(list)+m[1], Code, []frame{{classes: true}})
 			}
-		} else if start := at - len("class"); start > 0 && f.src[start] == 'c' && isQuote(f.src[start-1]) {
+		} else if start := at - len("class"); start > 0 && f.src[start] == 'c' && isQuote(f.src[start-1]) && !isSettingRe.MatchString(f.src[max(0, start-30):start-1]) {
 			if m := pairRe.FindStringIndex(rest); m != nil && at+m[1] < len(f.src) && !f.done[at+m[1]] {
 				f.expression(at+m[1], Code, nil)
 			}
@@ -526,6 +626,10 @@ func isClassFunc(name string) bool {
 	case "clsx", "classnames", "cn", "Cn", "CN", "cx", "cva", "tv", "tw", "twMerge", "twJoin", "TwMerge", "TwJoin", "KV", "ClassIf", "ClassX":
 		return true
 	case "Merge", "Join":
+		switch pkg {
+		case "styles", "Styles", "merger", "Merger": // of go4windhttp and go4windmerge, as the documentation calls them
+			return name == "Merge"
+		}
 		return strings.HasPrefix(pkg, "tw") || strings.HasPrefix(pkg, "tailwind")
 	case "add", "remove", "toggle", "replace", "contains":
 		return pkg == "classList"
@@ -541,6 +645,7 @@ type frame struct {
 	inherit bool // what they are outside it
 	classes bool // classes
 	first   bool // this holds for the first argument only: templ.KV("flex", on)
+	keys    bool // it holds for strings only, not for names: sizeClasses(size)
 	when    When
 	argument
 }
@@ -586,7 +691,7 @@ func (f *finder) callFrame(name string) frame {
 	}
 	last := name[strings.LastIndexByte(name, '.')+1:]
 	if isClassFunc(name) {
-		fr := frame{classes: true, first: last == "KV"}
+		fr := frame{classes: true, first: last == "KV", keys: returnsClasses(name)}
 		switch last {
 		case "KV", "ClassIf":
 			fr.when = Sometimes
@@ -603,6 +708,10 @@ func (f *finder) callFrame(name string) frame {
 		return frame{inherit: true, first: true}
 	case "append", "Sprint", "Join", "TrimSpace", "String", "join", "trim", "filter", "concat":
 		return frame{inherit: true}
+	case "Merge": // app.css.Merge, of go4windmerge
+		return frame{inherit: true, when: Unsure}
+	case "if": // Elixir's if(on, do: "flex", else: "grid")
+		return frame{inherit: f.hashes}
 	case "If", "IfElse", "Ternary", "TwIf", "TwIfElse":
 		return frame{inherit: true, when: Sometimes}
 	}
@@ -660,7 +769,7 @@ func (f *finder) expression(p int, kind Kind, frames []frame) {
 				if (last == "{" || last == ",") && after == ":" { // {"flex": on}
 					f.when = max(f.when, Sometimes)
 				}
-				ps := f.glued(start, end, last == "+" && !spaced, after == "+" && f.gluedAfter(next))
+				ps := f.glued(start, end, f.isJoin(last) && !spaced, f.isJoin(after) && f.gluedAfter(next))
 				if f.code || f.hasQuoted(ps) {
 					f.script(start, end, kind)
 				} else {
@@ -680,6 +789,9 @@ func (f *finder) expression(p int, kind Kind, frames []frame) {
 			q := p + 1
 			for q < len(src) && (isNameByte(src[q]) || src[q] == '.' && !strings.HasPrefix(src[q:], "...")) {
 				q++
+			}
+			if f.also.Values != nil && kind < Text && !operand && holdsClasses(frames) {
+				f.note(p, q, last, spaced, frames)
 			}
 			last = strings.TrimPrefix(src[p:q], ".")
 			operand = last != "return" && last != "case"
@@ -732,8 +844,8 @@ func (f *finder) expression(p int, kind Kind, frames []frame) {
 				frames[len(frames)-1].after(op)
 			} else {
 				switch op {
-				case "<", ">", "</", "/>", "=":
-					if !f.whole {
+				case "<", ">", "</", "/>", "=", "<>":
+					if !f.whole && !f.isJoin(op) {
 						return // the end of a tag
 					}
 				}
@@ -748,8 +860,8 @@ func (f *finder) expression(p int, kind Kind, frames []frame) {
 	}
 }
 
-var operators = [...]string{"===", "!==", "...", "==", "!=", "<=", ">=", "&&", "||", "??", "=>", ":=", "+=", "</", "/>",
-	"(", ")", "[", "]", "{", "}", ",", ";", "+", "<", ">", "?", ":", "="}
+var operators = [...]string{"===", "!==", "...", "==", "!=", "=~", "<=", ">=", "&&", "||", "??", "=>", ":=", "+=", "</", "/>", "<>",
+	"(", ")", "[", "]", "{", "}", ",", ";", "+", "<", ">", "?", ":", "=", "~", "."}
 
 // operator returns the operator or bracket at p, after any spaces.
 func (f *finder) operator(p int) string {
@@ -762,9 +874,15 @@ func (f *finder) operator(p int) string {
 	return ""
 }
 
+// isJoin reports whether an operator joins two strings. Most languages have a + for that,
+// Twig and Jinja have a ~, Elixir has <> and PHP a dot.
+func (f *finder) isJoin(op string) bool {
+	return op == "+" || op == "~" || op == "<>" && f.hashes || op == "." && f.dots
+}
+
 func isComparison(op string) bool {
 	switch op {
-	case "==", "!=", "===", "!==", "<=", ">=":
+	case "==", "!=", "===", "!==", "=~", "<=", ">=":
 		return true
 	}
 	return false
@@ -781,25 +899,44 @@ func (f *finder) stringAfter(p int, c byte) int {
 	return start
 }
 
-// gluedAfter reports whether the string that ended at p is joined, by the +
-// after it, to something with no space in between: "bg-" + color.
+// gluedAfter reports whether the string that ended at p is joined, by the
+// operator after it, to something with no space in between: "bg-" + color,
+// and not "flex" + (on ? " p-2" : "").
 func (f *finder) gluedAfter(p int) bool {
-	start := f.stringAfter(p, '+')
-	if start == 0 {
-		return true
+	next := f.skipSpace(f.skipSpace(p) + len(f.operator(p)))
+	end := next + 1
+	if next < len(f.src) && f.src[next] == '(' {
+		end = f.closing(next)
 	}
-	next := f.src[start:]
-	return next == "" || !isSpace(next[0]) && !strings.HasPrefix(next, `\n`) && !strings.HasPrefix(next, `\t`)
+	spaced := false
+	for next < end {
+		_, start := f.openQuote(next)
+		if start == 0 {
+			next++
+			continue
+		}
+		stop, after := f.literal(next)
+		if after < 0 || stop > start && !startsWithSpace(f.src[start:stop]) {
+			return true
+		}
+		spaced = spaced || stop > start
+		next = after
+	}
+	return !spaced
 }
 
-// gluedBefore is gluedAfter for the string that starts at p and the + before
-// it.
+// gluedBefore is gluedAfter for the string that starts at p and the operator
+// before it.
 func (f *finder) gluedBefore(p int) bool {
 	before := strings.TrimRight(f.src[:p], " \t\r\n")
-	if !strings.HasSuffix(before, "+") {
+	n := 1
+	if strings.HasSuffix(before, "<>") {
+		n = 2
+	}
+	if n > len(before) || !f.isJoin(before[len(before)-n:]) || strings.HasSuffix(before, "=~") {
 		return false
 	}
-	before = strings.TrimRight(before[:len(before)-1], " \t\r\n")
+	before = strings.TrimRight(before[:len(before)-n], " \t\r\n")
 	return before == "" || !isQuote(before[len(before)-1]) || !endsInSpace(before[:len(before)-1])
 }
 
@@ -817,6 +954,11 @@ func (f *finder) literal(p int) (end, next int) {
 				return -1, -1
 			}
 			continue
+		case f.isCode(i, quote[0]):
+			if end := f.closing(i + 1); end > 0 {
+				i = end
+				continue
+			}
 		case f.src[i] == '\\':
 			i++
 		case f.src[i] == '\n' && quote != "`":
@@ -838,6 +980,11 @@ func (f *finder) closingWithin(p, size int) int {
 	if f.src[p] == '(' {
 		end = ')'
 	}
+	if f.nested == maxNested {
+		return -1
+	}
+	f.nested++
+	defer func() { f.nested-- }()
 	depth, i := 0, p
 	for ; i < len(f.src) && i < p+size && *f.left > 0; i++ {
 		switch f.src[i] {
@@ -870,47 +1017,67 @@ func (f *finder) skipSpace(p int) int {
 
 // ---- any other quoted text ----
 
-// stringFrom returns where the first string from pos on starts and ends, without its
-// quotes. In a "..." or '...' a backslash can come before anything but a new line, and
-// only the ones in backquotes go on there. The result is -1 when there is none.
-func stringFrom(src string, pos int, quote byte) (start, end int) {
-	start = -1 // or where the text starts that is being read
-	for i := pos; i < len(src); i++ {
-		switch c := src[i]; {
-		case start < 0:
-			n := strings.IndexByte(src[i:], quote)
+// isCode reports whether there is code at p in a string with these quotes, that has strings of
+// its own: `a ${on ? `b` : "c"}`, or "a #{if on, do: "b"}" in Elixir.
+func (f *finder) isCode(p int, quote byte) bool {
+	if !strings.HasPrefix(f.src[p+1:], "{") {
+		return false
+	}
+	return f.src[p] == '$' && quote == '`' && !f.goLike || f.src[p] == '#' && quote == '"' && f.hashes
+}
+
+// eachString calls use with where each string from start to end begins and ends, without its
+// quotes. In a "..." or '...' a backslash can come before anything but a new line, and only
+// the ones in backquotes go on there. Those in the code of a string come after it. depth is
+// how many strings the text is in.
+func (f *finder) eachString(start, end int, quote byte, depth int, use func(start, end int)) {
+	const deepest = 3
+	open := -1        // or where the text starts that is being read
+	var code [][2]int // where there is some in it
+	for i := start; i < end; i++ {
+		switch c := f.src[i]; {
+		case open < 0:
+			n := strings.IndexByte(f.src[i:end], quote)
 			if n < 0 {
-				return -1, -1
+				return
 			}
 			i += n
-			start = i + 1
+			open, code = i+1, nil
 		case c == quote:
-			return start, i
+			use(open, i)
+			open = -1
+			for _, in := range code {
+				f.eachString(in[0], in[1], quote, depth+1, use)
+			}
+		case depth < deepest && f.isCode(i, quote):
+			if after := f.closing(i + 1); after > 0 && after <= end {
+				code = append(code, [2]int{i + 2, after - 1})
+				i = after - 1
+			}
 		case quote == '`':
 		case c == '\n':
-			start = -1
+			open = -1
 		case c == '\\':
-			if i++; i < len(src) && src[i] == '\n' {
-				start = -1
+			if i++; i < end && f.src[i] == '\n' {
+				open = -1
 			}
 		}
 	}
-	return -1, -1
 }
 
 // quoted reads the strings that nothing above did.
 func (f *finder) quoted() {
 	var single []Word
 	for _, quote := range []byte("\"'`") {
-		for start, end := stringFrom(f.src, 0, quote); start >= 0; start, end = stringFrom(f.src, end+1, quote) {
+		f.eachString(0, len(f.src), quote, 0, func(start, end int) {
 			text := f.src[start:end]
 			if !strings.Contains(text, "-") || f.read(start-1, end+1) {
-				continue
+				return
 			}
-			ps := f.glued(start, end, f.gluedBefore(start-1), f.operator(end+1) == "+" && f.gluedAfter(end+1))
+			ps := f.glued(start, end, f.gluedBefore(start-1), f.isJoin(f.operator(end+1)) && f.gluedAfter(end+1))
 			if len(strings.Fields(text)) > 1 {
 				f.add(Text, f.words(ps, Text), nil)
-				continue
+				return
 			}
 			one := *f
 			one.lists = &[]List{}
@@ -918,7 +1085,7 @@ func (f *finder) quoted() {
 			for _, list := range *one.lists {
 				single = append(single, list.Words...)
 			}
-		}
+		})
 	}
 	sort.Slice(single, func(i, j int) bool { return single[i].Pos < single[j].Pos })
 	first := 0
@@ -948,6 +1115,10 @@ func isSpace(c byte) bool { return c == ' ' || c == '\t' || c == '\n' || c == '\
 
 func isNameByte(c byte) bool {
 	return c == '_' || c == '$' || c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= 0x80
+}
+
+func startsWithSpace(s string) bool {
+	return s != "" && isSpace(s[0]) || strings.HasPrefix(s, `\n`) || strings.HasPrefix(s, `\t`)
 }
 
 func endsInSpace(s string) bool {

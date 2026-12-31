@@ -592,7 +592,7 @@
 					"have": 15,
 					"of": 17,
 					"full": "In every case",
-					"missing": "The first build with a plugin that draws two whole icon sets, 1.8 s against 1.7 in the add-on, and all icons of a set in go4wind itself",
+					"missing": "The first build with a plugin that draws two whole icon sets, 1.8 s against 1.7 in the add-on, and in go4wind itself all icons of a set for a page that uses one, 1.8 s against 1.0",
 					"work": "large",
 					"how": "Two tables in [NOTES.md](../../NOTES.md) with 15 cases, and two in [question 83](../questions/083-can-a-first-build-with-icon-sets-be-as-fast-as.md)",
 					"measured": "2026-12-30"

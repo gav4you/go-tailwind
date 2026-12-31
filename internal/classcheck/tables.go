@@ -149,6 +149,15 @@ var startRenames = renames(`
 	font-weight- font-
 	font-family- font-
 	fw- font-
+	fs-1 text-4xl
+	fs-2 text-3xl
+	fs-3 text-3xl
+	fs-4 text-2xl
+	fs-5 text-xl
+	fs-6 text-base
+	fs-7 text-sm
+	fs-8 text-sm
+	fs-9 text-xs
 	font-100 font-thin
 	font-200 font-extralight
 	font-300 font-light
@@ -159,15 +168,18 @@ var startRenames = renames(`
 	font-800 font-extrabold
 	font-900 font-black
 	font-style-italic italic
+	font-inherit [font:inherit]
 	font- text-
 	text-align- text-
 	text- font-
 	text-monospace font-mono
 	text-break break-words
+	text-wrap- text-
 	text-decoration-none no-underline
 	line-height- leading-
 	letter-spacing- tracking-
 	white-space- whitespace-
+	whitespace-wrap whitespace-normal
 	no-wrap whitespace-nowrap
 	nowrap whitespace-nowrap
 	wrap-break-word break-words
@@ -198,6 +210,7 @@ var startRenames = renames(`
 	overflow-scroll-x overflow-x-scroll
 	overflow-scroll-y overflow-y-scroll
 	overscroll-hidden overscroll-none
+	overscroll-behavior- overscroll-
 	overflow-wrap-anywhere wrap-anywhere
 	underline-none no-underline
 	decoration-none no-underline
@@ -223,6 +236,7 @@ var startRenames = renames(`
 	rowspan- row-span-
 	column-gap- gap-x-
 	row-gap- gap-y-
+	will-change-opacity will-change-[opacity]
 	transition-duration- duration-
 	transition-delay- delay-
 	transition-ease- ease-
@@ -314,7 +328,7 @@ var partRenames = renames(`
 
 // foreign are the first words of the classes above that are also those of
 // Bootstrap and others, which a page can have next to Tailwind.
-var foreign = set(`col d fw g gx gy mh mv mw ph pv s`)
+var foreign = set(`col d fs fw g gx gy mh mv mw ph pv s`)
 
 // unlisted4 are the classes that Tailwind 4 has kept from version 3, or for its
 // upgrade tool, without listing them.
@@ -365,11 +379,11 @@ var fromTheme = func() map[string]string {
 // ordinary are words that people use in class names and that are a letter or
 // two away from one of Tailwind's: order-list is not a slip for order-last.
 // They come from the stylesheets of Bootstrap, Bulma, Semantic UI, UIkit,
-// Primer and others, and from everyday English.
+// Primer, Font Awesome and others, and from everyday English.
 var ordinary = set(`able action actions alien alt are auth back bake ball based basic bath bearing bed bell bill black blank blind blue blurb bolt
 	bond bot bound bounded bow bread brow cable cal call camp card cards care cart case cash cause central change chip clean clearing clock
 	clone close cold colon color column comment comments connect constant contained content contest contexts counter creative crop crow cup currency
-	cut deep desc disable dish disk divided divider done dot drip drow dtable education eight enter erow event ext fable fast file film fine flat flip flux
+	cut deep desc disable dish disk divided divider done dot drip drow dtable education eight enter erow event ext fa fable fad fal far fas fast file film fine flat flip flux
 	fold foot force form fort found founded fraction front frow gay git glow gold grad grey grin grip grounded group hand hard heading
 	heard hearing hero hide hill hold hot hover hrow huge image in incline inert insert intent invent inverse invest item items king lamp lane
 	last late law leader life lift light like line link list live loading locale lock lost love low lrow main man map marker menu mid mine
@@ -412,5 +426,5 @@ var takesVariable = set(`accent align animate aspect auto-cols auto-rows backdro
 
 // nouns are the first words of classes that also name things: a tablerow or a
 // listitem need not be Tailwind's table-row or list-item.
-var nouns = set(`block border box container content filter fixed flow grid group inline line list list-item order outline ring select
+var nouns = set(`block border box collapse container content filter fixed flow grid group inline line list list-item order outline ring select
 	shadow static table text visible`)

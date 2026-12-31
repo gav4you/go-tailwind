@@ -25,7 +25,7 @@ It can't protect you from everything:
 These stop with an error:
 
 - More than 1,000 levels of brackets inside each other, with Tailwind 4 more than 100 MB of CSS, and nested rules that get far too long with `-minify` or `-optimize`, such as more than 3 MB out of a few lines.
-- A range such as `{1..3}` in a content glob. Write `{1,2,3}`.
+- A range in a content glob for Tailwind 3 that has more than 1,000 parts, or something else than whole numbers or letters at its ends, such as `{A..z}`. `{1..3}` and `{a..e}` work from version 1.2 on.
 - Configs that run code, and JavaScript plugins that do, other than those [that are part of go4wind](config.md#plugins). The add-on [`go4windjs`](config.md#configs-that-run-code) builds with them, or [rewrites them](moving.md#rewrite-a-config-that-runs-code) for `go4wind`.
 - `safelist` patterns with `\p{...}`, `\u{...}`, the `v` flag, modifiers such as `(?i:...)` or something rarer that [the notes](../NOTES.md#config-settings) list.
 - In a browserslist config: shares of use in one country (`> 1% in US`) or in your own statistics, `supports …`, `extends …` and versions of Electron.
@@ -36,5 +36,7 @@ These stop with an error:
 With Tailwind 4, `-minify`, `-optimize` and `-browsers` leave out CSS that is not valid, such as a rule with a mistake in its selector, as Tailwind's own command does. When a declaration is not valid, such as `color: var(...)`, those before it in the same rule are lost with it, although browsers would read them. In `@theme` that can be most of the theme. A warning names the file and the line. `next` does the same, with Tailwind 3 too.
 
 With Tailwind 4, a missing `)` between the rules, as in `@media (width >= 640px {`, takes the rest of the file along, as in Tailwind's own command. There is a warning about that too.
+
+Mistakes of Tailwind itself are the same here, because the CSS is. From version 1.2 on, [one line](fixes.md) corrects 43 of them for Tailwind 4.
 
 With Tailwind 3, `-minify` is checked byte for byte against Tailwind's command and cssnano 6.1.2, the minifier in it: on Tailwind's full utility set, Bootstrap, Pico, Open Props, Bulma, lightningcss's test inputs, 330 commands of public projects, and more than a million random stylesheets and images. It differs [on purpose](../NOTES.md#the-minifier-for-tailwind-3) where cssnano stops with an error or makes a mistake, which only CSS that is wrong or very rare leads to. An SVG image that has a `<style>` in it, such as Pico's for something that loads, stays as it is.

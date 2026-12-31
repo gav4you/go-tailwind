@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/gav4you/go4wind/internal/jsmodule"
 	"github.com/gav4you/go4wind/internal/jsread"
 )
 
@@ -54,6 +55,7 @@ Math.max(...list)
 Math.max.apply(null, list)
 for (const x of list) ;
 for (const x in object) ;
+for (const x in object) break
 text.concat("c")
 text.endsWith(same)
 text.includes("c")
@@ -178,7 +180,7 @@ const no = () => false, yes = () => true, id = x => x, order = (a, b) => b - a
 	for i, call := range calls {
 		fmt.Fprintf(&src, "exports.f%d = () => { %s }\n", i, call)
 	}
-	r := &jsRun{modules: map[string]*jsModule{}, readFile: func(string) ([]byte, error) { return nil, fs.ErrNotExist }}
+	r := &jsRun{modules: map[string]*jsModule{}, finder: jsmodule.New(func(string) ([]byte, error) { return nil, fs.ErrNotExist })}
 	m := r.load("steps.cjs", "steps.cjs", []byte(src.String()), true)
 	steps := make([]int, len(calls))
 	for i := range calls {
@@ -211,6 +213,15 @@ func TestSteps(t *testing.T) {
 	a, b := run(calls)
 	for i, call := range calls {
 		if !counts(a[i], b[i]) {
+			t.Errorf("%s takes %d steps for %d and %d for %d", call, a[i], few, b[i], many)
+		}
+	}
+
+	// Each match counts
+	calls = []string{"text.match(/a/g)", "text.replace(/a/g, 'c')", "text.replace(/[ab]/g, 'c')", "text.replace(/./g, no)"}
+	a, b = run(calls)
+	for i, call := range calls {
+		if b[i]-a[i] < many-few {
 			t.Errorf("%s takes %d steps for %d and %d for %d", call, a[i], few, b[i], many)
 		}
 	}

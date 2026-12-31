@@ -20,8 +20,12 @@ type designSystem struct {
 	using     int             // how deep the variants of the stylesheet are in others
 	source    *Place          // the `@tailwind utilities`, which is where rules for class names come from
 	budget    *budget         // for the stylesheet and all class names
+	own       map[string]bool // the names of the `@utility` rules, without -*
+	mistakes  *mistakes       // in the stylesheet, or nil while it doesn't matter
+	fixes
 
 	parsed         map[string][]*candidate
+	keepsFew       bool // see once
 	parsedVariants orderedMap[string, parsedVariant]
 	oldVariants    map[string]parsedVariant // of class names that were forgotten
 	compounds      int                      // how many compound variants the one that is read is in
@@ -49,9 +53,11 @@ func newDesignSystem(t *theme, b *budget) *designSystem {
 	ds := &designSystem{
 		theme:     t,
 		budget:    b,
+		fixes:     t.fixes,
 		utilities: newUtilities(t),
 		variants:  newVariants(t),
 		invalid:   map[string]bool{},
+		own:       map[string]bool{},
 	}
 	ds.dropClasses()
 	return ds
@@ -62,7 +68,11 @@ func newDesignSystem(t *theme, b *budget) *designSystem {
 func (ds *designSystem) parse(class string) []*candidate {
 	candidates, ok := ds.parsed[class]
 	if !ok {
-		candidates = ds.parseCandidate(class)
+		if ds.keepsFew && len(ds.parsed) > 1000 {
+			clear(ds.parsed)
+			clear(ds.compiled)
+		}
+		candidates = ds.longestOwn(ds.parseCandidate(class))
 		if len(candidates) > 0 {
 			ds.budget.allow(class)
 		}
@@ -71,6 +81,40 @@ func (ds *designSystem) parse(class string) []*candidate {
 		ds.readVariants(class) // variantOrder has to know them
 	}
 	return candidates
+}
+
+// longestOwn leaves out what a class name also means when a utility of the project or of a
+// plugin has more of it as its name: with `@utility text-stroke-*` and `--text-stroke-red`,
+// `text-stroke-red` is a font size too, called `stroke-red`: #18102. The candidates come
+// with the longest name first.
+func (ds *designSystem) longestOwn(candidates []*candidate) []*candidate {
+	if !ds.corrected || len(candidates) < 2 {
+		return candidates
+	}
+	for i, c := range candidates {
+		if c.kind != functionalCandidate {
+			continue
+		}
+		for _, u := range ds.utilities.byName[functionalUtility][c.root] {
+			if !u.isOwn {
+				continue
+			}
+			if nodes := u.compile(c); nodes != nil && !slices.Equal(nodes, nothing) {
+				return candidates[:i+1]
+			}
+		}
+	}
+	return candidates
+}
+
+// once calls a function that looks at very many class names, such as the more than 20,000 that
+// Tailwind suggests. What those are made of takes 100 MB, and nobody asks for most of it again, so
+// it isn't kept.
+func (ds *designSystem) once(f func()) {
+	parsed, compiled := ds.parsed, ds.compiled
+	ds.parsed, ds.compiled, ds.keepsFew = map[string][]*candidate{}, map[compiledKey][]compiledRule{}, true
+	defer func() { ds.parsed, ds.compiled, ds.keepsFew = parsed, compiled, false }()
+	f()
 }
 
 // variantOrder numbers all variants that were parsed. Variants that are equal
@@ -126,7 +170,7 @@ func (ds *designSystem) resolveThemeValue(path string, options themeOptions) (st
 	}
 	value, ok := ds.theme.resolveKey(options, path)
 	if opacity != "" && value != "" {
-		return withAlpha(value, opacity), true
+		return ds.withAlpha(value, opacity), true
 	}
 	return value, ok
 }
@@ -135,7 +179,7 @@ func (ds *designSystem) resolveThemeValue(path string, options themeOptions) (st
 func (ds *designSystem) trackUsedVariables(value string) {
 	variables, ok := ds.tracked[value]
 	if !ok {
-		for _, name := range extractUsedVariables(value) {
+		for _, name := range ds.extractUsedVariables(value) {
 			if v := ds.theme.used(name); v != nil {
 				variables = append(variables, v)
 			}

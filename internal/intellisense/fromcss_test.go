@@ -92,7 +92,7 @@ func answerOf(s *System, css string) string {
 func TestFromCSSOfEachClass(t *testing.T) {
 	three, four := systems(t)
 	for _, s := range []*System{three, four} {
-		all := s.everything()
+		all := s.withSets()
 		found := 0
 		for i := 0; i < len(all); i += 5 { // those next to it have the same name with another number
 			k := &all[i]

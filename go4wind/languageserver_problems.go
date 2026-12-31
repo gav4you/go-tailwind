@@ -55,6 +55,7 @@ func (s *editorServer) look(d *editorDoc) {
 	if d.timer != nil {
 		d.timer.Stop()
 	}
+	d.sheets = nil
 	j := &toLook{doc: d, project: s.projectOf(d), text: d.text.Content, settings: s.settings.forDocs, severities: s.settings.Tailwind.Lint, root: cmp.Or(s.settings.Tailwind.RootFontSize, 16)}
 	if j.project == nil {
 		s.finder.drop(d)
@@ -68,23 +69,53 @@ func (s *editorServer) look(d *editorDoc) {
 		s.finder.want(j)
 		return
 	}
-	j.lookInside(parsed)
+	j.lookInside(parsed, j.project.system)
 	if filekind.IsStylesheet(j.name) && d.file != "" && !isPreprocessed(d.file) && j.project.sheets[realFile(d.file)] {
-		j.unsaved = map[string]string{}
-		for _, other := range s.docs {
-			if other.file != "" && filekind.IsStylesheet(other.file) {
-				j.unsaved[realFile(other.file)] = other.text.Content
-			}
-		}
+		d.sheets = s.openSheets()
+		j.unsaved = d.sheets
 	}
 	s.finder.want(j)
+	s.lookAtSheetsWith(d)
+}
+
+// openSheets returns the texts of the stylesheets that are open, by their real paths.
+func (s *editorServer) openSheets() map[string]string {
+	texts := map[string]string{}
+	for _, d := range s.docs {
+		if d.isSheet() {
+			texts[realFile(d.file)] = d.text.Content
+		}
+	}
+	return texts
+}
+
+// lookAtSheetsWith looks again at the stylesheets that are built together with this one, if it is
+// another one now. What somebody writes in the one can be a mistake in the other, also before it
+// is saved.
+func (s *editorServer) lookAtSheetsWith(d *editorDoc) {
+	if !d.isSheet() {
+		return
+	}
+	texts, file := s.openSheets(), realFile(d.file)
+	for _, other := range s.docs {
+		if other.sheets != nil && (other.project == d.project || other.project.sheets[file]) && !maps.Equal(other.sheets, texts) {
+			s.lookSoon(other, 0)
+		}
+	}
+}
+
+// isCurrent reports whether a look is at a document as it is, in the project that it is in now
+// and with the settings. If not, there will be another one.
+func (s *editorServer) isCurrent(j *toLook) bool {
+	d := j.doc
+	return s.docs[d.uri] == d && d.text.Content == j.text && d.project == j.project && j.settings == s.settings.forDocs
 }
 
 // foundSome takes the first problems of a look that takes longer.
 func (s *editorServer) foundSome(j *toLook, problems []intellisense.Problem) {
 	d := j.doc
-	if s.docs[d.uri] != d || d.text.Content != j.text {
-		return // there will be another look for the new text
+	if !s.isCurrent(j) {
+		return
 	}
 	d.problems = slices.DeleteFunc(slices.Concat(j.sure, problems), func(p intellisense.Problem) bool { return s.severity(p.Code) == 0 })
 	slices.SortStableFunc(d.problems, func(a, b intellisense.Problem) int { return cmp.Or(a.Start-b.Start, a.End-b.End) })
@@ -95,7 +126,7 @@ func (s *editorServer) foundSome(j *toLook, problems []intellisense.Problem) {
 func (s *editorServer) found(j *toLook, problems []intellisense.Problem) {
 	s.foundSome(j, problems)
 	d := j.doc
-	if s.docs[d.uri] != d || d.text.Content != j.text {
+	if !s.isCurrent(j) {
 		return
 	}
 	d.looked = d.text
@@ -188,12 +219,14 @@ func (s *editorServer) diagnostic(d *editorDoc, p intellisense.Problem) lsp.Diag
 func (s *editorServer) reloaded(p *editorProject) {
 	s.finder.changed(p, 0)
 	s.lookAtAllOf(p)
+	s.otherColors()
 }
 
-// lookAtAllOf looks for problems in all documents of a project again.
+// lookAtAllOf looks for problems in all documents of a project again, and in those that can be in
+// another one now.
 func (s *editorServer) lookAtAllOf(p *editorProject) {
 	for _, d := range s.docs {
-		if d.project == p {
+		if d.project == p || d.searches != s.searches {
 			s.lookSoon(d, 0)
 		}
 	}
@@ -203,8 +236,12 @@ func (s *editorServer) lookAtAllOf(p *editorProject) {
 // these have rules for, see ownClasses.ruled. A mistake in a file that is not open is shown
 // there, because it stops all builds.
 func (s *editorServer) wasBuilt(p *editorProject, own map[string]string, err error) {
+	isNew := !maps.Equal(p.own, own)
 	if p.own = own; p.system != nil {
 		p.system.SetOwn(own)
+	}
+	if isNew {
+		s.otherColors()
 	}
 	was := p.wrong
 	p.wrong = ""
@@ -258,15 +295,17 @@ func (s *editorServer) actions(p lsp.CodeActionParams) (any, error) {
 		return s.actionsIn(d, p), nil
 	}
 	return later(func(answer func(any, error)) {
+		var timer *time.Timer
 		isDone := false
 		finish := func() {
 			if !isDone {
 				isDone = true
+				timer.Stop()
 				answer(s.actionsIn(d, p), nil)
 			}
 		}
+		timer = time.AfterFunc(longestWait, func() { s.do(finish) })
 		d.waiting = append(d.waiting, finish)
-		time.AfterFunc(longestWait, func() { s.do(finish) })
 	}), nil
 }
 
@@ -318,12 +357,23 @@ func (s *editorServer) actionsIn(d *editorDoc, p lsp.CodeActionParams) []lsp.Cod
 		if lists := s.unsorted(d); len(lists) > 0 {
 			var all []intellisense.Edit
 			for _, l := range lists {
-				one := intellisense.Edit{Start: l.start, End: l.end, Text: l.text}
-				if all = append(all, one); wants(sortOne) && isHere(l.start, l.end) {
-					add("Sort the class names", sortOne, []intellisense.Edit{one})
+				one := []intellisense.Edit{{Start: l.start, End: l.end, Text: l.text}}
+				if l.space.end > 0 {
+					one = []intellisense.Edit{{Start: l.space.start, End: l.space.end, Text: l.space.text}, one[0]}
+				}
+				all = append(all, one...)
+				if !wants(sortOne) || !isHere(l.start, l.end) {
+					continue
+				}
+				if slices.Equal(l.names, l.sorted) {
+					add("Wrap the class names", sortOne, one)
+				} else {
+					add("Sort the class names", sortOne, one)
 				}
 			}
-			if wants(sortAll) {
+			if wants(sortAll) && s.eo.Sort.Wrap > 0 {
+				add("Sort and wrap all class names", sortAll, all)
+			} else if wants(sortAll) {
 				add("Sort all class names", sortAll, all)
 			}
 		}
@@ -372,6 +422,7 @@ func (s *editorServer) unsorted(d *editorDoc) []sorting {
 	}
 	if d.unsorted.text != d.text || d.unsorted.by != p.sorter {
 		d.unsorted = outOfOrder{text: d.text, by: p.sorter}
+		p.sorter.Wrap = s.eo.Sort.Wrap
 		if name := s.document(d).Name; isWritten(name, []byte(d.text.Content)) {
 			var err error
 			d.unsorted.lists, err = p.sorter.lists(filepath.ToSlash(name), d.text.Content)
