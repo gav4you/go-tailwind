@@ -105,6 +105,8 @@ func (c *checker) explain(cause classcheck.Cause, names []string) string {
 		return list + " " + is + " no @utility, and only those work with variants"
 	case classcheck.NoAlpha:
 		return "the color" + s + " " + list + " " + is + " written without <alpha-value>"
+	case classcheck.LeftOut:
+		return "the theme leaves the classes out, with " + list
 	}
 	return "there is no " + cause.What + " " + list
 }

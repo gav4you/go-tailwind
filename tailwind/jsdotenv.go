@@ -74,7 +74,7 @@ func readDotenv(c *jsCall) any {
 		if err != nil {
 			c.m.reject(c.at, "%v", err)
 		}
-		data, err := r.readFile(filepath.FromSlash(abs))
+		data, err := r.finder.Read(filepath.FromSlash(abs))
 		if err != nil {
 			code := ""
 			if errors.Is(err, fs.ErrNotExist) {

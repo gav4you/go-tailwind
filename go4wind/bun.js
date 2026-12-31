@@ -44,7 +44,10 @@ export const withOptions = (options = {}) => ({
     const loaded = new Set() // the other files of the bundle, which only Bun tells
     const sheets = new Map() // what Bun's development server has of each stylesheet
     const said = new Set() // the warnings
+    const built = new Set() // the stylesheets that it has had without a mistake
+    const mistakes = []
     let signal, nextLook
+    let lookTime = 5 // about how long one look for other CSS takes
 
     // Files with class names, and those of languages that other plugins load. No pictures or
     // fonts: Bun before 1.4.4 crashes when a plugin is asked for one and leaves it to Bun
@@ -55,7 +58,11 @@ export const withOptions = (options = {}) => ({
     build.onLoad({ ['fil' + 'ter']: names, namespace: 'file' }, async ({ path: file, loader, defer }) => {
       if (!file.endsWith('.css')) return void loaded.add(file)
       if (file === signal) return
-      const css = await fs.promises.readFile(file, 'utf8')
+      let css = await fs.promises.readFile(file, 'utf8')
+      for (let i = 0; isServer && !css && i < 10; i++) {
+        await new Promise((resolve) => setTimeout(resolve, 10)) // someone can be saving it right now
+        css = await fs.promises.readFile(file, 'utf8')
+      }
       await defer?.() // until everything else is loaded
       const request = () => ask(command, {
         css,
@@ -67,44 +74,60 @@ export const withOptions = (options = {}) => ({
       })
       const answer = await request()
       if (answer.version !== 4) throw new Error('go4wind: the program is older than this file, which needs version 1.2 or newer')
-      if (answer.unchanged) return // it has nothing of Tailwind
+      // It has nothing of Tailwind. A development server gets it all the same, because Bun would
+      // read the file once more, and there can be another text in it now
+      if (answer.unchanged) return isServer && loader === 'css' ? { ['con' + 'tents']: css, loader } : undefined
       if (!isBun) return forEsbuild(answer, dir)
 
       if (isServer) {
         if (!isWindows) signal ??= createSignal(dir)
-        sheets.set(file, { answer, request })
+        sheets.set(file, { css, answer, request, told: 0 })
         lookLater(500)
       }
       for (const warning of answer.warnings) if (!said.has(warning)) console.warn(`go4wind: warning: ${warning}`)
       for (const warning of answer.warnings) said.add(warning)
-      if (answer.error) throw mistake(answer.error)
-      return { ['con' + 'tents']: (signal ? `@import ${JSON.stringify(signal)};\n` : '') + answer.css, loader }
+      const names = signal ? [signal] : []
+      if (!answer.error) built.add(file)
+      else if (!isServer || (built.has(file) && !isForgetful)) throw mistake(answer.error)
+      else names.push(`go4wind-mistake-${mistakes.push(mistake(answer.error)) - 1}`)
+      return { ['con' + 'tents']: names.map((name) => `@import ${JSON.stringify(name)};\n`).join('') + answer.css, loader }
+    })
+
+    // When the first build of a stylesheet stops, Bun's development server does not know what that
+    // imports, and never sees the repair. That is why such a stylesheet imports a name, and this
+    // throws the mistake. Later ones can stop: then a page keeps the styles that it has
+    if (isServer) build.onResolve({ ['fil' + 'ter']: /^go4wind-mistake-/ }, ({ path: name }) => {
+      throw mistakes[name.split('-').pop()]
     })
 
     // Bun's development server builds a stylesheet again only when a file changes that a page
     // loads. So this looks for other CSS itself, which can come from a stylesheet that is
-    // imported in it or from the template of a Go program. Then it changes a file that the CSS
-    // imports, and Bun asks again for the stylesheets that are still in use. On Windows, Bun
-    // watches no file outside of the project, but there it also notices when only the times of
-    // the stylesheet are set
+    // imported in it or from the template of a Go program. On Windows and on a Mac, Bun also
+    // misses a save of the stylesheet itself if that comes right after another save. Then this
+    // changes a file that the CSS imports, and Bun asks again for the stylesheets that are still
+    // in use. On Windows, Bun watches no file outside of the project, but there it also notices
+    // when only the times of the stylesheet are set
     function lookLater(ms) {
       clearTimeout(nextLook)
       const look = setTimeout(async () => {
         const start = Date.now()
-        const isNews = await Promise.all([...sheets.values()].map(async ({ answer, request }) => {
+        const isNews = await Promise.all([...sheets].map(async ([file, { css: text, answer, request }]) => {
+          const saved = await fs.promises.readFile(file, 'utf8').catch(() => '')
+          if (saved && saved !== text) return true // an empty one is being saved right now
           const { css, error } = await request().catch(() => answer)
           return css !== answer.css || error?.reason !== answer.error?.reason
         }))
-        const time = Date.now() - start
+        lookTime = Math.min(Math.max(5, Date.now() - start), 1.5 * lookTime) // one can take long because the computer is busy
         if (isNews.includes(true)) await new Promise((resolve) => setTimeout(resolve, 200)) // Bun can have noticed it as well
         if (nextLook !== look) return
         if (isNews.includes(true) && signal) change(signal)
-        for (const [i, file] of [...sheets.keys()].entries()) {
+        for (const [i, [file, sheet]] of [...sheets].entries()) {
           if (!isNews[i]) continue
-          sheets.delete(file)
+          // Bun can miss this too. If it doesn't ask for the stylesheet then either, no page has that any more
+          if (++sheet.told === 3) sheets.delete(file)
           if (isWindows) touch(file)
         }
-        if (sheets.size) lookLater(Math.min(Math.max(500, 100 * time), 10000))
+        if (sheets.size) lookLater(Math.min(100 * lookTime, 10000))
       }, ms)
       look.unref()
       nextLook = look
@@ -115,6 +138,9 @@ export const withOptions = (options = {}) => ({
 export default withOptions()
 
 const isWindows = process.platform === 'win32'
+
+// These versions forget that a page links to a stylesheet when that stops while the page is loaded
+const isForgetful = /^1\.4\.[45]$/.test(process.versions.bun)
 
 // touch sets the times of a file and leaves that of its last change as it is
 function touch(file) {

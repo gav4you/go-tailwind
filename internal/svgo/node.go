@@ -25,6 +25,7 @@ type node struct {
 	parent   *node
 	removed  bool
 	path     []command     // see (*node).commands
+	isNaN    bool          // svgo makes a path of NaN with its transform, which can't be read
 	css      []declaration // of the attribute style, when it was styleOf
 	styleOf  string
 }

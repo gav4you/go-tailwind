@@ -77,22 +77,35 @@ func Tailwind4(testdata string, load LoadModule) ([]Suite, error) {
 }
 
 // Configs returns projects for Tailwind 4 with a config or with plugins of their
-// own, made by reference/tailwind4/configs.mjs. The variable TAILWIND4_CONFIGS
-// can name another recording.
+// own, made by reference/tailwind4/configs.mjs. Some are for a stylesheet that asks for
+// corrections of Tailwind's mistakes: reference/tailwind4/fixes.mjs. The variable
+// TAILWIND4_CONFIGS can name another recording, and TAILWIND4_FIXES says that all of it is
+// with these corrections.
 func Configs(testdata string, load LoadModule) ([]Case, error) {
-	path := os.Getenv("TAILWIND4_CONFIGS")
-	if path == "" {
-		path = filepath.Join(testdata, "tailwind4/configs.json.gz")
-	}
-	var data struct{ Cases []test4 }
-	if err := read(path, tailwind4.Version, &data); err != nil {
-		return nil, err
-	}
 	var cases []Case
-	for _, t := range data.Cases {
-		cases = append(cases, t.cases(t.Test, load)...)
+	add := func(path string, corrected bool) error {
+		var data struct{ Cases, Configs []test4 }
+		if err := read(path, tailwind4.Version, &data); err != nil {
+			return err
+		}
+		for _, t := range append(data.Cases, data.Configs...) {
+			if corrected {
+				t.Test += " (corrected)"
+				t.CSS = `@import "go4wind/fixes.css";` + t.CSS
+			}
+			cases = append(cases, t.cases(t.Test, load)...)
+		}
+		return nil
 	}
-	return cases, nil
+	if path := os.Getenv("TAILWIND4_CONFIGS"); path != "" {
+		err := add(path, os.Getenv("TAILWIND4_FIXES") != "")
+		return cases, err
+	}
+	err := add(filepath.Join(testdata, "tailwind4/configs.json.gz"), false)
+	if err == nil {
+		err = add(filepath.Join(testdata, "tailwind4/fixes.json.gz"), true)
+	}
+	return cases, err
 }
 
 // cases returns a case for each build.

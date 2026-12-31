@@ -264,6 +264,23 @@ func TestGoFilesDownload(t *testing.T) {
 	}
 }
 
+// TestGoFilesShortPath: the same for a module whose path has no "/", such as gioui.org.
+func TestGoFilesShortPath(t *testing.T) {
+	offline(t)
+	dir := realPath(t.TempDir())
+	proxy(t, dir, map[string]map[string]string{"example.com": {"go.mod": "module example.com\n\ngo 1.24\n", "index.css": ".kit { top: 0 }\n"}})
+	tree(t, dir, "app", map[string]string{
+		"go.mod": "module example.org/app\n\ngo 1.24\n\nrequire example.com v1.0.0\n", "app.css": "@import 'tailwindcss' source(none);\n@import 'example.com';\n",
+	})
+	download(t, dir, "example.com")
+	t.Setenv("GOFLAGS", "-modcacherw") // so that the test can delete it
+	t.Setenv("GOMODCACHE", filepath.Join(dir, "cache2"))
+	res, err := Build(Options{Dir: filepath.Join(dir, "app"), Input: filepath.Join(dir, "app", "app.css")})
+	if err != nil || len(res.Warnings) > 0 || !strings.Contains(res.CSS, ".kit {") {
+		t.Errorf("err %v, warnings %q, CSS\n%s", err, res.Warnings, res.CSS)
+	}
+}
+
 func testGoFilesDownload(t *testing.T, css string) {
 	offline(t)
 	dir := realPath(t.TempDir())

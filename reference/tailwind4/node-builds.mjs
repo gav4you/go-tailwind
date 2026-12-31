@@ -50,10 +50,20 @@ syncBuiltinESMExports()
 /** Builds go4wind, and has it write one of its plugins. */
 export function buildProgram(option, name) {
   const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'go4wind-'))
+  process.on('exit', () => remove(folder))
   const program = path.join(folder, 'go4wind.exe')
   childProcess.execFileSync('go', ['build', '-o', program, './cmd/go4wind'], { cwd: top, stdio: 'inherit' })
   childProcess.execFileSync(program, [option, '-o', path.join(folder, name)], { stdio: 'inherit' })
   return program
+}
+
+/** Removes a folder for temporary files. A search makes one for each round, which would fill the disk. */
+export function remove(folder) {
+  try {
+    fs.rmSync(folder, { recursive: true, force: true, maxRetries: 5 })
+  } catch {
+    // On Windows this can't remove the file of a program that still runs
+  }
 }
 
 /** Returns the file that version 1.1.0 writes. Projects keep it, so it has to work with every newer go4wind. */
@@ -157,8 +167,9 @@ export function check(name, want, got) {
   // Tailwind made
   if (want.error && got.error?.startsWith(`go4wind: ${want.error}, in "`)) [want.error, want.at] = [got.error, got.at]
   // npm prints most of what its minifier leaves out to the console, in other words, and
-  // says nothing about a ( that nothing closes and an @import that nothing ends
-  got.warnings = got.warnings?.filter((text) => !/: (left out `|Missing closing \), so |a semicolon is missing at the end of this rule)/.test(text))
+  // says nothing about a ( that nothing closes, an @import that nothing ends and the name of
+  // a variant behind @theme
+  got.warnings = got.warnings?.filter((text) => !/: (left out `|Missing closing \), so |a semicolon is missing at the end of this rule)|^Tailwind passes over the word `/.test(text))
   const problems = []
   for (const key of new Set([...Object.keys(want), ...Object.keys(got)])) {
     // Half of a character, as in a name that npm cuts, is none in Go

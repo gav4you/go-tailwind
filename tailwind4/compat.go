@@ -47,6 +47,12 @@ type Module struct {
 
 	// Warnings are for Compiler.Warnings.
 	Warnings []string
+
+	// Repeatable reports whether the module, as far as it has run, depends on nothing but
+	// what ReadFile returned, so that loading it again would give the same as long as that
+	// does. For a folder whose names it has listed, ReadFile gets the path with a separator
+	// at the end. nil means no.
+	Repeatable func() bool
 }
 
 // moduleRule is a `@plugin` or `@config` in a stylesheet.
@@ -61,7 +67,7 @@ type moduleRule struct {
 }
 
 // loadModules replaces the `@plugin` and `@config` rules by what they add.
-func (s *stylesheet) loadModules(load func(ModuleRequest) (Module, error)) {
+func (s *stylesheet) loadModules(load loaders) {
 	var plugins, configs []moduleRule
 	walk(&s.ast, func(n *node, at *visit[*node]) nodeAction {
 		if n.kind != atRuleNode {
@@ -102,17 +108,25 @@ func (s *stylesheet) loadModules(load func(ModuleRequest) (Module, error)) {
 		return
 	}
 	s.features |= usesPlugins
+	if load.beforeModules != nil && s.utilities != nil {
+		load.beforeModules(s.root.clone(), slices.Clone(s.sources))
+	}
 
 	for _, rules := range [][]moduleRule{configs, plugins} {
 		for i := range rules {
 			s.budget.spend(pluginSize)
-			rules[i].load(load)
+			rules[i].load(load.module)
 			for _, warning := range rules[i].module.Warnings {
 				if !slices.Contains(s.warnings, warning) {
 					s.warnings = append(s.warnings, warning)
 				}
 			}
 		}
+	}
+	if s.on.typography && slices.ContainsFunc(plugins, func(r moduleRule) bool {
+		return r.id == "@tailwindcss/typography" && !r.options.Has("className")
+	}) {
+		s.warnings = append(s.warnings, "`@plugin \"@tailwindcss/typography\"` and `@import \"go4wind/typography.css\"` have the same classes, so each of them is there twice. Remove the plugin")
 	}
 	var files []configFile
 	for _, rule := range slices.Concat(plugins, configs) {
@@ -238,7 +252,7 @@ func (s *stylesheet) applyConfigs(files []configFile) {
 	ds.theme.applyConfig(user.theme)
 	section := func(name string) any { v, _ := user.theme.section(name); return v }
 	for name, steps := range entries(section("keyframes")) {
-		ds.theme.addKeyframes(atRule("@keyframes", name, cssInJS(ds.budget, steps)...))
+		ds.theme.addKeyframes(atRule("@keyframes", name, ds.cssInJS(ds.budget, steps)...))
 	}
 	ds.applyVariantValues(user.theme)
 	ds.applyScreens(section("screens"))
@@ -258,8 +272,11 @@ func (s *stylesheet) applyConfigs(files []configFile) {
 	case bool:
 		ds.important = ds.important || important
 	case string:
+		s.scope = important
 		walk(&s.ast, func(n *node, at *visit[*node]) nodeAction {
-			if n.kind != atRuleNode || n.name != "@tailwind" || n.params != "utilities" {
+			// With `source(…)` in the params it is the same rule: #20826
+			if n.kind != atRuleNode || n.name != "@tailwind" ||
+				n.params != "utilities" && !(ds.corrected && strings.HasPrefix(n.params, "utilities")) {
 				return nodeAction{}
 			}
 			if parent := cssParent(at); parent != nil && parent.kind == ruleNode && parent.selector == important {
@@ -303,7 +320,7 @@ func (s *stylesheet) runPlugin(i int, p configPlugin, config *resolvedConfig, pl
 			defer catch(&err)
 		}
 		a := tailwind.NewPluginAPI(api.functions(), defaults().colors, warn)
-		a.SetPlaces(places)
+		tailwind.SetPlaces(a, places)
 		p.Handler(a)
 		return nil
 	}()

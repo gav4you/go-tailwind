@@ -3,6 +3,7 @@ package jslang
 import (
 	"encoding/json"
 	"math"
+	"math/rand/v2"
 	"os"
 	"runtime"
 	"strconv"
@@ -31,6 +32,44 @@ func TestDefault(t *testing.T) {
 		t.Setenv("LANG", tt[2])
 		if got := Default(); got != tt[3] {
 			t.Errorf("%q: got %q, want %q", tt[:3], got, tt[3])
+		}
+	}
+}
+
+// Names are compared in a quicker way than other texts, with the same result.
+func TestCompareNames(t *testing.T) {
+	r := rand.New(rand.NewPCG(1, 2))
+	word := func() string {
+		b := make([]byte, r.IntN(5))
+		for i := range b {
+			b[i] = "abz-019"[r.IntN(7)]
+		}
+		return string(b)
+	}
+	for range 20_000 {
+		a, b := word(), word()
+		got, _ := Compare(a, b, Options{})
+		if want, ok := compare(a, b, Options{}); !ok || got != want || !isName(a) {
+			t.Fatalf("%q and %q: %d, want %d", a, b, got, want)
+		}
+	}
+	for _, name := range []string{"Ab", "a_b", "a b", "é"} {
+		if isName(name) {
+			t.Errorf("%q counts as a name", name)
+		}
+	}
+	for _, c := range []struct {
+		a, b string
+		o    Options
+		want int
+	}{
+		{"a-c", "ab", Options{}, -1},
+		{"a-c", "ab", Options{IgnorePunctuation: true}, 1},
+		{"a10", "a9", Options{}, -1},
+		{"a10", "a9", Options{Numeric: true}, 1},
+	} {
+		if got, ok := Compare(c.a, c.b, c.o); !ok || got != c.want {
+			t.Errorf("%q and %q with %+v: %d, want %d", c.a, c.b, c.o, got, c.want)
 		}
 	}
 }

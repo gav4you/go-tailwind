@@ -14,6 +14,7 @@ import (
 	"testing/fstest"
 
 	"github.com/gav4you/go4wind/go4windmerge"
+	"github.com/gav4you/go4wind/internal/themeswitch"
 )
 
 var testCSS = strings.Repeat(".flex{display:flex}.p-4{padding:1rem}", 40)
@@ -164,6 +165,9 @@ func TestRequests(t *testing.T) {
 		if res.StatusCode != tt.status {
 			t.Errorf("%s %s %q = %d, want %d", tt.method, tt.path, tt.headers, res.StatusCode, tt.status)
 		}
+		if allow := res.Header.Get("Allow"); tt.status == 405 && allow != "GET, HEAD" {
+			t.Errorf("%s %s allows %q", tt.method, tt.path, allow)
+		}
 		if b := body(t, res); tt.method == "HEAD" && b != "" {
 			t.Errorf("HEAD %s has a body of %d bytes", tt.path, len(b))
 		}
@@ -238,6 +242,40 @@ func TestTags(t *testing.T) {
 	}
 }
 
+// TestThemeSwitch: a page has the script only if the app asks for it, and before the stylesheet,
+// so that nothing shows without it. Browsers keep it like the stylesheet.
+func TestThemeSwitch(t *testing.T) {
+	live, _, _ := liveServer(t, nil)
+	for name, s := range map[string]*Styles{"production": New("/styles/", testCSS), "development": live} {
+		if tags := string(s.Tags()); strings.Contains(tags, "theme.") {
+			t.Errorf("in %s the script is there without being asked for: %s", name, tags)
+		}
+		s.ThemeSwitch = true
+		tags := string(s.Tags())
+		rest, ok := strings.CutPrefix(tags, `<script src="/styles/theme.`)
+		hash, rest, _ := strings.Cut(rest, `.js"></script>`)
+		if !ok || !strings.HasPrefix(rest, `<link rel="stylesheet" href="/styles/app.`) {
+			t.Errorf("in %s the tags are %s", name, tags)
+		}
+		for path, cache := range map[string]string{
+			"/styles/theme." + hash + ".js": "public, max-age=31536000, immutable",
+			"/styles/theme.js":              "no-cache",
+			"/styles/theme.0123456789ab.js": "no-cache",
+		} {
+			res := get(s, "GET", path)
+			if got := body(t, res); res.StatusCode != 200 || got != themeswitch.Short() {
+				t.Errorf("in %s GET %s = %d, %d bytes; want 200 and the script", name, path, res.StatusCode, len(got))
+			}
+			if got := [2]string{res.Header.Get("Content-Type"), res.Header.Get("Cache-Control")}; got != [2]string{"text/javascript; charset=utf-8", cache} {
+				t.Errorf("in %s GET %s has the headers %q", name, path, got)
+			}
+		}
+		if res := get(s, "GET", "/styles/theme.js", "Accept-Encoding", "gzip"); res.ContentLength <= 0 || res.ContentLength > 2048 {
+			t.Errorf("in %s a browser loads %d bytes for the script, want 2 KB at most", name, res.ContentLength)
+		}
+	}
+}
+
 func TestMerge(t *testing.T) {
 	s := New("/styles/", ".p-2{padding:.5rem}.p-4{padding:1rem}.flex{display:flex}")
 	if got := s.Merge("flex p-2", "p-4 mark"); got != "flex p-4 mark" {
@@ -266,14 +304,17 @@ func TestEmptyStylesheet(t *testing.T) {
 
 // The CSS engine must not get into production binaries.
 func TestImports(t *testing.T) {
-	pkg, err := build.ImportDir(".", 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, path := range pkg.Imports {
-		// Package go4windmerge has the same test, without an exception.
-		if strings.Contains(path, ".") && path != "github.com/gav4you/go4wind/go4windmerge" {
-			t.Errorf("imports %s, which is not in the standard library", path)
+	const themeswitch = "github.com/gav4you/go4wind/internal/themeswitch"
+	for _, dir := range []string{".", "../internal/themeswitch"} {
+		pkg, err := build.ImportDir(dir, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, path := range pkg.Imports {
+			// Package go4windmerge has the same test, without an exception.
+			if strings.Contains(path, ".") && path != "github.com/gav4you/go4wind/go4windmerge" && path != themeswitch {
+				t.Errorf("%s imports %s, which is not in the standard library", dir, path)
+			}
 		}
 	}
 }

@@ -14,7 +14,7 @@ func TestRebaseURLs(t *testing.T) {
 	}
 	for _, v := range recorded.Values {
 		n := decl("background", v[2])
-		rebaseURLs([]*node{n}, v[0], v[1])
+		fixes{}.rebaseURLs([]*node{n}, v[0], v[1])
 		if n.value != v[3] {
 			t.Errorf("%q from %s to %s: %q, want %q", v[2], v[0], v[1], n.value, v[3])
 		}

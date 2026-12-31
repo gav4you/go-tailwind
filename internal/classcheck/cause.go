@@ -27,6 +27,7 @@ const (
 	Outdated             // the class: only an older version of What has it
 	NotUtility           // the rule for the class: with a variant it has to be a @utility
 	NoAlpha              // the colour in the config: it says nowhere where an opacity goes
+	LeftOut              // the class: the theme leaves it out
 )
 
 // withCause completes a finding about a class.

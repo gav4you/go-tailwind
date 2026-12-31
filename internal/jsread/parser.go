@@ -11,6 +11,7 @@ type parser struct {
 	noReturnType int             // > 0: arrow functions have no return type
 	ambient      bool            // in a `declare`, which gives no values
 	layout       *Layout         // nil: nobody asked for it
+	placed       []Node          // the expressions in it, in the order in which they came
 	vars         *[]string       // Vars of the function or file
 	inner        int             // how many statements of the function or file are around this place
 	labels       []label         // those around this place in the function or file
@@ -32,6 +33,7 @@ type parser struct {
 	depth  int              // of what is around the current token
 	height int              // of the tree that was read last, in this place of its parent
 	failed map[attempt]bool // what try gave up
+	isOver bool             // the file is too deep, so try gives up as well
 }
 
 // attempt is something that try may find at a place.
@@ -80,7 +82,8 @@ func (p *parser) link() {
 const tooDeep = "this is nested too deeply"
 
 func (p *parser) tooDeep() {
-	panic(&failure{offset: p.tok.start, msg: tooDeep, final: true})
+	p.isOver = true
+	panic(&failure{offset: p.tok.start, msg: tooDeep})
 }
 
 // TooDeep returns the error that Parse has for a file whose brackets, blocks or
@@ -139,8 +142,8 @@ func parse(name, src string, layout *Layout) (f *File, err error) {
 	if p.hoists {
 		f.Hoisted = hoisted(f.Body, "exports", "require", "module", "__filename", "__dirname")
 	}
-	f.Scope, f.Numbers = scopeOf(true, nil, f.Vars, f.Body).and(f.Hoisted), int(p.numbers)
-	f.Calls = int(p.calls)
+	f.Scope, f.Numbers = scopeOf(true, nil, f.Vars, f.Body).and(f.Hoisted), int(p.numbers)+1
+	f.Calls = int(p.calls) + 1
 	f.Types, f.Modules, f.Strict = p.types, p.modules, p.strict(f.Body)
 	return f, nil
 }
@@ -245,9 +248,15 @@ func (p *parser) try(what string, fn func()) (ok bool) {
 	}
 	saved := *p
 	defer func() {
+		if p.isOver {
+			return // To stop a panic and start it anew at each level takes minutes with Go 1.24
+		}
 		if r := recover(); r != nil {
-			if f, isFailure := r.(*failure); !isFailure || f.final {
+			if _, isFailure := r.(*failure); !isFailure {
 				panic(r)
+			}
+			for _, x := range p.placed[len(saved.placed):] {
+				delete(p.layout.Exprs, x)
 			}
 			*p, ok = saved, false
 			p.failed[at] = true
@@ -978,17 +987,19 @@ func (p *parser) name() string {
 	return n
 }
 
-// moduleName reads the string after `from`.
-func (p *parser) moduleName() string {
+// moduleName reads the string after `from`, and its attributes.
+func (p *parser) moduleName() Source {
 	if p.tok.kind != tokString {
 		p.fail(p.tok.start, "expected a module name in quotes, found "+describe(p.tok))
 	}
-	s := p.tok.text
+	s := Source{From: p.tok.text, Place: Range{Start: p.tok.start}}
 	p.next()
-	if (p.tok.is("with") || p.tok.is("assert")) && !p.tok.newline { // import attributes
+	if (p.tok.is("with") || p.tok.is("assert")) && !p.tok.newline {
 		p.next()
 		p.skipBalancedAt("{")
+		s.With = true
 	}
+	s.Place.End = p.last
 	return s
 }
 
@@ -997,7 +1008,7 @@ func (p *parser) importDeclaration() []Stmt {
 	d := &Import{At: p.at()}
 	p.next()
 	if p.tok.kind == tokString {
-		d.From = p.moduleName()
+		d.Source = p.moduleName()
 		p.semicolon()
 		return one(d)
 	}
@@ -1014,10 +1025,11 @@ func (p *parser) importDeclaration() []Stmt {
 			p.types = true
 			p.expect("require")
 			p.expect("(")
-			d.From = p.moduleName()
+			d.Source = p.moduleName()
 			p.expect(")")
+			d.Place.End = p.last
 			p.semicolon()
-			d.Names = []ImportName{{"module.exports", d.Default}}
+			d.Names, d.Requires = []ImportName{{"module.exports", d.Default}}, true
 			d.Default = ""
 			if typeOnly {
 				return nil
@@ -1032,10 +1044,10 @@ func (p *parser) importDeclaration() []Stmt {
 		p.expect("as")
 		d.Namespace = p.name()
 	} else if p.tok.is("{") {
-		d.Names = p.importNames()
+		d.Names, d.Types = p.importNames()
 	}
 	p.expect("from")
-	d.From = p.moduleName()
+	d.Source = p.moduleName()
 	p.semicolon()
 	if typeOnly {
 		return nil
@@ -1043,10 +1055,10 @@ func (p *parser) importDeclaration() []Stmt {
 	return one(d)
 }
 
-// importNames parses { a, b as c, type D }.
-func (p *parser) importNames() []ImportName {
+// importNames parses { a, b as c, type D }. The types are not among the names.
+func (p *parser) importNames() (names []ImportName, types bool) {
 	p.expect("{")
-	names := []ImportName{}
+	names = []ImportName{}
 	for !p.eat("}") {
 		typeOnly := false
 		if p.tok.is("type") {
@@ -1072,11 +1084,12 @@ func (p *parser) importNames() []ImportName {
 		if !typeOnly {
 			names = append(names, n)
 		}
+		types = types || typeOnly
 		if !p.tok.is("}") {
 			p.expect(",")
 		}
 	}
-	return names
+	return names, types
 }
 
 func (p *parser) exportDeclaration() []Stmt {
@@ -1123,7 +1136,7 @@ func (p *parser) exportDeclaration() []Stmt {
 			d.Names[0].Local = p.name()
 		}
 		p.expect("from")
-		d.From = p.moduleName()
+		d.Source = p.moduleName()
 		p.semicolon()
 		return one(d)
 	case p.tok.is("{"), p.tok.is("type") && (p.peek().is("{") || p.peek().is("*")):
@@ -1135,10 +1148,10 @@ func (p *parser) exportDeclaration() []Stmt {
 				p.name()
 			}
 		} else {
-			d.Names = p.importNames()
+			d.Names, d.Types = p.importNames()
 		}
 		if p.eat("from") {
-			d.From = p.moduleName()
+			d.Source = p.moduleName()
 		}
 		p.semicolon()
 		if typeOnly {
@@ -1391,12 +1404,22 @@ func (p *parser) expression() Node {
 	return x
 }
 
+// place notes where an expression is.
+func (p *parser) place(x Node, r Range) {
+	p.layout.Exprs[x] = r
+	p.placed = append(p.placed, x)
+}
+
 // assignment parses one expression.
 func (p *parser) assignment() (x Node) {
 	defer p.leave(p.enter(1))
 	if p.layout != nil {
 		start := p.tok.start
-		defer func() { p.layout.Exprs[x] = Range{Start: start, End: p.last} }()
+		defer func() {
+			if x != nil { // there was no mistake
+				p.place(x, Range{Start: start, End: p.last})
+			}
+		}()
 	}
 	if f := p.arrow(); f != nil {
 		return f
@@ -1915,7 +1938,7 @@ func (p *parser) property(at At) Prop {
 	}
 	if p.layout != nil {
 		if _, ok := p.layout.Exprs[prop.Value]; !ok {
-			p.layout.Exprs[prop.Value] = Range{Start: int(at), End: p.last, Key: key}
+			p.place(prop.Value, Range{Start: int(at), End: p.last, Key: key})
 		}
 	}
 	return prop

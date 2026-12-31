@@ -49,7 +49,24 @@ func compileGlob(glob string) (matches func(path string) bool, err error) {
 	if err != nil {
 		return nil, err
 	}
-	return func(path string) bool { return re.MatchString(bytesAsRunes(path)) }, nil
+	text := longestText(tokens)
+	return func(path string) bool {
+		// Nearly no path has the text, and looking for it takes a hundredth of the time
+		return strings.Contains(path, text) && re.MatchString(bytesAsRunes(path))
+	}, nil
+}
+
+// longestText returns the longest text that every path has that matches.
+func longestText(tokens []token) string {
+	longest, text := "", ""
+	for _, t := range tokens {
+		if t.text == "" {
+			text = ""
+		} else if text += t.text; len(text) > len(longest) {
+			longest = text
+		}
+	}
+	return longest
 }
 
 // simpleGlob does without a regular expression for a name, for a path, and for

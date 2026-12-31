@@ -87,9 +87,9 @@ func atRule(name, params string, nodes ...*node) *node {
 }
 
 // rule is an at-rule when the selector starts with @, a style rule otherwise.
-func rule(selector string, nodes ...*node) *node {
+func (f fixes) rule(selector string, nodes ...*node) *node {
 	if strings.HasPrefix(selector, "@") {
-		return parseAtRule(selector, nodes...)
+		return f.parseAtRule(selector, nodes...)
 	}
 	return styleRule(selector, nodes...)
 }

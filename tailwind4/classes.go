@@ -15,6 +15,10 @@ import (
 // Prefix returns the prefix that the stylesheet sets, "tw" for tw:flex, or "".
 func (c *Compiler) Prefix() string { return c.ds.theme.prefix }
 
+// Corrected reports whether the stylesheet has `@import "go4wind/fixes.css"`, so that the known
+// mistakes of Tailwind are corrected in its CSS.
+func (c *Compiler) Corrected() bool { return c.ds.corrected }
+
 // HasClass reports whether a class name, with its variants and the prefix, is
 // one that Tailwind makes CSS for. It says so too for those that the stylesheet
 // excludes with `@source not inline(…)`.
@@ -23,7 +27,9 @@ func (c *Compiler) HasClass(class string) bool {
 	func() {
 		defer catch(&err)
 		has = slices.ContainsFunc(c.ds.parse(class), func(candidate *candidate) bool {
-			return slices.ContainsFunc(c.ds.compile(candidate, true), func(r compiledRule) bool { return r.count > 0 })
+			return slices.ContainsFunc(c.ds.compile(candidate, true), func(r compiledRule) bool {
+				return r.count > 0 || c.mistakes.first != nil && len(r.node.nodes) > 0 // one with the mistake
+			})
 		})
 	}()
 	return has && err == nil
@@ -35,13 +41,16 @@ func (c *Compiler) HasClass(class string) bool {
 func (c *Compiler) IsWord(name string) bool {
 	// A variable of the theme is in the CSS when it is used, and the order of rules can
 	// depend on every variant, also on that of a name which is no class
-	return !strings.HasPrefix(name, "--") && !strings.Contains(name, ":") && len(c.ds.parse(name)) == 0
+	if _, ok := c.ds.usedVariable(name); ok || strings.Contains(name, ":") {
+		return false
+	}
+	return !c.ds.utilities.mayHave(name) || len(c.ds.parse(name)) == 0
 }
 
 // HasSameWords reports whether IsWord always says the same for two stylesheets, because
 // their utilities have the same names.
 func (c *Compiler) HasSameWords(other *Compiler) bool {
-	if c.ds.theme.prefix != other.ds.theme.prefix {
+	if c.ds.theme.prefix != other.ds.theme.prefix || c.ds.fixes != other.ds.fixes {
 		return false
 	}
 	for kind, utilities := range c.ds.utilities.byName {
@@ -71,10 +80,20 @@ type suggestedClass struct {
 	modifiers     []string // those that it takes
 }
 
-// suggestedClasses is getClassList.
+// suggestedClasses is getClassList. Nobody may change what it returns.
 func (c *Compiler) suggestedClasses() []*suggestedClass {
+	if c.suggested == nil {
+		c.suggested = c.classesToSuggest()
+	}
+	return c.suggested
+}
+
+func (c *Compiler) classesToSuggest() []*suggestedClass {
 	classes := map[string]*suggestedClass{}
 	add := func(name, utility string, fraction bool, modifiers []string) {
+		if c.ds.utilities.leavesOut(name) > 0 && !c.HasClass(c.ds.withPrefix(name)) {
+			return
+		}
 		class := classes[name]
 		if class == nil {
 			class = &suggestedClass{name: name}
@@ -98,10 +117,7 @@ func (c *Compiler) suggestedClasses() []*suggestedClass {
 	}
 	for _, name := range slices.Sorted(maps.Keys(u.byName[functionalUtility])) {
 		for _, s := range u.suggested(name) {
-			class, fraction := name, suggestedFraction.MatchString(s.value)
-			if s.value != "" {
-				class += "-" + s.value
-			}
+			class, fraction := s.class(name), suggestedFraction.MatchString(s.value)
 			add(class, name, fraction, s.modifiers)
 			if s.negative {
 				add("-"+class, "-"+name, fraction, s.modifiers)
@@ -174,7 +190,7 @@ func (vs *variants) suggestedValues(name string) []string {
 		return suggested()
 	case vs.get(name).kind == compoundVariant:
 		with := vs.get(name).compoundsWith
-		return slices.DeleteFunc(slices.Clone(vs.names), func(name string) bool { return vs.get(name).compounds&with == 0 })
+		return slices.DeleteFunc(slices.Clone(vs.names), func(name string) bool { return vs.compoundsOf(name)&with == 0 })
 	case name == "aria":
 		return strings.Fields("busy checked disabled expanded hidden pressed readonly required selected")
 	case name == "min" || name == "max":

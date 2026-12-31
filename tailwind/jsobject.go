@@ -278,8 +278,10 @@ func (m *jsModule) sure(at jsread.Stmt, v any, name string) {
 // ownNames is Object.getOwnPropertyNames(v).
 func (m *jsModule) ownNames(at jsread.Stmt, v any) []string {
 	v = m.targetOf(at, v, "ownKeys")
-	m.ownInJiti(at, v, "default")
 	first, more := m.firstNames(at, v), m.run.props(v)
+	if !more.Has("default") && m.hasDefault(at, v) {
+		first = append(first, "default")
+	}
 	if _, isObj := v.(*Obj); isObj || more == nil {
 		return first
 	}
@@ -356,7 +358,9 @@ func (m *jsModule) own(at jsread.Stmt, v any, name string) (value any, attrs jsA
 			return value, o.attrs(name), true
 		}
 	}
-	m.ownInJiti(at, v, name)
+	if name == "default" && m.hasDefault(at, v) {
+		return v, hidden | readOnly | permanent, true
+	}
 	unknown := func() any { return &jsGetter{m: m, at: jsread.At(at.Offset()), no: "." + name} }
 	switch x := v.(type) {
 	case *Obj, float64, bool, jsSymbol, jsread.BigInt, *jsMap, *jsIter:

@@ -1591,5 +1591,150 @@
     ]
    }
   ]
+ },
+ {
+  "name": "numbered",
+  "files": [
+   "p1.html",
+   "p2.html",
+   "p3.html",
+   "p10.html",
+   "p01.html",
+   "p-1.html",
+   "pa.html",
+   "pb.html",
+   "pc.html",
+   "qB.html",
+   "p1..3.html",
+   "v1/x.html",
+   "v2/y/z.html"
+  ],
+  "links": {},
+  "cases": [
+   {
+    "dir": ".",
+    "content": [
+     "./p{1..3}.html"
+    ],
+    "files": [
+     "p1.html",
+     "p2.html",
+     "p3.html"
+    ]
+   },
+   {
+    "dir": ".",
+    "content": [
+     "./p{10..2}.html"
+    ],
+    "files": [
+     "p10.html",
+     "p2.html",
+     "p3.html"
+    ]
+   },
+   {
+    "dir": ".",
+    "content": [
+     "./p{01..10}.html"
+    ],
+    "files": [
+     "p01.html",
+     "p10.html"
+    ]
+   },
+   {
+    "dir": ".",
+    "content": [
+     "./p{-1..10..2}.html"
+    ],
+    "files": [
+     "p-1.html",
+     "p1.html",
+     "p3.html"
+    ]
+   },
+   {
+    "dir": ".",
+    "content": [
+     "./p{a..c}.html"
+    ],
+    "files": [
+     "pa.html",
+     "pb.html",
+     "pc.html"
+    ]
+   },
+   {
+    "dir": ".",
+    "content": [
+     "./q{A..C}.html"
+    ],
+    "files": [
+     "qB.html"
+    ]
+   },
+   {
+    "dir": ".",
+    "content": [
+     "./p{c..a..2}.html"
+    ],
+    "files": [
+     "pa.html",
+     "pc.html"
+    ]
+   },
+   {
+    "dir": ".",
+    "content": [
+     "./v{1..3}/**/*.html",
+     "./p*.html",
+     "!./p{1..2}.html"
+    ],
+    "files": [
+     "p-1.html",
+     "p01.html",
+     "p1..3.html",
+     "p10.html",
+     "p3.html",
+     "pa.html",
+     "pb.html",
+     "pc.html",
+     "v1/x.html",
+     "v2/y/z.html"
+    ]
+   },
+   {
+    "dir": ".",
+    "content": [
+     "./p{{1..2},a}.html"
+    ],
+    "files": [
+     "p1.html",
+     "p2.html",
+     "pa.html"
+    ]
+   },
+   {
+    "dir": ".",
+    "content": [
+     "./p{1..3,a}.html"
+    ],
+    "files": [
+     "p1..3.html",
+     "pa.html"
+    ]
+   },
+   {
+    "dir": ".",
+    "content": [
+     "./p[{1..3}].html"
+    ],
+    "files": [
+     "p1.html",
+     "p3.html"
+    ]
+   }
+  ]
  }
 ]

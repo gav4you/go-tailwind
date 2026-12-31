@@ -47,6 +47,7 @@ func canonicalize(o go4wind.Options, args []string, stdin io.Reader, noStdin boo
 	force := f.Bool("force", "with -write: change files too that git could not bring back")
 	rem := f.String("rem", "", "`pixels` that a rem has on the pages, such as 16: then mt-[16px] is mt-4")
 	cwd := f.String("cwd", ".", "`folder` to work in: the paths in the other options start there (default: the current folder)")
+	f.IsWord = func(word string) bool { return !*inFiles && isName(word) }
 	words, err := f.Parse(args)
 	help := func() {
 		fmt.Fprintf(stdout, canonicalizeUsage, command)

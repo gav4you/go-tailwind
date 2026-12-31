@@ -94,7 +94,7 @@ func (e *engine) setGlobals() {
 func (e *engine) performance() goja.Value {
 	o := e.vm.NewObject()
 	set(o, "now", e.function("now", func(goja.FunctionCall) goja.Value {
-		return e.vm.ToValue(float64(time.Since(e.start).Nanoseconds()) / 1e6)
+		return e.vm.ToValue(float64(e.now().Sub(e.start).Nanoseconds()) / 1e6)
 	}))
 	e.lacks(o, "performance", "getEntries getEntriesByName getEntriesByType mark measure timerify timeOrigin toJSON")
 	return o
@@ -376,6 +376,7 @@ func (e *engine) fsModule() goja.Value {
 	stat := func(call string, f func(string) (os.FileInfo, error)) func(c goja.FunctionCall) goja.Value {
 		return func(c goja.FunctionCall) goja.Value {
 			i, err := f(name(c))
+			e.look(name(c))
 			if err = jsmodule.Missing(err); err != nil {
 				if o, ok := c.Argument(1).(*goja.Object); ok && os.IsNotExist(err) {
 					if v := o.Get("throwIfNoEntry"); v != nil && !v.ToBoolean() {
@@ -392,8 +393,8 @@ func (e *engine) fsModule() goja.Value {
 		if err != nil {
 			e.throw("%v", err)
 		}
-		b, err := e.readFile(abs)
-		if err != nil && !e.v4 && e.readFile.IsBaseStyles(abs) {
+		b, err := e.readLooked(abs)
+		if err != nil && !e.v4 && e.finder.IsBaseStyles(abs) {
 			b, err = []byte(tailwind.Preflight()), nil
 		}
 		if err != nil {
@@ -470,7 +471,9 @@ func (e *engine) fsModule() goja.Value {
 			if e.offset(c.Argument(1), "mode", 0, 7)&^4 != 0 {
 				e.throw("go4wind's JavaScript engine can't find out if a file can be written to or run")
 			}
-			if _, err := jsmodule.Stat(name(c)); err != nil {
+			_, err := jsmodule.Stat(name(c))
+			e.look(name(c))
+			if err != nil {
 				fsError(err, "access", name(c))
 			}
 			return goja.Undefined()
@@ -497,6 +500,7 @@ func (e *engine) fsModule() goja.Value {
 				return e.vm.ToValue(false)
 			}
 			_, err := jsmodule.Stat(name(c))
+			e.look(name(c))
 			return e.vm.ToValue(err == nil)
 		},
 		"statSync":  stat("stat", jsmodule.Stat),
@@ -513,6 +517,7 @@ func (e *engine) fsModule() goja.Value {
 			for dirs := []string{root}; len(dirs) > 0; dirs = dirs[1:] {
 				dir := dirs[0]
 				entries, err := jsmodule.ReadDir(dir)
+				e.look(dir + string(filepath.Separator))
 				if i, e := os.Stat(dir); err != nil && e == nil && !i.IsDir() {
 					err = syscall.ENOTDIR // Windows has several errors for this
 				}
@@ -552,6 +557,7 @@ func (e *engine) fsModule() goja.Value {
 			if err != nil {
 				fsError(err, "lstat", name(c))
 			}
+			e.isUnsteady = true // a link can lead to another place
 			return e.vm.ToValue(filepath.ToSlash(p))
 		},
 	})
@@ -572,6 +578,37 @@ func (e *engine) fsModule() goja.Value {
 	return o
 }
 
+// lookedAt is what a file has that JavaScript only looked at.
+type lookedAt struct {
+	path string
+	data []byte
+	err  error
+}
+
+// look lets the reader of the config know of a file or folder that JavaScript looks at
+// without reading it. A build follows all that its reader is asked for: see deps.read in
+// go4wind, also about a separator at the end of the path.
+func (e *engine) look(path string) {
+	abs, err := filepath.Abs(path)
+	if path == "" || err != nil {
+		return
+	}
+	if os.IsPathSeparator(path[len(path)-1]) {
+		abs = strings.TrimSuffix(abs, string(filepath.Separator)) + string(filepath.Separator)
+	}
+	data, err := e.finder.Read(abs)
+	e.looked = lookedAt{abs, data, err}
+}
+
+// readLooked reads a file. Many plugins do that right after they have looked at it.
+func (e *engine) readLooked(abs string) ([]byte, error) {
+	l := e.looked
+	if e.looked = (lookedAt{}); l.path == abs {
+		return l.data, l.err
+	}
+	return e.finder.Read(abs)
+}
+
 func (e *engine) fileType(mode os.FileMode) *goja.Object {
 	o := e.vm.NewObject()
 	for name, is := range map[string]bool{
@@ -589,13 +626,24 @@ func (e *engine) fileInfo(i os.FileInfo) goja.Value {
 	kind := map[fs.FileMode]int{0: 0o100000, fs.ModeDir: 0o40000, fs.ModeSymlink: 0o120000}[i.Mode().Type()]
 	set(o, "mode", kind|int(i.Mode().Perm()))
 	set(o, "size", i.Size())
+	e.isUnsteady = e.isUnsteady || i.Mode()&fs.ModeSymlink != 0
 	ms := float64(i.ModTime().UnixNano()) / 1e6
-	set(o, "mtimeMs", ms)
-	date, err := e.vm.New(e.vm.Get("Date"), e.vm.ToValue(math.Round(ms)))
-	if err != nil {
-		panic(err)
+	for name, value := range map[string]func() goja.Value{
+		"mtimeMs": func() goja.Value { return e.vm.ToValue(ms) },
+		"mtime": func() goja.Value {
+			date, err := e.vm.New(e.vm.Get("Date"), e.vm.ToValue(math.Round(ms)))
+			if err != nil {
+				panic(err)
+			}
+			return date
+		},
+	} {
+		get := e.function("get", func(goja.FunctionCall) goja.Value {
+			e.isUnsteady = true // a file can get another time and stay as it is
+			return value()
+		})
+		_ = o.DefineAccessorProperty(name, get, nil, goja.FLAG_TRUE, goja.FLAG_TRUE)
 	}
-	set(o, "mtime", date)
 	return o
 }
 
@@ -849,7 +897,7 @@ func (e *engine) process() *goja.Object {
 		},
 		"on": nothing, "once": nothing, "off": nothing, "removeListener": nothing,
 		"hrtime": func(c goja.FunctionCall) goja.Value {
-			t := time.Since(e.start)
+			t := e.now().Sub(e.start)
 			if from, ok := c.Argument(0).(*goja.Object); ok {
 				t -= time.Duration(from.Get("0").ToInteger())*time.Second + time.Duration(from.Get("1").ToInteger())
 			}

@@ -18,7 +18,12 @@ import (
 
 // ownClasses are the classes that a project has without Tailwind.
 type ownClasses struct {
-	names    map[string]bool
+	names map[string]bool
+	built map[string]bool // those in stylesheets that Tailwind 4 built: most are Tailwind's
+	// ruled are those of names that people write in pages because the project has rules for
+	// them, with the file of the first. There are none in a stylesheet that Tailwind built, and
+	// a name that only a script looks up is not one of them.
+	ruled    map[string]string
 	patterns []*regexp.Regexp
 	parts    []*part
 	prefix   string // Tailwind's: "tw-", or "tw:" with Tailwind 4
@@ -36,7 +41,7 @@ type part struct {
 }
 
 func (own *ownClasses) has(class string) bool {
-	if own.names[class] {
+	if own.names[class] || own.built[class] && !own.tailwind.Has(class) {
 		return true
 	}
 	// These have no CSS of their own, but others' CSS goes by them.
@@ -60,7 +65,9 @@ func (own *ownClasses) has(class string) bool {
 
 func (own *ownClasses) add(s classfind.Styles) {
 	for _, class := range s.Classes {
-		own.names[class] = true
+		if !own.names[class] {
+			own.names[strings.Clone(class)] = true // it is a part of the text of a file
+		}
 	}
 	for _, p := range s.Patterns {
 		own.patterns = append(own.patterns, matching(p))
@@ -68,6 +75,28 @@ func (own *ownClasses) add(s classfind.Styles) {
 	for _, p := range s.Parts {
 		own.parts = append(own.parts, &part{Regexp: matching(p)})
 	}
+}
+
+// addRules adds what a file has rules for.
+func (own *ownClasses) addRules(file, css string, s classfind.Styles) {
+	own.add(s)
+	if len(s.Classes) == 0 || hasUtilities(css) {
+		return
+	}
+	if own.ruled == nil {
+		own.ruled = map[string]string{}
+	}
+	for _, class := range s.Classes {
+		// Those with other characters are made by a tool, such as sm\:col-6
+		if _, ok := own.ruled[class]; !ok && strings.IndexFunc(class, isNoLetter) < 0 {
+			own.ruled[strings.Clone(class)] = file
+		}
+	}
+}
+
+// isNoLetter reports whether a character can't be in a class without a backslash before it.
+func isNoLetter(c rune) bool {
+	return c < 0x80 && c != '-' && c != '_' && (c < '0' || c > '9') && (c|0x20 < 'a' || c|0x20 > 'z')
 }
 
 // matching matches the names that a pattern is for. A * in it is any text.
@@ -88,7 +117,7 @@ func (own *ownClasses) addVariants(c *checker) error {
 // findOwnClasses reads the stylesheets of the build, those that the options
 // name, and all of the project.
 func findOwnClasses(o Options, co CheckOptions, prefix string, sheets []string) (*ownClasses, error) {
-	own := &ownClasses{names: map[string]bool{}, prefix: prefix}
+	own := &ownClasses{names: map[string]bool{}, built: map[string]bool{}, prefix: prefix}
 	return own, own.find(o, co, sheets)
 }
 
@@ -132,6 +161,14 @@ func (own *ownClasses) find(o Options, co CheckOptions, sheets []string) error {
 // of its front ends, but not in hidden folders and those of others. copied is
 // set for the stylesheets of others that are in a folder such as static/vendor.
 func (o Options) walk(visit func(file string, copied bool)) error {
+	return o.walkUntil(func(file string, copied bool) error {
+		visit(file, copied)
+		return nil
+	})
+}
+
+// walkUntil is walk with a visit that ends it with an error.
+func (o Options) walkUntil(visit func(file string, copied bool) error) error {
 	folders := []string{o.Dir}
 	for _, f := range o.Frontend {
 		folders = append(folders, o.frontendPath(f))
@@ -158,7 +195,7 @@ func (o Options) walk(visit func(file string, copied bool)) error {
 			case d.Type().IsRegular():
 				copied := strings.Contains(filepath.ToSlash(strings.TrimPrefix(file, folder)), "/vendor/")
 				if !copied || filekind.IsStylesheet(file) {
-					visit(file, copied)
+					return visit(file, copied)
 				}
 			}
 			return nil
@@ -197,15 +234,37 @@ func (own *ownClasses) source(file string) {
 	if err != nil {
 		return
 	}
+	text := string(b)
 	if style {
-		if own.skipsBuilt && hasUtilities(string(b)) {
+		if own.skipsBuilt && hasUtilities(text) {
 			return
 		}
-		own.add(classfind.Styled(file, string(b)))
+		s := classfind.Styled(file, text)
+		if strings.Contains(text, "! tailwindcss v4") {
+			for _, class := range s.Classes {
+				own.built[class] = true
+			}
+			s.Classes = nil
+		}
+		own.addRules(file, text, s)
 		return
 	}
-	own.add(classfind.InlineStyles(string(b)))
-	own.add(classfind.Styles{Classes: classfind.Selected(string(b))})
+	if s := classfind.InlineStyles(text); isForItsOwn(file) {
+		own.add(s)
+	} else {
+		own.addRules(file, text, s)
+	}
+	own.add(classfind.Styles{Classes: classfind.Selected(text)})
+}
+
+// isForItsOwn reports whether the rules in a page are only for that page, as in a component of
+// Vue, Svelte or Astro.
+func isForItsOwn(file string) bool {
+	switch filepath.Ext(file) {
+	case ".vue", ".svelte", ".astro":
+		return true
+	}
+	return false
 }
 
 // hasUtilities reports whether Tailwind built a stylesheet, going by variables that only its
@@ -231,7 +290,7 @@ func (own *ownClasses) stylesheet(file string, seen map[string]bool) error {
 func (own *ownClasses) styles(file, css string, seen map[string]bool) error {
 	seen[file] = true
 	s := classfind.Styled(file, css)
-	own.add(s)
+	own.addRules(file, css, s)
 	for _, name := range s.Imports {
 		if imported := findImport(filepath.Dir(file), name); imported != "" {
 			if err := own.stylesheet(imported, seen); err != nil {

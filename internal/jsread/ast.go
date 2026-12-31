@@ -525,11 +525,13 @@ type (
 	// Import is an import declaration, or `import x = require("from")`.
 	Import struct {
 		At
-		From      string
+		Source
 		Default   string
 		Namespace string
 		Names     []ImportName
 		Used      bool // the code uses one of these names, and not only as a type
+		Types     bool // it also names types: `import { type a } from`
+		Requires  bool // it is `import x = require("from")`
 	}
 	// ExportDefault is `export default X` or `export = X`.
 	ExportDefault struct {
@@ -540,10 +542,33 @@ type (
 	// set. A single name "*" exports everything.
 	ExportNames struct {
 		At
-		From  string
+		Source
 		Names []ImportName
+		Types bool // see Import
+	}
+	// Source is the file that a statement names.
+	Source struct {
+		From  string
+		With  bool  // it has attributes, as in `with { type: 'json' }`
+		Place Range // of the name, with its quotes, up to the end of the statement
 	}
 )
+
+// SourceOf returns the file that a statement names, or nil.
+func SourceOf(s Stmt) *Source {
+	switch d := s.(type) {
+	case *Import:
+		return &d.Source
+	case *ExportNames:
+		if d.From != "" {
+			return &d.Source
+		}
+	}
+	return nil
+}
+
+// OnlyRuns reports whether a statement has no names, as in import "x". It is there to run x.
+func (d *Import) OnlyRuns() bool { return d.Default == "" && d.Namespace == "" && d.Names == nil }
 
 // Locals are the names that an import declares.
 func (d *Import) Locals() (names []string) {
@@ -572,8 +597,8 @@ type File struct {
 	Name    string
 	Body    []Stmt
 	Scope   *Scope
-	Numbers int      // the largest No of a name in the file
-	Calls   int      // and the largest one of a Call
+	Numbers int      // the No of each name in the file is below it
+	Calls   int      // and the No of each Call is below this
 	Vars    []string // what its var statements declare, also those in loops and blocks
 	Hoisted []string // as that of a Func
 	Types   bool     // it has syntax that only TypeScript has

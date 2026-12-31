@@ -36,12 +36,14 @@ type Canonicalizer struct {
 	compiler *Compiler
 	options  CanonicalizeOptions
 	compiled map[compiledKey][]compiledRule // those of ds have the values of an inline theme
+	fixes
 
 	canonical         map[string]string // results, by class name
 	canonicalVariants map[string][]*variant
 
 	utilities         map[string]*utilitySignature
 	properties        map[string]int // their numbers
+	values            map[string]normalValue
 	variantSignatures map[string]string
 
 	known         *knownUtilities
@@ -57,17 +59,19 @@ func (c *Compiler) Canonicalizer(o CanonicalizeOptions) *Canonicalizer {
 	z := &Canonicalizer{
 		ds:                c.ds,
 		compiler:          c,
+		fixes:             c.ds.fixes,
 		options:           o,
 		compiled:          map[compiledKey][]compiledRule{},
 		canonical:         map[string]string{},
 		canonicalVariants: map[string][]*variant{},
 		utilities:         map[string]*utilitySignature{},
 		properties:        map[string]int{},
+		values:            map[string]normalValue{},
 		variantSignatures: map[string]string{},
 		siblings:          map[string][]string{},
 	}
 	if value, ok := c.ds.theme.resolveKeyValue("--spacing"); ok {
-		z.spacing = dimensionOf(word(foldConstants(value, o.Rem)))
+		z.spacing = dimensionOf(word(z.foldConstants(value, o.Rem)))
 	}
 	return z
 }
@@ -90,6 +94,25 @@ func (z *Canonicalizer) Classes(classes []string) []string {
 func (z *Canonicalizer) Canonical(class string) string {
 	defer z.start()()
 	return z.class(class)
+}
+
+// Variant returns a variant in its shortest form, such as nth-3 for [&:nth-child(3)]. It can be
+// two: *:data-open for [&>[data-open]].
+func (z *Canonicalizer) Variant(variant string) string {
+	defer z.start()()
+	short := variant
+	z.try(func() {
+		v := z.ds.parseVariant(variant)
+		if v == nil {
+			return
+		}
+		var names []string
+		for _, v := range z.variants(v) {
+			names = append(names, z.printVariant(v))
+		}
+		short = strings.Join(names, ":")
+	})
+	return short
 }
 
 // start makes the design system one that keeps the variables of an inline theme:
@@ -174,7 +197,7 @@ func (z *Canonicalizer) shorten(class string) string {
 		b.WriteString(z.prefixed(""))
 		for _, v := range slices.Backward(c.variants) {
 			for _, v := range z.variants(v) {
-				b.WriteString(printVariant(v) + ":")
+				b.WriteString(z.printVariant(v) + ":")
 			}
 		}
 		utility := *c
@@ -262,7 +285,7 @@ func (z *Canonicalizer) convertTheme(value string, hasRoom bool) (string, *modif
 	if !strings.Contains(value, "theme(") {
 		return value, nil
 	}
-	ast := parseValue(value)
+	ast := z.parseValue(value)
 	uses, modifiers := 0, 0
 	walk(&ast, func(n *valueNode, _ *visit[*valueNode]) valueAction {
 		if n.isFunction("theme") {
@@ -284,14 +307,14 @@ func (z *Canonicalizer) convertTheme(value string, hasRoom bool) (string, *modif
 	case uses == 0:
 		return value, nil
 	case modifiers == 0:
-		return replaceTheme(ast, z.themeVariable), nil
+		return z.replaceTheme(ast, z.themeVariable), nil
 	case modifiers > 1: // there is room for only one
-		return replaceTheme(ast, z.themeCall), nil
+		return z.replaceTheme(ast, z.themeCall), nil
 	}
 
 	var m *modifier
 	isAll := len(ast) == 1 // not one of the colors in a shadow
-	text := replaceTheme(ast, func(path, fallback string) string {
+	text := z.replaceTheme(ast, func(path, fallback string) string {
 		parts := segment(path, '/')
 		if len(parts) > 2 {
 			return ""
@@ -338,7 +361,7 @@ func (z *Canonicalizer) opacityModifier(percentage float64) *modifier {
 
 // variableFor returns the variable of a path in the theme, or "" when there is none.
 func (z *Canonicalizer) variableFor(path string) string {
-	name, ok := variableName(keyPath(path))
+	name, ok := z.variableName(keyPath(path))
 	if value, _ := z.ds.theme.get("--" + name); !ok || value == "" {
 		return ""
 	}
@@ -379,7 +402,7 @@ func (z *Canonicalizer) themeCall(path, fallback string) string {
 
 // replaceTheme replaces each `theme(…)` in a value by what a function returns for its path
 // and its fallback, unless that is "".
-func replaceTheme(ast []*valueNode, by func(path, fallback string) string) string {
+func (f fixes) replaceTheme(ast []*valueNode, by func(path, fallback string) string) string {
 	walk(&ast, func(n *valueNode, at *visit[*valueNode]) valueAction {
 		if !n.isFunction("theme") {
 			return valueAction{}
@@ -414,7 +437,7 @@ func replaceTheme(ast []*valueNode, by func(path, fallback string) string) strin
 			}
 			break
 		}
-		return valueAction{kind: walkReplace, nodes: parseValue(text)}
+		return valueAction{kind: walkReplace, nodes: f.parseValue(text)}
 	}, nil)
 	return valueToCSS(ast)
 }
@@ -425,7 +448,7 @@ func (z *Canonicalizer) useSpacingFunction(c *candidate) *candidate {
 	if value == nil || !strings.Contains(*value, spacing) {
 		return c
 	}
-	ast := parseValue(*value)
+	ast := z.parseValue(*value)
 	walk(&ast, func(n *valueNode, _ *visit[*valueNode]) valueAction {
 		if n.value != "calc" || !isBinary(n) || n.nodes[2].value != "*" {
 			return valueAction{}
@@ -433,7 +456,7 @@ func (z *Canonicalizer) useSpacingFunction(c *candidate) *candidate {
 		if variable := n.nodes[0]; !variable.isFunction("var") || len(variable.nodes) != 1 || variable.nodes[0].value != spacing {
 			return valueAction{}
 		}
-		return valueAction{kind: walkReplace, nodes: parseValue("--spacing(" + valueToCSS(n.nodes[4:]) + ")")}
+		return valueAction{kind: walkReplace, nodes: z.parseValue("--spacing(" + valueToCSS(n.nodes[4:]) + ")")}
 	}, nil)
 	*value = valueToCSS(ast)
 	return c
@@ -446,7 +469,7 @@ func (z *Canonicalizer) simplifyCalc(c *candidate) *candidate {
 	if c.kind != functionalCandidate || c.value == nil || !c.value.arbitrary {
 		return c
 	}
-	ast := parseValue(c.value.value)
+	ast := z.parseValue(c.value.value)
 	isCall := func(name string) bool { return len(ast) == 1 && ast[0].isFunction(name) }
 
 	// replace takes another root and value, if they mean the same
@@ -459,7 +482,7 @@ func (z *Canonicalizer) simplifyCalc(c *candidate) *candidate {
 	}
 
 	if isCall("calc") {
-		if folded := parseValue(c.value.value); foldValue(&folded, 0, false) {
+		if folded := z.parseValue(c.value.value); z.foldValue(&folded, 0, false) {
 			replace(c.root, folded)
 		}
 	}
@@ -467,7 +490,7 @@ func (z *Canonicalizer) simplifyCalc(c *candidate) *candidate {
 		if isCall("var") {
 			return c
 		}
-		if negated := parseValue("calc(" + c.value.value + " * -1)"); foldValue(&negated, 0, false) {
+		if negated := z.parseValue("calc(" + c.value.value + " * -1)"); z.foldValue(&negated, 0, false) {
 			replace(positive, negated)
 		}
 	}
@@ -507,7 +530,7 @@ func (z *Canonicalizer) replaceArbitrary(c *candidate) *candidate {
 // replaceBare is bareValueUtilities: it finds a name in the theme for a value without
 // brackets, `rounded-full` for a `rounded-…` that means the same.
 func (z *Canonicalizer) replaceBare(c *candidate) *candidate {
-	if c.kind != functionalCandidate || c.value == nil || c.value.arbitrary || !z.signature(c).valid {
+	if c.kind != functionalCandidate || c.value == nil || c.value.arbitrary || z.known == nil && z.isSuggested(c) || !z.signature(c).valid {
 		return c
 	}
 	found := c
@@ -519,6 +542,21 @@ func (z *Canonicalizer) replaceBare(c *candidate) *candidate {
 		return true
 	})
 	return found
+}
+
+// isSuggested reports whether a name is one of those that Tailwind suggests in editors, but not
+// for a negative value. No other name that means the same can take its place, so nobody has to
+// find out what all the others mean, which takes long.
+func (z *Canonicalizer) isSuggested(c *candidate) bool {
+	name := z.unprefixed(z.ds.printCandidate(c))
+	return name[0] != '-' && slices.ContainsFunc(z.parse(name), func(c *candidate) bool {
+		if c.kind == staticCandidate {
+			return !slices.Contains(suggestions()["deprecated"], name)
+		}
+		return c.kind == functionalCandidate && slices.ContainsFunc(z.ds.utilities.suggested(c.root), func(s suggestion) bool {
+			return s.class(c.root) == name
+		})
+	})
 }
 
 // tryUtilities calls try for each candidate that can mean the same as another one, the
@@ -577,7 +615,7 @@ func (z *Canonicalizer) tryUtilities(c *candidate, withRoots bool, try func(*can
 	hasTimes = hasTimes && isValidSpacingMultiplier(numberString(times)) && z.isReasonable(times)
 	modifiers := []string{""}
 	if c.modifier != nil {
-		modifiers = append(modifiers, printModifier(c.modifier))
+		modifiers = append(modifiers, z.printModifier(c.modifier))
 	}
 	for _, root := range z.functionalRoots() {
 		root = sign + root
@@ -623,7 +661,7 @@ func (z *Canonicalizer) timesSpacing(value string) (times float64, ok bool) {
 	if z.spacing == nil || z.spacing.n == 0 {
 		return 0, false
 	}
-	d := dimensionOf(word(foldConstants(value, z.options.Rem)))
+	d := dimensionOf(word(z.foldConstants(value, z.options.Rem)))
 	if d == nil || d.unit != z.spacing.unit {
 		return 0, false
 	}
@@ -656,7 +694,7 @@ func (z *Canonicalizer) usesVariablesOf(c *candidate, value string) bool {
 			nodes = append(nodes, r.node)
 		}
 	}
-	ast := parseValue(value)
+	ast := z.parseValue(value)
 	all := true
 	walk(&ast, func(n *valueNode, _ *visit[*valueNode]) valueAction {
 		if !n.isFunction("var") || len(n.nodes) == 0 {
@@ -797,6 +835,7 @@ func (z *Canonicalizer) allKnown() *knownUtilities {
 	}
 	k := &knownUtilities{bySignature: map[string][]string{}, byProperty: map[int][]int{}}
 	z.known = k
+
 	add := func(name string) {
 		s := z.utility(name)
 		if !s.valid {
@@ -813,15 +852,17 @@ func (z *Canonicalizer) allKnown() *knownUtilities {
 		k.signatures = append(k.signatures, s)
 		k.bySignature[s.css] = append(k.bySignature[s.css], name)
 	}
-	for _, class := range z.compiler.suggestedClasses() {
-		add(class.name)
-		for _, m := range class.modifiers {
-			// Numbers can be calculated, and with them it would be 10 times as many
-			if !isValidSpacingMultiplier(m) {
-				add(class.name + "/" + m)
+	z.ds.once(func() {
+		for _, class := range z.compiler.suggestedClasses() {
+			add(class.name)
+			for _, m := range class.modifiers {
+				// Numbers can be calculated, and with them it would be 10 times as many
+				if !isValidSpacingMultiplier(m) {
+					add(class.name + "/" + m)
+				}
 			}
 		}
-	}
+	})
 	return k
 }
 
@@ -830,7 +871,7 @@ func (z *Canonicalizer) allKnown() *knownUtilities {
 // variants returns the best way to write a variant, which can be two: `[&>[data-a]]` is
 // `*:data-a`.
 func (z *Canonicalizer) variants(v *variant) []*variant {
-	name := printVariant(v)
+	name := z.printVariant(v)
 	if found, ok := z.canonicalVariants[name]; ok {
 		return found
 	}
@@ -870,7 +911,7 @@ func (z *Canonicalizer) useThemeFunction(v *variant) []*variant {
 			value = &v.value.value
 		}
 		if strings.Contains(*value, "theme(") {
-			*value = replaceTheme(parseValue(*value), z.themeCall)
+			*value = z.replaceTheme(z.parseValue(*value), z.themeCall)
 		}
 		return true
 	})
@@ -918,7 +959,7 @@ func (z *Canonicalizer) replaceVariant(v *variant) []*variant {
 		if v.kind == compoundVariant {
 			return true
 		}
-		name := printVariant(v)
+		name := z.printVariant(v)
 		signature := z.variantSignature(name)
 		if signature == "" {
 			return true
@@ -1006,7 +1047,7 @@ func (z *Canonicalizer) modernizeSelector(v *variant, isOutermost bool) (around 
 		return found != nil
 	}
 
-	ast := parseSelector(v.selector)
+	ast := z.parseSelector(v.selector)
 	if len(ast) == 0 || len(ast) == 1 && ast[0].kind == listSelector {
 		return nil
 	}
@@ -1037,10 +1078,10 @@ func (z *Canonicalizer) modernizeSelector(v *variant, isOutermost bool) (around 
 
 		// `[@media_not_(scripting:none)]` is `not-[@media_(scripting:none)]`
 		case ast[0].is(simpleSelector, "@media") || ast[0].is(simpleSelector, "@supports"):
-			if text, ok := withoutNot(selectorToMinimalCSS(ast)); ok {
+			if text, ok := z.withoutNot(selectorToMinimalCSS(ast)); ok {
 				if found := z.ds.parseVariant("not-[" + text + "]"); found == nil {
 					return nil
-				} else if s := z.variantSignature(printVariant(v)); s != "" && s == z.variantSignature(printVariant(found)) {
+				} else if s := z.variantSignature(z.printVariant(v)); s != "" && s == z.variantSignature(z.printVariant(found)) {
 					*v = *found.clone()
 					return nil
 				}
@@ -1115,8 +1156,8 @@ func (z *Canonicalizer) modernizeSelector(v *variant, isOutermost bool) (around 
 }
 
 // withoutNot takes the `not` out of a condition. ok is false when there is none.
-func withoutNot(params string) (text string, ok bool) {
-	ast := parseValue(params)
+func (f fixes) withoutNot(params string) (text string, ok bool) {
+	ast := f.parseValue(params)
 	walk(&ast, func(n *valueNode, _ *visit[*valueNode]) valueAction {
 		if n.kind == wordValue && n.value == "not" {
 			ok = true
@@ -1124,7 +1165,7 @@ func withoutNot(params string) (text string, ok bool) {
 		}
 		return valueAction{}
 	}, nil)
-	ast = parseValue(valueToCSS(ast))
+	ast = f.parseValue(valueToCSS(ast))
 	walk(&ast, func(n *valueNode, _ *visit[*valueNode]) valueAction {
 		if n.kind == separatorValue && trim(n.value) == "" {
 			n.value = " "
@@ -1204,7 +1245,7 @@ func (z *Canonicalizer) pseudoVariant(v *variant, target *selectorNode) (name st
 	}
 
 	if not != "" {
-		if s := z.variantSignature(printVariant(v)); s != "" && s == z.variantSignature("not-["+target.value+"]") {
+		if s := z.variantSignature(z.printVariant(v)); s != "" && s == z.variantSignature("not-["+target.value+"]") {
 			return "not-[&" + target.value + "]", false
 		}
 	}

@@ -1,5 +1,6 @@
 // What make-command-fixtures.cjs, and the script of that name in tailwind4/, have
 // in common: they record what Tailwind's own command does with many command lines.
+// fuzz/commands.mjs does so with random ones.
 const { spawnSync } = require('child_process')
 const fs = require('fs')
 const os = require('os')
@@ -42,6 +43,10 @@ const lines = [
   '-i in.css -mo out.css',
   '-i in.css -oout.css',
   '-i in.css -o out.css --minify --minify',
+  '-i in.css -o out.css --minify --no-minify',
+  '-i in.css -o out.css --minify=false',
+  '-i in.css -o out.css -- --minify',
+  '-- -i in.css -o out.css',
   '-i in.css -i web/in.css -o out.css',
   '-i in.css -o out.css --optimize',
   '-i in.css -o out.css --optimize --minify',
@@ -83,42 +88,54 @@ const lines = [
   '--cwd web -i - -o out.css < imports.css',
 ]
 
+/** A path as on other systems. A drive comes after a slash, and in the JSON of a source map there are two backslashes for one. */
+const slashed = (name) => (path.sep === '/' ? name : name.replace(/^[A-Z]:/, '/$&').replace(/\\+/g, '/'))
+
 /**
- * Runs each line with the command of one version, and saves what comes out. The
- * command finds Tailwind's stylesheets in the folder modules.
+ * Runs the command of one version in a new project, with these words and a file of the project as its standard
+ * input. The command finds Tailwind's stylesheets in the folder modules. Returns what comes out.
  */
-exports.record = (version, command, modules) => {
+function run(version, command, modules, words, stdin) {
   const project = files(version)
+  const folder = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'command-'))
+  for (const [name, text] of Object.entries(project)) {
+    fs.mkdirSync(path.dirname(path.join(folder, name)), { recursive: true })
+    fs.writeFileSync(path.join(folder, name), text)
+  }
+  // A source map has the paths of the files, and can be in Base64. In one of a
+  // minified stylesheet they do not start with a slash
+  const readable = (text) => {
+    text = text.replace(/(;base64,)([\w+/=]+)/g, (_, start, map) => start + Buffer.from(map, 'base64'))
+    // On Windows Tailwind 4 writes the address of a map with backslashes too, as in ..\out.css.map
+    if (path.sep === '\\') text = text.replace(/[A-Z]:\\[^"]+|sourceMappingURL=(?!data:).+/g, slashed)
+    for (const [name, short] of [[folder, '/ROOT/'], [modules, '']]) {
+      text = text.replaceAll(slashed(name) + '/', short).replaceAll(slashed(name).slice(1) + '/', short.slice(1))
+    }
+    return text
+  }
+  const env = { ...process.env, NODE_PATH: modules }
+  const { status, stdout } = spawnSync(process.execPath, [command, ...words], { cwd: folder, env, encoding: 'utf8', input: project[stdin] })
+  const written = {}
+  for (const name of fs.readdirSync(folder, { recursive: true }).map(slashed).sort()) {
+    const file = path.join(folder, name)
+    if (!fs.statSync(file).isFile()) continue
+    const text = fs.readFileSync(file, 'utf8')
+    if (text !== project[name]) written[name] = readable(text)
+  }
+  fs.rmSync(folder, { recursive: true })
+  return { failed: status !== 0, stdout: status === 0 ? readable(stdout) : '', files: written }
+}
+
+/** Runs each line, and saves what comes out. */
+function record(version, command, modules) {
   const commands = lines.map((line) => {
-    const folder = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'command-'))
-    for (const [name, text] of Object.entries(project)) {
-      fs.mkdirSync(path.dirname(path.join(folder, name)), { recursive: true })
-      fs.writeFileSync(path.join(folder, name), text)
-    }
-    // A source map has the paths of the files, and can be in Base64. In one of a
-    // minified stylesheet they do not start with a slash
-    const readable = (text) => {
-      text = text.replace(/(;base64,)([\w+/=]+)/g, (_, start, map) => start + Buffer.from(map, 'base64'))
-      for (const [name, short] of [[folder, '/ROOT/'], [modules, '']]) {
-        text = text.replaceAll(name + '/', short).replaceAll(name.slice(1) + '/', short.slice(1))
-      }
-      return text
-    }
-    const env = { ...process.env, NODE_PATH: modules }
     const [words, stdin] = line.split(' < ')
-    const { status, stdout } = spawnSync(process.execPath, [command, ...words.split(' ')], { cwd: folder, env, encoding: 'utf8', input: project[stdin] })
-    const written = {}
-    for (const name of fs.readdirSync(folder, { recursive: true }).sort()) {
-      const file = path.join(folder, name)
-      if (!fs.statSync(file).isFile()) continue
-      const text = fs.readFileSync(file, 'utf8')
-      if (text !== project[name]) written[name] = readable(text)
-    }
-    fs.rmSync(folder, { recursive: true })
-    return { line, failed: status !== 0, stdout: status === 0 ? readable(stdout) : '', files: written }
+    return { line, ...run(version, command, modules, words.split(' '), stdin) }
   })
   const fixture = path.join(__dirname, `../testdata/commands/tailwind${version}.json`)
   fs.mkdirSync(path.dirname(fixture), { recursive: true })
-  fs.writeFileSync(fixture, JSON.stringify({ project, commands }, null, '\t') + '\n')
+  fs.writeFileSync(fixture, JSON.stringify({ project: files(version), commands }, null, '\t') + '\n')
   console.log(commands.length, 'command lines')
 }
+
+module.exports = { files, run, record }

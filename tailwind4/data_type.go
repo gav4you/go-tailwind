@@ -8,24 +8,24 @@ import (
 // Port of utils/infer-data-type.ts and utils/is-color.ts.
 
 // inferDataType returns the first of the types that a value can be, or "".
-func inferDataType(value string, types ...string) string {
+func (f fixes) inferDataType(value string, types ...string) string {
 	if strings.HasPrefix(value, "var(") {
 		return ""
 	}
 	for _, t := range types {
-		if isDataType(value, t) {
+		if f.isDataType(value, t) {
 			return t
 		}
 	}
 	return ""
 }
 
-func isDataType(value, dataType string) bool {
+func (f fixes) isDataType(value, dataType string) bool {
 	switch dataType {
 	case "color":
-		return isColor(value)
+		return f.isColor(value)
 	case "length":
-		return isLength(value)
+		return f.isLength(value)
 	case "percentage":
 		return isPercentage(value)
 	case "ratio":
@@ -37,13 +37,13 @@ func isDataType(value, dataType string) bool {
 	case "url":
 		return isURL(value)
 	case "position":
-		return isBackgroundPosition(value)
+		return f.isBackgroundPosition(value)
 	case "bg-size":
-		return isBackgroundSize(value)
+		return f.isBackgroundSize(value)
 	case "line-width":
-		return isLineWidth(value)
+		return f.isLineWidth(value)
 	case "image":
-		return isImage(value)
+		return f.isImage(value)
 	case "family-name":
 		return isFamilyName(value)
 	case "generic-name":
@@ -120,18 +120,21 @@ func isURL(value string) bool {
 		!strings.ContainsAny(value, "\n\r\u2028\u2029")
 }
 
-func isLineWidth(value string) bool {
+func (f fixes) isLineWidth(value string) bool {
 	for _, part := range segment(value, ' ') {
-		if !isLength(part) && !isNumber(part) && part != "thin" && part != "medium" && part != "thick" {
+		if !f.isLength(part) && !isNumber(part) && part != "thin" && part != "medium" && part != "thick" {
 			return false
 		}
 	}
 	return true
 }
 
-func isImage(value string) bool {
+func (f fixes) isImage(value string) bool {
 	count := 0
 	for _, part := range segment(value, ',') {
+		if f.corrected {
+			part = trim(part) // #20789
+		}
 		if strings.HasPrefix(part, "var(") {
 			continue
 		}
@@ -210,9 +213,13 @@ func isFraction(value string) bool {
 	return hasMathFunction(value)
 }
 
-func isLengthUnit(unit string) bool {
+func (f fixes) isLengthUnit(unit string) bool {
 	switch unit {
-	case "cm", "mm", "Q", "in", "pc", "pt", "px", "em", "ex", "ch", "cap", "ic",
+	case "Q":
+		return !f.corrected
+	case "q":
+		return f.corrected // values have their units in lower case then
+	case "cm", "mm", "in", "pc", "pt", "px", "em", "ex", "ch", "cap", "ic",
 		"rem", "rex", "rch", "rcap", "ric", "lh", "rlh",
 		"vw", "vh", "vmin", "vmax", "vb", "vi",
 		"svw", "svh", "svi", "svb", "svmin", "svmax",
@@ -224,16 +231,17 @@ func isLengthUnit(unit string) bool {
 	return false
 }
 
-func isLength(value string) bool {
-	if rest, ok := scanNumber(value); ok && isLengthUnit(rest) {
+func (f fixes) isLength(value string) bool {
+	if rest, ok := scanNumber(value); ok && f.isLengthUnit(rest) {
 		return true
 	}
 	const spacing = "--spacing("
-	return len(value) >= len(spacing) && strings.EqualFold(value[:len(spacing)], spacing) ||
+	return strings.HasPrefix(value, spacing) ||
+		!f.corrected && len(value) >= len(spacing) && strings.EqualFold(value[:len(spacing)], spacing) ||
 		hasMathFunction(value)
 }
 
-func isBackgroundPosition(value string) bool {
+func (f fixes) isBackgroundPosition(value string) bool {
 	count := 0
 	for _, part := range segment(value, ' ') {
 		switch part {
@@ -244,7 +252,7 @@ func isBackgroundPosition(value string) bool {
 		if strings.HasPrefix(part, "var(") {
 			continue
 		}
-		if !isLength(part) && !isPercentage(part) {
+		if !f.isLength(part) && !isPercentage(part) {
 			return false
 		}
 		count++
@@ -252,7 +260,7 @@ func isBackgroundPosition(value string) bool {
 	return count > 0
 }
 
-func isBackgroundSize(value string) bool {
+func (f fixes) isBackgroundSize(value string) bool {
 	count := 0
 	for _, size := range segment(value, ',') {
 		if size == "cover" || size == "contain" {
@@ -265,7 +273,7 @@ func isBackgroundSize(value string) bool {
 		}
 		valid := true
 		for _, v := range values {
-			valid = valid && (v == "auto" || isLength(v) || isPercentage(v))
+			valid = valid && (v == "auto" || f.isLength(v) || isPercentage(v))
 		}
 		if valid {
 			count++
@@ -323,6 +331,9 @@ func isMultipleOfQuarter(value string) bool {
 	if value == "" || !isDigit(value[0]) {
 		return false
 	}
+	if isPositiveInteger(value) { // as most are, and this is much quicker
+		return true
+	}
 	n := toNumber(value)
 	return n >= 0 && math.Mod(n, 0.25) == 0 && numberString(n) == value
 }
@@ -330,12 +341,12 @@ func isMultipleOfQuarter(value string) bool {
 func isValidSpacingMultiplier(value string) bool { return isMultipleOfQuarter(value) }
 func isValidOpacityValue(value string) bool      { return isMultipleOfQuarter(value) }
 
-func isColor(value string) bool {
+func (f fixes) isColor(value string) bool {
 	if strings.HasPrefix(value, "#") {
 		return true
 	}
 	if i := strings.IndexByte(value, '('); i >= 0 {
-		switch asciiLower(value[:i]) {
+		switch f.asWritten(value[:i]) {
 		case "rgb", "rgba", "hsl", "hsla", "hwb", "color", "lab", "lch", "oklab", "oklch",
 			"light-dark", "color-mix", "--alpha":
 			return true

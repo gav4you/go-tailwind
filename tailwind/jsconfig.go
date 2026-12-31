@@ -121,10 +121,11 @@ func ReadConfigFile(name string, readFile func(string) ([]byte, error)) (*Obj, e
 		return readJSONConfig(name, src)
 	}
 	abs = jsmodule.RealPath(abs)
-	r := &jsRun{readFile: readFile, modules: map[string]*jsModule{}}
+	r := &jsRun{finder: jsmodule.New(readFile), modules: map[string]*jsModule{}}
+	defer r.finder.Forget()
 	user, err := r.readConfig(name, abs, src)
 	if err != nil && r.older {
-		r := &jsRun{readFile: readFile, modules: map[string]*jsModule{}, newer: true}
+		r := &jsRun{finder: r.finder, modules: map[string]*jsModule{}, newer: true}
 		if user, err := r.readConfig(name, abs, src); err == nil {
 			return user, nil
 		}
@@ -207,25 +208,29 @@ func parseJSONFile(name string, src []byte) (any, error) {
 
 // jsRun is the reading of one config file with everything it imports.
 type jsRun struct {
-	readFile func(string) ([]byte, error)
-	modules  map[string]*jsModule // by absolute path
-	natives  map[string]*jsModule // see kept
-	level    int                  // of the code that runs, see enter
-	base     int                  // the level at which somebody asked the generator that runs for a value
-	depth    int                  // of function calls and imports, 0 when nothing runs
-	calls    []*jsModule          // where the functions that run are from, nil for one that a config did not make
-	steps    int                  // expressions worked out since something runs
-	checkAt  int                  // at how many steps check looks again
-	heap     uint64               // the memory in use at the first check
-	configs  int                  // presets and configs of plugins around the one that config converts
-	process  *jsHost              // see nodeProcess
-	util     *jsHost              // see newUtil
-	types    *jsHost              // see utilTypes
-	env      *jsHost              // process.env
-	dotenv   map[string]string    // the variables that come from a file, with its name
-	fs       *jsHost              // see fsModule
-	lodash   *jsNative            // see lodashModule
-	postcss  *jsNative            // see postcssModule
+	finder  *jsmodule.Finder
+	modules map[string]*jsModule // by absolute path
+	natives map[string]*jsModule // see kept
+	ran     []string             // the files that Node ran, or tried to, see forget
+	stops   map[jsStop]any       // the files that can't run, and why, see stop
+	nodeRan bool                 // natives has what Node ran before it stopped
+	level   int                  // of the code that runs, see enter
+	base    int                  // the level at which somebody asked the generator that runs for a value
+	depth   int                  // of function calls and imports, 0 when nothing runs
+	sum     jsSum                // the last text that got longer
+	calls   []*jsModule          // where the functions that run are from, nil for one that a config did not make
+	steps   int                  // expressions worked out since something runs
+	checkAt int                  // at how many steps check looks again
+	heap    uint64               // the memory in use at the first check
+	configs int                  // presets and configs of plugins around the one that config converts
+	process *jsHost              // see nodeProcess
+	util    *jsHost              // see newUtil
+	types   *jsHost              // see utilTypes
+	env     *jsHost              // process.env
+	dotenv  map[string]string    // the variables that come from a file, with its name
+	fs      *jsHost              // see fsModule
+	lodash  *jsNative            // see lodashModule
+	postcss *jsNative            // see postcssModule
 	// postcssFolders are where the copies of it are that the files and Tailwind have.
 	postcssFolders map[string]bool
 	// postcssVersions has the versions of it, for the folders of the files that ask.
@@ -233,26 +238,27 @@ type jsRun struct {
 	extras          map[any]*Obj    // the properties of functions and other values, see props
 	errors          map[string]*Obj // see errorPrototype
 	parsed          map[string]*jsread.File
-	trying          int             // the calls of tryNode that run
-	older           bool            // see hasNoDefault and jsonDefault
-	newer           bool            // the same
-	symbols         int             // how many were made with Symbol()
-	generators      map[*jsGen]bool // those that have started and not ended
-	blocks, called  []*jsScope      // that nothing uses any more, see free
-	waiting         int             // the levels of code that those keep which wait
-	warn            func(string)    // gets what the plugin that runs writes there, or nil
-	api             *PluginAPI      // what the plugin that runs got
-	apiValue        *Obj            // and that as a value
-	reader          *JSReader       // nil for a config for Tailwind 3
-	nodeOnly        bool            // Node runs all files, see JSReader.load
-	loaded          bool            // all files that it needs at once have run
-	tries           int             // the try statements and async functions that run
-	failed          bool            // Node has stopped at a mistake, see inBoth
-	required        map[string]bool // see findFile
-	unsure          map[string]bool // see jsModule.unsure
-	got             map[any]jsGot   // see remember
-	ofConfig        bool            // see fromConfig
-	hasNames        bool            // for a JSReader: the config is JSON, which has plugins by name
+	links           map[string]*jsNodeFile // the ES modules that Node has looked at, see link
+	trying          int                    // the calls of tryNode that run
+	older           bool                   // see hasNoDefault and jsonDefault
+	newer           bool                   // the same
+	symbols         int                    // how many were made with Symbol()
+	generators      map[*jsGen]bool        // those that have started and not ended
+	blocks, called  []*jsScope             // that nothing uses any more, see free
+	waiting         int                    // the levels of code that those keep which wait
+	warn            func(string)           // gets what the plugin that runs writes there, or nil
+	api             *PluginAPI             // what the plugin that runs got
+	apiValue        *Obj                   // and that as a value
+	reader          *JSReader              // nil for a config for Tailwind 3
+	nodeOnly        bool                   // Node runs all files, see JSReader.load
+	loaded          bool                   // all files that it needs at once have run
+	tries           int                    // the try statements and async functions that run
+	failed          bool                   // Node has stopped at a mistake, see inBoth
+	required        map[string]bool        // see findFile
+	unsure          map[string]bool        // see jsModule.unsure
+	got             map[any]jsGot          // see remember
+	ofConfig        bool                   // see fromConfig
+	hasNames        bool                   // for a JSReader: the config is JSON, which has plugins by name
 	twins           jsTwins
 	given           map[any]any // what fromConfig made of the objects and lists in a config with Tailwind 3
 	outside         *Twins      // for a config in another engine, else nil
@@ -287,8 +293,11 @@ type jsModule struct {
 	exports  *Obj                 // what module.exports is unless the file replaces it
 	esm      bool                 // it has export statements
 	names    int                  // how many properties of exports are from those
+	sources  map[string]*jsSource // the files that its import and export statements name
 	passedOn map[string]*jsModule // see passOnAll
+	kept     *Obj                 // see keep
 	json     any
+	askedBy  []*jsModule // for JSON: the files that got it, if that can have been from jiti, see hasDefault
 	scope    *jsScope
 	where    []jsWhere // for each name in the file, by its number
 	sites    []jsSite  // the same for each call
@@ -299,7 +308,7 @@ type jsModule struct {
 	native     bool // for a JSReader: Node runs it in any case, see loadNative
 	unsure     bool // and here it depends on the version, whatever runs the first file
 	saysES     bool // see jsmodule.SaysES
-	babel      bool // Tailwind 3's loader compiles it with Babel, which knows import.meta
+	babel      bool // Tailwind's loader compiles it with Babel, and not with Sucrase
 	isES       bool // and as an ES module, see howInNode
 	strictFile bool // all of it is in strict mode
 	done       bool // it has run
@@ -323,6 +332,9 @@ type jsModule struct {
 // start runs the config file and returns the config.
 func (r *jsRun) start(abs, shown string, src []byte) any {
 	m := r.tryNode(abs, shown, src)
+	if m == nil && r.finder.IsForNode(abs, src) {
+		m = r.tryNode(abs, shown, src) // jiti lets Node try once more
+	}
 	if m == nil {
 		m = r.load(abs, shown, src, false)
 		return m.interop(jsread.At(0), m.exported())
@@ -342,7 +354,7 @@ func (r *jsRun) open(m *jsModule, name, abs, shown string, src []byte) *jsModule
 	if m, ok := r.modules[abs]; ok {
 		return m // with what it exports so far, when files import each other
 	}
-	files := jsmodule.ReadFile(r.readFile)
+	files := r.finder
 	if files.IsForNode(abs, src) {
 		if found, _ := files.RequireOlder(filepath.Dir(m.path), name); found == abs {
 			if m := r.tryNode(abs, shown, src); m != nil {
@@ -381,7 +393,7 @@ func (r *jsRun) isForNode(abs, shown string, src []byte) bool {
 	case ".mjs":
 		return false
 	case ".js":
-		if jsmodule.ReadFile(r.readFile).PackageType(abs) == "module" {
+		if r.finder.PackageType(abs) == "module" {
 			return false
 		}
 	}
@@ -407,24 +419,46 @@ func (r *jsRun) parse(abs, shown string, src []byte) *jsread.File {
 // load evaluates a file. shown is its name in errors.
 func (r *jsRun) load(abs, shown string, src []byte, byNode bool) *jsModule {
 	native := r.nodeOnly || r.reader != nil && r.trying > 0
-	modules := r.kept(abs, native)
-	if m, ok := modules[abs]; ok {
+	if m, ok := r.kept(abs, native)[abs]; ok {
 		return m
 	}
+	file := jsStop{abs, native, byNode}
+	r.stopAgain(file)
+	m, why := r.evaluate(file, shown, src)
+	if why != nil {
+		panic(r.stop(file, why)) // not in a deferred function, where that takes long with Go 1.24
+	}
+	return m
+}
+
+// evaluate does it. If the file stops, why is what stopped it.
+func (r *jsRun) evaluate(file jsStop, shown string, src []byte) (m *jsModule, why any) {
+	abs, native, byNode := file.file, file.native, file.byNode
+	modules := r.kept(abs, native)
 	r.depth++
 	done := false
 	defer func() {
 		r.left()
-		if !done {
-			delete(modules, abs) // the next require() runs it again
+		if done {
+			return
+		}
+		delete(modules, abs) // the next require() runs it again
+		switch e := recover().(type) {
+		case *UnsupportedError, *posError, *jsread.Error, needsLoader:
+			why = e
+		default:
+			panic(e)
 		}
 	}()
 	exports := ownObj()
-	m := &jsModule{run: r, path: abs, module: ownObj("exports", exports), exports: exports, byNode: byNode, native: native}
+	m = &jsModule{run: r, path: abs, module: ownObj("exports", exports), exports: exports, byNode: byNode, native: native}
 	modules[abs] = m
+	if native {
+		r.ran = append(r.ran, abs)
+	}
 	if strings.EqualFold(filepath.Ext(abs), ".json") {
 		m.json, done = r.jsonFile(shown, src), true
-		return m
+		return m, nil
 	}
 	f := r.parse(abs, shown, src)
 	m.file = f
@@ -434,29 +468,32 @@ func (r *jsRun) load(abs, shown string, src []byte, byNode bool) *jsModule {
 	m.module.put("require", &jsNative{name: "module.require", partly: true, call: m.requireFunction().call}, hidden)
 	m.isES, m.unsure = m.native && (f.Modules || r.isESFile(abs)), r.unsure[abs]
 	m.saysES = r.reader != nil && jsmodule.SaysES(src)
-	m.babel = bytes.Contains(src, []byte("import.meta"))
+	m.babel = r.reader != nil || bytes.Contains(src, []byte("import.meta")) // which Sucrase does not know
 	m.strictFile = f.Strict || !byNode || m.isES
-	m.scope, m.where, m.sites = m.fileScope(), make([]jsWhere, f.Numbers+1), make([]jsSite, f.Calls+1)
+	m.scope, m.where, m.sites = m.fileScope(), make([]jsWhere, f.Numbers), make([]jsSite, f.Calls)
 	if byNode && !m.isES {
 		m.scope.call.this = exports
 	}
 	m.esm = m.isES || slices.ContainsFunc(f.Body, isExport)
 	if m.esm {
 		exports.put("__esModule", true, hidden|readOnly|permanent)
-		m.declareExports(f.Body)
+	}
+	m.hoist(m.scope)
+	if f.Modules {
+		m.declareNames(f.Body)
 	}
 	m.names = exports.Len()
-	m.hoist(m.scope)
+	if m.sources != nil && (m.native || m.babel) {
+		m.importAll(f.Body)
+	}
 	m.run.exec(m, m.scope, f.Body)
-	m.done, done = true, true
+	if m.done, done = true, true; m.sources != nil && r.reader == nil {
+		m.sortExports(f.Body)
+	}
 	if m.isCulori(src) {
 		m.culoriInGo()
 	}
-	if m.esm && !m.mixed() {
-		for range r.all(exports) { // finds names that are not defined
-		}
-	}
-	return m
+	return m, nil
 }
 
 func isExport(s jsread.Stmt) bool {
@@ -469,119 +506,6 @@ func isExport(s jsread.Stmt) bool {
 		return d.Export
 	}
 	return false
-}
-
-// importedFile is the file that a statement imports, or exports from.
-func importedFile(s jsread.Stmt) string {
-	switch d := s.(type) {
-	case *jsread.Import:
-		return d.From
-	case *jsread.ExportNames:
-		return d.From
-	}
-	return ""
-}
-
-// declareExports gives the exports of a file their names. A value is that of the
-// variable when somebody reads it, as in Node. For what a file passes on, Tailwind's
-// loader takes the place where the file it is from is first imported: names, then
-// "* as name", then "*".
-func (m *jsModule) declareExports(body []jsread.Stmt) {
-	rank := func(d *jsread.ExportNames) int {
-		switch {
-		case isExportAll(d):
-			return 2
-		case len(d.Names) == 1 && d.Names[0].Name == "*":
-			return 1
-		}
-		return 0
-	}
-	imported := map[string]bool{}
-	for i, s := range body {
-		if d, ok := s.(*jsread.Import); ok && (m.native || !hasNames(d)) {
-			m.declareImport(m.scope, d) // the files run in the order of the statements
-		}
-		if from := importedFile(s); from != "" && !imported[from] {
-			imported[from] = true
-			var found []*jsread.ExportNames
-			for _, s := range body[i:] {
-				if d, ok := s.(*jsread.ExportNames); ok && d.From == from {
-					found = append(found, d)
-				}
-			}
-			slices.SortStableFunc(found, func(a, b *jsread.ExportNames) int { return rank(a) - rank(b) })
-			for _, d := range found {
-				m.passOn(d)
-			}
-		}
-		switch d := s.(type) {
-		case *jsread.ExportNames:
-			if d.From == "" {
-				for _, n := range d.Names {
-					m.export(n.Local, n.Name, d.At)
-				}
-			}
-		case *jsread.VarDecl:
-			if d.Export {
-				for _, n := range d.Target.Names() {
-					m.export(n, n, d.At)
-				}
-			}
-		case *jsread.FuncDecl:
-			if d.Export {
-				m.export(d.Func.Name, d.Func.Name, d.At)
-			}
-		case *jsread.ExportDefault:
-			m.exports.Set("default", nil)
-		}
-	}
-	if m.run.reader != nil {
-		m.passOnAll(body)
-	}
-}
-
-// isExportAll reports whether d is `export * from`, without a name.
-func isExportAll(d *jsread.ExportNames) bool {
-	return len(d.Names) == 1 && d.Names[0] == jsread.ImportName{Name: "*", Local: "*"}
-}
-
-// export makes a variable of the file an export.
-func (m *jsModule) export(name, variable string, at jsread.At) {
-	m.exports.put(name, &jsGetter{of: func() any {
-		if v := m.scope.get(variable); !m.done && (v == nil || v.state == isUnready) {
-			return nil // not yet, for files that import each other
-		}
-		return m.lookup(m.scope, &jsread.Ident{At: at, Name: variable})
-	}}, 0)
-}
-
-// passOn is `export ... from`.
-func (m *jsModule) passOn(d *jsread.ExportNames) {
-	r, from := m.run, m.importModule(d.From, d)
-	for _, n := range d.Names {
-		if n.Name != "*" {
-			from.find(m, n.Name, d)
-		}
-		switch {
-		case n.Name != "*":
-			m.exports.put(n.Local, &jsGetter{of: func() any { return from.member(m, n.Name, d) }}, 0)
-			continue
-		case n.Local != "*":
-			m.exports.Set(n.Local, from.namespace(m, d))
-			continue
-		case r.reader != nil:
-			continue // see passOnAll
-		}
-		all, ok := from.namespace(m, d).(*Obj)
-		if !ok {
-			m.unsupported(d, "passing on "+d.From)
-		}
-		for _, k := range slices.Clone(all.names) {
-			if k != "default" && k != "__esModule" && !m.exports.Has(k) {
-				m.exports.put(k, &jsGetter{of: func() any { return r.get(all, k) }}, 0)
-			}
-		}
-	}
 }
 
 // exported is what the file exports, without anything that jiti makes of it.
@@ -703,14 +627,6 @@ func (r *jsRun) isES(v any) bool {
 	return truthy(r.read(v, p))
 }
 
-// find stops if Node does not find a name before it runs a file. That is a mistake for
-// all versions, or depends on the version.
-func (i *jsImported) find(m *jsModule, name string, at jsread.Stmt) {
-	if m.native && i.names != nil && !i.names.Has(name) {
-		m.notInNode(at, name)
-	}
-}
-
 // namespace is the value of x in `import * as x`.
 func (i *jsImported) namespace(m *jsModule, at jsread.Stmt) any {
 	switch {
@@ -742,7 +658,7 @@ func (i *jsImported) namespace(m *jsModule, at jsread.Stmt) any {
 		}
 	default:
 		for _, kv := range m.listed(at, x) {
-			if g, ok := kv.v.(*jsGetter); !ok || g.no == "" {
+			if g, ok := kv.v.(*jsGetter); !ok || g.no == "" && !m.babel { // Babel leaves it what it is
 				kv.v = m.run.read(x, kv.v)
 			}
 			out.Set(kv.k, kv.v)
@@ -774,12 +690,7 @@ func (i *jsImported) hasNoDefault(r *jsRun) bool {
 func (i *jsImported) member(m *jsModule, name string, at jsread.Stmt) any {
 	switch {
 	case i.names.Has(name):
-		v := m.run.get(i.names, name)
-		if name == "default" && isNullish(v) && !m.native {
-			// jiti takes all that the file exports then
-			m.unsupported(at, "a file whose default export is "+jsToString(v))
-		}
-		return v
+		return m.run.get(i.names, name)
 	case name == moduleExports && !i.file.passesOnModule():
 		return i.value // import x = require()
 	case name == "default" && i.file != nil && (!i.file.esm || i.file.passesOnModule()):
@@ -822,7 +733,7 @@ func (m *jsModule) importModule(name string, at jsread.Node) *jsImported {
 		if !m.byNode && m.run.reader == nil {
 			v = m.interop(at, v)
 		}
-		m.remember(at, v, true)
+		m.remember(at, v, nil)
 		if m.run.reader == nil || isRequire(at) || jsmodule.IsNode(name) {
 			return &jsImported{value: v}
 		}
@@ -838,6 +749,9 @@ func (m *jsModule) importModule(name string, at jsread.Node) *jsImported {
 // about code that can't be read names the package.
 func (m *jsModule) importFile(name string, at jsread.Node, asWhole bool) *jsImported {
 	file, src := m.findFile(name, at)
+	if d, ok := at.(*jsread.Import); src == nil && ok && asWhole && !m.native && !d.Used && !d.OnlyRuns() {
+		return &jsImported{} // Tailwind stops at this, but a project can do without a package that nothing uses
+	}
 	if src == nil {
 		m.notFound(name, at)
 	}
@@ -886,10 +800,7 @@ func (m *jsModule) jsonDefault(at jsread.Node, v any) {
 	if is4 && !truthy(v) {
 		return
 	}
-	o := m.run.addProps(v)
-	if o == nil {
-		m.fail(at, "a JSON file with neither an object nor a list in it can't be loaded here")
-	}
+	o := m.jsonProps(at, v)
 	attrs := o.attrs("default")
 	switch _, ok := o.prop("default"); {
 	case !ok:
@@ -902,6 +813,15 @@ func (m *jsModule) jsonDefault(at jsread.Node, v any) {
 		}
 	}
 	o.put("default", v, attrs)
+}
+
+// jsonProps is where the properties of what a JSON file has are. jiti stops if it can't have any.
+func (m *jsModule) jsonProps(at jsread.Node, v any) *Obj {
+	o := m.run.addProps(v)
+	if o == nil {
+		m.fail(at, "a JSON file with neither an object nor a list in it can't be loaded here")
+	}
+	return o
 }
 
 // notFound stops because no file has this name.
@@ -919,14 +839,10 @@ func (m *jsModule) notFound(name string, at jsread.Node) {
 
 // loadFor loads a file that the file m needs under this name.
 func (r *jsRun) loadFor(m *jsModule, name string, at jsread.Node, file string, src []byte) *jsModule {
-	shown := jsmodule.RelPath(file)
+	shown := r.finder.RelPath(file)
 	switch {
 	case m.native:
-		isES, ok := r.howInNode(file, shown, src)
-		if isRequire(at) {
-			ok = r.isForNode(file, shown, src)
-		}
-		if other := r.kept(file, true)[file]; !ok || isES && other != nil && !other.done {
+		if isRequire(at) && !r.isForNode(file, shown, src) {
 			m.notInNode(at, name)
 		}
 		r.trying++
@@ -955,11 +871,11 @@ func (m *jsModule) builtin(name string) (any, bool) {
 	if m.run.reader != nil {
 		version = "4"
 	}
-	if jsmodule.ReadFile(m.run.readFile).HasOtherTailwind(m.path, name, version) {
+	if m.run.finder.HasOtherTailwind(m.path, name, version) {
 		return nil, false
 	}
 	if strings.TrimSuffix(name, ".js") == daisyuiThemesFile {
-		if _, ok := FindPort("daisyui").Other(m.run.readFile, filepath.Dir(m.path)); ok {
+		if _, ok := FindPort("daisyui").other(m.run.finder, filepath.Dir(m.path)); ok {
 			return nil, false
 		}
 	}
@@ -1011,7 +927,7 @@ func (m *jsModule) builtin(name string) (any, bool) {
 	case "postcss":
 		return m.postcss()
 	case "css-selector-tokenizer", "postcss-js":
-		if jsmodule.ReadFile(m.run.readFile).Folder(filepath.Dir(m.path), name) != "" {
+		if m.run.finder.Folder(filepath.Dir(m.path), name) != "" {
 			return nil, false
 		}
 		if name == "postcss-js" {
@@ -1030,7 +946,7 @@ func (m *jsModule) builtin(name string) (any, bool) {
 		}, props: NewObj("postcss", true)}, true
 	}
 	if port := FindPort(name); port != nil && m.run.reader == nil {
-		version := jsmodule.ReadFile(m.run.readFile).Version(filepath.Dir(m.path), name)
+		version := m.run.finder.Version(filepath.Dir(m.path), name)
 		return m.run.portValue(name, version, port.inPackageJSON(version)), true
 	}
 	return nil, false
@@ -1342,6 +1258,7 @@ func (m *jsModule) requireFunction() *jsNative {
 func (m *jsModule) newRequire() *jsNative {
 	return &jsNative{name: "require", partly: true,
 		call: func(c *jsCall) any {
+			defer afterRequire()
 			name, at := m.required(c)
 			return m.importModule(name, at).value
 		},
@@ -1349,6 +1266,18 @@ func (m *jsModule) newRequire() *jsNative {
 			name, at := m.required(c)
 			return m.resolve(name, at, c.arg(1), true)
 		}}),
+	}
+}
+
+// afterRequire, deferred in require(), lets a try statement catch what has stopped an import
+// statement in the file.
+func afterRequire() {
+	e := recover()
+	if e, ok := e.(*posError); ok && e.byFile {
+		e.final, e.byFile = false, false
+	}
+	if e != nil {
+		panic(e)
 	}
 }
 
@@ -1386,11 +1315,11 @@ func (m *jsModule) resolve(name string, at jsread.Node, options any, isCall bool
 		}
 	}
 	for _, dir := range dirs {
-		if file, src := m.findIn(dir, name, at, isCall); src != nil {
+		if file, src, _ := m.findIn(dir, name, at, isCall); src != nil {
 			return filepath.ToSlash(file)
 		}
 	}
-	files := jsmodule.ReadFile(m.run.readFile)
+	files := m.run.finder
 	if m.run.reader == nil && len(dirs) > 0 {
 		if file, ok := files.BaseStyles(dirs[0], name); ok {
 			return filepath.ToSlash(file)

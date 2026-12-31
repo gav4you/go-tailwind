@@ -1,6 +1,8 @@
 package main
 
 import (
+	"cmp"
+	"compress/gzip"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -9,6 +11,7 @@ import (
 	"io/fs"
 	"maps"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -30,6 +33,11 @@ func TestCommands(t *testing.T) {
 		"3 --cwd web -i - -o out.css < web/in.css":               "the same",
 		"3 --cwd web -i - -o out.css < imports.css":              "the same",
 		"3 -i in.css -o out.css --map -":                         "an error, as for version 4",
+		"3 -i in.css -o out.css --minify=false":                  "it is off, as for version 4",
+		"3 -i in.css -o out.css --minify --no-minify":            "the same",
+		"3 -i in.css -o out.css -- --minify":                     "options after two dashes count. In version 3 only those with a value do, and --watch",
+		"4 -i in.css -o out.css -- --minify":                     "the same. In version 4 none does",
+		"4 -- -i in.css -o out.css":                              "the same",
 		"4 -i in.css -o out.css --map --minify":                  "the source map has the same places, but none twice, and the whole paths of the files",
 		"4 -i - -o out.css --map < in.css":                       "the name of the input in the source map has its folder, as for a file",
 		"4 -i in.css -oout.css":                                  "an error, as for version 3. Version 4 takes each letter for an option, and writes a file true",
@@ -62,15 +70,69 @@ func TestCommands(t *testing.T) {
 	}
 }
 
+// TestRandomCommands does so with random command lines, which reference/fuzz/commands.mjs recorded. A source
+// map only has to say the same there: with optimized CSS, Tailwind's has some places twice, the files in
+// another order and their paths without the first slash.
+func TestRandomCommands(t *testing.T) {
+	file, err := os.Open(cmp.Or(os.Getenv("COMMAND_CASES"), "../../testdata/random/commands.json.gz"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
+	unzipped, err := gzip.NewReader(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var recorded struct {
+		Projects map[string]map[string]string
+		Commands []struct {
+			Version int
+			Words   []string
+			Stdin   string
+			result
+		}
+	}
+	if err := json.NewDecoder(unzipped).Decode(&recorded); err != nil {
+		t.Fatal(err)
+	}
+	for i, c := range recorded.Commands {
+		t.Run(fmt.Sprint(i), func(t *testing.T) {
+			t.Parallel()
+			got, messages := runCommand(t, recorded.Projects[fmt.Sprint(c.Version)], c.Words, c.Stdin)
+			if got, want := got.withoutMaps(t), c.withoutMaps(t); !got.is(want) {
+				t.Errorf("version %d: %s < %s\ngot  %v %q %q\n%s\nwant %v %q %q", c.Version, strings.Join(c.Words, " "), c.Stdin, got.Failed, got.Stdout, got.Files, messages, want.Failed, want.Stdout, want.Files)
+			}
+		})
+	}
+}
+
 // commandLine is one that Tailwind's command was run with, and what came out.
 type commandLine struct {
-	Line, Stdout string
-	Failed       bool
-	Files        map[string]string
+	Line string
+	result
+}
+
+// result is what comes out of a command: on the standard output, and in files that are new or other than before.
+type result struct {
+	Stdout string
+	Failed bool
+	Files  map[string]string
+}
+
+// is says whether two results are the same. Version 4 adds a line end for the terminal.
+func (r result) is(other result) bool {
+	return r.Failed == other.Failed && strings.TrimRight(r.Stdout, "\n") == strings.TrimRight(other.Stdout, "\n") && maps.Equal(r.Files, other.Files)
 }
 
 // run runs go4wind in a project, and says whether that gives the same.
 func (c commandLine) run(t *testing.T, project map[string]string) (got string, same bool) {
+	line, stdin, _ := strings.Cut(c.Line, " < ")
+	r, messages := runCommand(t, project, strings.Fields(line), stdin)
+	return fmt.Sprintf("%v %q %q\n%s", r.Failed, r.Stdout, r.Files, messages), r.is(c.result)
+}
+
+// runCommand runs go4wind in a project, with one of its files as the standard input.
+func runCommand(t *testing.T, project map[string]string, words []string, stdin string) (r result, messages string) {
 	dir, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -79,8 +141,7 @@ func (c commandLine) run(t *testing.T, project map[string]string) (got string, s
 		save(t, filepath.Join(dir, name), text)
 	}
 	var stdout, stderr strings.Builder
-	line, stdin, _ := strings.Cut(c.Line, " < ")
-	cmd := command(context.Background(), dir, strings.Fields(line)...)
+	cmd := command(context.Background(), dir, words...)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = strings.NewReader(project[stdin]), &stdout, &stderr
 	failed := cmd.Run() != nil
 	files := map[string]string{}
@@ -98,10 +159,73 @@ func (c commandLine) run(t *testing.T, project map[string]string) (got string, s
 	if err != nil {
 		t.Fatal(err)
 	}
-	printed := readable(stdout.String(), dir)
-	got = fmt.Sprintf("%v %q %q\n%s", failed, printed, files, &stderr)
-	// Version 4 adds a line end for the terminal
-	return got, failed == c.Failed && strings.TrimRight(printed, "\n") == strings.TrimRight(c.Stdout, "\n") && maps.Equal(files, c.Files)
+	return result{readable(stdout.String(), dir), failed, files}, stderr.String()
+}
+
+// withoutMaps returns a result with what its source maps say in place of these.
+func (r result) withoutMaps(t *testing.T) result {
+	files := map[string]string{}
+	for name, text := range r.Files {
+		files[name] = withoutMap(t, text)
+	}
+	return result{withoutMap(t, r.Stdout), r.Failed, files}
+}
+
+// withoutMap returns a text with the places of its source map in place of that. A place that is the same
+// as the one before it on the line says nothing new.
+func withoutMap(t *testing.T, text string) string {
+	i := strings.Index(text, `{"version":3,`)
+	if i < 0 {
+		return text
+	}
+	var m struct {
+		Sources, SourcesContent []string
+		Mappings                string
+	}
+	d := json.NewDecoder(strings.NewReader(text[i:]))
+	if err := d.Decode(&m); err != nil {
+		t.Fatal(err)
+	}
+	var places strings.Builder
+	var source, line, column int
+	for i, mappings := range strings.Split(m.Mappings, ";") {
+		at, last := 0, "" // the column in the CSS, and the place before
+		for mapping := range strings.SplitSeq(mappings, ",") {
+			fields := vlq(mapping)
+			if len(fields) < 4 {
+				continue
+			}
+			at, source, line, column = at+fields[0], source+fields[1], line+fields[2], column+fields[3]
+			name := strings.TrimPrefix(m.Sources[source], "/")
+			if path.Base(name) == "stdin.css" {
+				name = "stdin.css" // go4wind has its folder too
+			}
+			if place := fmt.Sprintf("%s %d:%d %q", name, line, column, m.SourcesContent[source]); place != last {
+				fmt.Fprintf(&places, "%d:%d %s\n", i, at, place)
+				last = place
+			}
+		}
+	}
+	return text[:i] + places.String() + text[i+int(d.InputOffset()):]
+}
+
+// vlq returns the numbers in a part of a source map.
+func vlq(text string) (numbers []int) {
+	const digits = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+	n, shift := 0, 0
+	for _, c := range text {
+		digit := strings.IndexRune(digits, c)
+		n |= digit & 31 << shift
+		if shift += 5; digit&32 == 0 {
+			if n&1 == 1 {
+				n = -(n >> 1)
+			} else {
+				n >>= 1
+			}
+			numbers, n, shift = append(numbers, n), 0, 0
+		}
+	}
+	return numbers
 }
 
 // readable returns what go4wind wrote in the folder dir as the scripts have it:
