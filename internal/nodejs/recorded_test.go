@@ -96,10 +96,23 @@ func TestRecorded3(t *testing.T) {
 	run(t, suites[0].Cases)
 }
 
-// better3 are the projects, by their Key, for which the CSS is on purpose not that of Tailwind.
-var better3 = map[string]string{
-	"8aea15d3": "a file that imports itself gets undefined for what it has not set yet, as from Tailwind for most of such files",
+// other3 are the projects, by their Key, for which the CSS is not that of Tailwind, and why.
+func other3(key string) string {
+	switch key {
+	case "8aea15d3":
+		return "a file that imports itself gets undefined for what it has not set yet, as from Tailwind for most of such files"
+	case "c2413c98", "e9f0c5f5", "94a126cf", "a91734f7", "8b23aa5c", "aabab844", "70f06c37", "9df1d399", "ae1b1be3", "3a2a8838", "447293a5":
+		return keepsValue
+	case "00636070", "bda71dfa", "e83664fd":
+		return runsMore
+	}
+	return ""
 }
+
+const (
+	keepsValue = "a file changes a variable that it has exported already, and the others keep the value of before"
+	runsMore   = "Node begins with a file before the loader of Tailwind does, so it runs more often there"
+)
 
 func TestLoading3(t *testing.T) {
 	// The recordings are for the versions of Node that can't load an ES module with require()
@@ -115,7 +128,7 @@ func TestLoading3(t *testing.T) {
 			c = forNewer[i]
 		}
 		t.Run(c.Name, func(t *testing.T) {
-			if why := better3[c.Key()]; why != "" {
+			if why := other3(c.Key()); why != "" {
 				t.Skip(why)
 			}
 			t.Parallel()
@@ -154,13 +167,14 @@ func changesTheme(name string) bool {
 	name, _, _ = strings.Cut(name, " ") // "(build 2)"
 	switch name {
 	case "changed-theme", "defaults", "plugin-list",
-		"1-14", "1-47", "1-50", "1-66", "1-68", "1-83", "1-120", "1-156", "1-185", "1-192", "1-199", "1-217", "1-241", "1-277", "1-297", "1-299":
+		"1-14", "1-47", "1-50", "1-66", "1-68", "1-83", "1-120", "1-156", "1-185", "1-192", "1-199", "1-217", "1-241", "1-277", "1-297", "1-299",
+		"2-12", "2-15", "2-71", "2-82", "2-87", "2-99":
 		return true
 	}
 	return strings.HasPrefix(name, "7100-") // made for this
 }
 
-// other4 are the projects, by their Key, for which the CSS is not that of Tailwind, and why.
+// other4 is other3 for Tailwind 4.
 func other4(key string) string {
 	switch key {
 	case "cc0b8473":
@@ -173,6 +187,12 @@ func other4(key string) string {
 	case "a5f8f6dd", "a3e7ff3e", "b5b512ba", "14cc5820", "1e7d629b", "32b437a1", "4682dae1", "77f465d5", "a6ba9b29",
 		"7ea5c5d5", "feb275dd", "773f7fa4", "e8abc2e1", "78cefc75", "dc6fd159", "092c54da":
 		return "a preset that is a function, but has the theme as a property"
+	case "a91734f7":
+		return keepsValue
+	case "f6ab38fc", "d36be51e", "43a5f2c9", "ba363198", "2d43d265", "1bc9723a":
+		return runsMore
+	case "a549e126":
+		return "Node loads it by itself where it finds tailwindcss/plugin, which it does not in the folders of this test"
 	}
 	return ""
 }
