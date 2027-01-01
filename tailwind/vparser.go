@@ -317,21 +317,10 @@ func vpStringify(nodes []*vpNode) string {
 
 // listSplit is postcss's list.split, as the version has it.
 func listSplit(s string, seps string, last bool, version postcssVersion) []string {
-	var out []string
-	add := func(s string, atEnd bool) {
-		value := jsTrim(s)
-		isLeftOut := value == "" && !last
-		if version.before(5, 27) { // which leaves out what is between ",,"
-			isLeftOut = s == "" && !(last && atEnd)
-		}
-		if !isLeftOut {
-			out = append(out, value)
-		}
-	}
 	if !strings.ContainsAny(s, seps) && utf8.ValidString(s) {
-		add(s, true)
-		return out
+		return version.listAdd(nil, s, last, true)
 	}
+	var out []string
 	var cur strings.Builder
 	split := false
 	fn := 0
@@ -372,15 +361,29 @@ func listSplit(s string, seps string, last bool, version postcssVersion) []strin
 			}
 		}
 		if split {
-			add(cur.String(), false)
+			out = version.listAdd(out, cur.String(), last, false)
 			cur.Reset()
 			split = false
 		} else {
 			cur.WriteRune(r)
 		}
 	}
-	add(cur.String(), true)
-	return out
+	return version.listAdd(out, cur.String(), last, true)
+}
+
+// listAdd adds a part to a list as list.split does, which leaves some empty ones out. It is
+// no function inside of listSplit, because CodeQL takes what such a one changes outside for
+// a way from each caller of listSplit to all others, and runs out of memory then.
+func (v postcssVersion) listAdd(list []string, part string, last, atEnd bool) []string {
+	value := jsTrim(part)
+	isLeftOut := value == "" && !last
+	if v.before(5, 27) { // which leaves out what is between ",,"
+		isLeftOut = part == "" && !(last && atEnd)
+	}
+	if isLeftOut {
+		return list
+	}
+	return append(list, value)
 }
 
 // bundledPostCSS is the version of PostCSS that Tailwind's command has in one file with
