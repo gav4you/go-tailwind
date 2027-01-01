@@ -592,20 +592,34 @@ func (x *cssProxy) get(m *jsModule, at jsread.Stmt, name string) (any, bool) {
 		}
 		return list, true
 	}
-	return x.jsCSS.get(m, at, name)
+	v, ok := x.jsCSS.get(m, at, name)
+	if ok && strings.HasPrefix(name, "walk") && !x.isLeaf() && truthy(v) {
+		m.unsupported(at, "."+name+" of a CSS node") // a proxy takes each such name for a method
+	}
+	return v, ok
 }
+
+// isLeaf says that others are never in such a node. An at-rule without a block is no leaf.
+func (x *jsCSS) isLeaf() bool { return x.n.Type == DeclNode || x.n.Type == CommentNode }
 
 func (x *cssProxy) print(m *jsModule, at jsread.Stmt) string {
 	return m.styles(at, x.n.write(&stringifier{proxied: true, postcss: m.postcssVersion()}))
 }
 
-// cssMarks are the properties whose change PostCSS sees.
-var cssMarks = strings.Fields("important name params prop selector text value")
+// Of some properties a proxy sees the change, so that PostCSS visits the node again.
+var (
+	seenOfContainers = strings.Fields("name params selector")
+	seenOfOthers     = strings.Fields("important name params prop text value")
+)
 
 func (x *cssProxy) set(m *jsModule, at jsread.Stmt, name string, v any) {
 	old, _ := x.jsCSS.get(m, at, name)
 	x.jsCSS.set(m, at, name, v)
-	if slices.Contains(cssMarks, name) && old != v {
+	seen := seenOfContainers
+	if x.isLeaf() {
+		seen = seenOfOthers
+	}
+	if slices.Contains(seen, name) && old != v {
 		x.n.markDirty()
 	}
 }
