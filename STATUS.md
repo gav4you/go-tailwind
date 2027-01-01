@@ -24,6 +24,7 @@ If you start now: look at which pull requests were merged since, and bring [the 
 - [#245](https://github.com/gav4you/go-tailwind/pull/245) never empties the stylesheet while writing it.
 - [#246](https://github.com/gav4you/go-tailwind/pull/246) reads plugins that put marks of their own on CSS nodes.
 - [#323](https://github.com/gav4you/go-tailwind/pull/323) names files in messages right on a Mac. The workflow `mac` had failed on `main` since 30 December because of this.
+- [#324](https://github.com/gav4you/go-tailwind/pull/324) lets GitHub's security scan of the Go code finish again, which ran out of memory since #244. That scan runs only after a merge. To try it before, start the workflow `security` for the branch.
 
 **To review, in this order.** None of it is in `main`, and merging it is the owner's:
 
@@ -82,7 +83,7 @@ They are ports, so start from Tailwind's repository at the tag of the version th
 
 The owner asked for them on 29 December 2026, as "the best measure" of go4wind, and with one rule: [Go does the work, everywhere](AGENTS.md#what-it-is-for). [NOTES.md](NOTES.md#packages-for-npm) says how they work and which scripts to run after a change, and [question 139](research/questions/139-can-node-projects-use-go4wind-in-place-of-tailwind.md) what was measured. [Eight real projects](research/data/real-node-projects-2026-12-30.md) get the same CSS as with Tailwind, and so do Tailwind's own 207 test builds.
 
-The work is on the branch `claude/go4wind-for-node`, for review, with `main` of 1 January (`bd80fb8d`, #246) in it. Merging it, and everything on npm, is the owner's.
+The work is on the branch `claude/go4wind-for-node`, for review, with `main` of 1 January (`dcb75935`, #325) in it. Merging it, and everything on npm, is the owner's.
 
 **Not tried again on this version:** the eight real projects and the 207 test builds. They ran on the morning of 30 December, and what came into `main` from then on is in the packages now. `reference/npm/projects.mjs` runs the projects, and it installs and runs what they list, so ask the owner first on a computer that matters.
 
