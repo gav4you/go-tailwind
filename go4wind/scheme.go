@@ -177,10 +177,10 @@ const (
 // paint is a color that a rule gives an element.
 type paint struct {
 	prop, value string
-	isDark      bool // it is for the dark theme
-	isInside    bool // and only for what is in the element that says so, which is <html>
-	isUnsure    bool // it goes by something else as well, such as hover
-	rank        int  // of two the higher one wins
+	isDark      bool  // it is for the dark theme
+	isInside    bool  // and only for what is in the element that says so, which is <html>
+	isUnsure    bool  // it goes by something else as well, such as hover
+	rank        int64 // of two the higher one wins
 }
 
 // palette has the colors that the stylesheet gives to elements with a class or a name.
@@ -266,7 +266,7 @@ func (p *palette) add(d *tailwind4.TreeNode, in ruleAt) {
 	}
 	p.count++
 	for _, one := range splitOutside(in.selector, ",") {
-		rank := in.layer<<50 + specificity(one)<<32 + p.count
+		rank := int64(in.layer)<<50 + int64(specificity(one))<<32 + int64(p.count)
 		if d.Important {
 			rank += 1 << 60
 		}
@@ -373,7 +373,7 @@ func strip(one string) (rest, mark string, isInside bool) {
 // values returns what an element can have for a property in a theme. The first one is what
 // it has if nothing else plays a part, or "".
 func (p *palette) values(b *box, prop string, theme int) []string {
-	all, best := []string{""}, -1
+	all, best := []string{""}, int64(-1)
 	see := func(name string, isSure bool) {
 		for _, one := range p.paints[name] {
 			switch {
