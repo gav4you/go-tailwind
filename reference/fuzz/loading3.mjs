@@ -1,7 +1,7 @@
 // Random projects whose config for Tailwind 3 imports other files, and the spacing that
 // Tailwind finds in it, to compare how the files are loaded: which file an import finds,
 // and what it gives. They are the projects for Tailwind 4 (../tailwind4/loading.mjs) with
-// their config, or with one that has their plugin.
+// their config, or with one that has their plugin, and half as many from ordered.mjs.
 //
 //   node loading3.mjs <count> <seed> /tmp/loading.json.gz [examples]
 //   TAILWIND3_LOADING=/tmp/loading.json.gz go test -run TestLoadingRandom ./tailwind
@@ -21,6 +21,7 @@ import path from 'node:path'
 import { gunzipSync, gzipSync } from 'node:zlib'
 
 const { EXAMPLES, isMistyped, randomProjects } = await import('../tailwind4/loading.mjs')
+const { orderedProjects } = await import('./ordered.mjs')
 const require = createRequire(import.meta.url)
 const { loadConfig } = require('tailwindcss/lib/lib/load-config')
 const resolveConfig = require('tailwindcss/resolveConfig')
@@ -64,9 +65,11 @@ const isLenient = ({ error }) =>
   /^No "exports" main defined|^Cannot find module '\..*\.js'|^Cannot use 'import\.meta'|which has only a getter$/.test(error) ||
   /^(important|darkMode|extend|color) is not defined$|^Unexpected string$|^missing \) after argument list$/.test(error) ||
   /^Converting circular structure to JSON$|^Maximum call stack size exceeded$|^Cannot .*\bundefined\b/.test(error)
-// Settings that make no sense, and a package with another Tailwind of this version
+// Settings that make no sense, a package with another Tailwind of this version, and a try
+// statement around a file that only jiti can run: Node goes on without it, and go4wind has it
 const isStrange = ({ files }) =>
-  'node_modules/es/node_modules/tailwindcss/package.json' in files || Object.values(files).some((text) => /plugins: (''|0)|presets: .*Object\.assign\(\[\]/.test(text))
+  'node_modules/es/node_modules/tailwindcss/package.json' in files ||
+  Object.values(files).some((text) => /plugins: (''|0)|presets: .*Object\.assign\(\[\]|^try \{ (x = )?require\('\.\/(json|short|name|types)\.m/m.test(text))
 
 // A file that imports itself as a whole, for example because it asks for its name without the
 // extension. Tailwind has the exports in it that the file has made so far. For go4wind they
@@ -78,20 +81,24 @@ process.removeAllListeners('warning') // Node has some about files like these
 const [, , count, seed, out, examples] = process.argv
 const root = fs.mkdtempSync(path.join(fs.realpathSync.native(os.tmpdir()), 'tw3-loading-'))
 const folder = (i) => path.join(root, String(i))
+const ordered = orderedProjects(Math.ceil(count / 2), +seed, true)
 const write = (projects) => fs.writeFileSync(out, gzipSync(JSON.stringify({ version, projects }), { level: 9 }))
 
 if (process.env.OLDER_NODE) {
-  const projects = [...(examples ? EXAMPLES : []), ...randomProjects(+count, +seed)].map(forTailwind3)
+  const projects = [...(examples ? EXAMPLES : []), ...randomProjects(+count, +seed), ...ordered].map(forTailwind3)
   write(projects.map((project, i) => load(project, folder(i))))
 } else {
   const flags = ['require-module', 'strip-types', 'detect-module'].filter((name) => process.allowedNodeEnvironmentFlags.has(`--experimental-${name}`))
   const options = [...process.execArgv, ...flags.map((name) => `--no-experimental-${name}`), ...process.argv.slice(1)]
   const { status } = spawnSync(process.execPath, options, { stdio: 'inherit', env: { ...process.env, OLDER_NODE: '1' } })
   if (status !== 0) process.exit(1)
-  const projects = JSON.parse(gunzipSync(fs.readFileSync(out))).projects.map((project, i) => {
+  let { projects } = JSON.parse(gunzipSync(fs.readFileSync(out)))
+  const last = projects.splice(-ordered.length).filter(({ want }) => want) // Node 24 crashes at some of the others
+  projects = projects.map((project, i) => {
     const { config, files, error } = project
     return error && load({ config, files }, folder(i)).want ? { config, files, newer: true } : project
   })
+  projects.push(...last)
   write(projects.filter((project) => !isMistyped(project) && !isLenient(project) && !isStrange(project) && !importsItself(project)))
 }
 fs.rmSync(root, { recursive: true })

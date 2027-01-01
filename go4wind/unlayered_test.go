@@ -1,6 +1,7 @@
 package go4wind
 
 import (
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -9,6 +10,7 @@ import (
 
 // TestCheckUnlayered checks a project with rules that are in no layer.
 func TestCheckUnlayered(t *testing.T) {
+	t.Parallel()
 	o := writeProject(t, `
 -- css/app.css --
 @import "tailwindcss" source("..");
@@ -81,6 +83,16 @@ css/more.css:4:1: "[data-x='1'], .row" is in no layer, so "gap-2" in views/home.
 	want(t, check(CheckOptions{Ignore: []string{"panel", "font-*", "md:*", "p-8", "gap-2", "m*-*"}}), `
 css/more.css:1:1: ".note" is in no layer, so "[animation-delay:150ms]" in views/home.templ:13 and 1 more of Tailwind's classes have no effect. To let them win, put the rule into @layer components
 `)
+	// With this import daisyUI's classes are in the layer for components
+	sheet, err := os.ReadFile(o.Input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	corrected := strings.Replace(string(sheet), `@import "./more.css";`, `@import "go4wind/fixes.css"; @import "./more.css";`, 1)
+	addFiles(t, o.Dir, "\n-- css/app.css --\n"+corrected)
+	want(t, check(CheckOptions{}), strings.Replace(reported, "@layer utilities.own", "@layer components", 1))
+	addFiles(t, o.Dir, "\n-- css/app.css --\n"+string(sheet))
+
 	res, err := Check(o, CheckOptions{Files: []string{filepath.Join(o.Dir, "views", "list.go")}})
 	if err != nil || len(res.Problems) != 2 || len(res.Files) != 2 {
 		t.Errorf("one file: problems %v in %v, error %v", res.Problems, res.Files, err)
@@ -109,6 +121,7 @@ func TestUnlayeredWarnings(t *testing.T) {
 		{all, "m-0 p-0 flex mt-auto!", ""},
 		{"@layer base { " + all + " }", "p-4", ""},
 		{".card { padding: 0 }", "card p-4", ""}, // whether they are on one element is for Check to say
+		{"*.card, *[hidden] { padding: 0 }", "card p-4", ""},
 	} {
 		res, err := BuildText(TextOptions{CSS: "@import \"tailwindcss\";\n" + tt.css, Content: []string{tt.page}})
 		if err != nil {
@@ -145,6 +158,18 @@ func TestUnlayeredLater(t *testing.T) {
 		}
 		if text := strings.Join(got.Warnings, "\n"); !slices.Equal(got.Warnings, want.Warnings) || !strings.Contains(text, tt.warning) || (text == "") != (tt.warning == "") {
 			t.Errorf("with %q: got\n%s\nwant\n%s", tt.page, text, strings.Join(want.Warnings, "\n"))
+		}
+	}
+}
+
+// TestOneLine: a message has up to 200 bytes of a stylesheet, without half a character at the end.
+func TestOneLine(t *testing.T) {
+	long := strings.Repeat("a", 199)
+	for css, want := range map[string]string{
+		".a {\n\tcolor:  red;\n}": ".a { color: red; }", long + "b": long + "b", long + "bc": long + "b…", long + "é": long + "…",
+	} {
+		if got := oneLine(css); got != want {
+			t.Errorf("%q: got %q", css, got)
 		}
 	}
 }

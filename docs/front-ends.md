@@ -29,7 +29,7 @@ If the front end's build should make the stylesheet instead, it can get it [from
 
 ## In a Node build
 
-A front end that is built with Vite, Next.js, webpack or another tool that runs PostCSS can keep its build and get its Tailwind CSS from `go4wind`. A Go back end and a Node front end then share one config and one engine.
+A front end that is built with Vite, Next.js, webpack, Bun, esbuild or a tool that runs PostCSS can keep its build and get its Tailwind CSS from `go4wind`. A Go back end and a Node front end then share one config and one engine.
 
 `go4wind` writes the plugin for it, one small file without dependencies, which goes in the front end's folder. From version 1.2 on, `go4wind init` looks at your front end and says what to do there:
 
@@ -62,6 +62,8 @@ In `web/vite.config.js`, or where else your framework has the plugins for Vite, 
    plugins: [tailwindcss()],
  }
 ```
+
+If the config for PostCSS names `@tailwindcss/postcss` too, take it out there. Vite gives that the finished stylesheet, so it has nothing to do.
 
 **With all other tools, and with Tailwind 3,** it is a plugin for PostCSS:
 
@@ -97,16 +99,52 @@ For Rsbuild, the same file has a plugin in place of `@rsbuild/plugin-tailwindcss
 +import { pluginTailwindcss } from './go4wind-loader.cjs'
 ```
 
-Nothing else changes, neither the config nor the CSS files and components. The CSS is the same, byte for byte, as from `tailwindcss` 3.4.19, and from version 4.3.5 of `@tailwindcss/vite`, `@tailwindcss/postcss` and `@tailwindcss/webpack`, and the dev server still updates the page when you save a file with classes in it. From version 1.2 on, the plugin for Vite also finds the classes of a new file, in the dev server and in `vite build --watch`. Tailwind's own does not until you save another one.
+**With Bun's bundler,** from version 1.2 on, it takes the place of `bun-plugin-tailwind`. That has Tailwind 4.1.14 inside, whatever version of `tailwindcss` you install.
+
+    go4wind -bun-plugin -o web/go4wind-tailwind.js
+
+Import it in the script that calls `Bun.build()`:
+
+```diff
+-import tailwind from 'bun-plugin-tailwind'
++import tailwind from './go4wind-tailwind.js'
+```
+
+For Bun's development server, name it in `bunfig.toml`:
+
+```diff
+ [serve.static]
+-plugins = ["bun-plugin-tailwind"]
++plugins = ["./go4wind-tailwind.js"]
+```
+
+If there are other plugins, put it before them, so that it sees the files that they load. If the project has TypeScript, call it `go4wind-tailwind.ts`. Keep the word `tailwind` in the name, because the server looks for it. The page follows each save, from Bun 1.4.1 on also of a stylesheet that another one imports, of a new file and of the templates of a Go program, which `bun-plugin-tailwind` does not notice. Before Bun 1.5, two things go wrong with any plugin. The message about a mistake stays on the page after you mend it, until you load the page again. And if two pages are open when the server starts again, one of them can lack a script, and says `Failed to load bundled module`. Then close one of them, and start the server once more.
+
+**With esbuild in a script,** the same file is a plugin for Tailwind 4, from version 1.2 on:
+
+    go4wind -bun-plugin -o web/go4wind-tailwind.mjs
+
+Here too it comes before other plugins:
+
+```js
+import * as esbuild from 'esbuild'
+import tailwind from './go4wind-tailwind.mjs'
+
+await esbuild.build({ entryPoints: ['src/app.js'], bundle: true, outdir: 'dist', plugins: [tailwind] })
+```
+
+For esbuild's watch mode, have git ignore the folder for the output. Otherwise Tailwind looks for classes there too, and a save starts more than one build. For a script in Go, there is [a plugin of a few lines](#with-esbuild).
+
+Nothing else changes, neither the config nor the CSS files and components. The CSS is the same, byte for byte, as from `tailwindcss` 3.4.19, and from version 4.3.5 of `@tailwindcss/vite`, `@tailwindcss/postcss` and `@tailwindcss/webpack`, and the dev server still updates the page when you save a file with classes in it. From version 1.2 on, the plugin for Vite also finds the classes of a new file, in the dev server and in `vite build --watch`. Tailwind's own does not until you save another one. A page goes on by itself when you correct a mistake that was there when the server started, where Tailwind's own keeps the message until you load the page again. And with Vite 5 to 7, `vite build --watch` goes on noticing your edits after you change the branch, which it doesn't with Tailwind's own, nor with a plugin for PostCSS.
 
 - **Classes in Go files:** with Tailwind 4, name their folder in the stylesheet, for example `@source "../../views";`, which starts from the stylesheet. With Tailwind 3, add the files to the config's `content`, for example `'../**/*.{templ,go,gohtml,tmpl}', '!../**/node_modules'`, which start in the folder where the Node tool runs. The [component libraries](go.md#component-libraries) that the files import are scanned as well. For files outside its own folder, Next.js also needs `turbopack: { root: path.join(__dirname, '..') }` in `next.config.js`. Parcel notices an edit only in the folder with the lock file, such as `package-lock.json`, and below it, also between two builds, unless you add `--watch-dir ..` to its command.
 - **Several packages in one repository,** such as apps that share the package `packages/ui`: the plugin goes to the config that names it. In a config for PostCSS, its path starts in the folder where the build runs. So if `apps/web` loads `packages/ui/postcss.config.mjs`, the plugin there is `[process.cwd() + '/../../packages/ui/go4wind.cjs']`. `go4wind init` finds this out, at the top of the repository and in the folder of an app.
 - **Yarn without `node_modules`,** which it calls [Plug'n'Play](https://yarnpkg.com/features/pnp): from version 1.2 on, `go4wind` finds the stylesheets, plugins and presets of packages in Yarn's zip files too, in these builds and as a command. It takes Yarn 3.2 or newer. There a shared package can name its components in its own stylesheet, as in `@source "./components";`, which Tailwind's own plugins pass over.
 - **TypeScript** finds no types in the files that end with `.cjs`. If it checks your `vite.config.ts` or `rsbuild.config.ts`, put `// @ts-expect-error` above the import.
 - **Another config file:** name it in the CSS with `@config`. With Tailwind 3 you can also do it in the plugin's options, `{ config: '../tailwind.config.js' }`. A whole config there, as in `tailwind(tailwindConfig)`, doesn't work, because `go4wind` reads the file itself.
-- **The options of Tailwind's own plugins** for version 4 are the same here: `optimize`, `base` except with Vite, and with PostCSS also `transformAssetUrls`. So the CSS is minified in production, unless you set `{ optimize: false }`.
+- **The options of Tailwind's own plugins** for version 4 are the same here: `optimize`, `base` except with Vite, and with PostCSS also `transformAssetUrls`. So the CSS is minified in production, unless you set `{ optimize: false }`. Bun and esbuild minify it themselves, if you ask them to. In the file for these two, a function takes the options: `import { withOptions } from './go4wind-tailwind.js'`, and then `plugins: [withOptions({ base: '..' })]`.
 - **The version of Tailwind** in a PostCSS build is 4 if the front end's `package.json` asks for that. Otherwise it is the version of the [stylesheet](config.md#tailwind-3-or-4). Many stylesheets of components don't tell it, and get the one of `package.json` or of the Tailwind in `node_modules`. `{ command: ['go4wind', '-tailwind', '4'] }` sets it.
-- **What you can uninstall:** `tailwindcss`, and Tailwind's package for your build, such as `@tailwindcss/vite`. Tailwind's plugin for Prettier and its [extension for editors](check.md#in-an-editor) work without them. In four cases `tailwindcss` has to stay:
+- **What you can uninstall:** `tailwindcss`, and Tailwind's package for your build, such as `@tailwindcss/vite`. Tailwind's plugin for Prettier and its [extension for editors](editors.md#tailwinds-own-language-server) work without them. In four cases `tailwindcss` has to stay:
   - `tailwind.config.ts` takes its type `Config` from there, and types are checked, as in `next build`.
   - ESLint has a plugin for Tailwind, such as `eslint-plugin-tailwindcss`.
   - The PostCSS plugin runs in Vite. That looks for `@import "tailwindcss"` in `node_modules` before the plugin does.
@@ -117,7 +155,7 @@ Nothing else changes, neither the config nor the CSS files and components. The C
 - **Tests with Vitest:** Vitest 5 keeps a stylesheet on the disk until the file itself changes. So a test that looks at the CSS can get the classes of an earlier run. From version 1.2 on, the plugin for Vite prevents that. With PostCSS, set `test: { fsModuleCache: false }` in the config.
 - **A file from `go4wind` 1.0** builds only with Tailwind 3. Write it again for Tailwind 4.
 
-It is checked with Vite 5.2 to 8, Next.js 16, webpack 5, Rspack 2, Rsbuild 2, Angular 22, Parcel 2 and postcss-cli 12. Apps with about 30 other tools and frameworks got the same CSS too, among them TanStack Start, React Router, SolidStart, Qwik, Laravel, Docusaurus, VitePress, Expo for the web, Quasar and WordPress. From version 1.2 on, Bun or Deno can run the build in place of Node. [NOTES.md](../NOTES.md#in-a-node-build) says how it works and what differs.
+It is checked with Vite 5.2 to 8, Next.js 16, webpack 5, Rspack 2, Rsbuild 2, Angular 22, Parcel 2, postcss-cli 12, Bun 1.2 to 1.5 and esbuild 0.17 to 0.28. Apps with about 30 other tools and frameworks got the same CSS too, among them TanStack Start, React Router, SolidStart, Qwik, Laravel, Docusaurus, VitePress, Expo for the web, Quasar and WordPress. From version 1.2 on, Bun or Deno can run the build in place of Node. [NOTES.md](../NOTES.md#in-a-node-build) says how it works and what differs.
 
 ### In place of Nuxt's module
 
@@ -178,7 +216,7 @@ Netlify and Cloudflare also have Go. So if the repository has the `go.mod` with 
 
 ## With esbuild
 
-[esbuild](https://esbuild.github.io) is written in Go too. So a Go program can build a front end from TypeScript, JSX and stylesheets, without Node. From version 1.2 on, this plugin for [esbuild's Go package](https://pkg.go.dev/github.com/evanw/esbuild/pkg/api) gets the CSS from `go4wind`:
+[esbuild](https://esbuild.github.io) is written in Go too. So a Go program can build a front end from TypeScript, JSX and stylesheets, without Node. (For a script in Node, see [above](#in-a-node-build).) From version 1.2 on, this plugin for [esbuild's Go package](https://pkg.go.dev/github.com/evanw/esbuild/pkg/api) gets the CSS from `go4wind`:
 
 ```go
 var stylesheets = api.Plugin{Name: "go4wind", Setup: func(build api.PluginBuild) {

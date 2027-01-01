@@ -17,7 +17,7 @@ import (
 // some forms, so these are not valid.
 //
 // Neither is a `</style`, which ends the element when the CSS stands in a page.
-func isValidArbitrary(input string, isDeclarationValue bool) bool {
+func (f fixes) isValidArbitrary(input string, isDeclarationValue bool) bool {
 	var buf [16]byte
 	stack := buf[:0]
 	at := func(i int) byte {
@@ -82,7 +82,7 @@ func isValidArbitrary(input string, isDeclarationValue bool) bool {
 			if escaped {
 				return false
 			}
-			stay := keepsUnderscores(input[:i])
+			stay := isURLWithUnderscores(input[:i])
 			underscoreIsSpace := underscoresStay < 0
 			if isURLFunction(input[:i]) && !startsWithQuote(input[i+1:], underscoreIsSpace && !stay) {
 				// An unquoted `url(…)` ends at the first `)`, whatever is in it. So a
@@ -118,6 +118,12 @@ func isValidArbitrary(input string, isDeclarationValue bool) bool {
 
 		case '{':
 			// Not tracked on purpose: `[&{color:red}]:flex` is not valid.
+			if f.corrected { // Then also not `[a:{b]`, but `[a:var(--b,{})]` is: #20766
+				if len(stack) == 0 {
+					return false
+				}
+				stack = append(stack, '}')
+			}
 
 		case ')', ']', '}':
 			if len(stack) == 0 {
@@ -128,7 +134,7 @@ func isValidArbitrary(input string, isDeclarationValue bool) bool {
 				if len(stack) == underscoresStay {
 					underscoresStay = -1
 				}
-			} else if c != '}' {
+			} else if f.corrected || c != '}' {
 				return false
 			}
 
@@ -195,10 +201,6 @@ func hasStyleEndTag(input string) bool {
 // isNameByte reports whether a byte can be in a name, where an `_` stands for a space.
 func isNameByte(c byte) bool { return c != '_' && isIdentByte(c) }
 
-func isCSSSpace(c byte) bool {
-	return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\f'
-}
-
 // isURLFunction reports whether a `(` behind this text starts a `url(…)` for CSS, as in
 // `no-repeat_url(`, but not in `my-url(`. `#url` and `@url` are other things there.
 func isURLFunction(before string) bool {
@@ -249,9 +251,9 @@ func isInAtWord(before string) bool {
 	return false
 }
 
-// keepsUnderscores reports whether decodeArbitraryValue leaves each `_` in the function
+// isURLWithUnderscores reports whether decodeArbitraryValue leaves each `_` in the function
 // of this name, as in `url(…)` and `--my\_url(…)`.
-func keepsUnderscores(name string) bool {
+func isURLWithUnderscores(name string) bool {
 	n := len(name) - 3
 	return n >= 0 && name[n:] == "url" && (n == 0 || !isNameByte(name[n-1]))
 }

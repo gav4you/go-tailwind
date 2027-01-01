@@ -56,6 +56,24 @@ func Compare(a, b string, o Options) (result int, ok bool) {
 	if a == b {
 		return 0, true
 	}
+	if !o.Numeric && !o.IgnorePunctuation && isName(a) && isName(b) {
+		return strings.Compare(a, b), true
+	}
+	return compare(a, b, o)
+}
+
+// isName reports whether a text has only small letters, digits and dashes, as the names in CSS.
+// order has these as their bytes are.
+func isName(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if b := s[i]; (b < 'a' || b > 'z') && !isDigit(b) && b != '-' {
+			return false
+		}
+	}
+	return true
+}
+
+func compare(a, b string, o Options) (result int, ok bool) {
 	x, ok := letters(a, o)
 	y, okToo := letters(b, o)
 	if !ok || !okToo {

@@ -85,16 +85,20 @@ const STYLE_STEPS = lines(`
   return true
   return 5
 `)
-/** Plugins put marks on nodes, such as one for what they have seen. go4wind reads none of these. */
+/** Plugins put marks on nodes, such as one for what they have seen. go4wind reads those that are not in raws. */
 const MARK_STEPS = lines(`
   if (n.seen) return; n.seen = true; log(n.seen)
   n.seen = (n.seen || 0) + 1; log([n.seen, n.clone().seen])
-  n.raws.seen = (n.raws.seen || 0) + 1; log([n.raws.seen, n.clone().raws.seen])
   n[Symbol.for('seen')] = i; log([n[Symbol.for('seen')], n.clone()[Symbol.for('seen')]])
-  log([n.clone({ seen: i }).seen, n.seen, n.raws.seen, n[Symbol.for('seen')]])
-  log(['seen' in n, 'x' in n, 'seen' in n.raws, Object.keys(n).includes('seen'), Object.keys(n.raws).includes('seen')])
+  log([n.clone({ seen: i }).seen, n.seen, n[Symbol.for('seen')], n.other])
+  log(['seen' in n, 'x' in n, n.hasOwnProperty('seen')])
   n.selector = '.s'; n.value = 'v'; log([n.selector, n.value])
-  delete n.seen; delete n.raws.seen; log(n.seen)
+  n.prop = 'p'; n.text = 't'; log([n.prop, n.text, n.clone().prop, n.selector])
+  log(n.clone({ prop: 'p', seen: 'x' })); n.important = i > 0; log(n.important)
+  delete n.seen; log([n.seen, 'seen' in n])
+  n.walked = i; log(n.walked)
+  n.raws.seen = (n.raws.seen || 0) + 1; log([n.raws.seen, n.clone().raws.seen])
+  log(['seen' in n.raws, Object.keys(n).includes('seen'), Object.keys(n.raws).includes('seen')])
   n.assign({ seen: 'x', prop: 'p' }); log([n.seen, n.prop])
   if (n.parent) { const p = n.parent; n.parent = undefined; log([n.next(), n.root() === n]); n.parent = p; log(n.next()) }
 `)

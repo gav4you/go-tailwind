@@ -15,6 +15,9 @@ type compiledRule struct {
 	properties []int // the order of its properties, the first one first
 	count      int   // the number of its declarations
 	class      string
+
+	isComponent bool // see components
+	isImportant bool // the class name ends in `!`
 }
 
 // compileCandidates makes the rules for class names, in the order they belong
@@ -32,7 +35,10 @@ func (ds *designSystem) compileCandidates(classes []string, respectImportant boo
 	}
 
 	// The order of variants depends on all of them, so everything is parsed first
-	order := ds.variantOrder()
+	var order map[*variant]int
+	if len(valid) > 1 {
+		order = ds.variantOrder()
+	}
 
 	var rules []compiledRule
 	for _, class := range valid {
@@ -66,6 +72,12 @@ func (ds *designSystem) compileCandidates(classes []string, respectImportant boo
 }
 
 func compareRules(a, z compiledRule) int {
+	if a.isComponent != z.isComponent {
+		if a.isComponent {
+			return -1
+		}
+		return 1
+	}
 	if order := slices.Compare(a.variants, z.variants); order != 0 {
 		return order
 	}
@@ -102,35 +114,21 @@ func (ds *designSystem) compile(c *candidate, respectImportant bool) []compiledR
 }
 
 func (ds *designSystem) compileCandidate(c *candidate, respectImportant bool) (rules []compiledRule) {
-	selector := "." + escape(c.raw)
-	for _, nodes := range ds.utilities.compile(c) {
-		size := treeSize(nodes, math.MaxInt64)
-		ds.budget.spend(max(size-maxUtilitySize, 0))
-		properties, count := propertySort(nodes)
-		if c.important || ds.important && respectImportant {
-			applyImportant(nodes)
-		}
-		n := styleRule(selector, nodes...)
-		// One variant only makes too much when it is a long one, such as `[&,&,&,…]`
-		isLimited := len(c.variants) > 1 || len(c.variants) == 1 && len(c.raw) > maxShortClass
-		most := ds.budget.left() + size
-		if isLimited {
-			most = maxClassSize + maxCopies*(size+int64(len(c.raw)))
-		}
-		made := size
-		for _, v := range c.variants {
-			if !ds.variants.applyVariant(n, v, 0) {
-				return nil
-			}
-			if made = treeSize(n.nodes, most); isLimited && made > most {
-				return nil
-			}
-		}
-		ds.budget.spend(n.size() + made - size) // what the variants add
-		if isLimited && !n.checkSelectors(len(c.raw)) {
+	all, others := ds.compileFor(c)
+	for i, contents := range all {
+		properties, count := ds.propertySort(contents.nodes)
+		n := ds.makeRule(c, contents, respectImportant)
+		if n == nil {
 			return nil
 		}
-		rules = append(rules, compiledRule{node: n, properties: properties, count: count})
+		if others != nil {
+			for _, v := range others[i] {
+				if r := ds.makeRule(c, v.contents, respectImportant); r != nil {
+					n.nodes = append(n.nodes, v.around(r.nodes)...)
+				}
+			}
+		}
+		rules = append(rules, compiledRule{node: n, properties: properties, count: count, isComponent: contents.isComponent, isImportant: c.important})
 	}
 
 	// The class name can call functions with arguments that are not valid, such
@@ -139,11 +137,15 @@ func (ds *designSystem) compileCandidate(c *candidate, respectImportant bool) (r
 	for i, r := range rules {
 		nodes[i] = r.node
 	}
+	var m *mistakes
+	if ds.own[c.root] && ds.mistakes != nil && ds.mistakes.first != nil {
+		m = ds.mistakes // it can be in the `@utility`, and is known already
+	}
 	var err error
 	func() {
 		defer catch(&err)
-		ds.substituteFunctions(&nodes)
-		ds.substituteVariants(&nodes)
+		ds.substituteFunctions(&nodes, m)
+		ds.substituteVariants(&nodes, m)
 	}()
 	if err != nil {
 		if ds.budget.isSpent() {
@@ -155,6 +157,38 @@ func (ds *designSystem) compileCandidate(c *candidate, respectImportant bool) (r
 		addSource([]*node{r.node}, ds.source)
 	}
 	return rules
+}
+
+// makeRule makes the rule of a candidate, with its variants in it. It returns nil when it is
+// not valid.
+func (ds *designSystem) makeRule(c *candidate, contents contents, respectImportant bool) *node {
+	nodes := contents.nodes
+	size := treeSize(nodes, math.MaxInt64)
+	ds.budget.spend(max(size-maxUtilitySize, 0))
+	if c.important || ds.important && respectImportant && !contents.isComponent {
+		applyImportant(nodes)
+	}
+	n := styleRule("."+escape(c.raw), nodes...)
+	// One variant only makes too much when it is a long one, such as `[&,&,&,…]`
+	isLimited := len(c.variants) > 1 || len(c.variants) == 1 && len(c.raw) > maxShortClass
+	most := ds.budget.left() + size
+	if isLimited {
+		most = maxClassSize + maxCopies*(size+int64(len(c.raw)))
+	}
+	made := size
+	for _, v := range c.variants {
+		if !ds.variants.applyVariant(n, v, 0) {
+			return nil
+		}
+		if made = treeSize(n.nodes, most); isLimited && made > most {
+			return nil
+		}
+	}
+	ds.budget.spend(n.size() + made - size) // what the variants add
+	if isLimited && !n.checkSelectors(len(c.raw)) {
+		return nil
+	}
+	return n
 }
 
 // applyImportant makes every declaration `!important`, except those that go to
@@ -173,7 +207,11 @@ func applyImportant(nodes []*node) {
 // propertySort returns the order of the properties that are set, and how many
 // declarations there are. `--tw-sort` names the property to use instead of
 // those that come after it.
-func propertySort(nodes []*node) (order []int, count int) {
+func (f fixes) propertySort(nodes []*node) (order []int, count int) {
+	places := propertyOrder
+	if f.corrected {
+		places = correctedOrder()
+	}
 	queue := slices.Clone(nodes)
 	sorted := false
 	for len(queue) > 0 {
@@ -187,11 +225,11 @@ func propertySort(nodes []*node) (order []int, count int) {
 			}
 			property := n.property
 			if property == "--tw-sort" {
-				if _, sorted = propertyOrder[n.value]; sorted {
+				if _, sorted = places[n.value]; sorted {
 					property = n.value
 				}
 			}
-			if i, ok := propertyOrder[property]; ok {
+			if i, ok := places[property]; ok {
 				order = append(order, i)
 			}
 		case ruleNode, atRuleNode:

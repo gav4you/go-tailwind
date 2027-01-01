@@ -54,7 +54,8 @@ func (b *Builder) whyNone(files []string) (why string, misses bool) {
 		var empty []string
 		sources := slices.DeleteFunc(c.Sources(), func(s tailwind4.Source) bool { return s.Negated })
 		for _, s := range sources {
-			if found, err := scanner.Files([]tailwind4.Source{s}); err == nil && len(found) == 0 {
+			moved, _ := b.inGo.sources([]tailwind4.Source{s})
+			if found, err := scanner.Files(moved); err == nil && len(found) == 0 {
 				empty = append(empty, fmt.Sprintf("@source %q", s.Pattern))
 			}
 		}
@@ -240,7 +241,7 @@ func (b *Builder) firstPage(dir string, files []string) string {
 	c := &checker{}
 	none := func(string) bool { return false }
 	if b.version == 3 {
-		c.Checker = classcheck.Tailwind3(b.cfg, none)
+		c.Checker = classcheck.Tailwind3(b.cfg, b.shared().Context(), none)
 	} else {
 		c.Checker = classcheck.Tailwind4(b.compiled(), none)
 	}

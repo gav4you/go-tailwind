@@ -75,7 +75,7 @@ func isValueSeparator(c byte) bool {
 	return false
 }
 
-func parseValue(input string) []*valueNode {
+func (f fixes) parseValue(input string) []*valueNode {
 	checkNesting(input)
 	input = strings.ReplaceAll(input, "\r\n", "\n")
 
@@ -134,7 +134,9 @@ func parseValue(input string) []*valueNode {
 		case c == '(':
 			name := ""
 			if start >= 0 {
-				name = input[start:i]
+				if name = input[start:i]; f.corrected {
+					name = lowerFunctionName(name)
+				}
 				start = -1
 			}
 			n := &valueNode{kind: functionValue, value: name}
@@ -143,6 +145,9 @@ func parseValue(input string) []*valueNode {
 
 		case c == ')':
 			if len(stack) == 0 {
+				if f.corrected {
+					flush(i) // #20783
+				}
 				start = -1 // nothing is open: the word is dropped
 				continue
 			}

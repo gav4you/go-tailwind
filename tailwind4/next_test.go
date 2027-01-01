@@ -36,7 +36,7 @@ func TestNext(t *testing.T) {
 			}
 			for _, a := range data.Addresses {
 				n := decl("background", a.Value)
-				if rebaseURLs([]*node{n}, a.From, a.To); n.value != a.Rebased {
+				if (fixes{}).rebaseURLs([]*node{n}, a.From, a.To); n.value != a.Rebased {
 					t.Errorf("%q from %s to %s: %q, want %q", a.Value, a.From, a.To, n.value, a.Rebased)
 				}
 			}

@@ -6,7 +6,6 @@ package tailwind
 import (
 	"iter"
 	"math"
-	"math/big"
 	"math/bits"
 	"net/url"
 	"slices"
@@ -399,24 +398,45 @@ func (c *jsCall) replace(all bool) any {
 	if !change {
 		with = c.m.str(c.at, c.arg(1))
 	}
-	out := jsPieces{of: c.m.units(c.at, c.this.(string))}
+	in := c.m.units(c.at, c.this.(string))
+	var search jsSearch
+	var quick *jsQuick
+	if isRE {
+		search = c.m.search(c.at, re, in.s)
+		if quick = search.re.quick; search.global {
+			delete(c.m.run.lastIndex, re)
+			all = true
+		}
+	} else if sub != "" {
+		quick = &jsQuick{text: sub}
+	}
+	if quick != nil && !change && in.units == nil && !strings.Contains(with, "$") {
+		if text, ok := quick.replace(c.m, c.at, in.s, with, all); ok {
+			return text
+		}
+		return c.this
+	}
+	return c.replaceEach(in, search, sub, with, change, all)
+}
+
+// replaceEach replaces what search finds, or sub if it has no expression, by with, or by what
+// a function makes of it.
+func (c *jsCall) replaceEach(in jsText, search jsSearch, sub, with string, change, all bool) any {
+	out := jsPieces{of: in}
 	var names []string
 	var found iter.Seq[[]int]
-	if isRE {
-		s := c.m.search(c.at, re, out.of.s)
-		switch names = s.re.names; {
-		case s.global:
-			delete(c.m.run.lastIndex, re)
-			found, all = s.all(0), true
-		default:
-			found = func(yield func([]int) bool) {
-				if match := s.next(re); match != nil {
-					yield(match)
-				}
+	switch {
+	case search.re == nil:
+		found = c.places(in, c.m.units(c.at, sub))
+	case search.global:
+		names, found = search.re.names, search.all(0)
+	default:
+		names = search.re.names
+		found = func(yield func([]int) bool) {
+			if match := search.next(c.arg(0).(*RegExp)); match != nil {
+				yield(match)
 			}
 		}
-	} else {
-		found = c.places(out.of, c.m.units(c.at, sub))
 	}
 	if change && all { // a function is only called when all of them are found
 		var list [][]int
@@ -495,7 +515,7 @@ type jsSearch struct {
 	goesOn bool // the flag g or y: exec() begins where its last match ended
 }
 
-func (m *jsModule) search(at jsread.Stmt, r *RegExp, text string) *jsSearch {
+func (m *jsModule) search(at jsread.Stmt, r *RegExp, text string) jsSearch {
 	re := m.run.regexps[*r]
 	if re == nil { // a literal in a function is another one each time
 		if m.run.regexps == nil {
@@ -510,7 +530,7 @@ func (m *jsModule) search(at jsread.Stmt, r *RegExp, text string) *jsSearch {
 		re.flags.unicode && slices.ContainsFunc(in.units, func(u uint16) bool { return utf16.IsSurrogate(rune(u)) }) {
 		m.unsupported(at, "using the regular expression "+r.String())
 	}
-	return &jsSearch{m, at, re, in, strings.Contains(r.Flags, "g"), strings.ContainsAny(r.Flags, "gy")}
+	return jsSearch{m, at, re, in, strings.Contains(r.Flags, "g"), strings.ContainsAny(r.Flags, "gy")}
 }
 
 // begin makes a state to look at the text with. That of the last search is used again, except in
@@ -530,6 +550,19 @@ func (s *jsSearch) begin() *reState {
 	return state
 }
 
+// quick returns another way to look at the text, if there is one, which is nil if nothing in it can
+// match. It counts as the steps that this takes.
+func (s *jsSearch) quick() (quick *jsQuick, ok bool) {
+	switch {
+	case s.re.quick != nil && s.in.units == nil:
+		quick = s.re.quick
+	case strings.Contains(s.in.s, s.re.text):
+		return nil, false
+	}
+	s.m.looks(len(s.in.s))
+	return quick, true
+}
+
 func (s *jsSearch) end(state *reState) {
 	state.in = nil
 	s.re.last = state
@@ -538,6 +571,12 @@ func (s *jsSearch) end(state *reState) {
 // from finds the first match that starts at a unit or later: where it starts and
 // ends, and the same for each group.
 func (s *jsSearch) from(start int) (found []int) {
+	if quick, ok := s.quick(); ok {
+		if from, to := quick.find(s.in.s, start); from >= 0 {
+			return []int{from, to}
+		}
+		return nil
+	}
 	state := s.begin()
 	if s.re.find(state, start) {
 		found = slices.Clone(state.caps)
@@ -550,6 +589,16 @@ func (s *jsSearch) from(start int) (found []int) {
 // until the next one.
 func (s *jsSearch) all(start int) iter.Seq[[]int] {
 	return func(yield func([]int) bool) {
+		if quick, ok := s.quick(); ok {
+			var found [2]int
+			for from, to := quick.find(s.in.s, start); from >= 0; from, to = quick.find(s.in.s, to) {
+				if found = [2]int{from, to}; !yield(found[:]) {
+					return
+				}
+				s.m.run.count(s.m, s.at)
+			}
+			return
+		}
 		state := s.begin()
 		for s.re.find(state, start) && yield(state.caps) {
 			if start = state.caps[1]; start == state.caps[0] {
@@ -651,6 +700,11 @@ func newRegExp(c *jsCall) any {
 	if c.arg(1) != nil {
 		re.Flags = c.str(1)
 	}
+	for i, flag := range re.Flags {
+		if strings.ContainsRune(re.Flags[:i], flag) {
+			c.m.fail(c.at, "a regular expression has the flag %q twice", flag)
+		}
+	}
 	c.m.run.steps += 8 * len(re.Source)
 	if _, err := compileJSRegexFlags(re.Source, re.Flags); err != nil {
 		c.m.unsupported(c.at, "the regular expression "+re.String())
@@ -705,10 +759,13 @@ func numberMethod(name string) func(c *jsCall) any {
 	case "toPrecision":
 		return func(c *jsCall) any {
 			x := c.this.(float64)
-			if c.arg(0) == nil || x-x != 0 {
+			if c.arg(0) == nil {
 				return jsmath.Format(x)
 			}
 			digits := c.integer(0, 0)
+			if x-x != 0 {
+				return jsmath.Format(x)
+			}
 			if digits < 1 || digits > 100 {
 				c.m.fail(c.at, "toPrecision() needs a number from 1 to 100")
 			}
@@ -753,65 +810,7 @@ func (c *jsCall) parseFloat() any {
 }
 
 func (c *jsCall) parseInt() any {
-	x, exact := parseInt(c.str(0), toInt32(c.m.num(c.at, orZero(c.arg(1)))))
-	if !exact {
-		c.m.unsupported(c.at, "parseInt with so large a number")
-	}
-	return x
-}
-
-// parseInt is JavaScript's parseInt. exact is false for a number with another base
-// than 10 that is so large that Node rounds it in a way of its own.
-func parseInt(s string, base int32) (x float64, exact bool) {
-	digits, negative := strings.CutPrefix(jsTrim(s), "-")
-	if !negative {
-		digits = strings.TrimPrefix(digits, "+")
-	}
-	if base == 0 || base == 16 {
-		if len(digits) > 1 && digits[0] == '0' && (digits[1] == 'x' || digits[1] == 'X') {
-			digits, base = digits[2:], 16
-		} else if base == 0 {
-			base = 10
-		}
-	}
-	if base < 2 || base > 36 {
-		return math.NaN(), true
-	}
-	end := 0
-	for end < len(digits) && digit(digits[end]) < base {
-		end++
-	}
-	digits, exact = digits[:end], base == 10
-	switch {
-	case digits == "":
-		return math.NaN(), true
-	case exact:
-		x, _ = strconv.ParseFloat(digits, 64) // infinite if it is too large
-	default:
-		if digits = strings.TrimLeft(digits, "0"); len(digits) > 1024 {
-			x = math.Inf(1)
-			break
-		}
-		n := new(big.Int)
-		n.SetString("0"+digits, int(base))
-		x, _ = new(big.Float).SetInt(n).Float64()
-		exact = n.BitLen() <= 53
-	}
-	if negative {
-		x = -x
-	}
-	return x, exact
-}
-
-// digit is the value of a digit, or a large number.
-func digit(c byte) int32 {
-	switch {
-	case '0' <= c && c <= '9':
-		return int32(c - '0')
-	case 'a' <= c|0x20 && c|0x20 <= 'z':
-		return int32(c|0x20-'a') + 10
-	}
-	return 99
+	return jsmath.ParseInt(c.str(0), toInt32(c.m.num(c.at, orZero(c.arg(1)))))
 }
 
 func orZero(v any) any {

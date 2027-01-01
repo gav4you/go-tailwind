@@ -137,9 +137,9 @@ func (b *budget) letters(v any) any {
 }
 
 // parseValue reads what a function in a value is replaced by.
-func (b *budget) parseValue(text string) []*valueNode {
+func (b *budget) parseValue(f fixes, text string) []*valueNode {
 	b.spend(nodeSize + parsedSize*int64(len(text)))
-	return parseValue(text)
+	return f.parseValue(text)
 }
 
 // size is what a node counts, without those in it.

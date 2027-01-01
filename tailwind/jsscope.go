@@ -202,15 +202,12 @@ func (m *jsModule) readVar(at jsread.Stmt, name string, v *jsVar) any {
 	return v.value
 }
 
-// hoist gives functions and imports to a scope, which can be used at once.
+// hoist gives functions to a scope, which can be used at once.
 func (m *jsModule) hoist(s *jsScope) {
 	for _, st := range s.names.First {
-		switch d := st.(type) {
-		case *jsread.FuncDecl:
+		if d, ok := st.(*jsread.FuncDecl); ok {
 			m.run.steps++
 			s.vars[d.Index] = jsVar{value: &jsFunc{m: m, fn: d.Func, scope: s}}
-		case *jsread.Import:
-			m.declareImport(s, d)
 		}
 	}
 }

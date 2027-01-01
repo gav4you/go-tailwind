@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -289,6 +290,57 @@ func TestTailwind4(t *testing.T) {
 	})
 }
 
+// Tailwind's plugin for long texts, and go4wind/typography.css in place of it.
+func TestTypographyClasses(t *testing.T) {
+	for _, from := range []string{`@plugin "@tailwindcss/typography";`, `@import "go4wind/typography.css";`} {
+		checkLists(t, tailwind4+from, []list{
+			{"prose prose-lg dark:prose-invert"},
+			{"prose-lg prose"},
+			{"prose-sm prose-lg", "prose-lg"},
+			{"prose-lg prose-sm", "prose-sm"},
+			{"prose-xl prose-base prose-2xl", "prose-2xl"},
+			{"prose md:prose-lg lg:prose-xl md:prose-sm", "prose lg:prose-xl md:prose-sm"},
+			{"prose prose-lg text-xl max-w-none text-red-500"},
+			{"prose-red prose-blue", "prose-blue"},
+			{"prose-slate prose-blue"},
+			{"prose-blue prose-slate", "prose-slate"},
+			{"prose-slate prose-invert"},
+			{"[--tw-prose-links:red] prose-blue", "prose-blue"},
+			{"prose-a:underline prose-headings:mt-0 prose-a:no-underline", "prose-headings:mt-0 prose-a:no-underline"},
+		})
+	}
+}
+
+// The classes of go4wind/extra.css, next to Tailwind's.
+func TestExtraClasses(t *testing.T) {
+	checkLists(t, tailwind4+`@import "go4wind/extra.css";`, []list{
+		{"rounded-lg rounded-inherit", "rounded-inherit"},
+		{"rounded-inherit rounded-t-lg"},
+		{"rounded-t-lg rounded-inherit", "rounded-inherit"},
+		{"size-4 h-inherit"},
+		{"h-inherit size-4", "size-4"},
+		{"p-4 pb-safe"},
+		{"pb-safe px-safe p-4", "p-4"},
+		{"pb-4 pb-safe-or-4", "pb-safe-or-4"},
+		{"font-medium font-450", "font-450"},
+		{"font-450 font-medium", "font-medium"},
+		{"text-sm leading-6 leading-inherit", "text-sm leading-inherit"},
+		{"shadow-md shadow-up-md", "shadow-up-md"},
+		{"transition-colors duration-300 transition-fade", "duration-300 transition-fade"},
+		{"grid-cols-3 grid-cols-auto-fill-64", "grid-cols-auto-fill-64"},
+		{"col-span-2 row-start-3 grid-area-1/1", "grid-area-1/1"},
+		{"grid-area-1/1 col-span-2"},
+		{"grid-area-1/1 grid-area-2/2", "grid-area-2/2"},
+		{"corner-t-bevel corner-squircle", "corner-squircle"},
+		{"corner-squircle corner-t-bevel"},
+		{"corner-tl-bevel corner-t-notch", "corner-t-notch"},
+		{"text-stroke-2 text-stroke-red-500"},
+		{"text-stroke-red-500 text-stroke-blue-500", "text-stroke-blue-500"},
+		{"clear-icon:hidden clear-icon:block", "clear-icon:block"},
+		{"hover-none:p-2 hover:p-4 hover-none:p-1", "hover:p-4 hover-none:p-1"},
+	})
+}
+
 // The classes of an app's own, and its settings.
 func TestOwnStyles(t *testing.T) {
 	const own = `
@@ -319,7 +371,13 @@ func TestOwnStyles(t *testing.T) {
 		}...))
 	})
 	t.Run("Tailwind 4", func(t *testing.T) {
-		checkLists(t, tailwind4+own+".bare { padding: 3px } @utility tall { height: 99px; @apply p-4; }", append(lists, []list{
+		const more = `
+			.bare { padding: 3px }
+			@utility tall { height: 99px; @apply p-4; }
+			@utility both { padding: 5px; }
+			.both { color: red }
+			.bare .p-3 { margin: 0 }`
+		checkLists(t, tailwind4+own+more, append(lists, []list{
 			{"card card-small"},
 			// A utility wins against this one, and loses against the next.
 			{"badge p-2"},
@@ -327,6 +385,9 @@ func TestOwnStyles(t *testing.T) {
 			{"p-2 bare"},
 			{"h-4 tall"},
 			{"tall h-4 p-2", "h-4 p-2"},
+			// This one has a rule outside of the layer too, and the next only one for elements that have to be inside of another.
+			{"both p-2"},
+			{"p-3 p-2", "p-2"},
 		}...))
 	})
 	t.Run("a prefix", func(t *testing.T) {
@@ -371,11 +432,22 @@ func TestDaisyUI(t *testing.T) {
 		{"card card-body p-4"},
 		{"alert alert-info alert-success", "alert alert-success"},
 	}
+	lists5 := append(slices.Clone(lists), []list{
+		{"list-row list-col-grow list-col-wrap"},
+		{"input input-sm input-lg", "input input-lg"},
+		{"loading loading-spinner loading-dots", "loading loading-dots"},
+	}...)
 	t.Run("5", func(t *testing.T) {
-		checkLists(t, tailwind4+`@plugin "daisyui";`, append(lists, []list{
-			{"list-row list-col-grow list-col-wrap"},
-			{"input input-sm input-lg", "input input-lg"},
-			{"loading loading-spinner loading-dots", "loading loading-dots"},
+		checkLists(t, tailwind4+`@plugin "daisyui";`, lists5)
+	})
+	t.Run("5, corrected", func(t *testing.T) {
+		const own = `@layer components { .card { margin: 1px } .old-red { color: red } .old-blue { color: blue } }`
+		checkLists(t, tailwind4+`@import "go4wind/fixes.css"; @plugin "daisyui"; @plugin "@tailwindcss/typography";`+own, append(lists5, []list{
+			{"prose-lg prose-sm", "prose-sm"},
+			{"prose prose-invert"},
+			{"old-red old-blue", "old-blue"}, // the project's own, as with Tailwind 3
+			{"old-red text-blue-500", "text-blue-500"},
+			{"text-blue-500 old-red"},
 		}...))
 	})
 	t.Run("4", func(t *testing.T) {
@@ -416,6 +488,7 @@ func TestLists(t *testing.T) {
 		{[]string{"", "p-2", ""}, "p-2"},
 		{[]string{" p-2\n\t p-4 ", "", "mark"}, "p-4 mark"},
 		{[]string{"  mark  "}, "mark"},
+		{[]string{"content-['a\u00a0b']\n p-2", "a\u0085p-2\fp-4\r"}, "content-['a\u00a0b'] a\u0085p-2 p-4"}, // as in a browser
 	} {
 		if got := m.Merge(tt.lists...); got != tt.want {
 			t.Errorf("Merge(%q) = %q, want %q", tt.lists, got, tt.want)

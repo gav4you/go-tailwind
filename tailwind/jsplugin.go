@@ -23,7 +23,7 @@ type JSFunc func(args ...any) any
 // object back, which it can change or compare: then own is true. But theme() makes a text of some
 // lists, and calls a function, so it can be v all the same. like is a []any for a list, a JSFunc
 // for a function, and nil for the rest, and def gives the value itself.
-func (f JSFunc) WithDefault(path, like any, def func() any) (v any, own bool) {
+func WithDefault(f JSFunc, path, like any, def func() any) (v any, own bool) {
 	missing := new(jsMissing)
 	if v = f(path, missing); v != any(missing) {
 		return v, false
@@ -350,7 +350,7 @@ func (v *VariantCtx) js() *Obj {
 				if r.Type != RuleNode {
 					continue
 				}
-				sels := r.Selectors()
+				sels := r.selectors(v.api.ctx.postcss())
 				for i, s := range sels {
 					sels[i] = jsString(fromJS(f(NewObj("className", ClassOf(s), "selector", s))))
 				}

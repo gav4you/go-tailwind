@@ -164,6 +164,22 @@ func TestStartsOnlyGoList(t *testing.T) {
 	if b = buildUntrusted(t, project, "app", "-no-libraries"); b.failed || b.started != "" || !strings.Contains(b.css, ".p-1 {") {
 		t.Errorf("with -no-libraries: failed: %v, started %q\n%s", b.failed, b.started, b.printed)
 	}
+
+	// Nor to find the stylesheet of a module
+	project["app/in.css"] += " @import \"example.com/ui/theme.css\";"
+	project["ui/theme.css"] = ".own { color: red }"
+	b = buildUntrusted(t, project, "app")
+	if b.failed || !strings.Contains(b.css, ".own {") || !strings.Contains(b.started, " -m -json ") {
+		t.Errorf("with a stylesheet from a module: failed: %v, started\n%s\n%s", b.failed, b.started, b.printed)
+	}
+	for line := range strings.Lines(b.started) {
+		if !strings.HasPrefix(line, "go list -e ") {
+			t.Errorf("it started %s", line)
+		}
+	}
+	if b = buildUntrusted(t, project, "app", "-no-libraries"); !b.failed || b.started != "" || !strings.Contains(b.printed, "which -no-libraries turns off") {
+		t.Errorf("with -no-libraries: failed: %v, started %q\n%s", b.failed, b.started, b.printed)
+	}
 }
 
 // TestLinkedOutput: a link in place of the stylesheet or its source map doesn't
@@ -318,7 +334,7 @@ var systemCalls = map[string][]string{
 	"notify": strings.Fields(`
 		Handle Overlapped InvalidHandle UTF16PtrFromString CreateFile CloseHandle ReadDirectoryChanges
 		CreateIoCompletionPort GetQueuedCompletionStatus PostQueuedCompletionStatus
-		InotifyInit1 InotifyAddWatch InotifyRmWatch
+		InotifyInit1 InotifyAddWatch InotifyRmWatch SizeofInotifyEvent
 		Kqueue Kevent Kevent_t SetKevent Open Close CloseOnExec Pipe Stat Stat_t Fstat Getrlimit Rlimit`),
 	"jslang": strings.Fields("Handle UTF16PtrFromString RegOpenKeyEx RegQueryValueEx RegCloseKey"),
 }

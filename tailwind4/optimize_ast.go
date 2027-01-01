@@ -16,6 +16,11 @@ type polyfills uint8
 const (
 	atPropertyPolyfill polyfills = 1 << iota
 	colorMixPolyfill
+	forShadowRoot // the first one is for all browsers
+
+	// withoutTracking is for CSS that is only shown: the variables of the theme in it do
+	// not count as used.
+	withoutTracking
 )
 
 // declarationsIn are declarations by the list that holds them, in the order
@@ -80,7 +85,7 @@ func (ds *designSystem) optimizeAST(ast []*node, utilities *node, p polyfills, b
 		}
 	}
 	o.addPropertyFallbacks(root)
-	return flattenNesting(root.nodes, b)
+	return ds.flattenNesting(root.nodes, b)
 }
 
 // transform adds what is left of a node to the new list of its parent.
@@ -180,20 +185,20 @@ func (o *optimizer) transformDeclaration(n *node, parent *[]*node, context conte
 		}
 	}
 
-	if strings.Contains(n.value, "var(") {
+	if o.ds.hasVariable(n.value) {
 		// A variable that is used by one that is not used is not used either
 		if isThemeVariable {
-			for _, used := range extractUsedVariables(n.value) {
+			for _, used := range o.ds.extractUsedVariables(n.value) {
 				if o.dependents[used] == nil {
 					o.dependents[used] = &orderedMap[string, struct{}]{}
 				}
 				o.dependents[used].set(n.property, struct{}{})
 			}
-		} else {
+		} else if o.polyfills&withoutTracking == 0 {
 			o.ds.trackUsedVariables(n.value)
 		}
 	}
-	if n.property == "animation" {
+	if n.property == "animation" || n.property == "animation-name" && o.ds.corrected { // #20598
 		o.useKeyframes(n.value)
 	}
 	if o.polyfills&colorMixPolyfill != 0 && !context.supportsColorMix && !context.keyframes &&
@@ -271,7 +276,8 @@ func (o *optimizer) isVariableUsed(variable string) bool {
 }
 
 // removeEmptyRule removes the rule with an empty list of children, and the
-// at-rules around it. Tailwind does not look at what else is in those.
+// at-rules around it. Tailwind does not look at what else is in those, so that is lost
+// without the corrections: #20829. It can also be the values for variants.
 func (o *optimizer) removeEmptyRule(root *node, list *[]*node) {
 	var path []*node
 	walk(&root.nodes, func(n *node, at *visit[*node]) nodeAction {
@@ -289,6 +295,9 @@ func (o *optimizer) removeEmptyRule(root *node, list *[]*node) {
 			return
 		}
 		splice(&parent.nodes, slices.Index(parent.nodes, n), 1)
+		if (o.ds.corrected || len(o.ds.theme.variants) > 0) && len(parent.nodes) > 0 {
+			return
+		}
 	}
 }
 
@@ -331,10 +340,20 @@ func (o *optimizer) addPropertyFallbacks(root *node) {
 			fallbacks = append(fallbacks, n)
 		}
 	}
+	elements := "*, ::before, ::after, ::backdrop"
+	isForShadowRoot := o.polyfills&forShadowRoot != 0
+	if isForShadowRoot {
+		elements = ":host, " + elements // `*` is not for the element that has the shadow root
+	}
 	add(":root, :host", o.inherited)
-	add("*, ::before, ::after, ::backdrop", o.notInherited)
+	add(elements, o.notInherited)
 	if len(fallbacks) == 0 {
 		return
+	}
+	if !isForShadowRoot {
+		supports := atRule("@supports", noPropertySupport, fallbacks...)
+		supports.src = fallbacks[0].src
+		fallbacks = []*node{supports}
 	}
 
 	// The layer comes first, but after the imports: Lightning CSS moves those
@@ -345,12 +364,8 @@ func (o *optimizer) addPropertyFallbacks(root *node) {
 	if first < 0 {
 		first = len(root.nodes)
 	}
-	order := atRule("@layer", "properties")
-	supports := atRule("@supports", noPropertySupport, fallbacks...)
-	layer := atRule("@layer", "properties", supports)
-	for _, n := range []*node{order, supports, layer} {
-		n.src = fallbacks[0].src
-	}
+	order, layer := atRule("@layer", "properties"), atRule("@layer", "properties", fallbacks...)
+	order.src, layer.src = fallbacks[0].src, fallbacks[0].src
 	splice(&root.nodes, first, 0, order)
 	root.nodes = append(root.nodes, layer)
 }
@@ -363,7 +378,7 @@ func (o *optimizer) addColorMixFallback(list *[]*node, n *node) {
 	if i < 0 {
 		return
 	}
-	ast := parseValue(n.value)
+	ast := o.ds.parseValue(n.value)
 	mix := colorMix{comments: strings.Contains(n.value, "/*")}
 	walk(&ast, func(fn *valueNode, _ *visit[*valueNode]) valueAction {
 		if !fn.isFunction("color-mix") {
@@ -398,7 +413,7 @@ func (o *optimizer) replaceColorMix(fn *valueNode, mix *colorMix) valueAction {
 		args := valueToCSS(fn.nodes)
 		o.budget.spend(int64(len(args)))
 		if strings.Contains(args, "/*") {
-			fn.nodes = parseValue(cssComment.ReplaceAllString(args, " "))
+			fn.nodes = o.ds.parseValue(cssComment.ReplaceAllString(args, " "))
 		}
 	}
 	// Without `in oklab` Lightning CSS does not compute it
@@ -432,6 +447,14 @@ func (o *optimizer) replaceColorMix(fn *valueNode, mix *colorMix) valueAction {
 			}
 			seen[variable] = true
 			mix.needed = true
+			if o.ds.corrected {
+				// The names in the theme have no prefix (#20606) and no escapes (#20735)
+				if !strings.HasPrefix(variable, o.ds.theme.prefixKey("--")) {
+					unknown = true
+					return valueAction{}
+				}
+				variable = unescape(o.ds.theme.unprefixKey(variable))
+			}
 			color, _ = o.ds.theme.resolveKeyValue(variable)
 			o.budget.spend(nodeSize + int64(len(color)))
 			if color == "" || asciiLower(color) == "currentcolor" {
@@ -440,7 +463,7 @@ func (o *optimizer) replaceColorMix(fn *valueNode, mix *colorMix) valueAction {
 			}
 			n = nil
 			if strings.HasPrefix(color, "var(") {
-				n = o.budget.parseValue(color)[0]
+				n = o.budget.parseValue(o.ds.fixes, color)[0]
 			}
 		}
 		mix.comments = mix.comments || strings.Contains(color, "/*")

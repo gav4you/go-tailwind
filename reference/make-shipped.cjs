@@ -9,7 +9,7 @@
 //     "compressed" (Turbopack's sass step runs in production mode). dart-sass
 //     starts compressed output with a BOM when the CSS has non-ASCII text.
 //     -> out/global.min.css (committed as testdata/ref/global.min.css)
-//  2. Postiz's PostCSS config: postcss 8.5.26 + tailwindcss, from
+//  2. Postiz's PostCSS config: postcss + tailwindcss, from
 //     apps/frontend (as make-pipeline.cjs). postcss keeps the BOM.
 //     -> out/postiz-pipeline.min.css (committed as testdata/ref/)
 //  3. Turbopack (turbopack-css process.rs at v16.4.6): strip the BOM, parse
@@ -26,7 +26,6 @@ const postcss = require('postcss');
 const tailwindcss = require('tailwindcss');
 const { transform, browserslistToTargets, Features } = require('lightningcss');
 const browserslist = require('browserslist');
-if (require('postcss/package.json').version !== '8.5.26') throw new Error('postcss must be 8.5.26');
 const fe = path.join(__dirname, 'postiz-src', 'apps', 'frontend');
 const out = (f) => path.join(__dirname, 'out', f);
 fs.mkdirSync(path.join(__dirname, 'out'), { recursive: true });

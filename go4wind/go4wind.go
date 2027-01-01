@@ -49,8 +49,8 @@
 // pages in a database.
 //
 // A Node build, such as Vite's, can get its stylesheets from here as well:
-// [PostCSSPlugin], [VitePlugin] or [WebpackLoader] takes the place of Tailwind's own
-// plugin in it, and asks [Stdio] for them.
+// [PostCSSPlugin], [VitePlugin], [WebpackLoader] or [BunPlugin] takes the place of
+// Tailwind's own plugin in it, and asks [Stdio] for them.
 //
 // [Check] finds misspelled and unknown classes, for example as one of your tests.
 package go4wind
@@ -111,12 +111,12 @@ type Options struct {
 	//
 	//   - Input, or a stylesheet that it imports, tells it. With
 	//     `@import "tailwindcss"` it is for 4, else with `@tailwind base` for 3,
-	//     else with a rule that only Tailwind 4 has, such as @theme, for 4, and
-	//     without any of these for 3.
-	//   - Without an Input it is 3 if there is a config in Dir or in a folder
-	//     that Frontend names, or a package.json there that asks for
-	//     tailwindcss 3, or if there are options that are only for 3, or a
-	//     Pipeline other than CLI. Otherwise it is 4.
+	//     else with a rule that only Tailwind 4 has, such as @theme, for 4.
+	//     Without any of these it is for 3, unless a package.json in Dir or in a
+	//     folder that Frontend names asks only for tailwindcss 4.
+	//   - Without an Input it is 3 if there is a config in one of these folders,
+	//     or a package.json that asks for tailwindcss 3, or if there are options
+	//     that are only for 3, or a Pipeline other than CLI. Otherwise it is 4.
 	//
 	// Tailwind 4 has its config in Input, which can name a config file with
 	// @config and plugins with @plugin. It scans all files in Dir that git does
@@ -192,7 +192,9 @@ type Options struct {
 	// are: in the module cache, vendor, a go.work workspace or the directory of
 	// a replace directive. The theme applies to them as to the app. For vendor
 	// and workspaces, and to download a library that is not in the module cache
-	// yet, this needs the go command.
+	// yet, this needs the go command. With NoLibraries it is never started, so the
+	// stylesheet can then name files of a module by their path in Go only where
+	// go.mod says enough.
 	NoLibraries bool
 	// Candidates, when not nil, are used instead of scanning content.
 	Candidates []string

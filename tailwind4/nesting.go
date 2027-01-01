@@ -30,8 +30,12 @@ type openRule struct {
 
 type openAtRule struct {
 	name, params string
-	src          *Place
+	node         *node
 }
+
+// isAnonymousLayer reports whether it is a `@layer` without a name. Each one is a layer of
+// its own, so two that follow each other are not the same.
+func (a openAtRule) isAnonymousLayer() bool { return a.name == "@layer" && a.params == "" }
 
 type flattener struct {
 	result    []*node
@@ -56,6 +60,8 @@ type flattener struct {
 	parsed    int                        // how long they are
 
 	budget *budget
+	fixes
+	layers map[*node]*node // for the layers without a name in result: the one in the stylesheet
 }
 
 // endOfUtilities comes after the last rule for a class name.
@@ -77,16 +83,21 @@ func isInAtRules(nodes []*node, place *node) bool {
 	})
 }
 
-func flattenNesting(ast []*node, b *budget) []*node {
-	f := flattener{
+func (f fixes) flattenNesting(ast []*node, b *budget) []*node {
+	return (&flattener{
 		budget:     b,
+		fixes:      f,
+		layers:     map[*node]*node{},
 		hidden:     map[*node][]openRule{},
 		hasScope:   map[*node]bool{},
 		entered:    map[*node]bool{},
 		properties: map[string]bool{},
 		duplicates: map[*[]*node]bool{},
 		selectors:  map[string][]*selectorNode{},
-	}
+	}).flatten(ast)
+}
+
+func (f *flattener) flatten(ast []*node) []*node {
 	f.findScopes(ast)
 	walk(&ast, f.enter, f.exit)
 	for list := range f.duplicates {
@@ -135,7 +146,7 @@ func (f *flattener) parse(selector string) []*selectorNode {
 			clear(f.selectors)
 			f.parsed = len(selector)
 		}
-		ast = parseSelector(selector)
+		ast = f.parseSelector(selector)
 		f.selectors[selector] = ast
 	}
 	return ast
@@ -205,7 +216,7 @@ func (f *flattener) enter(n *node, _ *visit[*node]) nodeAction {
 				return done()
 			}
 		}
-		f.atRules = append(f.atRules, openAtRule{n.name, params, n.src})
+		f.atRules = append(f.atRules, openAtRule{n.name, params, n})
 
 	case declarationNode, commentNode:
 		if !f.dead() {
@@ -274,7 +285,7 @@ func (f *flattener) outermost(selector string) string {
 	if !usesRoot && !(inScope && hasLeadingCombinator(selector)) {
 		return selector
 	}
-	ast := parseSelector(selector)
+	ast := f.parseSelector(selector)
 	changed := false
 	if usesRoot {
 		root := ":scope"
@@ -373,7 +384,7 @@ func (f *flattener) scope(n *node) (params string, ok bool) {
 	// @scope (.from) to (.to)
 	//        ^^^^^^^           start, optional
 	//                   ^^^^^  end
-	ast := parseValue(params)
+	ast := f.parseValue(params)
 	start := ""
 	usesParent, isEnd := false, false
 	for _, part := range ast {
@@ -488,7 +499,8 @@ func (f *flattener) emit(n *node) {
 	atRules := f.atRules
 	for len(atRules) > 0 {
 		l := last(*target)
-		if l.kind != atRuleNode || l.name != atRules[0].name || l.params != atRules[0].params {
+		if l.kind != atRuleNode || l.name != atRules[0].name || l.params != atRules[0].params ||
+			f.corrected && atRules[0].isAnonymousLayer() && f.layers[l] != atRules[0].node { // #20828
 			break
 		}
 		// `@layer foo;` gets what is in the next `@layer foo`. After the utilities both go
@@ -513,7 +525,7 @@ func (f *flattener) emit(n *node) {
 			f.duplicates[f.nodes] = true
 			return
 		}
-		root = rule(r.selector, n) // the original takes one that starts with an `@` for an at-rule
+		root = f.rule(r.selector, n) // the original takes one that starts with an `@` for an at-rule
 		root.src = r.src
 		f.nodes = &root.nodes
 	}
@@ -524,7 +536,10 @@ func (f *flattener) emit(n *node) {
 		} else {
 			root = atRule(a.name, a.params, root)
 		}
-		root.src = a.src
+		root.src = a.node.src
+		if f.corrected && a.isAnonymousLayer() {
+			f.layers[root] = a.node
+		}
 	}
 	if root != nil {
 		*target = append(*target, root)
@@ -550,7 +565,7 @@ func (f *flattener) nest(selector, parent string) string {
 	isList := outer.kind == listSelector
 
 	if strings.Contains(selector, "&") {
-		ast := parseSelector(selector)
+		ast := f.parseSelector(selector)
 		changed := false
 		types := typesAfter{}
 		walk(&ast, func(n *selectorNode, at *visit[*selectorNode]) selectorAction {
@@ -564,8 +579,11 @@ func (f *flattener) nest(selector, parent string) string {
 			}
 			return selectorAction{}
 		}, func(n *selectorNode, at *visit[*selectorNode]) selectorAction {
-			// `*:hover` is `:hover`, but the `*` in `*|a` is a namespace
-			if at.index() == 0 && at.parent != nil && at.parent.kind == compoundSelector && n.isUniversal() {
+			// `*:hover` is `:hover`, but the `*` in `*|a` is a namespace. Where a `&` was there
+			// is all of the parent now, such as `* > .a`. Without that, `&.b` would match in more
+			// places: #20835
+			if at.index() == 0 && at.parent != nil && at.parent.kind == compoundSelector &&
+				n.isUniversal() && (n.value == "*" || !f.corrected) {
 				if after := at.after(); len(after) > 0 && !after[0].startsWith('|') {
 					return selectorAction{kind: walkReplaceSkip}
 				}

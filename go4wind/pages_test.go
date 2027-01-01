@@ -164,6 +164,10 @@ templ Chip(kind string) {
 	<b class={ chip(kind), "h-4" }>the last one wins</b>
 	<b class={ "h-4", chip(kind) }>{ kind }</b>
 }
+
+templ Bar(name string) {
+	<div class="md:flex"><div><p class="truncate">{ name }</p></div></div>
+}
 -- views/chip.go --
 package views
 
@@ -183,6 +187,7 @@ templ One(name string) {
 	<div class="group flex">
 		@Shown("opacity-100") { Save }
 	</div>
+	<nav class="sm:hidden">@Bar(name)</nav>
 	@Chip("small")
 }
 
@@ -200,8 +205,157 @@ templ Two(name string) {
 	t.Chdir(o.Dir)
 	got := problems(t, Options{Dir: ".", Input: "app.css"}, CheckOptions{})
 	want(t, filepath.ToSlash(got), `views/chip.go:7:10: "h-3" has no effect next to "h-4" in views/ui.templ:19, which is always there and comes later in Tailwind's CSS
-views/ui.templ:5:3: "truncate" in views/pages.templ:5 and views/pages.templ:15 cuts nothing off, because this <div> is never narrower than the text in it; add "min-w-0"
+views/ui.templ:5:3: "truncate" in views/pages.templ:5 and views/pages.templ:16 cuts nothing off, because this <div> is never narrower than the text in it; add "min-w-0"
 views/ui.templ:10:47: "group-hover:opacity-100" needs a mouse, so nobody sees this <button> on a phone or with the keyboard; add "pointer-coarse:opacity-100 focus-visible:opacity-100"
+`)
+}
+
+// TestCheckGiven checks how many classes in a message are named, and those of a component that
+// a script switches.
+func TestCheckGiven(t *testing.T) {
+	o := writeProject(t, `
+-- app.css --
+@import "tailwindcss";
+-- views/ui.templ --
+package views
+
+templ Box(class string) {
+	<div class={ "p-4 h-9 z-10 mt-2 opacity-50", class }>{ children... }</div>
+}
+
+templ Panel(class string) {
+	<div class={ "h-12 px-4", class } :class="{ 'h-10': open, 'h-14': wide, 'px-6': wide }">{ children... }</div>
+}
+-- views/page.templ --
+package views
+
+templ Page(isBig bool) {
+	@Box("p-2 h-8 z-0 mt-1 opacity-10") { five }
+	@Box("p-2 h-8") { two }
+	@Box("p-6 h-10") { none }
+	@Panel("px-2") { one }
+	@Panel(height(isBig)) { one of them }
+}
+-- views/height.go --
+package views
+
+func height(isBig bool) string {
+	if isBig {
+		return "h-32"
+	}
+	return "h-11 px-8"
+}
+`)
+	t.Chdir(o.Dir)
+	got := problems(t, Options{Dir: ".", Input: "app.css"}, CheckOptions{})
+	want(t, filepath.ToSlash(got), `views/height.go:7:10: "h-11" has no effect next to "h-12" in views/ui.templ:8, which is always there and comes later in Tailwind's CSS
+views/page.templ:4:16: "z-0", "mt-1", "h-8" and 2 more have no effect on the <div> of Box, because its own "z-10", "mt-2", "h-9" and 2 more in views/ui.templ:4 come later in Tailwind's CSS; write "z-0!" and so on
+views/page.templ:5:12: "h-8" and "p-2" have no effect on the <div> of Box, because its own "h-9" and "p-4" in views/ui.templ:4 come later in Tailwind's CSS; write "h-8!" and "p-2!"
+views/page.templ:7:10: "px-2" has no effect on the <div> of Panel, because its own "px-4" in views/ui.templ:8 comes later in Tailwind's CSS; write "px-2!"
+views/ui.templ:8:47: "h-10" has no effect next to "h-12", which is always there and comes later in Tailwind's CSS
+`)
+}
+
+// TestCheckPerhaps has classes that an element has under a condition. They keep the check quiet
+// only if they are about the same.
+func TestCheckPerhaps(t *testing.T) {
+	o := writeProject(t, `
+-- app.css --
+@import "tailwindcss";
+-- page.templ --
+package main
+
+templ Cells(name string, isOn bool) {
+	<div class={ "flex-1", templ.KV("min-w-0", isOn) }><p class="truncate">{ name }</p></div>
+	<div class={ "flex-1", templ.KV("font-bold", isOn) }><p class="truncate">{ name }</p></div>
+	<button class={ "outline-none", templ.KV("focus:outline-solid", isOn) }>x</button>
+	<button class={ "outline-none", templ.KV("font-bold", isOn) }>x</button>
+}
+
+templ Page(name string, isOn bool) {
+	<main class="flex">@Cells(name, isOn)</main>
+}
+`)
+	want(t, problems(t, Options{Dir: o.Dir, Input: filepath.Join(o.Dir, "app.css")}, CheckOptions{}), `
+page.templ:5:2: "truncate" in line 5 cuts nothing off, because this <div> is never narrower than the text in it; add "min-w-0"
+page.templ:7:19: "outline-none" hides the keyboard focus on this <button>; leave it out, since a click shows no outline anyway
+`)
+}
+
+// TestCheckPagesInGo checks pages that only the Go code of a project puts together.
+func TestCheckPagesInGo(t *testing.T) {
+	o := writeProject(t, `
+-- go.mod --
+module example.com/shop
+-- app.css --
+@import "tailwindcss";
+-- views/layout.templ --
+package views
+
+templ Layout(title string, content templ.Component) {
+	<div class="flex">
+		<nav class="w-40">{ title }</nav>
+		<main class="flex-1">@content</main>
+	</div>
+}
+
+templ Rows() {
+	<table><tbody>{ children... }</tbody></table>
+}
+-- views/pages.templ --
+package views
+
+type User struct {
+	Name string
+}
+
+templ Home(u User) {
+	<p class="truncate">{ u.Name }</p>
+}
+
+templ Row(u User, class string) {
+	<tr class={ "h-9", class }><td>{ u.Name }</td></tr>
+}
+
+templ Card(u User) {
+	<div class="w-40">
+		<p class="truncate">{ u.Name }</p>
+	</div>
+}
+-- server/server.go --
+package server
+
+import (
+	"net/http"
+
+	"example.com/shop/views"
+	"github.com/a-h/templ"
+)
+
+func page(content templ.Component) http.Handler {
+	return templ.Handler(views.Layout("Shop", content))
+}
+
+func home(w http.ResponseWriter, r *http.Request) {
+	page(views.Home(userOf(r))).ServeHTTP(w, r)
+}
+
+func card(w http.ResponseWriter, r *http.Request) {
+	page(views.Card(userOf(r))).ServeHTTP(w, r)
+}
+
+func row(w http.ResponseWriter, r *http.Request) {
+	class := "h-8"
+	ctx := templ.WithChildren(r.Context(), views.Row(userOf(r), class))
+	if err := views.Rows().Render(ctx, w); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+	}
+}
+`)
+	t.Chdir(o.Dir)
+	got := problems(t, Options{Dir: ".", Input: "app.css"}, CheckOptions{})
+	want(t, filepath.ToSlash(got), `server/server.go:23:12: "h-8" has no effect next to "h-9" in views/pages.templ:12, which comes later in Tailwind's CSS
+views/layout.templ:6:3: "truncate" in views/pages.templ:8 cuts nothing off, because this <main> is never narrower than the text in it; add "min-w-0"
 `)
 }
 

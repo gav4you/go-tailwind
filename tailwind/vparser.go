@@ -1,7 +1,7 @@
 package tailwind
 
 // Port of postcss-value-parser (MIT, Bogdan Chadkin) parse.js + stringify.js,
-// and postcss 8.4.47's list.js (MIT, Andrey Sitnik), as autoprefixer uses them.
+// and postcss 8.5.35's list.js (MIT, Andrey Sitnik), also as it was before.
 // Tailwind has a copy of the first, in src/value-parser, with one change.
 
 import (
@@ -315,13 +315,10 @@ func vpStringify(nodes []*vpNode) string {
 	return b.String()
 }
 
-// listSplit is postcss's list.split.
-func listSplit(s string, seps string, last bool) []string {
+// listSplit is postcss's list.split, as the version has it.
+func listSplit(s string, seps string, last bool, version postcssVersion) []string {
 	if !strings.ContainsAny(s, seps) && utf8.ValidString(s) {
-		if !last && s == "" {
-			return nil
-		}
-		return []string{jsTrim(s)}
+		return version.listAdd(nil, s, last, true)
 	}
 	var out []string
 	var cur strings.Builder
@@ -330,7 +327,12 @@ func listSplit(s string, seps string, last bool) []string {
 	inQuote := false
 	var prevQuote rune
 	escape := false
-	for _, r := range s {
+	comment := 0 // where the comment at hand ends
+	for i, r := range s {
+		if i < comment {
+			cur.WriteRune(r)
+			continue
+		}
 		if escape {
 			escape = false
 		} else if r == '\\' {
@@ -342,6 +344,11 @@ func listSplit(s string, seps string, last bool) []string {
 		} else if r == '"' || r == '\'' {
 			inQuote = true
 			prevQuote = r
+		} else if strings.HasPrefix(s[i:], "/*") && !version.before(5, 29) {
+			comment = len(s)
+			if end := strings.Index(s[i+2:], "*/"); end >= 0 {
+				comment = i + 2 + end + 2
+			}
 		} else if r == '(' {
 			fn++
 		} else if r == ')' {
@@ -354,20 +361,47 @@ func listSplit(s string, seps string, last bool) []string {
 			}
 		}
 		if split {
-			if cur.Len() > 0 {
-				out = append(out, jsTrim(cur.String()))
-			}
+			out = version.listAdd(out, cur.String(), last, false)
 			cur.Reset()
 			split = false
 		} else {
 			cur.WriteRune(r)
 		}
 	}
-	if last || cur.Len() > 0 {
-		out = append(out, jsTrim(cur.String()))
-	}
-	return out
+	return version.listAdd(out, cur.String(), last, true)
 }
 
-func listComma(s string) []string { return listSplit(s, ",", true) }
-func listSpace(s string) []string { return listSplit(s, " \n\t", false) }
+// listAdd adds a part to a list as list.split does, which leaves some empty ones out. It is
+// no function inside of listSplit, because CodeQL takes what such a one changes outside for
+// a way from each caller of listSplit to all others, and runs out of memory then.
+func (v postcssVersion) listAdd(list []string, part string, last, atEnd bool) []string {
+	value := jsTrim(part)
+	isLeftOut := value == "" && !last
+	if v.before(5, 27) { // which leaves out what is between ",,"
+		isLeftOut = part == "" && !(last && atEnd)
+	}
+	if isLeftOut {
+		return list
+	}
+	return append(list, value)
+}
+
+// bundledPostCSS is the version of PostCSS that Tailwind's command has in one file with
+// autoprefixer and cssnano.
+var bundledPostCSS = parsePostCSSVersion("8.4.47")
+
+// listComma and listSpace are postcss's list.comma and list.space for autoprefixer and
+// cssnano.
+func listComma(s string) []string { return bundledPostCSS.comma(s) }
+func listSpace(s string) []string { return bundledPostCSS.space(s) }
+
+// comma is list.comma of the version of PostCSS.
+func (v postcssVersion) comma(s string) []string { return listSplit(s, ",", true, v) }
+
+// space is list.space of the version of PostCSS.
+func (v postcssVersion) space(s string) []string {
+	if v.before(5, 35) {
+		return listSplit(s, " \n\t", false, v)
+	}
+	return listSplit(s, " \n\t\r\f", false, v)
+}

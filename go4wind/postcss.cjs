@@ -81,7 +81,7 @@ module.exports = (options = {}) => {
       }
       if (answer.unchanged) return
 
-      const watch = ({ files, globs }) => {
+      const watch = ({ files, globs, missing = [] }) => {
         const add = (message) => result.messages.push({ plugin: 'go4wind', parent: from, ...message })
         for (const file of files) add({ type: 'dependency', file })
         for (const { dir, glob } of globs) {
@@ -89,6 +89,9 @@ module.exports = (options = {}) => {
           if (process.env.ROLLUP_WATCH === 'true') add({ type: 'dependency', file: dir })
           else add({ type: 'dir-dependency', dir, glob })
         }
+        // For webpack and Rspack: when one of these comes, it can have classes. Turbopack stops with
+        // an error if it is not in its root
+        if (!process.env.TURBOPACK) for (const file of missing) add({ type: 'missing-dependency', file })
       }
       watch(answer)
       // These are about the config. But Angular needs a node of the stylesheet, and

@@ -309,6 +309,22 @@ func (p *selParser) readNamespace() string {
 	return last.name + "|"
 }
 
+// attributeText is an attribute the way the original prints it: [a b] is "[a ]", and
+// one without a name "[undefined]".
+func attributeText(s string) string {
+	if plainAttribute.MatchString(s) {
+		return s
+	}
+	root, ok := spParse(s)
+	if !ok {
+		return s
+	}
+	if a := root.nodes[0].nodes[0].attr; a.name == "" {
+		a.name = "undefined"
+	}
+	return root.String()
+}
+
 // parseList parses comma-separated selectors until end or ")" when inParens.
 func (p *selParser) parseList(inParens bool) []*selSel {
 	var sels []*selSel
@@ -408,11 +424,7 @@ func (p *selParser) parseList(inParens bool) []*selSel {
 				}
 				p.i++
 			}
-			value := p.s[start:p.i]
-			if value == "[]" {
-				value = "[undefined]" // as the original prints an attribute without a name
-			}
-			addNode(&selNode{kind: selAttr, value: value})
+			addNode(&selNode{kind: selAttr, value: attributeText(p.s[start:p.i])})
 		case c == ':':
 			start := p.i
 			for p.i < len(p.s) && p.s[p.i] == ':' {

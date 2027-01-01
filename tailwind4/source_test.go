@@ -80,10 +80,18 @@ func (r *recorded) checkSourceMaps(t *testing.T, name string) bool {
 		}
 		m := c.SourceMap()
 		plain = append(plain, m.String())
-		if r.Maps.Optimized != "" { // or npm's is wrong, see optimizedMap in source-maps.mjs
-			minified = append(minified, optimizedMap(t, css, m, true))
-			pretty = append(pretty, optimizedMap(t, css, m, false))
+		if r.Maps.Optimized == "" {
+			continue // npm's is wrong, see optimizedMap in source-maps.mjs
 		}
+		small, mistake := optimizedMap(css, m, true)
+		if mistake != nil {
+			break // such as a custom media query that isn't there. The recording stops here, too
+		}
+		long, mistake := optimizedMap(css, m, false)
+		if mistake != nil {
+			t.Fatalf("%s: %v", name, mistake)
+		}
+		minified, pretty = append(minified, small), append(pretty, long)
 	}
 	var needsEngine *tailwind.UnsupportedError
 	if errors.As(err, &needsEngine) {
@@ -137,22 +145,20 @@ func TestSourceMapThen(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got := optimizedMap(t, css, c.SourceMap(), test.minify); !strings.Contains(got, `"mappings":"`+test.want+`"`) {
-			t.Errorf("%s\ngot  %s\nwant %s", test.css, got, test.want)
+		got, err := optimizedMap(css, c.SourceMap(), test.minify)
+		if err != nil || !strings.Contains(got, `"mappings":"`+test.want+`"`) {
+			t.Errorf("%s\ngot  %s, %v\nwant %s", test.css, got, err, test.want)
 		}
 	}
 }
 
 // optimizedMap returns the source map of what the last step makes of the CSS with map m.
-func optimizedMap(t *testing.T, css string, m *SourceMap, minify bool) string {
+func optimizedMap(css string, m *SourceMap, minify bool) (string, error) {
 	out, err := lightningcss.OptimizeUpTo(0, css, minify, lightningcss.Browsers{})
-	if err != nil {
-		t.Fatal(err)
-	}
 	for _, step := range out.Steps {
 		m = m.Then(step.CSS, step.Starts)
 	}
-	return m.String()
+	return m.String(), err
 }
 
 // TestPlaces checks where the message about a mistake says that it is.

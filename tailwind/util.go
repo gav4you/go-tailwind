@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/gav4you/go4wind/internal/culori"
 	"github.com/gav4you/go4wind/internal/jsmath"
 	"github.com/gav4you/go4wind/internal/lazyregexp"
 )
@@ -644,7 +645,7 @@ func parseColor(value string, loose bool) *parsedColor {
 	if value == "transparent" {
 		return &parsedColor{mode: "rgb", color: []string{"0", "0", "0"}, alpha: "0", hasAlpha: true}
 	}
-	if c, ok := namedColors[value]; ok {
+	if c, ok := culori.Names[value]; ok {
 		return &parsedColor{mode: "rgb", color: []string{strconv.Itoa(c[0]), strconv.Itoa(c[1]), strconv.Itoa(c[2])}}
 	}
 	if parts := hexParts(value); parts != nil {
@@ -884,7 +885,7 @@ func isSyntacticallyValidPropertyValue(value string) bool {
 // transformThemeValue mirrors util/transformThemeValue for the given section.
 // opts goes to a colour function; the sections with a rule of their own pass
 // it nothing.
-func transformThemeValue(section string, v any, opts ColorOptions) any {
+func (postcss postcssVersion) transformThemeValue(section string, v any, opts ColorOptions) any {
 	switch v.(type) {
 	case ColorFunc, ConfigFunc:
 		switch section {
@@ -930,7 +931,7 @@ func transformThemeValue(section string, v any, opts ColorOptions) any {
 		return v
 	case "gridTemplateColumns", "gridTemplateRows", "objectPosition":
 		if s, ok := v.(string); ok {
-			return strings.Join(listComma(s), " ")
+			return strings.Join(postcss.comma(s), " ")
 		}
 		return v
 	}

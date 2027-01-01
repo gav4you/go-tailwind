@@ -1,6 +1,7 @@
 package setup
 
 import (
+	"cmp"
 	"encoding/json"
 	"maps"
 	"path/filepath"
@@ -200,13 +201,24 @@ func (p *project) findUsers() {
 	}
 	p.builds = slices.DeleteFunc(p.builds, func(b *NodeBuild) bool {
 		b.users = []string{b.Folder}
-		if !postCSSRe.MatchString(filepath.Base(b.Config)) { // it is that of the tool
+		if b.isInPostCSS() == 0 {
 			return b.Option == "-postcss-plugin" && p.packageIn(b.Folder).runs(commandRe)
 		}
 		if b.users = p.usersOf(b, fronts); len(b.users) > 0 {
 			b.runIn(b.users[0])
 		}
 		return len(b.users) == 0
+	})
+
+	// If a front end names Tailwind in two configs, that of its tool comes first. Vite runs
+	// its own plugins before PostCSS, and reads no config for PostCSS if its own has plugins
+	// for that.
+	first := map[string]int{} // of the configs of a front end
+	for i, b := range slices.Backward(p.builds) {
+		first[b.Folder] = i
+	}
+	slices.SortStableFunc(p.builds, func(a, b *NodeBuild) int {
+		return cmp.Or(first[a.Folder]-first[b.Folder], a.isInPostCSS()-b.isInPostCSS())
 	})
 }
 

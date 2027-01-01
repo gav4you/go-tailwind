@@ -17,10 +17,7 @@ The first two versions come out at the same moment. Both are prepared, and someb
 | `13beb9c4ba2b3cb3a05a69081c4c58728a4b3327` | `v1.1.0` | [test](https://github.com/gav4you/go-tailwind/actions/runs/51799265158), [release](https://github.com/gav4you/go-tailwind/actions/runs/51799267710), [security](https://github.com/gav4you/go-tailwind/actions/runs/51799270026), [mac](https://github.com/gav4you/go-tailwind/actions/runs/51799272567), [systems](https://github.com/gav4you/go-tailwind/actions/runs/51799275015) |
 | `20bc3296f8693b423965ebef6d4b555ef8c7a508` | `go4windjs/v1.1.0` | the same code, with version 1.1.0 in the `go.mod` of the add-on |
 
-Two steps are left, both for the owner, in this order:
-
-1. Give the repository its new name, `go4wind`, in the [settings](https://github.com/gav4you/go-tailwind/settings). Go can't install a version before that.
-2. Press the button, as [below](#publish-it).
+One step is left, for the owner: press the button, as [below](#publish-it). The repository has had its new name, `go4wind`, since 30 December 2026, and Go can't install a version without that.
 
 ## Prepare a version
 
@@ -69,7 +66,7 @@ If something goes wrong after the tags:
 
 ## Between releases
 
-GitHub shows the documentation of `main`, and people install the latest release. So what the README tells them to type first has to work with that release, and what it doesn't have yet needs a "From version 1.2 on" where it is described. [A test](tools/api/docs_test.go) finds the options, commands and names of Go that lack this. It goes by the list from step 1, so that list has to be on `main` before anything for the next version is.
+GitHub shows the documentation of `main`, and people install the latest release. So what the README tells them to type first has to work with that release, and what it doesn't have yet needs a "From version 1.2 on" where it is described. [A test](tools/api/docs_test.go) finds the options, commands and names of Go that lack this. It goes by the list from step 1, so that list has to be on `main` before anything for the next version is. A page about something new can say it once, in its first lines.
 
 ## Licences
 

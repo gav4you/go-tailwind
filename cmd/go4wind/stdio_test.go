@@ -17,13 +17,15 @@ import (
 // TestNodeBuild: the command writes the plugins for Node builds and answers what
 // they ask. The plugins themselves need Node:
 // reference/make-postcss-plugin-fixtures.cjs, and make-postcss-fixtures.mjs,
-// make-vite-fixtures.mjs and make-webpack-fixtures.mjs in reference/tailwind4 run them.
+// make-vite-fixtures.mjs, make-webpack-fixtures.mjs and make-bun-fixtures.mjs in
+// reference/tailwind4 run them.
 func TestNodeBuild(t *testing.T) {
 	dir := t.TempDir()
 	for _, plugin := range []struct{ option, file, want string }{
 		{"-postcss-plugin", "go4wind.cjs", go4wind.PostCSSPlugin},
 		{"-vite-plugin", "go4wind.js", go4wind.VitePlugin},
 		{"-webpack-loader", "go4wind-loader.cjs", go4wind.WebpackLoader},
+		{"-bun-plugin", "go4wind-tailwind.js", go4wind.BunPlugin},
 	} {
 		if out, err := command(context.Background(), dir, plugin.option, "-o", plugin.file).CombinedOutput(); err != nil || len(out) > 0 {
 			t.Fatalf("go4wind %s: %v, printed %q", plugin.option, err, out)

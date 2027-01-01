@@ -1,6 +1,7 @@
 package tailwind4
 
 import (
+	"cmp"
 	"slices"
 	"strings"
 
@@ -47,20 +48,33 @@ type stylesheet struct {
 	features  features
 	polyfills polyfills
 
+	components components
+
 	root    *Root // nil when the stylesheet does not say where to look
 	sources []Source
 	inline  []string // class names of `@source inline("…")`
 
 	theme           *theme
 	themeRule       *node    // the rule with the theme's variables
+	themeVariants   *node    // the place for the rules with their values for variants
+	passedOver      []string // variants in a `@theme` that count for nothing
 	excluded        []string // class names of `@source not inline("…")`
 	important       bool
-	customUtilities []*node
+	scope           string // the selector of `important: '#app'` in a config
+	customUtilities []customUtility
 	customVariants  orderedMap[string, *customVariant]
 	warnings        []string
 	open            []*Place // see OpenImports
 	budget          *budget
 	replaced        map[int]*tailwind.PluginDef // see usePort
+	on              switches
+	mistakes        mistakes
+}
+
+// customUtility is a `@utility`, or a variable of the theme that leaves some out.
+type customUtility struct {
+	*node
+	leftOut string // the pattern, see left_out.go
 }
 
 type customVariant struct {
@@ -73,7 +87,7 @@ func readStylesheet(ast []*node, base string, load loaders, polyfills polyfills)
 	if load.budget == nil {
 		load.budget = newBudget(0)
 	}
-	s := &stylesheet{theme: &theme{budget: load.budget}, polyfills: polyfills, budget: load.budget, replaced: load.replaced}
+	s := &stylesheet{theme: &theme{budget: load.budget, fixes: load.fixes}, polyfills: polyfills, budget: load.budget, replaced: load.replaced, mistakes: mistakes{budget: load.budget}}
 	s.ast = []*node{context(contextValues{base: base, hasBase: true}, ast...)}
 	use := func(f features, used bool) {
 		if used {
@@ -83,27 +97,37 @@ func readStylesheet(ast []*node, base string, load loaders, polyfills polyfills)
 
 	load.open = &s.open
 	use(usesImport, substituteImports(&s.ast, base, load))
+	if load.on != nil {
+		s.on = *load.on
+	}
 	walk(&s.ast, s.readAtRule, nil)
 
 	s.ds = newDesignSystem(s.theme, s.budget)
-	s.ds.important = s.important
+	s.ds.important, s.ds.mistakes = s.important, &s.mistakes
 	if s.utilities != nil {
 		s.ds.source = s.utilities.src
 	}
 	for _, class := range s.excluded {
 		s.ds.invalid[class] = true
 	}
-	s.loadModules(load.module)
+	s.loadModules(load)
 	s.registerVariants()
-	for _, n := range s.customUtilities {
-		s.ds.addCSSUtility(n)
+	for _, u := range s.customUtilities {
+		if u.leftOut == "" {
+			s.ds.addCSSUtility(u.node)
+		} else if !s.ds.leaveOut(u.leftOut) {
+			s.warnings = append(s.warnings, "`"+u.property+": initial` leaves nothing out, because no utility above it has such a name")
+		}
 	}
 	s.addTheme()
+	s.warnPassedOver()
 
-	use(usesVariants, s.ds.substituteVariants(&s.ast))
-	use(usesThemeFunction, s.ds.substituteFunctions(&s.ast))
-	use(usesApply, s.ds.substituteApply(&s.ast))
+	defer s.mistakes.end()
+	use(usesVariants, s.ds.substituteVariants(&s.ast, &s.mistakes))
+	use(usesThemeFunction, s.ds.substituteFunctions(&s.ast, &s.mistakes))
+	use(usesApply, s.ds.substituteApply(&s.ast, &s.mistakes))
 
+	s.placeComponents()
 	// The `@tailwind utilities` prints as what is in it from now on
 	if n := s.utilities; n != nil {
 		n.become(context(contextValues{}, n.nodes...))
@@ -119,8 +143,11 @@ func readStylesheet(ast []*node, base string, load loaders, polyfills polyfills)
 		return nodeAction{kind: walkSkip}
 	}, nil)
 
-	license := comment("! tailwindcss v" + Version + " | MIT License | https://tailwindcss.com ")
-	s.ast = append([]*node{license}, s.ast...)
+	license := "! tailwindcss v" + Version + " | MIT License | https://tailwindcss.com "
+	if s.theme.corrected { // so it isn't quite Tailwind's. Package go4windmerge reads this, too
+		license += "| " + corrections + ".css "
+	}
+	s.ast = append([]*node{comment(license)}, s.ast...)
 	return s
 }
 
@@ -172,13 +199,27 @@ func (s *stylesheet) readAtRule(n *node, at *visit[*node]) nodeAction {
 	case "@media":
 		return s.readMedia(n, cssContext(at).base)
 
+	case "@keyframes":
+		// Those of the theme come at the end, so they would win against these: #20834
+		if s.theme.corrected && cssParent(at) == nil && !cssContext(at).reference && hasDeclarations(n.nodes) {
+			s.theme.removeKeyframes(n.params)
+		}
+
 	case "@theme":
-		s.readTheme(n, cssContext(at).reference)
+		isReference := cssContext(at).reference
+		s.readTheme(n, isReference)
+		if isReference && s.theme.corrected {
+			return removed // nothing in here is in the CSS: #20832
+		}
 		// The variables go to the place of the first one
 		if s.themeRule == nil {
 			s.themeRule = styleRule(":root, :host")
 			s.themeRule.src = n.src
 			removed.nodes = []*node{s.themeRule}
+			if s.on.theme {
+				s.themeVariants = context(contextValues{})
+				removed.nodes = append(removed.nodes, s.themeVariants)
+			}
 		}
 		return removed
 	}
@@ -233,7 +274,7 @@ func (s *stylesheet) readUtility(n *node) {
 		}
 		throw("`@utility %s` defines an invalid utility name. %s", n.params, problem)
 	}
-	s.customUtilities = append(s.customUtilities, n)
+	s.customUtilities = append(s.customUtilities, customUtility{node: n})
 }
 
 func (s *stylesheet) readSource(path, base string) {
@@ -300,6 +341,7 @@ func (s *stylesheet) readCustomVariant(n *node) {
 		case selector == "":
 			throw("`@custom-variant %s (%s)` selector is invalid.", name, strings.Join(list, ","))
 		case selector[0] == '@':
+			selector = s.theme.fixes.atRuleName(selector)
 			atRules = append(atRules, selector)
 			usesScope = usesScope || strings.HasPrefix(selector, "@scope")
 		default:
@@ -317,7 +359,7 @@ func (s *stylesheet) readCustomVariant(n *node) {
 				nodes = append(nodes, styleRule(strings.Join(selectors, ", "), shared(slot)...))
 			}
 			for _, params := range atRules {
-				nodes = append(nodes, rule(params, shared(slot)...))
+				nodes = append(nodes, ds.rule(params, shared(slot)...))
 			}
 			if usesScope {
 				nodes = []*node{context(contextValues{source: "variant"}, nodes...)}
@@ -393,6 +435,7 @@ func (s *stylesheet) readTheme(n *node, reference bool) {
 	s.features |= usesTheme
 
 	var options themeOptions
+	var variants []string
 	prefix := ""
 	for _, option := range segment(n.params, ' ') {
 		switch {
@@ -406,6 +449,8 @@ func (s *stylesheet) readTheme(n *node, reference bool) {
 			options |= themeStatic
 		case strings.HasPrefix(option, "prefix(") && strings.HasSuffix(option, ")"):
 			prefix = option[len("prefix(") : len(option)-1]
+		case option != "":
+			variants = append(variants, option)
 		}
 	}
 	if reference {
@@ -416,18 +461,37 @@ func (s *stylesheet) readTheme(n *node, reference bool) {
 		s.theme.prefix = prefix
 	}
 
+	t := s.themeFor(variants, n)
+	forVariant := func(child *node) {
+		if t != s.theme {
+			defer locate(child.src)
+			throw("`%s` can't be in `@theme %s`, because it is for all themes.", cmp.Or(child.property, child.name), variants[0])
+		}
+	}
+
 	walk(&n.nodes, func(child *node, _ *visit[*node]) nodeAction {
 		switch {
 		case child.kind == atRuleNode && child.name == "@keyframes":
+			forVariant(child)
 			s.theme.addKeyframes(child)
 			return nodeAction{kind: walkSkip}
 		case child.kind == commentNode:
 		case child.kind == declarationNode && strings.HasPrefix(child.property, "--"):
 			defer locate(child.src)
+			if s.readLeftOut(child) {
+				forVariant(child)
+				return nodeAction{}
+			}
 			if strings.HasSuffix(child.property, "*") { // it goes through the whole theme
 				s.budget.spend(int64(s.theme.values.len()))
 			}
-			s.theme.add(unescape(child.property), child.value, options, child.src)
+			key := unescape(child.property)
+			t.add(key, child.value, options, child.src)
+			if child.value == "initial" { // what isn't there has no value for a variant either
+				for _, v := range t.variants {
+					v.add(key, child.value, options, child.src)
+				}
+			}
 		default:
 			lines := strings.Split(toCSS([]*node{atRule(n.name, n.params, child)}), "\n")
 			for i, line := range lines {
@@ -485,18 +549,22 @@ func (s *stylesheet) registerVariants() {
 
 // addTheme puts the variables of the theme in the place of the first `@theme`.
 func (s *stylesheet) addTheme() {
-	if s.themeRule == nil {
+	if s.features&usesTheme == 0 {
 		return
 	}
-	variables := context(contextValues{theme: true})
-	for key, v := range s.theme.values.all() {
-		if v.options&themeReference == 0 {
-			n := decl(escape(s.theme.prefixKey(key)), v.value)
-			n.src = v.src
-			variables.nodes = append(variables.nodes, n)
+	// Without the corrections there is always one. See readAtRule
+	if s.themeRule != nil {
+		variables := context(contextValues{theme: true})
+		for key, v := range s.theme.values.all() {
+			if v.options&themeReference == 0 {
+				n := decl(escape(s.theme.prefixKey(key)), v.value)
+				n.src = v.src
+				variables.nodes = append(variables.nodes, n)
+			}
 		}
+		s.themeRule.nodes = []*node{variables}
 	}
-	s.themeRule.nodes = []*node{variables}
+	s.addThemeVariants()
 
 	// Not next to them: that place can be in a `@reference`
 	for _, keyframes := range s.theme.keyframes {

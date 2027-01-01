@@ -11,6 +11,7 @@ import (
 	"math/rand/v2"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -25,23 +26,25 @@ import (
 // the app changes, and looks whether the page is up to date after each step, or says why it
 // can't be. The steps are random: someone presses a link, sends a form or goes back, a template
 // changes, the stylesheet doesn't build, the app restarts. In half of the apps htmx or Turbo
-// puts the next page into the open one.
+// puts the next page into the open one. Before that it opens pages that are too wide for a phone,
+// and does what they say about it (wide_test.go).
 //
 // It runs only with a seed for the steps in LIVE_SEED, and with the packages of reference/.
 // reference/fuzz/hunt.mjs has it run every night. WEBDRIVER names the program that drives the
-// browser, such as chromedriver (which it takes without that), geckodriver, msedgedriver or
-// safaridriver, and BROWSER the browser, if that is in an unusual place.
+// browser, such as chromedriver (which it takes without that), geckodriver, msedgedriver,
+// safaridriver or WebKitWebDriver, and BROWSER the browser, if that is in an unusual place.
 func TestLiveInBrowser(t *testing.T) {
 	seed, err := strconv.ParseUint(os.Getenv("LIVE_SEED"), 10, 64)
 	if err != nil {
 		t.Skip("there is no seed in LIVE_SEED")
 	}
+	program := cmp.Or(os.Getenv("WEBDRIVER"), "chromedriver")
+	t.Run("wide pages", func(t *testing.T) { testWidePages(t, program, seed) })
 	for _, name := range boosts {
 		if _, err := os.Stat(boostFile(name)); err != nil {
 			t.Fatalf("%v. Run npm ci in reference/ first", err)
 		}
 	}
-	program := cmp.Or(os.Getenv("WEBDRIVER"), "chromedriver")
 	walks, windows := 40, 4
 	if isSafari(program) {
 		walks, windows = 20, 1 // it has only one at a time
@@ -249,9 +252,9 @@ func (a *devApp) page(w http.ResponseWriter, r *http.Request) {
 	}
 	fmt.Fprintf(w, "<!DOCTYPE html>%s<title>%s</title>%s%s\n", start, r.URL.Path, tags, body)
 	fmt.Fprintf(w, "<p id=\"what\">%s %s</p><p id=\"version\">%d</p><p id=\"styles\">styles</p>\n", r.Method, r.URL.Path, version)
-	// Safari shows a page that is still coming only when it has some text, and runs its scripts
-	// after that. It is small, so that no button gets behind the message at the bottom.
-	fmt.Fprintf(w, "<p style=\"font-size:3px;margin:0\">%s</p>\n", strings.Repeat("Some text of the page. ", 20))
+	// With this, the message at the bottom of the window is in front of some buttons. And Safari
+	// shows a page that is still coming only when it has some text.
+	fmt.Fprintf(w, "<p>%s</p>\n", strings.Repeat("Some text of the page. ", 20))
 	for _, name := range []string{"home", "list", "order"} {
 		fmt.Fprintf(w, "<a id=\"to-%[1]s\" href=\"/%[1]s\">%[1]s</a>\n", name)
 	}
@@ -410,7 +413,7 @@ func (w *walk) step() error {
 	case n < 38:
 		w.note("press to-top") // this stays in the page
 		w.clicked = time.Now()
-		if err := w.browser.click("to-top"); err != nil {
+		if err := w.browser.click("#to-top"); err != nil {
 			w.note("  %.60v", err)
 		}
 	case n < 44:
@@ -480,6 +483,11 @@ func (w *walk) open(path string) error {
 	w.want, w.leaving = "GET "+path, ""
 	command, in := "/url", map[string]any{"url": "http://" + w.app.addr + path}
 	if err == nil && is == path {
+		if w.app.boost != "" {
+			// If htmx or Turbo adds an entry to the history in the moment in which the page loads
+			// again, Chrome and the page have two opinions on which one it is.
+			time.Sleep(w.app.slow + pulse/5)
+		}
 		command, in = "/refresh", map[string]any{}
 		w.note("load %s again", path)
 	} else {
@@ -507,13 +515,19 @@ func (w *walk) press(id, method, path, want string) error {
 			return w.open("/home")
 		}
 		if err == nil {
-			if page.Path == path {
-				delete(w.pages, page.Entry) // the next page can take its place
+			// The next page can take its place. In Firefox the answer to a form also does so when
+			// this one has not loaded completely.
+			if page.Path == path || !page.IsDone {
+				delete(w.pages, page.Entry)
 			}
 			w.want, w.leaving, w.clicked = "", "", time.Now()
 			var isAsked bool
-			if isAsked, err = w.asks(method+" "+path, func() error { return w.browser.click(id) }); isAsked {
+			if isAsked, err = w.asks(method+" "+path, func() error { return w.browser.click("#" + id) }); isAsked {
 				w.want, w.gone = want, w.steps // nothing else may take its place now
+			}
+			if err != nil && strings.Contains(err.Error(), "click intercepted") {
+				w.note("  close the message in front of it")
+				w.browser.click("[role=alert] button")
 			}
 		}
 		if err == nil {
@@ -543,7 +557,11 @@ func (w *walk) asks(request string, step func() error) (bool, error) {
 	if err := step(); err != nil {
 		return false, err
 	}
-	for start := time.Now(); time.Since(start) < time.Second/2; time.Sleep(time.Millisecond) {
+	limit := time.Second / 2
+	if w.hidden {
+		limit = 2 * time.Second // Safari takes its time in a window that is hidden
+	}
+	for start := time.Now(); time.Since(start) < limit; time.Sleep(time.Millisecond) {
 		if times() > before {
 			return true, nil
 		}
@@ -555,16 +573,17 @@ func (w *walk) asks(request string, step func() error) (bool, error) {
 // move goes back or forward, if there is something. A template can change just then.
 func (w *walk) move(where string) error {
 	var entry string
-	by := map[string]int{"back": -1, "forward": 1}[where]
-	err := w.browser.eval("const n = window.navigation; return n?.entries()[n.currentEntry?.index + arguments[0]]?.key ?? ''", &entry, by)
+	// In Safari, a page that took the place of another one can be there twice, with the same key
+	err := w.browser.eval("const all = window.navigation?.entries() ?? [], now = window.navigation?.currentEntry;"+
+		" const way = arguments[0] == 'back' ? all.slice(0, now?.index).reverse() : all.slice(now?.index + 1);"+
+		" return way.find((entry) => entry.key != now.key)?.key ?? ''", &entry, where)
 	if err != nil || entry == "" {
 		return nil
 	}
 	w.note("%s", where)
 	w.want, w.leaving, w.gone, w.mayMiss = "", entry, 0, true // the page before is where it can go to
-	// A page that takes the place of another one in the history can be there twice for Firefox
-	// and Safari, such as after a link to the page itself. And an error has another entry once
-	// the browser has got the page.
+	// Firefox can also have it twice with two keys, such as after a link to the page itself. And
+	// an error has another entry once the browser has got the page.
 	w.maybe = w.isBusy || !w.browser.isChromium || w.failed
 	if err := w.browser.do("POST", "/"+where, map[string]any{}, nil); err != nil {
 		w.note("  %.60v", err) // the driver waited for something else, as when the page loads again just then
@@ -650,7 +669,7 @@ func (w *walk) settle() error {
 		w.want = s.What
 	}
 	w.failed = w.failed || s.IsError
-	if s.Entry != "" {
+	if s.Entry != "" && !w.isInPlaceOfAnswer(s) {
 		w.pages[s.Entry] = w.want
 	}
 	a.change(func() {
@@ -658,6 +677,13 @@ func (w *walk) settle() error {
 		w.sent = a.sent
 	})
 	return nil
+}
+
+// isInPlaceOfAnswer returns whether the page at that address answers a form, and another one shows:
+// htmx leaves the page before in its place when it can't get the answer once more.
+func (w *walk) isInPlaceOfAnswer(s shown) bool {
+	address, err := url.Parse(s.Address)
+	return err == nil && w.app.boost != "" && strings.HasPrefix(w.pages[s.Entry], "POST ") && s.What != "GET "+address.Path
 }
 
 // isWrong says what is wrong with what the browser shows, or "".
@@ -683,6 +709,8 @@ func (w *walk) isWrong(s shown, waited time.Duration) string {
 		return "" // the app is gone, or the browser would have to send a form again and asks first
 	case !s.IsDone && !s.IsLive && (w.mayFail || w.want == "an error") && s.Age > 2000:
 		return "" // the page broke off when the app ended, before the script could run
+	case s.Text == "" && s.IsLive && w.mayFail && strings.Contains(s.Notice, "This page answers a form"):
+		return "" // it broke off after that, and to load it again would send the form once more
 	case !s.IsDone && !(a.isEndless && s.IsLive) || s.Text == "":
 		return "the page is still loading"
 	case leaving != "" && s.Entry != leaving && !(w.maybe && waited > 3*time.Second):
@@ -697,7 +725,7 @@ func (w *walk) isWrong(s shown, waited time.Duration) string {
 		return "" // it follows when it shows again
 	}
 	isNew := s.Version == strconv.Itoa(a.version)
-	isAnswer := strings.HasPrefix(s.What, "POST ")
+	isAnswer := strings.HasPrefix(s.What, "POST ") || w.isInPlaceOfAnswer(s)
 	says := func(text string) bool { return strings.Contains(s.Notice, text) }
 	switch {
 	case a.broken && (says("the app now answers") || w.failure != nil && says(w.failure.Error())):
@@ -724,6 +752,7 @@ func (w *walk) isWrong(s shown, waited time.Duration) string {
 type driver struct {
 	url        string
 	isChromium bool
+	vendor     string        // goog or ms, in the addresses of what only Chrome and Edge can
 	limit      time.Duration // for an answer
 	hangs      bool          // it gave none
 	close      func()
@@ -770,9 +799,11 @@ func openBrowser(t *testing.T, program string) *driver {
 		options, args, d.isChromium = "moz:firefoxOptions", []string{"-headless"}, false
 	case isSafari(name):
 		options, d.isChromium = "", false
+	case strings.Contains(name, "WebKit"): // Safari's engine, on Linux
+		options, args, d.isChromium = "webkitgtk:browserOptions", []string{"--automation"}, false
 	}
 	if options != "" {
-		if args[0] != "-headless" && os.Getuid() == 0 {
+		if d.isChromium && os.Getuid() == 0 {
 			args = append(args, "--no-sandbox")
 		}
 		browser := map[string]any{"args": args}
@@ -780,6 +811,7 @@ func openBrowser(t *testing.T, program string) *driver {
 			browser["binary"] = name
 		}
 		want[options] = browser
+		d.vendor, _, _ = strings.Cut(options, ":")
 	}
 	var session struct{ SessionID string }
 	start := func() error {
@@ -847,10 +879,18 @@ func (d *driver) eval(script string, out any, args ...any) error {
 	return d.do("POST", "/execute/sync", map[string]any{"script": script, "args": append([]any{}, args...)}, out)
 }
 
-// click clicks on the element with that id.
-func (d *driver) click(id string) error {
+// devTools calls one of the functions that the developer tools of Chrome and Edge have.
+func (d *driver) devTools(name string, params map[string]any) error {
+	if params == nil {
+		params = map[string]any{}
+	}
+	return d.do("POST", "/"+d.vendor+"/cdp/execute", map[string]any{"cmd": name, "params": params}, nil)
+}
+
+// click clicks on an element.
+func (d *driver) click(selector string) error {
 	var element map[string]string
-	if err := d.do("POST", "/element", map[string]any{"using": "css selector", "value": "#" + id}, &element); err != nil {
+	if err := d.do("POST", "/element", map[string]any{"using": "css selector", "value": selector}, &element); err != nil {
 		return err
 	}
 	for _, id := range element {

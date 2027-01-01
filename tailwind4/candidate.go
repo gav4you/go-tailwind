@@ -78,33 +78,11 @@ func isNamedValue(value string) bool {
 // parseCandidate lists the ways a class name can be read. There are none when
 // it is not a class name Tailwind can know.
 func (ds *designSystem) parseCandidate(input string) []*candidate {
-	// hover:focus:underline
-	// ^^^^^ ^^^^^^           -> Variants
-	//             ^^^^^^^^^  -> Base
-	rawVariants := segment(input, ':')
-
-	// With a prefix every class name starts with it, written as a variant
-	if prefix := ds.theme.prefix; prefix != "" {
-		if len(rawVariants) == 1 || rawVariants[0] != prefix {
-			return nil
-		}
-		rawVariants = rawVariants[1:]
-	}
-
-	base := rawVariants[len(rawVariants)-1]
-	rawVariants = rawVariants[:len(rawVariants)-1]
-	if len(rawVariants) > maxStackedVariants {
+	variants, base, ok := ds.readVariants(input)
+	if !ok {
 		return nil
 	}
-
-	var variants []*variant
-	for _, raw := range slices.Backward(rawVariants) {
-		v := ds.parseVariant(raw)
-		if v == nil {
-			return nil
-		}
-		variants = append(variants, v)
-	}
+	f := ds.fixes
 
 	// `mx-4!`, or `!mx-4` as it was written before Tailwind 4
 	important := false
@@ -139,7 +117,7 @@ func (ds *designSystem) parseCandidate(input string) []*candidate {
 	hasModifier := len(parts) == 2
 	var mod *modifier
 	if hasModifier {
-		if mod = parseModifier(parts[1]); mod == nil {
+		if mod = f.parseModifier(parts[1]); mod == nil {
 			return found
 		}
 	}
@@ -160,13 +138,17 @@ func (ds *designSystem) parseCandidate(input string) []*candidate {
 			return found
 		}
 		// The property is written as it is, so what is true of the value is of it too
-		if !isValidArbitrary(property, false) {
+		if !f.isValidArbitrary(property, false) {
 			return found
 		}
-		value, ok = decodeValidArbitraryValue(value, true)
+		value, ok = f.decodeValidArbitraryValue(value, true)
 		if !ok {
 			return found
 		}
+		if !strings.HasPrefix(property, "--") { // those keep their value as written
+			value = f.units(value)
+		}
+		value = f.wideKeyword(value)
 		return append(found, &candidate{
 			kind:      arbitraryCandidate,
 			property:  property,
@@ -205,7 +187,7 @@ func (ds *designSystem) parseCandidate(input string) []*candidate {
 		if parts := segment(value, ':'); len(parts) == 2 {
 			dataType, value = parts[0]+":", parts[1]
 		}
-		if !strings.HasPrefix(value, "--") || !isValidArbitrary(value, false) {
+		if value = f.functionNames(value); !strings.HasPrefix(value, "--") || !f.isValidArbitrary(value, false) {
 			return found
 		}
 		roots = []root{{name, "[" + dataType + "var(" + value + ")]", true}}
@@ -235,7 +217,7 @@ func (ds *designSystem) parseCandidate(input string) []*candidate {
 			if value[len(value)-1] != ']' {
 				return found
 			}
-			arbitrary, ok := decodeValidArbitraryValue(slice(value, start+1, len(value)-1), true)
+			arbitrary, ok := f.decodeValidArbitraryValue(slice(value, start+1, len(value)-1), true)
 			if !ok {
 				continue
 			}
@@ -251,6 +233,7 @@ func (ds *designSystem) parseCandidate(input string) []*candidate {
 					break
 				}
 			}
+			arbitrary = f.wideKeyword(f.units(arbitrary))
 			if trim(arbitrary) == "" || hasHint && hint == "" {
 				continue
 			}
@@ -274,27 +257,28 @@ func (ds *designSystem) parseCandidate(input string) []*candidate {
 // decodeValidArbitraryValue decodes a value, unless it has a `;` or `}` that
 // would end the declaration. That is checked before decoding, because decoding
 // can hide unbalanced parentheses.
-func decodeValidArbitraryValue(raw string, isDeclarationValue bool) (string, bool) {
-	if !isValidArbitrary(raw, isDeclarationValue) || isTooDeep(raw, maxClassNesting) {
+func (f fixes) decodeValidArbitraryValue(raw string, isDeclarationValue bool) (string, bool) {
+	raw = f.functionNames(raw)
+	if !f.isValidArbitrary(raw, isDeclarationValue) || isTooDeep(raw, maxClassNesting) {
 		return "", false
 	}
-	return decodeArbitraryValue(raw), true
+	return f.decodeArbitraryValue(raw), true
 }
 
-func parseModifier(value string) *modifier {
+func (f fixes) parseModifier(value string) *modifier {
 	if len(value) > 1 && value[0] == '[' && value[len(value)-1] == ']' {
-		arbitrary, ok := decodeValidArbitraryValue(value[1:len(value)-1], false)
+		arbitrary, ok := f.decodeValidArbitraryValue(value[1:len(value)-1], false)
 		if !ok || trim(arbitrary) == "" {
 			return nil
 		}
 		return &modifier{arbitrary: true, value: arbitrary}
 	}
 	if len(value) > 1 && value[0] == '(' && value[len(value)-1] == ')' {
-		value = value[1 : len(value)-1]
-		if !strings.HasPrefix(value, "--") || !isValidArbitrary(value, false) || isTooDeep(value, maxClassNesting) {
+		value = f.functionNames(value[1 : len(value)-1])
+		if !strings.HasPrefix(value, "--") || !f.isValidArbitrary(value, false) || isTooDeep(value, maxClassNesting) {
 			return nil
 		}
-		return &modifier{arbitrary: true, value: decodeArbitraryValue("var(" + value + ")")}
+		return &modifier{arbitrary: true, value: f.decodeArbitraryValue("var(" + value + ")")}
 	}
 	if !isNamedValue(value) {
 		return nil
@@ -302,34 +286,77 @@ func parseModifier(value string) *modifier {
 	return &modifier{value: value}
 }
 
+// readVariants reads the variants of a class name, and returns what comes after them. ok
+// is false when it is not a class name because of them.
+func (ds *designSystem) readVariants(class string) (variants []*variant, base string, ok bool) {
+	// hover:focus:underline
+	// ^^^^^ ^^^^^^           -> Variants
+	//             ^^^^^^^^^  -> Base
+	rawVariants := segment(class, ':')
+
+	// With a prefix every class name starts with it, written as a variant
+	if prefix := ds.theme.prefix; prefix != "" {
+		if len(rawVariants) == 1 || rawVariants[0] != prefix {
+			return nil, "", false
+		}
+		rawVariants = rawVariants[1:]
+	}
+
+	base = rawVariants[len(rawVariants)-1]
+	rawVariants = rawVariants[:len(rawVariants)-1]
+	if len(rawVariants) > maxStackedVariants {
+		return nil, "", false
+	}
+
+	for _, raw := range slices.Backward(rawVariants) {
+		v := ds.parseVariant(raw)
+		if v == nil {
+			return nil, "", false
+		}
+		variants = append(variants, v)
+	}
+	return variants, base, true
+}
+
 // parseVariant reads one variant. It returns nil when Tailwind does not know
 // it. The same text always gives the same variant.
 func (ds *designSystem) parseVariant(raw string) *variant {
 	v, ok := ds.parsedVariants.get(raw)
-	if !ok {
-		v = ds.readVariant(raw)
+	if ok {
+		return v.variant
+	}
+	if v, ok = ds.oldVariants[raw]; !ok {
+		ds.inner = ""
+		v.variant = ds.readVariant(raw)
 		if ds.tooDeep && ds.compounds > 0 {
 			return nil // it can still be valid outside the one that is read
 		}
-		ds.tooDeep = false
-		ds.parsedVariants.set(raw, v)
-		if v != nil {
-			ds.order = nil
+		if v.inner = ds.inner; ds.tooDeep {
+			v.inner = "" // that one was not remembered
 		}
+		ds.tooDeep = false
+	} else if v.inner != "" {
+		ds.parseVariant(v.inner)
 	}
-	return v
+	ds.parsedVariants.set(raw, v)
+	if v.variant != nil {
+		ds.order = nil
+	}
+	return v.variant
 }
 
 func (ds *designSystem) readVariant(raw string) *variant {
+	f := ds.fixes
 	if len(raw) > 1 && raw[0] == '[' && raw[len(raw)-1] == ']' {
 		// An at-rule with a selector in it has to be two variants
 		if raw[1] == '@' && strings.Contains(raw, "&") {
 			return nil
 		}
-		selector, ok := decodeValidArbitraryValue(raw[1:len(raw)-1], false)
+		selector, ok := f.decodeValidArbitraryValue(raw[1:len(raw)-1], false)
 		if !ok || trim(selector) == "" {
 			return nil
 		}
+		selector = f.atRuleName(selector)
 		relative := selector[0] == '>' || selector[0] == '+' || selector[0] == '~'
 		if !relative && selector[0] != '@' && !strings.Contains(selector, "&") {
 			selector = "&:is(" + selector + ")"
@@ -361,7 +388,7 @@ func (ds *designSystem) readVariant(raw string) *variant {
 		case functionalVariant:
 			v := &variant{kind: kind, root: root.name}
 			if hasModifier {
-				if v.modifier = parseModifier(rawModifier); v.modifier == nil {
+				if v.modifier = f.parseModifier(rawModifier); v.modifier == nil {
 					return nil
 				}
 			}
@@ -382,7 +409,7 @@ func (ds *designSystem) readVariant(raw string) *variant {
 			if isVariable && value[0] != '(' || !isVariable && value[0] != '[' {
 				continue
 			}
-			arbitrary, ok := decodeValidArbitraryValue(slice(value, 1, len(value)-1), false)
+			arbitrary, ok := f.decodeValidArbitraryValue(slice(value, 1, len(value)-1), false)
 			if !ok || trim(arbitrary) == "" {
 				return nil
 			}
@@ -412,12 +439,13 @@ func (ds *designSystem) readVariant(raw string) *variant {
 			ds.compounds++
 			inner := ds.parseVariant(value)
 			ds.compounds--
+			ds.inner = value
 			if inner == nil || inner.depth() == maxCompoundDepth || !ds.variants.compoundsWith(root.name, inner) {
 				return nil
 			}
 			v := &variant{kind: kind, root: root.name, variant: inner}
 			if hasModifier {
-				if v.modifier = parseModifier(rawModifier); v.modifier == nil {
+				if v.modifier = f.parseModifier(rawModifier); v.modifier == nil {
 					return nil
 				}
 			}

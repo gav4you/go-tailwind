@@ -31,6 +31,8 @@ func TestVersion(t *testing.T) {
 		{css(loads3), Options{}, "3, app.css has @tailwind base"},
 		{css(`@import "tailwindcss/base"; @import "tailwindcss/utilities";`), Options{}, `3, app.css has @import "tailwindcss/base"`},
 		{css("@tailwind utilities;"), Options{}, "3, nothing in app.css is only for Tailwind 4"},
+		{css(`@tailwind utilities; @import "go4wind/fixes.css";`), Options{}, `4, app.css has @import "go4wind/fixes"`},
+		{css(`@tailwind base; @import "go4wind/fixes.css";`), Options{}, "3, app.css has @tailwind base"},
 		{css("a { b: theme(colors.red.500) }"), Options{}, "3, nothing in app.css is only for Tailwind 4"},
 		{css(""), Options{}, `3, app.css has no @import "tailwindcss" and nothing else of Tailwind`},
 		{css("/* @tailwind base; */ @import 'https://a.b/c.css'; a { color: red }"), Options{}, `3, app.css has no @import "tailwindcss" and nothing else of Tailwind`},
@@ -59,6 +61,16 @@ func TestVersion(t *testing.T) {
 		{files{"app.css": loads4, "tailwind.config.js": "", "package.json": `{"tailwindcss": "3"}`}, Options{}, `4, app.css has @import "tailwindcss"`},
 		{files{"app.css": loads3, "package.json": `{"tailwindcss": "4"}`}, Options{}, "3, app.css has @tailwind base"},
 		{css(loads4), Options{Content: TemplContent}, `4, app.css has @import "tailwindcss"`},
+
+		// But where it says nothing, a package.json that asks only for Tailwind 4 does.
+		{files{"app.css": "@tailwind utilities;", "package.json": `{"tailwindcss": "^4.1"}`}, Options{}, "4, package.json asks for Tailwind 4"},
+		{files{"app.css": "a { color: red }", "package.json": `{"@tailwindcss/cli": "latest"}`}, Options{}, "4, package.json asks for Tailwind 4"},
+		{files{"app.css": "@tailwind utilities;", "package.json": `{"tailwindcss": "^3.4"}`}, Options{}, "3, nothing in app.css is only for Tailwind 4"},
+		{files{"app.css": "@tailwind utilities;", "package.json": `{"tailwindcss": "^3.4", "@tailwindcss/postcss": "^4"}`}, Options{}, "3, nothing in app.css is only for Tailwind 4"},
+		{files{"app.css": "@tailwind utilities;", "package.json": `{"tailwindcss": "^4.1"}`}, Options{Content: TemplContent}, "3, nothing in app.css is only for Tailwind 4"},
+		{files{"app.css": `@import "./b.css";`, "package.json": `{"tailwindcss": "^4.1"}`}, Options{}, "4, package.json asks for Tailwind 4, missing"},
+		{files{"app.css": "@tailwind utilities;", "package.json": "{}", "web/package.json": `{"tailwindcss": "4"}`}, Options{Frontend: []string{"web"}}, "4, web/package.json asks for Tailwind 4"},
+		{files{"app.css": "@tailwind utilities;", "package.json": `{"tailwindcss": "3"}`, "web/package.json": `{"tailwindcss": "4"}`}, Options{Frontend: []string{"web"}}, "3, nothing in app.css is only for Tailwind 4"},
 
 		// Imports count, those in node_modules too, but not when the stylesheet
 		// itself says enough.
@@ -222,6 +234,18 @@ func TestWatchVersionOfInput(t *testing.T) {
 	want("tailwind.config.json", "", "p-1 p-2", 4, `@import "tailwindcss"`, unused)
 	p.write("app.css", "@import 'tailwindcss';\n@config './tailwind.config.json';\n@theme { --spacing: 1px; }\n")
 	want("app.css", "", "p-1 p-2", 4, `@import "tailwindcss"`)
+}
+
+// TestWatchVersionOfImport: when an import leads to a new file, that file is what changed. A
+// package.json isn't, which can tell the version only from then on and isn't there.
+func TestWatchVersionOfImport(t *testing.T) {
+	p := newProject(t, map[string]string{
+		"app.css": "@import './gone';\n@import './theme';\n", "theme.css": "@theme { --spacing: 1px; }\n",
+	})
+	events := p.watch(NewBuilder(Options{Dir: p.dir, Input: p.path("app.css")}))
+	p.check(next(t, events), "", "./gone", "")
+	p.write("theme", ".b { top: 0 }\n") // comes before theme.css
+	p.check(next(t, events), "theme", "./gone", "")
 }
 
 // TestVersionOfImport: an import that leads to another file can change the version.
