@@ -412,7 +412,7 @@ Half of the time that is left goes into reading the 530 files. None of the other
 - With the add-on `go4windjs`, a daisyUI that is installed is always used in place of the port. `go4windjs migrate` keeps `require('daisyui')`, because `go4wind` can read that.
 
 **Flowbite** (`flowbite.go`, MIT) is not ported: `flowbite/plugin.js` is the file of version 2.5.2 as it is, because the reader can read it like a config. It can read that of every version tried from 1.4.7 to 5.0.0, so an installed one goes first, and there is a warning only when a project asks for another major version and has none. It adds 3 ms to a build that uses it. Together with the three plugins that are ported by hand, `go4wind` is 117 KB larger (0.7%).
-- The page needs classes that only Flowbite's own scripts name, which is why configs have `./node_modules/flowbite/**/*.js` in `content`. `flowbite/classes.txt` has the 201 classes in them, `primary` colours included, which Flowbite's guide adds to the theme (`node reference/export-flowbite.cjs`). A config with such a pattern gets them.
+- The page needs classes that only Flowbite's own scripts name, which is why configs have `./node_modules/flowbite/**/*.js` in `content`. `flowbite/classes.txt` has the 200 classes in them, `primary` colours included, which Flowbite's guide adds to the theme (`node reference/export-flowbite.cjs`). A config with such a pattern gets them.
 - Preline has a plugin for Tailwind 3 as well. It is not here, because newer versions are not under the MIT licence alone.
 
 **Checks that stay** (no Node needed to run them):

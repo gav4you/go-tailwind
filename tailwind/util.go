@@ -837,7 +837,7 @@ func negateValue(v any) (string, bool) {
 		}
 		return "-" + s, true
 	}
-	for _, fn := range []string{"var", "calc", "min", "max", "clamp"} {
+	for _, fn := range []string{"var", "theme", "calc", "min", "max", "clamp"} {
 		if strings.Contains(s, fn+"(") {
 			return "calc(" + s + " * -1)", true
 		}

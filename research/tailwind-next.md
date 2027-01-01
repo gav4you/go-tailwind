@@ -2,8 +2,10 @@
 
 Tailwind has corrected about fifty things in version 4 and two in version 3 that it has not released yet. Those that change what go4wind has are ready in two pull requests. They wait, because until the release `main` has to match 4.3.5 and 3.4.19.
 
-- **[#248](https://github.com/gav4you/go-tailwind/pull/248), branch `claude/tailwind-next`,** for the version after 4.3.5. Compared on 27 December 2026 with Tailwind's main branch at `e4b450a2` of 9 December, the newest then.
+- **[#248](https://github.com/gav4you/go-tailwind/pull/248), branch `claude/tailwind-next`,** for the version after 4.3.5. Compared on 27 December 2026 with Tailwind's main branch at `e4b450a2` of 9 December, which was still the newest on 1 January 2027.
 - **[#249](https://github.com/gav4you/go-tailwind/pull/249), branch `claude/tailwind3-next`,** for the version after 3.4.19. Version 3 releases separately, so merge it only when 3.4.20 is out.
+
+Both have the `main` of 1 January 2027, with all that was merged on that day.
 
 When both are merged, this page can go.
 
@@ -11,7 +13,7 @@ When both are merged, this page can go.
 
 [tools/releases](../tools/releases/README.md) has the general steps, and files an issue on that day. For version 4, on the branch of #248:
 
-1. **Compare Tailwind's changelog with the table below.** If Tailwind left something out, drop its commit with `git rebase -i`. If there is something new, port it.
+1. **Compare Tailwind's changelog with the table below.** If Tailwind left something out, take its commit back with `git revert`. If there is something new, port it.
 2. **Merge `main` into the branch, then run `go run ./tools/releases update <version>`** with Node 24. It installs the release, changes the version in the code and writes all recordings again, also those that the branch has from the development build.
 3. **Run `go test ./...`,** in the root and in `go4windjs/`. A test that fails now means that the release is not the same as the development build was.
 4. **Change the version in the documentation:** `git grep -F 4.3.5`. Leave it where it is part of a measurement with a date, as in most of `research/`. In `NOTES.md`, "What differs from @tailwindcss/webpack" has a line about `@variant` that npm's loader does right in the next version.
@@ -21,9 +23,13 @@ When both are merged, this page can go.
 8. **Update [the scorecard](scorecard/README.md)** ("Keeping up") and [STATUS.md](../STATUS.md).
 9. **Tell the owner that it can be merged,** when the checks pass. Until step 2 some are red, because they compare with 4.3.5: "Compare with Tailwind 4", "Node" and "Bun". That is expected.
 
-For version 3 it is the same on the branch of #249, with `update 3.4.20`. Its red checks are "Compare with Tailwind 3" and "Node". Then also run `node export-flowbite.cjs` in `reference/`, because the list of the classes in Flowbite's scripts gets shorter by one. Since [#244](https://github.com/gav4you/go-tailwind/pull/244) is merged, `testdata/tailwind3/classes.json.gz` is in conflict: take either one, since `update` writes it again. #248 and [#251](https://github.com/gav4you/go-tailwind/pull/251) both change the list `otherScripts` in `tools/releases/engines.go`: keep the lines of both.
+For version 3 it is the same on the branch of #249, with `update 3.4.20`. Its red checks are "Compare with Tailwind 3" and "Node". Then also run `node export-flowbite.cjs` in `reference/`, because the list of the classes in Flowbite's scripts gets shorter by one.
 
-Since 30 December 2026 #248 is in conflict with `main` in more files. In `candidate.go`, `compat_variants.go`, `nesting.go`, `segment.go`, `tree.go` and `urls.go` of `tailwind4` that comes from the corrections: functions of `main` belong to `fixes` now, as in `f.isValidArbitrary(value)`, and some of them have one more argument on the branch. Keep both, as in `f.isValidArbitrary(value, false)`.
+If `main` is in conflict with one of the branches again:
+
+- **Recordings** (`testdata/…json.gz`): take those of `main`. `update` writes them again. Before the release they have to be recorded with the development build, or with the two corrections put into npm's 3.4.19 by hand.
+- **`tailwind4/`:** many functions of `main` belong to `fixes`, as in `f.isValidArbitrary(value)`, and some have one more argument on the branch. Keep both, as in `f.isValidArbitrary(value, false)`.
+- **The list `otherScripts` in `tools/releases/engines.go`:** keep the lines of both.
 
 Whoever has a plugin file for Vite, PostCSS or webpack from `go4wind` gets the corrections for these only by writing it again.
 
@@ -34,8 +40,8 @@ Whoever has a plugin file for Vite, PostCSS or webpack from `go4wind` gets the c
 1. **Look which of them it has.** Tailwind's changelog names the pull requests, but some mistakes may be corrected in another one. `go run ./scorecard reports` ([how](scorecard/README.md#measure-it-again)) builds a small case for most of them.
 2. **Take away the condition** in the Go code, such as `if f.corrected`: a search for the number finds it. What is behind it is for everybody now. What Tailwind has released can differ from the pull request, and then the release is right.
 3. **Take its line out of [docs/fixes.md](../docs/fixes.md),** and its case out of `TestFixes` in `tailwind4/fixes_test.go`.
-4. **Fit `reference/tailwind4/fixes.patch` to the release.** In a checkout of Tailwind at the new tag: `git apply --3way fixes.patch`, correct what is in conflict, drop what the release has, run Tailwind's own tests, and write the patch again with `git diff <tag> -- packages/tailwindcss`.
-5. **Record what it gives:** `node fixes.mjs <checkout>` in `reference/tailwind4/`. Until then `TestFixesRecorded` compares with the version before, and can fail.
+4. **Fit `reference/tailwind4/fixes.patch` to the release.** On the branch of #248 it fits `e4b450a2` already, so there is little to do if Tailwind released that. In a checkout of Tailwind at the new tag: `git apply --3way fixes.patch`, correct what is in conflict, drop what the release has, run Tailwind's own tests and its type check, and write the patch again with `git diff <tag> -- packages/tailwindcss`.
+5. **Record what it gives:** `node fixes.mjs <checkout>` in `reference/tailwind4/`, with the release in `node_modules`. Until then `TestFixesRecorded` compares with the version before, and can fail.
 
 If the time is short, a release can come out without steps 4 and 5: `go4wind` without the import has nothing to do with them.
 
@@ -46,6 +52,12 @@ If the time is short, a release can come out without steps 4 and 5: `go4wind` wi
 - The plugins for Vite and PostCSS build 5,324 and 5,285 stylesheets, none different. The loader for webpack builds 4,766, and 11 of them differ, which Rsbuild builds with a Tailwind 4.3.5 of its own.
 - There is no development build of version 3. So its two corrections were put into npm's 3.4.19 by hand: 12,000 random texts are the same, and 3,600 random projects but for the fifth digit of one color, which is so on `main` too.
 - All of this ran with Node 22, not 24.
+
+On 1 January 2027, with the new `main`:
+
+- Tailwind's development build got the stylesheets and class names of all recordings again, and gives what the branch gives, also where `main` has new ones: shorter class names, and the places of rules in source maps.
+- The corrections behind `go4wind/fixes.css` were put into `e4b450a2`, and `go4wind` with the import writes the same as that one. Of Tailwind's own 5,626 tests 96 fail with them, each because a correction changes what the test expects: 73 of them have the new condition of `hover:` in them.
+- One of the corrections was half there already: `bg-inherit/50` makes no CSS in Tailwind's next version, but `text-[unset]/50` still does.
 
 ## Commits for version 4
 
@@ -76,8 +88,11 @@ If the time is short, a release can come out without steps 4 and 5: `go4wind` wi
 | `f5bd5e1` | Put what comes after the utilities together as Tailwind's next version does | [20680](https://github.com/tailwindlabs/tailwindcss/pull/20680), [20688](https://github.com/tailwindlabs/tailwindcss/pull/20688) |
 | `65068f5` | Record what the fixes change |  |
 | `4fd6c91` | Record the messages of the Vite plugin again |  |
+| `6346c42` | Build each stylesheet once for all environments of a build with Vite | [20810](https://github.com/tailwindlabs/tailwindcss/pull/20810) |
 
-A correction can be dropped with its commit. The last two commits have the recordings, so run step 2 after that.
+The merge of `main` on 1 January 2027 comes after these. It also has `fixes.patch` and its recording for the next version.
+
+A correction can be taken back with its commit. `65068f5`, `4fd6c91` and the merge have the recordings, so run step 2 after that.
 
 ## Commits for version 3
 
@@ -87,6 +102,8 @@ A correction can be dropped with its commit. The last two commits have the recor
 | `50a8180` | Allow a minus before theme() in brackets with Tailwind 3 | [19928](https://github.com/tailwindlabs/tailwindcss/pull/19928) |
 | `a6f45f6` | Record what the two fixes change |  |
 
+The merge of `main` on 1 January 2027 comes after these, with two recordings made again.
+
 ## Nothing to do here
 
 [The scorecard](scorecard/matching.md#keeping-up) counts the lines of the changelogs, each tried by itself. This list has Tailwind's pull requests, so the numbers are not the same.
@@ -94,12 +111,12 @@ A correction can be dropped with its commit. The last two commits have the recor
 - **Right already, tried:** [20692](https://github.com/tailwindlabs/tailwindcss/pull/20692), [20693](https://github.com/tailwindlabs/tailwindcss/pull/20693), [20694](https://github.com/tailwindlabs/tailwindcss/pull/20694), [20700](https://github.com/tailwindlabs/tailwindcss/pull/20700), [20736](https://github.com/tailwindlabs/tailwindcss/pull/20736), [20746](https://github.com/tailwindlabs/tailwindcss/pull/20746), [20762](https://github.com/tailwindlabs/tailwindcss/pull/20762), [20763](https://github.com/tailwindlabs/tailwindcss/pull/20763), [20446](https://github.com/tailwindlabs/tailwindcss/pull/20446), [20795](https://github.com/tailwindlabs/tailwindcss/pull/20795), [20623](https://github.com/tailwindlabs/tailwindcss/pull/20623).
 - **Part of Tailwind's other tools:** shorter class names ([20697](https://github.com/tailwindlabs/tailwindcss/pull/20697), [20698](https://github.com/tailwindlabs/tailwindcss/pull/20698), [20715](https://github.com/tailwindlabs/tailwindcss/pull/20715), [20719](https://github.com/tailwindlabs/tailwindcss/pull/20719), [20720](https://github.com/tailwindlabs/tailwindcss/pull/20720), [20737](https://github.com/tailwindlabs/tailwindcss/pull/20737), [20756](https://github.com/tailwindlabs/tailwindcss/pull/20756)) and the upgrade ([20436](https://github.com/tailwindlabs/tailwindcss/pull/20436), [20745](https://github.com/tailwindlabs/tailwindcss/pull/20745), [20807](https://github.com/tailwindlabs/tailwindcss/pull/20807)). The first are in [#251](https://github.com/gav4you/go-tailwind/pull/251) already, and the others belong to [the upgrade](../STATUS.md#1-tailwinds-other-tools).
 - **Not in go4wind:** a crash of a Node module on Windows ([20471](https://github.com/tailwindlabs/tailwindcss/pull/20471)) and types for TypeScript ([20708](https://github.com/tailwindlabs/tailwindcss/pull/20708)).
-- **Only about speed in Tailwind:** [20680](https://github.com/tailwindlabs/tailwindcss/pull/20680), [20688](https://github.com/tailwindlabs/tailwindcss/pull/20688) and [20810](https://github.com/tailwindlabs/tailwindcss/pull/20810). Two rare differences in the CSS come with the first two, and are in the branch.
+- **Only about speed in Tailwind:** [20680](https://github.com/tailwindlabs/tailwindcss/pull/20680) and [20688](https://github.com/tailwindlabs/tailwindcss/pull/20688). Two rare differences in the CSS come with them, and are in the branch.
 
 ## Lines for the changelog
 
 - `go4wind` is at Tailwind <version>. Among its fixes: a class such as `bg-[red/*]` no longer comments out the rest of the stylesheet, `text-[abs(var(--size))]` sets the font size, `@apply --card(red, 2rem)` works, and `> .item` in a `@scope` is no longer lost when the CSS is minified. `justify-baseline` is gone, because browsers know no such value.
-- With PostCSS and Tailwind 4, webpack goes on to watch after a mistake in a stylesheet. With `webpack --mode production` the CSS is minified. Vite builds the same CSS for the browser and the server. Write the plugin file again for these three.
+- With PostCSS and Tailwind 4, webpack goes on to watch after a mistake in a stylesheet. With `webpack --mode production` the CSS is minified. Vite builds the same CSS for the browser and the server, and only once. Write the plugin file again for these three.
 - A class with `</style` in it is ignored, so that a program can put the stylesheet into a page safely.
 
 ## Seen on the way, not changed

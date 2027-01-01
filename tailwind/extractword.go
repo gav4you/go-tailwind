@@ -25,7 +25,6 @@ const (
 	unitUnquoted                    // [^\s"'`]
 	unitNoBacktick                  // [^\s`]
 	unitVariant                     // [^\s"'`\[\\]
-	unitVariant2                    // [^\s`\[\\]
 	unitKey                         // [^\s:'"`]
 	unitKey2                        // [^\s:'"`\]]
 	unitNoBracket                   // [^\s\[\]]
@@ -42,7 +41,7 @@ const (
 // unitClasses has a bit for each class that an ASCII unit is in.
 var unitClasses = func() (t [128]uint16) {
 	for class, not := range [unitClassCount]string{
-		unitUnquoted: "\"'`", unitNoBacktick: "`", unitVariant: "\"'`[\\", unitVariant2: "`[\\",
+		unitUnquoted: "\"'`", unitNoBacktick: "`", unitVariant: "\"'`[\\",
 		unitKey: ":'\"`", unitKey2: ":'\"`]", unitNoBracket: "[]", unitNoOpening: "[",
 		unitModifier: "'\"`\\><$", unitModifier2: "'\"`\\$", unitRest: "'\"`\\$={><",
 		unitPlainFirst: "<>\"'`.(){}[]#=%$", unitPlain: "<>\"'`(){}[]#=%$", unitPlainLast: "<>\"'`.(){}[]#=%:$",
@@ -199,11 +198,11 @@ func (s *wordSearch) afterVariants(i int) int {
 //
 //	([^\s"'`\[\\]+-)?\[[^\s`]+\]\/[\w_-]+:
 //	([^\s"'`\[\\]+-)?\[[^\s`]+\]:
-//	[^\s`\[\\]+:
+//	[^\s"'`\[\\]+:
 func (s *wordSearch) variant(i int) int {
-	value, name := unitUnquoted, unitVariant
+	value := unitUnquoted
 	if s.second {
-		value, name = unitNoBacktick, unitVariant2
+		value = unitNoBacktick
 	}
 	if !s.second && s.at(i) == '@' && s.at(i+1) == '[' {
 		e := s.endingsBefore(s.until(i+2, value), value)
@@ -224,7 +223,7 @@ func (s *wordSearch) variant(i int) int {
 			return e.plain + 2
 		}
 	}
-	if colon := s.lastColon(i, s.until(i, name)); colon > i {
+	if colon := s.lastColon(i, open); colon > i {
 		return colon + 1
 	}
 	return -1
