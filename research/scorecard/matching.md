@@ -56,7 +56,7 @@ How much of what Tailwind has go4wind has too. [How the scores are made](README.
 |---|---:|---|---|---|
 | Tailwind's own plugins | 100% | 5 of 5 plugins written in Go |  |  |
 | Configs | 100% | 4,324 of 4,324 configs and projects with imports that give the same CSS |  |  |
-| Plugins from npm, version 3 | 91.7% | 100 of 109 plugins that go4wind builds without the add-on | Seven do more than can be read without an engine, and two bring another Tailwind along. The add-on builds them | large |
+| Plugins from npm, version 3 | 91.7% | 100 of 109 plugins that go4wind builds without the add-on | Seven do more than can be read without an engine, and two bring another Tailwind along. The add-on builds them. [The kinds](../../STATUS.md#configs-and-plugins-that-go-cant-read), the most common first | large |
 
 - **Tailwind's own plugins** is at 100% when: each of them is part of go4wind. Measured on 2026-12-27. How: [docs/config.md](../../docs/config.md#plugins).
   - There: typography, forms, aspect-ratio, container-queries, line-clamp
@@ -70,7 +70,7 @@ How much of what Tailwind has go4wind has too. [How the scores are made](README.
 | Section | Score | Counted | What is missing | Work |
 |---|---:|---|---|---|
 | The same stylesheet, every night | 100% | 950 of 950 stylesheets of 896 public Go projects |  |  |
-| Without the add-on | 99.3% | 1,335 of 1,344 stylesheets of public Go projects | Nine have a config or a plugin that needs an engine for JavaScript | large |
+| Without the add-on | 99.3% | 1,335 of 1,344 stylesheets of public Go projects | Nine have a config or a plugin that needs an engine for JavaScript, see [the pain points](../../STATUS.md#configs-and-plugins-that-go-cant-read) | large |
 | Without a change in the command | 96.8% | 653 of 674 projects whose own build command gives the same with go4wind in it | Fifteen need the add-on, five had a daisyUI of their own that go4wind reads since then, and one was taken for the wrong version | small |
 | Popular projects outside Go | 98.9% | 732 of 740 stylesheets | Three configs ask another program for their folders, one plugin in TypeScript could not be read then, and four are no real cases | small |
 
