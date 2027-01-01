@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 )
 
 // TestLimits builds class names that take all memory, or never end, without the
@@ -58,6 +59,7 @@ func TestVariantInItself(t *testing.T) {
 // TestNesting: what is too deep is an error before it takes all of the stack, which
 // would end the process.
 func TestNesting(t *testing.T) {
+	start := time.Now()
 	cfg, err := ResolveConfig(NewObj())
 	if err != nil {
 		t.Fatal(err)
@@ -109,5 +111,8 @@ func TestNesting(t *testing.T) {
 		if got := fmt.Sprint(c.err); c.want == "" && c.err != nil || !strings.HasSuffix(got, c.want) {
 			t.Errorf("%s: got %.200s, want %q", name, got, c.want)
 		}
+	}
+	if took := time.Since(start); took > time.Minute { // it is less than a second, with Go 1.24 as well
+		t.Errorf("that took %s", took)
 	}
 }

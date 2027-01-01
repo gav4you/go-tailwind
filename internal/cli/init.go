@@ -138,9 +138,13 @@ func inNodeBuild(r *setup.Result) string {
     %s %s -o %s
 `, config, stylesheet, b.Package, howToRun(), b.Option, plugin)
 		if len(b.Changes) > 0 {
-			fmt.Fprintf(text, "\nThen change this in %s:\n\n", config)
-			for _, c := range b.Changes {
-				fmt.Fprintf(text, "    - %s\n    + %s\n", c.Old, c.New)
+			next := "Then change this"
+			for _, b := range append([]*setup.NodeBuild{b}, b.Also...) {
+				fmt.Fprintf(text, "\n%s in %s:\n\n", next, filepath.ToSlash(b.Config))
+				for _, c := range b.Changes {
+					fmt.Fprintf(text, "    - %s\n    + %s\n", c.Old, c.New)
+				}
+				next = "And this"
 			}
 		} else {
 			fmt.Fprintf(text, `
@@ -149,6 +153,10 @@ This is what to change in %s:
     https://github.com/gav4you/go4wind/blob/main/docs/front-ends.md#in-place-of-nuxts-module
 `, config)
 		}
+	}
+	if other := b.Idle; other != nil {
+		fmt.Fprintf(text, "\n%s names %s too. Vite gives that the finished stylesheet, so it has nothing to do. Take it out there, unless another tool needs it.\n",
+			filepath.ToSlash(other.Config), cmp.Or(other.Package, filepath.ToSlash(other.Plugin)))
 	}
 	if len(r.More) > 0 {
 		fmt.Fprintf(text, "\nThe same goes for %s. With -cwd and the folder, this command says what to change there.\n", filepath.ToSlash(setup.InWords(r.More)))

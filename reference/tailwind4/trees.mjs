@@ -176,7 +176,7 @@ export function randomTrees(count, seed) {
     for (let n = chance(0.3) ? 1 + upTo(2) : 0; n > 0; n--) {
       const link = path.posix.join(pick(folders), pick(['link', 'link.html', 'a.html', 'lib', 'node_modules', 'dist']))
       if (link in files || folders.includes(link)) continue
-      const target = chance(0.9) ? pick(chance(0.6) ? folders : Object.keys(files)) : 'missing'
+      const target = (chance(0.9) ? pick(chance(0.6) ? folders : Object.keys(files)) : undefined) ?? 'missing' // there may be no file
       links[link] = chance(0.8) ? path.posix.relative(path.posix.dirname(link), target) || '.' : '/ROOT/' + target
     }
 

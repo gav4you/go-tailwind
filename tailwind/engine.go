@@ -65,6 +65,7 @@ type VariantOptions struct {
 	before       []string
 	noPrefix     bool // the config's prefix is not put before the classes in the selector
 	matchVariant bool
+	isValue      bool // it is another variant with one of its values
 }
 
 // VariantValue is what [VariantOptions.Sort] compares: in supports-[grid]/name,
@@ -105,6 +106,9 @@ type Context struct {
 	notValues          map[*Obj]string // see PluginAPI.values
 	builder            *Builder        // what the Context builds for, if it is one
 	changed            *ownTheme       // if a plugin changed the theme: cfg is a copy of changed.cfg then
+	isShared           bool            // it has maps of another Context, see ownVariants
+	asking             **Context       // which one asks the plugins, among this one and its forks
+	asksCommand        bool            // a plugin of the config wants to know command
 }
 
 // PluginAPI is what plugins receive.
@@ -121,7 +125,7 @@ type PluginAPI struct {
 }
 
 // NewContext registers core plugins, variants and the config's plugins.
-func NewContext(cfg *Config) *Context { return newContext(cfg, Options{}, false, nil) }
+func NewContext(cfg *Config) *Context { return newContext(cfg, Options{}, false) }
 
 // emptyContext is a Context without any plugins. command is for a build like that of the
 // command tailwindcss.
@@ -140,6 +144,7 @@ func emptyContext(cfg *Config, command bool) *Context {
 		classMatches:       map[string][]*match{},
 		candidateRuleCache: map[string][]*sortedRule{},
 		notValues:          map[*Obj]string{},
+		asking:             new(*Context),
 	}
 	for _, b := range cfg.Blocklist {
 		ctx.notClassCache[b] = true
@@ -147,12 +152,11 @@ func emptyContext(cfg *Config, command bool) *Context {
 	return ctx
 }
 
-// newContext is NewContext with the options of a build, and with the input sheet's
-// @layer rules as the last plugins (createContext with a root).
-func newContext(cfg *Config, opts Options, command bool, layerPlugins []Plugin) *Context {
+// newContext is NewContext with the options of a build.
+func newContext(cfg *Config, opts Options, command bool) *Context {
 	ctx := emptyContext(cfg, command)
 	ctx.opts = opts
-	api := &PluginAPI{ctx: ctx, warn: func(message string) { ctx.warn(message) }}
+	api := ctx.api()
 
 	enabled := map[string]bool{}
 	if cfg.CorePlugins == nil {
@@ -184,9 +188,6 @@ func newContext(cfg *Config, opts Options, command bool, layerPlugins []Plugin) 
 	for _, name := range after {
 		variantPlugins[name](api)
 	}
-	for _, p := range layerPlugins {
-		p(api)
-	}
 
 	ctx.offs.recordVariants(ctx.variantList, func(v string) int { return len(ctx.variantFns[v]) })
 	for _, name := range ctx.variantFnOrder {
@@ -198,6 +199,19 @@ func newContext(cfg *Config, opts Options, command bool, layerPlugins []Plugin) 
 		ctx.variantMap[name] = tuples
 	}
 	return ctx
+}
+
+// api is what plugins get that add something to the Context. What they warn about later is for
+// the fork that needs a rule of them.
+func (c *Context) api() *PluginAPI {
+	*c.asking = c
+	return &PluginAPI{ctx: c, warn: func(message string) { (*c.asking).warn(message) }}
+}
+
+// isCommand reports whether the build is like that of the command tailwindcss.
+func (a *PluginAPI) isCommand() bool {
+	a.ctx.asksCommand = true
+	return a.ctx.command
 }
 
 func isLegacyDarkMode(d any) bool {
@@ -235,7 +249,7 @@ func (a *PluginAPI) theme(path []string, def any) any {
 			return nil
 		}
 	}
-	return transformThemeValue(path[0], v, ColorOptions{})
+	return a.ctx.postcss().transformThemeValue(path[0], v, ColorOptions{})
 }
 
 // colorsOf returns theme(section) for the colours of a utility. When that is a list,
@@ -246,7 +260,7 @@ func (a *PluginAPI) colorsOf(section string) any {
 	if section == "backgroundColor" {
 		list, _ := a.ctx.cfg.Theme.lookup(section).([]any)
 		if i := slices.IndexFunc(list, hasFunction); i >= 0 {
-			return transformThemeValue(section, append(slices.Clone(list[:i]), ""), ColorOptions{})
+			return a.ctx.postcss().transformThemeValue(section, append(slices.Clone(list[:i]), ""), ColorOptions{})
 		}
 	}
 	return a.Theme(section)
@@ -363,7 +377,7 @@ func (r *selRoot) prefixClasses(prefix string, prependNegative bool) {
 // ---- registration ----
 
 // withIdentifiers pairs every node with each candidate it contains.
-func withIdentifiers(nodes []*Node) [][2]any {
+func (v postcssVersion) withIdentifiers(nodes []*Node) [][2]any {
 	var out [][2]any
 	for _, node := range nodes {
 		nonOnDemand := false
@@ -374,7 +388,7 @@ func withIdentifiers(nodes []*Node) [][2]any {
 				return
 			}
 			r.readSelector(func() {
-				for _, s := range r.Selectors() {
+				for _, s := range r.selectors(v) {
 					c := getClassesIgnoringNot(s)
 					if len(c) == 0 {
 						nonOnDemand = true
@@ -398,29 +412,38 @@ func withIdentifiers(nodes []*Node) [][2]any {
 	return out
 }
 
-func toNodes(styles []any) []*Node {
+func (v postcssVersion) toNodes(styles []any) []*Node {
 	var out []*Node
 	for _, s := range styles {
 		switch x := s.(type) {
 		case *Node:
 			out = append(out, x)
 		case *Obj:
-			out = append(out, parseObjectStyles(x)...)
+			out = append(out, v.parseObjectStyles(x)...)
 		case []*Obj:
-			out = append(out, parseObjectStyles(x...)...)
+			out = append(out, v.parseObjectStyles(x...)...)
 		case []*Node:
 			out = append(out, x...)
 		default:
 			switch x := goValue(s).(type) {
 			case *Obj:
-				out = append(out, parseObjectStyles(x)...)
+				out = append(out, v.parseObjectStyles(x)...)
 			case []any:
-				out = append(out, toNodes(x)...)
+				out = append(out, v.toNodes(x)...)
 			}
 		}
 	}
 	return out
 }
+
+// identified are the nodes of styles, each with the candidates that it contains.
+func (c *Context) identified(styles []any) [][2]any {
+	v := c.postcss()
+	return v.withIdentifiers(v.toNodes(styles))
+}
+
+// postcss is the version of PostCSS that the build is as with.
+func (c *Context) postcss() postcssVersion { return parsePostCSSVersion(c.opts.PostCSSVersion) }
 
 func (c *Context) addEntry(key string, e *pluginEntry) {
 	c.candidateRuleMap[key] = append(c.candidateRuleMap[key], e)
@@ -441,7 +464,7 @@ func (a *PluginAPI) AddBase(styles ...any) {
 		}
 		return
 	}
-	for _, p := range withIdentifiers(toNodes(styles)) {
+	for _, p := range a.ctx.identified(styles) {
 		id := a.ctx.prefixIdentifier(p[0].(string), false)
 		a.ctx.addEntry(id, &pluginEntry{sort: a.ctx.offs.create("base"), layer: "base", options: &UtilOptions{}, static: p[1].(*Node)})
 	}
@@ -452,7 +475,7 @@ func (a *PluginAPI) AddDefaults(group string, decls *Obj) {
 	if a.functions != nil {
 		a.call("addDefaults")
 	}
-	for _, p := range withIdentifiers(toNodes([]any{NewObj("@defaults "+group, decls)})) {
+	for _, p := range a.ctx.identified([]any{NewObj("@defaults "+group, decls)}) {
 		id := a.ctx.prefixIdentifier(p[0].(string), false)
 		a.ctx.addEntry(id, &pluginEntry{sort: a.ctx.offs.create("defaults"), layer: "defaults", options: &UtilOptions{}, static: p[1].(*Node)})
 	}
@@ -468,7 +491,7 @@ func (a *PluginAPI) AddComponents(styles any, opts *UtilOptions) {
 	if opts == nil {
 		opts = &UtilOptions{RespectPrefix: true}
 	}
-	for _, p := range withIdentifiers(toNodes([]any{styles})) {
+	for _, p := range a.ctx.identified([]any{styles}) {
 		id := a.ctx.prefixIdentifier(p[0].(string), opts.RespectPrefix)
 		a.ctx.classList = append(a.ctx.classList, classEntry{name: id})
 		a.ctx.addEntry(id, &pluginEntry{sort: a.ctx.offs.create("components"), layer: "components", options: opts, static: p[1].(*Node)})
@@ -485,7 +508,7 @@ func (a *PluginAPI) AddUtilities(styles any, opts *UtilOptions) {
 	if opts == nil {
 		opts = &UtilOptions{RespectPrefix: true, RespectImportant: true}
 	}
-	for _, p := range withIdentifiers(toNodes([]any{styles})) {
+	for _, p := range a.ctx.identified([]any{styles}) {
 		id := a.ctx.prefixIdentifier(p[0].(string), opts.RespectPrefix)
 		a.ctx.classList = append(a.ctx.classList, classEntry{name: id})
 		a.ctx.addEntry(id, &pluginEntry{sort: a.ctx.offs.create("utilities"), layer: "utilities", options: opts, static: p[1].(*Node)})
@@ -720,7 +743,7 @@ func (a *PluginAPI) MatchVariant(name string, fn func(value any, modifier any, v
 		o := *opts
 		o.value = value
 		o.id = id
-		o.matchVariant = true
+		o.matchVariant, o.isValue = true, true
 		a.addVariantFns(vname, []variantFn{wrapUserVariant(func(v *VariantCtx) (string, []string, bool) {
 			return fn(value, v.api.args.modifier, v)
 		})}, &o)

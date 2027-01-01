@@ -19,11 +19,12 @@ func callsFunction(value string) bool {
 
 // substituteFunctions replaces the functions in a tree by their results. It
 // reports whether there were any.
-func (ds *designSystem) substituteFunctions(ast *[]*node) (found bool) {
+func (ds *designSystem) substituteFunctions(ast *[]*node, m *mistakes) (found bool) {
 	walk(ast, func(n *node, _ *visit[*node]) nodeAction {
 		switch n.kind {
 		case declarationNode:
 			if callsFunction(n.value) {
+				defer m.note()
 				defer locate(n.src)
 				found = true
 				n.value = ds.substituteFunctionsInValue(n.value, false)
@@ -32,6 +33,7 @@ func (ds *designSystem) substituteFunctions(ast *[]*node) (found bool) {
 			switch n.name {
 			case "@media", "@custom-media", "@container", "@supports":
 				if callsFunction(n.params) {
+					defer m.note()
 					defer locate(n.src)
 					found = true
 					n.params = ds.substituteFunctionsInValue(n.params, true)
@@ -48,7 +50,7 @@ func (ds *designSystem) substituteFunctionsInValue(value string, inAtRule bool) 
 }
 
 func (ds *designSystem) substituteNestedFunctions(value string, inAtRule bool, depth int) string {
-	ast := ds.budget.parseValue(value)
+	ast := ds.budget.parseValue(ds.fixes, value)
 	walk(&ast, func(n *valueNode, _ *visit[*valueNode]) valueAction {
 		if n.kind != functionValue {
 			return valueAction{}
@@ -68,7 +70,7 @@ func (ds *designSystem) substituteNestedFunctions(value string, inAtRule bool, d
 		if callsFunction(result) {
 			result = ds.substituteNestedFunctions(result, inAtRule, depth+1)
 		}
-		return valueAction{kind: walkReplaceSkip, nodes: ds.budget.parseValue(result)}
+		return valueAction{kind: walkReplaceSkip, nodes: ds.budget.parseValue(ds.fixes, result)}
 	}, nil)
 	return valueToCSS(ast)
 }
@@ -90,7 +92,7 @@ func (ds *designSystem) alphaFunction(_ bool, value string, rest []string) strin
 		}
 		throw("The --alpha(…) function %s, e.g.: `--alpha(%s / %s)`", problem, color, alpha)
 	}
-	return withAlpha(color, alpha)
+	return ds.withAlpha(color, alpha)
 }
 
 func (ds *designSystem) spacingFunction(_ bool, value string, rest []string) string {
@@ -145,7 +147,7 @@ func (ds *designSystem) themeFunction(inAtRule bool, path string, rest []string)
 	// The theme's value can itself refer to a variable that may not exist: that
 	// is the one that needs the fallback
 	if strings.HasPrefix(value, "var(") || strings.HasPrefix(value, "theme(") || strings.HasPrefix(value, "--theme(") {
-		ast := parseValue(value)
+		ast := ds.parseValue(value)
 		ds.injectFallback(&ast, fallback)
 		return valueToCSS(ast)
 	}

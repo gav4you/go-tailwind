@@ -89,6 +89,68 @@ func ParseFloat(s string) float64 {
 	return Number(s[:end])
 }
 
+// ParseInt is parseInt(s, base). For a base like 36, a number of more than 53 bits need not be
+// the nearest one: Node reads such a text in parts of up to 27 bits, and rounds after each.
+func ParseInt(s string, base int32) float64 {
+	s = strings.TrimLeftFunc(s, IsSpace)
+	negative := strings.HasPrefix(s, "-")
+	if negative || strings.HasPrefix(s, "+") {
+		s = s[1:]
+	}
+	if isHex := len(s) > 1 && s[0] == '0' && s[1]|0x20 == 'x'; isHex && (base == 0 || base == 16) {
+		s, base = s[2:], 16
+	} else if base == 0 {
+		base = 10
+	}
+	if base < 2 || base > 36 {
+		return math.NaN()
+	}
+	end := 0
+	for end < len(s) && digit(s[end]) < uint32(base) {
+		end++
+	}
+	if end == 0 {
+		return math.NaN()
+	}
+	s = strings.TrimLeft(s[:end], "0")
+	x := 0.0
+	switch {
+	case s == "":
+	case base == 10:
+		x, _ = strconv.ParseFloat(s, 64) // infinite if it is too large
+	case base&(base-1) == 0:
+		if len(s) > 1024 {
+			x = math.Inf(1)
+			break
+		}
+		n, _ := new(big.Int).SetString(s, int(base))
+		x, _ = new(big.Float).SetInt(n).Float64()
+	default:
+		for s != "" {
+			part, by := uint32(0), uint32(1)
+			for s != "" && by*uint32(base) <= math.MaxUint32/36 {
+				part, by, s = part*uint32(base)+digit(s[0]), by*uint32(base), s[1:]
+			}
+			x = float64(x*float64(by)) + float64(part)
+		}
+	}
+	if negative {
+		return -x
+	}
+	return x
+}
+
+// digit is the value of a digit, or a large number.
+func digit(c byte) uint32 {
+	switch {
+	case '0' <= c && c <= '9':
+		return uint32(c - '0')
+	case 'a' <= c|0x20 && c|0x20 <= 'z':
+		return uint32(c|0x20-'a') + 10
+	}
+	return 99
+}
+
 // IsSpace reports whether r is what JavaScript calls white space, which is \s in
 // its regular expressions.
 func IsSpace(r rune) bool {

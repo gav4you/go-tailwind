@@ -5,6 +5,8 @@ package go4windjs
 // they add.
 
 import (
+	"errors"
+	"fmt"
 	"math/rand/v2"
 	"regexp"
 	"slices"
@@ -470,7 +472,17 @@ func (g *migration) buildCSS(css string, plugins []tailwind.Plugin, classes []st
 		}
 	})
 	cfg.Safelist, cfg.SafelistPatterns = nil, nil
-	return tailwind.BuildWith(&cfg, css, classes, tailwind.Options{PostCSS: true})
+	if cfg.CorePlugins != nil { // variants are tried with classes of these, see allNames
+		cfg.CorePlugins = append(slices.Clone(cfg.CorePlugins), "padding", "space", "textColor", "textDecoration")
+	}
+	css, err := tailwind.BuildWith(&cfg, css, classes, tailwind.Options{PostCSS: true})
+	if err != nil && strings.Contains(err.Error(), needsPostCSS) {
+		g.lacking = err
+		if at := (*jsread.Error)(nil); errors.As(err, &at) { // its column is that in the instrumented file
+			g.lacking = fmt.Errorf("%s:%d: %s", at.File, at.Line, at.Msg)
+		}
+	}
+	return css, err
 }
 
 var (
@@ -569,7 +581,10 @@ func (g *migration) allNames(calls []*apiCall) []string {
 	}
 	sep := g.cfg.Separator
 	for _, v := range variants {
-		for _, class := range []string{"[--a:b]", g.cfg.Prefix + "underline", g.cfg.Prefix + "p-4", g.cfg.Prefix + "space-x-1", "hover" + sep + "[--a:b]", "group-hover" + sep + "[--a:b]", "before" + sep + "[--a:b]"} {
+		for _, class := range []string{
+			"[--a:b]", g.cfg.Prefix + "underline", g.cfg.Prefix + "p-4", g.cfg.Prefix + "text-current", g.cfg.Prefix + "space-x-1",
+			"hover" + sep + "[--a:b]", "group-hover" + sep + "[--a:b]", "before" + sep + "[--a:b]", "md" + sep + "[--a:b]",
+		} {
 			names = append(names, v+sep+class)
 		}
 		names = append(names, "hover"+sep+v+sep+"[--a:b]", "md"+sep+v+sep+"[--a:b]")

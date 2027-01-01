@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"runtime/debug"
 	"runtime/metrics"
@@ -39,6 +40,16 @@ func TestHeadroom(t *testing.T) {
 		metrics.Read(s)
 		return s[0].Value.Uint64()
 	}
+	wait := func(is func() bool) {
+		t.Helper()
+		for start := time.Now(); !is(); time.Sleep(time.Millisecond) {
+			if runtime.GC(); time.Since(start) > time.Minute {
+				t.Fatalf("GOGC is still %d", percent())
+			}
+		}
+	}
+	// A command that another test ran may have left it at 1600, until the next collection.
+	wait(func() bool { return percent() != 1600 })
 	defer debug.SetGCPercent(debug.SetGCPercent(50))
 	head := headroom()
 	if got := percent(); got != 50 {
@@ -46,12 +57,26 @@ func TestHeadroom(t *testing.T) {
 	}
 	debug.SetGCPercent(100)
 	head = headroom()
-	for start := time.Now(); percent() != 100; time.Sleep(time.Millisecond) {
-		if runtime.GC(); time.Since(start) > time.Minute {
-			t.Fatalf("GOGC is still %d", percent())
-		}
-	}
+	wait(func() bool { return percent() == 100 })
 	runtime.KeepAlive(head)
+
+	// Nor does it stay at 1600 if a command starts just when the one before puts it back
+	stop := make(chan bool)
+	go func() {
+		for {
+			select {
+			case <-stop:
+				return
+			default:
+				runtime.GC()
+			}
+		}
+	}()
+	for start := time.Now(); time.Since(start) < 100*time.Millisecond; {
+		collectLater()
+	}
+	close(stop)
+	wait(func() bool { return percent() == 100 })
 }
 
 func TestMessage(t *testing.T) {
@@ -95,14 +120,14 @@ func TestOlderStylesheet(t *testing.T) {
 		if err := os.WriteFile("app.css", []byte(old), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		want := "\ngo4wind: app.css was from Tailwind 4.1.18, and now it is from " + tailwind4.Version + ". So lines that you didn't touch can be different\n"
+		want := "\ngo4wind: app.css was from Tailwind 4.1.18, and now it is from " + tailwind4.Version + ". So lines that you didn't touch can be different\ngo4wind: Done in "
 		if strings.Contains(options, "3") {
 			want = strings.Replace(want, tailwind4.Version, tailwind.Version, 1)
 		}
 		for i := range 2 {
 			var out, errs bytes.Buffer
 			status := runBuild(go4wind.Options{}, append([]string{"-candidates", "classes.txt"}, strings.Fields(options)...), &out, &errs)
-			if stderr, says := errs.String(), i == 0 && !strings.Contains(options, "silent") && options != ""; status != 0 || strings.HasSuffix(stderr, want) != says || strings.Contains(stderr, "4.1.18") != says {
+			if stderr, says := errs.String(), i == 0 && !strings.Contains(options, "silent") && options != ""; status != 0 || strings.Contains(stderr, want) != says || strings.Contains(stderr, "4.1.18") != says {
 				t.Errorf("%q, build %d: status %d, stderr\n%s\nshould it say %q: %v", options, i+1, status, stderr, want, says)
 			}
 		}
@@ -155,7 +180,7 @@ func TestRunDiff(t *testing.T) {
 		version   = "go4wind: Tailwind 4, because in.css has @import \"tailwindcss\"\n"
 		lacking   = "in.css:1:43: \"card\" is not in out.css\nviews/b.html:1:11: \"p-5\" is not in out.css\n"
 		outOfDate = "go4wind: out.css is out of date; without -diff, this command writes it again\n"
-		misused   = "go4wind: -diff needs -o and cannot be used with -watch, -stdio, -postcss-plugin, -vite-plugin or -webpack-loader\n"
+		misused   = "go4wind: -diff needs -o and cannot be used with -watch, -stdio, -postcss-plugin, -vite-plugin, -webpack-loader or -bun-plugin\n"
 	)
 	for _, tt := range []struct {
 		line           string
@@ -174,6 +199,7 @@ func TestRunDiff(t *testing.T) {
 		{"-o go4wind.cjs -diff -postcss-plugin", 2, "", misused},
 		{"-o go4wind.js -diff -vite-plugin", 2, "", misused},
 		{"-o go4wind-loader.cjs -diff -webpack-loader", 2, "", misused},
+		{"-o go4wind-tailwind.js -diff -bun-plugin", 2, "", misused},
 	} {
 		if status, stdout, stderr := run(tt.line); status != tt.status || stdout != tt.stdout || !strings.HasPrefix(stderr, tt.stderr) {
 			t.Errorf("%s: status %d, stdout\n%s\nstderr\n%s\nwant %d,\n%s\nand\n%s", tt.line, status, stdout, stderr, tt.status, tt.stdout, tt.stderr)
@@ -194,5 +220,53 @@ func TestRunDiff(t *testing.T) {
 	}
 	if status, stdout, stderr := run("-i in.css -o out.css -diff -silent"); status != 0 || stdout+stderr != "" {
 		t.Errorf("-silent: status %d, %s%s", status, stdout, stderr)
+	}
+
+	t.Setenv("GITHUB_ACTIONS", "true")
+	save("views/b.html", `<p class="p-5 flex"></p>`)
+	if _, _, stderr := run("-i in.css -o out.css -diff -silent"); !strings.Contains(stderr, `b.html,line=1,col=11::"p-5" is not in out.css`+"\n") {
+		t.Errorf("in a workflow it prints\n%s", stderr)
+	}
+}
+
+// TestInputMissing: only an input that isn't there gets the words of Tailwind's commands.
+func TestInputMissing(t *testing.T) {
+	full, err := filepath.Abs("in.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tt := range []struct {
+		err   error
+		input string
+		want  string // "" for err as it is
+	}{
+		{&fs.PathError{Op: "open", Path: full, Err: fs.ErrNotExist}, "in.css", "Specified input file in.css does not exist."},
+		{&fs.PathError{Op: "open", Path: full, Err: fs.ErrPermission}, "in.css", ""},
+		{&fs.PathError{Op: "open", Path: full + ".js", Err: fs.ErrNotExist}, "in.css", ""},
+		{&fs.PathError{Op: "open", Path: full, Err: fs.ErrNotExist}, "", ""},
+		{fs.ErrNotExist, "in.css", ""},
+	} {
+		if tt.want == "" {
+			tt.want = tt.err.Error()
+		}
+		if got := inputMissing(tt.err, tt.input).Error(); got != tt.want {
+			t.Errorf("%v for %q: got %s, want %s", tt.err, tt.input, got, tt.want)
+		}
+	}
+}
+
+// TestStarted has a command crash outside of what package go4wind looks after.
+func TestStarted(t *testing.T) {
+	defer func(was string) { command = was }(command)
+	command = "go4wind"
+	var out strings.Builder
+	if status := started(func() int { return []int{1}[len(os.Args)] }, &out); status != 2 {
+		t.Errorf("status %d", status)
+	}
+	if !regexp.MustCompile(`^go4wind: runtime error: index out of range \[\d+\] with length 1\nThis is a mistake in go4wind, .*: internal/cli/cli_test\.go:\d+, internal/cli/cli\.go:\d+\n$`).MatchString(out.String()) {
+		t.Error(out.String())
+	}
+	if status := started(func() int { return 1 }, &out); status != 1 {
+		t.Errorf("status %d", status)
 	}
 }

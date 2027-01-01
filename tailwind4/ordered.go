@@ -64,6 +64,17 @@ func (m *orderedMap[K, V]) delete(key K) {
 
 func (m *orderedMap[K, V]) clear() { *m = orderedMap[K, V]{} }
 
+// truncate removes all keys after the first n, and returns them. None may have been
+// deleted.
+func (m *orderedMap[K, V]) truncate(n int) []orderedEntry[K, V] {
+	rest := m.entries[n:]
+	for _, e := range rest {
+		delete(m.index, e.key)
+	}
+	m.entries = m.entries[:n:n]
+	return rest
+}
+
 func (m *orderedMap[K, V]) len() int { return len(m.index) }
 
 // all visits the entries in order. The map must not change meanwhile.

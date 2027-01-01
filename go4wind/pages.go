@@ -15,6 +15,7 @@ import (
 	"github.com/gav4you/go4wind/internal/classfind"
 	"github.com/gav4you/go4wind/internal/jsmodule"
 	"github.com/gav4you/go4wind/internal/templpages"
+	"github.com/gav4you/go4wind/internal/workers"
 )
 
 // This file lets the rules see whole pages. A component alone doesn't say what is around
@@ -38,7 +39,8 @@ type doc struct {
 	file    string // as realSlashPath has it; the name of a page is one that no file has
 	src     string
 	page    *templpages.Page
-	isApart bool // it is a test, or in a folder such as docs
+	isApart bool     // it is a test, or in a folder such as docs
+	toggled []string // see toggles
 }
 
 // spot is a place in a file of the project.
@@ -177,9 +179,9 @@ func (all findings) add(c *checker, d *doc, pos int, p Problem) {
 // classes, such as :class.
 func (d *doc) isBound(t templpages.Tag) bool {
 	if t.Class == [2]int{} {
-		return boundRe.MatchString(d.src[t.Start:t.End])
+		return canChange(d.src[t.Start:t.End])
 	}
-	return boundRe.MatchString(d.src[t.Start:t.Class[0]]) || boundRe.MatchString(d.src[t.Class[1]:t.End]) // the classes themselves are often long
+	return canChange(d.src[t.Start:t.Class[0]]) || canChange(d.src[t.Class[1]:t.End]) // the classes themselves are often long
 }
 
 // elements returns the elements of a page.
@@ -485,7 +487,7 @@ func (c *checker) lookAtPages(all []*doc) error {
 	for start := 0; start < len(all); start += some {
 		pages := all[start:min(start+some, len(all))]
 		elements, errs := make([][]*box, len(pages)), make([]error, len(pages))
-		parallel(len(pages), func(i int) {
+		workers.Each(len(pages), func(i int) {
 			errs[i] = guard(func() error { elements[i] = c.elements(pages[i]); return nil })
 		})
 		if err := errors.Join(errs...); err != nil {
@@ -502,6 +504,9 @@ func (c *checker) lookAtPages(all []*doc) error {
 			c.cuts.look(c, d)
 			c.hovers.look(c, d)
 			c.tabs.look(c, d)
+			c.sticks.look(c, d)
+			c.smalls.look(c, d)
+			c.drawn.look(c, d)
 		}
 	}
 	return nil

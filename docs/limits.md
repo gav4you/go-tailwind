@@ -10,8 +10,9 @@ With Node, Tailwind runs the config and every package that it loads, and these c
 
 [Tests](../cmd/go4wind/untrusted_test.go) with harmful projects keep the promise. If you find a way around it, please [report it in private](../SECURITY.md). This is all that `go4wind` does:
 
-- **It writes one file,** the stylesheet, and the source map if you name a file for it. If the project has a link in one of these places, it has to lead to a file with the same extension, so that nobody gets `go4wind` to overwrite your `.bashrc`. [`go4wind init`](../README.md#start-a-project) only creates files that aren't there yet, and names them.
-- **It may start one program,** `go list`, to find [component libraries](go.md#component-libraries) in a workspace, in `vendor` or in a module that you don't have yet. That runs nothing from the project either. It downloads what `go.mod` asks for, and in a workspace it notes the checksums in `go.work.sum`. With `-no-libraries`, `go4wind` starts nothing and doesn't use the network.
+- **It writes one file,** the stylesheet, and the source map if you name a file for it. If the project has a link in one of these places, it has to lead to a file with the same extension, so that nobody gets `go4wind` to overwrite your `.bashrc`. [`go4wind init`](../README.md#start-a-project) only creates files that aren't there yet, and names them. [`go4wind canonicalize -files -write`](canonicalize.md#in-your-files) changes class names in your templates and code, if git could bring the files back. [`go4wind sort -write`](sort.md) only puts them in order.
+- **Its servers only read.** From version 1.2 on, [`go4wind lsp`](editors.md) and [`go4wind mcp`](assistants.md) answer the editor or the assistant that started them, over standard input and output, and never write a file. An assistant can only ask about files in the folder of the project.
+- **It may start one program,** `go list`, to find [component libraries](go.md#component-libraries) and their stylesheets in a workspace, in `vendor` or in a module that you don't have yet. That runs nothing from the project either. It downloads what `go.mod` asks for, and in a workspace it notes the checksums in `go.work.sum`. With `-no-libraries`, `go4wind` starts nothing and doesn't use the network.
 
 It can't protect you from everything:
 
@@ -24,7 +25,7 @@ It can't protect you from everything:
 These stop with an error:
 
 - More than 1,000 levels of brackets inside each other, with Tailwind 4 more than 100 MB of CSS, and nested rules that get far too long with `-minify` or `-optimize`, such as more than 3 MB out of a few lines.
-- A range such as `{1..3}` in a content glob. Write `{1,2,3}`.
+- A range in a content glob for Tailwind 3 that has more than 1,000 parts, or something else than whole numbers or letters at its ends, such as `{A..z}`. `{1..3}` and `{a..e}` work from version 1.2 on.
 - Configs that run code, and JavaScript plugins that do, other than those [that are part of go4wind](config.md#plugins). The add-on [`go4windjs`](config.md#configs-that-run-code) builds with them, or [rewrites them](moving.md#rewrite-a-config-that-runs-code) for `go4wind`.
 - `safelist` patterns with `\p{...}`, `\u{...}`, the `v` flag, modifiers such as `(?i:...)` or something rarer that [the notes](../NOTES.md#config-settings) list.
 - In a browserslist config: shares of use in one country (`> 1% in US`) or in your own statistics, `supports …`, `extends …` and versions of Electron.
@@ -35,5 +36,7 @@ These stop with an error:
 With Tailwind 4, `-minify`, `-optimize` and `-browsers` leave out CSS that is not valid, such as a rule with a mistake in its selector, as Tailwind's own command does. When a declaration is not valid, such as `color: var(...)`, those before it in the same rule are lost with it, although browsers would read them. In `@theme` that can be most of the theme. A warning names the file and the line. `next` does the same, with Tailwind 3 too.
 
 With Tailwind 4, a missing `)` between the rules, as in `@media (width >= 640px {`, takes the rest of the file along, as in Tailwind's own command. There is a warning about that too.
+
+Mistakes of Tailwind itself are the same here, because the CSS is. From version 1.2 on, [one line](fixes.md) corrects 43 of them for Tailwind 4.
 
 With Tailwind 3, `-minify` is checked byte for byte against Tailwind's command and cssnano 6.1.2, the minifier in it: on Tailwind's full utility set, Bootstrap, Pico, Open Props, Bulma, lightningcss's test inputs, 330 commands of public projects, and more than a million random stylesheets and images. It differs [on purpose](../NOTES.md#the-minifier-for-tailwind-3) where cssnano stops with an error or makes a mistake, which only CSS that is wrong or very rare leads to. An SVG image that has a `<style>` in it, such as Pico's for something that loads, stays as it is.

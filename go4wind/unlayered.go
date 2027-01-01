@@ -377,7 +377,7 @@ func (u *unlayered) losses(sheet *tailwind4.Tree) (all []*loss) {
 	}
 	v := newValues(names)
 	if names != nil {
-		v.read(sheet.Nodes, 0, true)
+		v.readSheet(sheet.Nodes)
 	}
 
 	// A class has no effect when the rules set all that it is for, and go4windmerge
@@ -443,6 +443,7 @@ func (u *unlayered) losses(sheet *tailwind4.Tree) (all []*loss) {
 					a, b := fmt.Sprintf("r%d-%d", i, j), fmt.Sprintf("%s-%d", class.number, k)
 					switch {
 					case replaces(a+" "+b) == nil && replaces(b+" "+a) == nil:
+					case class.isComponent: // the rule comes later in the same layer
 					case class.isNested:
 						layer = "utilities.own" // the rule changes a class of daisyUI
 					default:

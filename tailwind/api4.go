@@ -11,13 +11,13 @@ func NewPluginAPI(functions, colors *Obj, warn func(string)) *PluginAPI {
 
 // SetPlaces says where the plugins that run with the API can change something. All of a
 // stylesheet get the same.
-func (a *PluginAPI) SetPlaces(p *Places) { a.places = p }
+func SetPlaces(a *PluginAPI, p *Places) { a.places = p }
 
 // Simplify replaces the object that o has at key by its property of. Tailwind 4 does that with a
 // screen { min: "640px" }, in the object that the config has. If o is from a config in JavaScript,
 // Simplify changes the config's object too, for all that have it. It returns false for others,
 // which it leaves as they are.
-func (o *Obj) Simplify(key, of string) bool {
+func Simplify(o *Obj, key, of string) bool {
 	if o.run == 0 || o.twin == nil || o.twin.js != nil {
 		return false
 	}

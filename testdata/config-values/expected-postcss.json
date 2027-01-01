@@ -3,6 +3,7 @@
  "object": {".d-btn":{"display":"inline-flex","zIndex":1,"&:hover, .d-btn-group > &":{"--focus":"1px","WebkitTransform":"none"},"@media (hover: hover)":{"&:focus":{"outline":"2px solid"}}},":where(.d-btn:not(.d-md\\:x))":{"padding":["1px","calc(1px + 2px)"],"lineHeight":1.5}},
  "order": [["Once root","Root root","Comment note","CommentExit note","Rule .card, .box","Declaration color","DeclarationExit color","Rule &:hover","Declaration top","DeclarationExit top","RuleExit &:hover","RuleExit .card, .box","AtRule media","Rule .card","Declaration --size","DeclarationExit --size","RuleExit .card","AtRuleExit media","RootExit root","OnceExit root"],"/* note */\n.card, .box {\n  color: red;\n  &:hover { top: 0 !important }\n}\n@media print {\n  .card { --size: 1px }\n}\n"],
  "again": [[".a","b1","x1y",".a","x1z","x2y",".a","x2z"],".a { b: 1; x1: z; x2: z }"],
+ "marks": [["b","-x-b",".a",".a, .b",null,null,"x","x"],[".a { -x-b: 1; b: 1 }",".a, .b { b: 1 }",".a { b: 1 }"]],
  "filters": [[["any","media"],["media","print"],["any","COLOR"],"COLOR",["any","top"],["any","layer"],"layer"],"@media print { .a { COLOR: red; top: 0 } } @layer x;"],
  "kinds": ["d { b: c }","a { x: c }","","a { b: c }d {}e {}","a {}d {}e {}",1],
  "helpers": [[[true,true,["a","b"],true,["from"],1,"test"],[true,true,["a","b"],true,["from"],1,"test"]],"a { b: c; d: e }"],

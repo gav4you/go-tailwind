@@ -24,8 +24,9 @@ type declaration struct {
 // like a browser, it passes over what it can't make sense of.
 func read(css string, out func(declaration)) (theme map[string]bool) {
 	r := reader{css: strings.TrimPrefix(css, "\ufeff"), out: out, theme: map[string]bool{}}
+	hasComponents := strings.Contains(css, "| go4wind/fixes.css ")
 	for r.pos < len(r.css) {
-		r.block(&scope{depth: -1})
+		r.block(&scope{depth: -1, hasComponents: hasComponents})
 	}
 	return r.theme
 }
@@ -45,6 +46,11 @@ type scope struct {
 	depth     int32
 	owners    []owner // the classes in the selectors, once a declaration needs them
 	ready     bool
+
+	// With `@import "go4wind/fixes.css"` the components of plugins are in the layer for
+	// components, as in Tailwind 3. They lose against all utilities, as if that layer were
+	// inside of theirs.
+	hasComponents bool
 }
 
 // owner is a class that a rule is for.
@@ -168,6 +174,8 @@ func (in *scope) enter(prelude string) *scope {
 		for layer := range strings.SplitSeq(query, ".") {
 			if inner.depth >= 0 || layer == "utilities" {
 				inner.depth++
+			} else if layer == "components" && inner.hasComponents {
+				inner.depth = 1
 			}
 		}
 	case "@supports":

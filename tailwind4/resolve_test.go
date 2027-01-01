@@ -6,8 +6,11 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
+
+	"github.com/gav4you/go4wind/internal/jsmodule"
 )
 
 // A project is a folder with stylesheets and packages, and `@import` rules in
@@ -43,9 +46,7 @@ func TestFindFiles(t *testing.T) {
 	}
 }
 
-func (p *project) check(t *testing.T, folder string, i int) {
-	defer os.RemoveAll(folder)
-	root := filepath.Join(folder, "a", "b", "c", "d", "e") // for ids that start with `../`
+func (p *project) write(t *testing.T, root string) {
 	real := func(text string) string { return strings.ReplaceAll(text, "/ROOT/", filepath.ToSlash(root)+"/") }
 	for name, content := range p.Files {
 		write(t, root, name, real(content))
@@ -54,6 +55,13 @@ func (p *project) check(t *testing.T, folder string, i int) {
 		must(t, os.MkdirAll(filepath.Dir(filepath.Join(root, name)), 0o755))
 		must(t, os.Symlink(real(target), filepath.Join(root, name)))
 	}
+}
+
+func (p *project) check(t *testing.T, folder string, i int) {
+	defer os.RemoveAll(folder)
+	root := filepath.Join(folder, "a", "b", "c", "d", "e") // for ids that start with `../`
+	real := func(text string) string { return strings.ReplaceAll(text, "/ROOT/", filepath.ToSlash(root)+"/") }
+	p.write(t, root)
 	find, rule := LoadFile, "@import"
 	if p.Plugins {
 		find, rule = findPlugin, "@plugin"
@@ -87,6 +95,68 @@ func (p *project) check(t *testing.T, folder string, i int) {
 		default:
 			t.Errorf("%d: %s %q in %q\ngot:  %s\nwant: %s", i, rule, r.ID, r.From, got, want)
 		}
+	}
+}
+
+// TestTried: when a name leads to no file, the error lists the files that decide about it. If
+// the file comes, or the whole project, one of these is there. So a build that watches them
+// goes on.
+func TestTried(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("some names are not possible, or the same as others")
+	}
+	t.Parallel()
+	var data struct{ Projects []project }
+	readRecorded(t, "../testdata/tailwind4/imports.json.gz", &data)
+	all, err := filepath.EvalSymlinks(t.TempDir())
+	must(t, err)
+	root, aside := filepath.Join(all, "a", "b", "c", "d", "e"), filepath.Join(all, "aside")
+	files, projects := 0, 0
+	for i, p := range data.Projects {
+		must(t, os.MkdirAll(root, 0o755))
+		p.write(t, root)
+		find := LoadFile
+		if p.Plugins {
+			find = findPlugin
+		}
+		for _, r := range p.Imports {
+			id, base := strings.ReplaceAll(r.ID, "/ROOT/", filepath.ToSlash(root)+"/"), filepath.Join(root, r.From)
+			sheet, err := find(id, base)
+			if err != nil || !exists(sheet.Path) {
+				continue
+			}
+			// without returns what the error lists while a file or folder is not there
+			without := func(path string) (tried []string) {
+				must(t, os.Rename(path, aside))
+				_, err := find(id, base)
+				must(t, os.Rename(aside, path))
+				var e *jsmodule.Tried
+				switch {
+				case errors.As(err, &e):
+					tried = e.Files
+				case err != nil:
+					t.Errorf("%d: %q in %q: the error %q has no list", i, r.ID, r.From, err)
+				}
+				return tried
+			}
+			isIt := func(path string) bool { real, _ := filepath.EvalSymlinks(path); return real == sheet.Path }
+			if tried := without(sheet.Path); tried != nil {
+				files++
+				if !slices.ContainsFunc(tried, isIt) {
+					t.Errorf("%d: %q in %q: %s is not in %q", i, r.ID, r.From, sheet.Path, tried)
+				}
+			}
+			if tried := without(root); tried != nil {
+				projects++
+				if !slices.ContainsFunc(tried, exists) {
+					t.Errorf("%d: %q in %q: nothing in %q is there", i, r.ID, r.From, tried)
+				}
+			}
+		}
+		must(t, os.RemoveAll(root))
+	}
+	if files < 3000 || projects < 3000 {
+		t.Errorf("only %d files and %d projects", files, projects)
 	}
 }
 

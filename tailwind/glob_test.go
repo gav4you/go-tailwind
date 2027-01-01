@@ -127,6 +127,26 @@ func (g *globTree) check(t *testing.T) {
 	}
 }
 
+// TestGlobFilesOnce: a file is listed once, also if one pattern leads to it through a link, one
+// doesn't, and a third leaves out what is behind the link. Links to the folders that they are
+// in would give it a million paths.
+func TestGlobFilesOnce(t *testing.T) {
+	tree := globTree{Files: []string{"src/a.tsx"}, Links: map[string]string{"link": "src", "src/self": "../src", "src/up": ".."}}
+	root := filepath.ToSlash(tree.make(t))
+	for _, c := range []struct {
+		content []string
+		want    string
+	}{
+		{[]string{"./link/**/*.tsx", "./src/**/*.tsx"}, "/src/a.tsx"},
+		{[]string{"./link/**/*.tsx", "./src/**/*.tsx", "!./*nk/**"}, "/src/a.tsx"},
+		{[]string{"./**/*.tsx"}, "/link/a.tsx"},
+	} {
+		if got, err := GlobFiles(root, c.content); err != nil || !slices.Equal(got, []string{root + c.want}) {
+			t.Errorf("%q: got %q, %v, want %s", c.content, got, err, c.want)
+		}
+	}
+}
+
 func TestSplitQuestionMark(t *testing.T) {
 	for _, c := range []struct {
 		pattern, base string
@@ -275,8 +295,62 @@ func exists(name string) bool {
 	return err == nil
 }
 
+// TestMatchGlobs: the files don't have to be there.
+func TestMatchGlobs(t *testing.T) {
+	root := t.TempDir()
+	for _, c := range []struct{ globs, matches, others string }{
+		{"**/*.html", "a.html app/a.html app/b/a.html .app/a.html .a.html", "a.htm ../a.html"},
+		{"app/**", "app/a.html app/b/c/.d app", "apple/a.html a.html b/app/a.html"},
+		{"**/node_modules/** **/.git", "node_modules/a/b.css x/node_modules/b.css .git x/.git", "node_module/a.css .github .git/a"},
+		{"./app/{a,b}/*.html", "app/a/x.html app/b/x.html", "app/c/x.html app/a/x/y.html"},
+		{"../other/*.css app/a.css", "../other/a.css app/a.css", "other/a.css app/b.css"},
+		{"", "", "a.html"},
+	} {
+		globs := strings.Fields(c.globs)
+		for i, glob := range globs {
+			if i%2 == 1 { // with its whole path
+				globs[i] = filepath.Join(EscapeGlob(root), glob)
+			}
+		}
+		matches, err := MatchGlobs(root, globs)
+		if err != nil {
+			t.Errorf("%s: %v", c.globs, err)
+			continue
+		}
+		for _, name := range strings.Fields(c.matches) {
+			if !matches(filepath.Join(root, name)) {
+				t.Errorf("%s doesn't match %s", c.globs, name)
+			}
+		}
+		for _, name := range strings.Fields(c.others) {
+			if matches(filepath.Join(root, name)) {
+				t.Errorf("%s matches %s", c.globs, name)
+			}
+		}
+	}
+	if _, err := MatchGlobs(root, []string{"a/{1..1001}/*.css"}); err == nil || !strings.Contains(err.Error(), `pattern "a/{1..1001}/*.css": `) {
+		t.Errorf("got %v", err)
+	}
+}
+
+// TestExpandRange has what fill-range 7.1.1 makes of these.
+func TestExpandRange(t *testing.T) {
+	for text, want := range map[string]string{
+		"1..3": "1 2 3", "3..1": "3 2 1", "1..1": "1", "-1..1": "-1 0 1", "1..6..2": "1 3 5", "6..1..-2": "6 4 2", "1..2..0": "1 2",
+		"08..11": "08 09 10 11", "9..010": "009 010", "-01..1": "-01 000 001", "1..4..02": "01 03", "0..00": "00", "0..0": "0", "-0..1": "0 1",
+		"a..c": "a b c", "C..A": "C B A", "a..f..2": "a c e", "a..f..02": "a c e",
+	} {
+		if got := strings.Join(expandRange(text), " "); got != want {
+			t.Errorf("%s: got %s, want %s", text, got, want)
+		}
+	}
+	if got := len(expandRange("1..1000")); got != 1000 {
+		t.Errorf("1..1000 has %d parts", got)
+	}
+}
+
 func TestGlobFilesErrors(t *testing.T) {
-	for _, p := range []string{"./{1..3}/*.tsx", strings.Repeat("a/", 64) + "*.tsx"} {
+	for _, p := range []string{"./{1..1001}/*.tsx", "./{A..z}.tsx", "./{foo..bar}.tsx", "./{1.5..3}.tsx", "./{5..-9223372036854775808}.tsx", strings.Repeat("a/", 64) + "*.tsx"} {
 		if files, err := GlobFiles(t.TempDir(), []string{p}); err == nil || len(files) > 0 {
 			t.Errorf("%q: got %q, %v; want an error", p, files, err)
 		}

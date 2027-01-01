@@ -13,7 +13,11 @@ var numericalRange = lazyregexp.New(`^(-?[0-9]+)\.\.(-?[0-9]+)(?:\.\.(-?[0-9]+))
 
 // expandBraces expands a pattern such as `{hover:,}p-{1..3}` to everything it
 // stands for.
-func (b *budget) expandBraces(pattern string) []string {
+func (b *budget) expandBraces(pattern string) []string { return b.expand(pattern, false) }
+
+// expand is expandBraces with a choice of the order. It is the one of the npm package, which
+// starts with all of the first braces for one of the last, or the one that people expect.
+func (b *budget) expand(pattern string, inOrder bool) []string {
 	checkNesting(pattern)
 
 	// The text before each `{…}`, and what that stands for
@@ -56,7 +60,7 @@ func (b *budget) expandBraces(pattern string) []string {
 		}
 		var expanded []string
 		for _, part := range parts {
-			expanded = append(expanded, b.expandBraces(part)...)
+			expanded = append(expanded, b.expand(part, inOrder)...)
 		}
 		groups = append(groups, group{before, expanded})
 		pattern = rest[end+1:]
@@ -65,10 +69,21 @@ func (b *budget) expandBraces(pattern string) []string {
 	result := []string{pattern}
 	for _, g := range slices.Backward(groups) {
 		var longer []string
-		for _, tail := range result {
+		add := func(part, tail string) {
+			b.spend(nodeSize + int64(len(g.before)+len(part)+len(tail)))
+			longer = append(longer, g.before+part+tail)
+		}
+		if inOrder {
 			for _, part := range g.parts {
-				b.spend(nodeSize + int64(len(g.before)+len(part)+len(tail)))
-				longer = append(longer, g.before+part+tail)
+				for _, tail := range result {
+					add(part, tail)
+				}
+			}
+		} else {
+			for _, tail := range result {
+				for _, part := range g.parts {
+					add(part, tail)
+				}
 			}
 		}
 		result = longer

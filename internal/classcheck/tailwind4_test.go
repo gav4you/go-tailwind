@@ -40,6 +40,7 @@ func TestMistakes4(t *testing.T) {
 		p-4.1 p-4 p-4.25
 		-mt-13.3 -mt-13.25 -mt-13.5
 		z-1.5 z-1 z-2
+		z-1.1 z-1
 		border-1.5 border-1 border-2
 		rotate-13.5 rotate-13 rotate-14
 		opacity-33.3 opacity-33.25 opacity-33.5
@@ -77,6 +78,8 @@ func TestMistakes4(t *testing.T) {
 		text-#fff text-[#fff]
 		content[''] content-['']
 		!hover:flex hover:flex!
+		hover::flex hover:flex
+		:flex flex
 		bg-red-500:hover hover:bg-red-500
 	`)
 	// What only Tailwind 4 has, and what it still has of Tailwind 3
@@ -168,6 +171,39 @@ func TestReasons4(t *testing.T) {
 	`)
 }
 
+// TestCorrected4: a class that has no CSS because a mistake of Tailwind is corrected is not one
+// that only the default theme has.
+func TestCorrected4(t *testing.T) {
+	const corrected = defaults4 + `@import "go4wind/fixes.css";`
+	classes := map[string]string{ // with what is said about each
+		"bg-red-500/150":             "has no CSS, because an opacity can't be more than 100: ",
+		"hover:bg-red-500/101!":      "has no CSS, because an opacity can't be more than 100: ",
+		"bg-inherit/50":              ": bg-inherit",
+		"mask-conic-from-4":          ": mask-conic-from-4%",
+		"text-stroke-brand":          ": ",
+		"text-lg/150 bg-red-500/100": "",
+	}
+	const theme = `@theme { --text-stroke-brand: red; } @utility text-stroke-* { -webkit-text-stroke-color: --value(--text-stroke-*); }`
+	for _, css := range []string{defaults4 + theme, corrected + theme} {
+		c := newChecker4(t, css)
+		for list, want := range classes {
+			for _, class := range strings.Fields(list) {
+				f, ok := c.Judge(class), c.Exists(class)
+				if strings.HasPrefix(css, corrected) && want != "" && class != "text-stroke-brand" {
+					if got := f.Reason + ": " + strings.Join(f.Suggestions, " "); ok || f.Default || !f.Likely || got != want {
+						t.Errorf("%s: exists %v, default %v, likely %v, %q, want %q", class, ok, f.Default, f.Likely, got, want)
+					}
+				} else if !ok {
+					t.Errorf("%s does not exist", class)
+				}
+			}
+		}
+	}
+	if f := newChecker4(t, corrected+"@theme { --text-*: initial; }").Judge("text-lg"); !f.Default {
+		t.Error("the default theme has text-lg")
+	}
+}
+
 func TestVariants4(t *testing.T) {
 	c := newChecker4(t, defaults4+"@custom-variant hocus (&:hover, &:focus);")
 	for class, want := range map[string]string{
@@ -183,6 +219,7 @@ func TestVariants4(t *testing.T) {
 		"min-640px:flex":       "min-640px min-[640px]:flex",
 		"has-chekced:flex":     "has-chekced has-checked:flex",
 		"dta-open:flex":        "dta-open data-open:flex",
+		"dxta-open:flex":       "dxta-open data-open:flex",
 		"group-hovr/menu:flex": "group-hovr/menu group-hover/menu:flex",
 		"qwertz:flex":          "qwertz ",
 	} {
@@ -223,6 +260,14 @@ func TestOwnNames4(t *testing.T) {
 		col-md-6 md:col-span-6
 		center text-center
 	`)
+	judgeAll(t, newChecker4(t, defaults4+"@utility fab { color: red; }", "issues", "kind", "host"), false, `
+		open-issues
+		active_issues
+		open-collapse open:collapse
+		kind:
+		:host
+		fas
+	`)
 	for name := range ordinary {
 		if f := c.Judge(name); !c.Exists(name) && f.Likely {
 			t.Errorf("%s is taken for %q", name, f.Suggestions)
@@ -241,7 +286,8 @@ func TestPrefix4(t *testing.T) {
 		tw:p-4.1 tw:p-4 tw:p-4.25
 		tw:flx! tw:flex!
 		tw-flex tw:flex
-		tw:card
+		tw:card card
+		tw:hover:card
 		hover:flex tw:hover:flex
 	`)
 	// Without the prefix, a class is another stylesheet's.

@@ -7,7 +7,6 @@ import (
 	"github.com/gav4you/go4wind/internal/filekind"
 	"github.com/gav4you/go4wind/internal/jsmodule"
 	"github.com/gav4you/go4wind/internal/lazyregexp"
-	"github.com/gav4you/go4wind/tailwind4"
 )
 
 // This file finds out which version of Tailwind CSS a project is written for.
@@ -34,9 +33,9 @@ func (b *Builder) loadVersion() error {
 		}
 	}
 	if len(changed) == 0 && last != nil {
-		// An import that was missing is there now
-		for path := range b.versionOf {
-			if last[path] == nil {
+		// An import that was missing is there now, or a file was saved just after the look
+		for path, s := range b.versionOf {
+			if was := last[path]; s.read && (was == nil || was.sum != s.sum) {
 				note(path)
 			}
 		}
@@ -47,7 +46,7 @@ func (b *Builder) loadVersion() error {
 	if err == nil {
 		// Nothing of the other version is of use
 		b.version, b.missing, b.stale = version, missing, true
-		b.config, b.cfg, b.cfgPath, b.input, b.names, b.engine, b.unused = nil, nil, "", nil, nil, nil, ""
+		b.config, b.cfg, b.cfgPath, b.input, b.names, b.engine, b.unused, b.lost = nil, nil, "", nil, nil, nil, "", nil
 		b.find, b.found, b.all, b.files, b.content = nil, nil, false, nil, nil
 		b.addNames(files.names...)
 	}
@@ -68,12 +67,18 @@ func (o Options) version(files *versionFiles) (version int, reason string, missi
 		if err != nil {
 			return 0, "", false, err
 		}
+		files.inGo = o.goFiles(o.inputDir(), files.read)
 		s, missing := files.findSign(css, o.inputName(), o.inputDir())
 		if version := s.Kind.Version(); version != 0 {
 			return version, s.String(), false, nil
 		}
-		if s.Kind == filekind.Stops3 && !o.isForTailwind3() {
-			return 4, s.String(), missing, nil // Tailwind 3 could only stop
+		if !o.isForTailwind3() {
+			if s.Kind == filekind.Stops3 {
+				return 4, s.String(), missing, nil // Tailwind 3 could only stop
+			}
+			if name := o.packageFor4(files); name != "" {
+				return 4, name + " asks for Tailwind 4", missing, nil
+			}
 		}
 		// Tailwind 4 makes no use of a stylesheet that has nothing of it
 		if s.Kind == filekind.NoSign && !missing { // no class gets its styles
@@ -98,6 +103,25 @@ func (o Options) version(files *versionFiles) (version int, reason string, missi
 	}
 	// New projects use it
 	return 4, "there is no input CSS and no tailwind.config file", false, nil
+}
+
+// packageFor4 returns the name of the first package.json in the project that asks for
+// Tailwind CSS, if that is version 4, or else "". One that asks for both says nothing.
+func (o Options) packageFor4(files *versionFiles) string {
+	for _, dir := range o.configDirs() {
+		name := filepath.Join(dir, "package.json")
+		text, err := files.read(name)
+		if err != nil {
+			continue
+		}
+		if is3, is4 := packageWith3.Match(text), packageWith4.Match(text); is3 || is4 {
+			if is3 {
+				return ""
+			}
+			return name
+		}
+	}
+	return ""
 }
 
 // isGuess reports whether nothing in the project told version.
@@ -141,6 +165,7 @@ func (o Options) versionOfSheet(css, file string) int {
 	if file != "" {
 		folder = filepath.Dir(file)
 	}
+	files.inGo = o.goFiles(folder, files.read)
 	s, _ := files.findSign(css, file, folder)
 	if version := s.Kind.Version(); version != 0 {
 		return version
@@ -148,7 +173,7 @@ func (o Options) versionOfSheet(css, file string) int {
 	if is3 && !is4 {
 		return 3
 	}
-	if version, ok := jsmodule.ReadFile(files.read).Installed(o.Dir, "tailwindcss"); ok {
+	if version, ok := jsmodule.New(files.read).Installed(o.Dir, "tailwindcss"); ok {
 		if versionBefore4.MatchString(version) {
 			return 3
 		}
@@ -171,7 +196,8 @@ var (
 // versionFiles are the files that tell the version of Tailwind CSS.
 type versionFiles struct {
 	deps
-	names []named // which the stylesheets among them import
+	names []named  // which the stylesheets among them import
+	inGo  *goFiles // finds those that are named by their path in Go
 }
 
 // findSign returns the sign that counts in a stylesheet and in those that it
@@ -184,12 +210,12 @@ func (d *versionFiles) findSign(css, file, base string) (best filekind.Sign, mis
 		if best.Kind >= filekind.Loads3 {
 			break
 		}
-		if strings.HasPrefix(name+"/", "tailwindcss/") || filekind.IsOnWeb(name) {
+		if strings.HasPrefix(name+"/", "tailwindcss/") || strings.HasPrefix(name, "go4wind/") || filekind.IsOnWeb(name) {
 			continue
 		}
-		sheet, err := tailwind4.LoadFile(name, base)
+		sheet, n, err := d.inGo.load(name, base)
 		if err == nil {
-			d.names = append(d.names, importOf(sheet, name, base))
+			d.names = append(d.names, n)
 			if d.deps[sheet.Path] != nil {
 				continue
 			}

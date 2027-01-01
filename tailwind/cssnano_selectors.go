@@ -87,19 +87,21 @@ func minifiedSelector(selector string) string {
 
 func (n *spNode) minifyAttribute() {
 	a := n.attr
-	a.source = ""
 	if n.value != "" {
 		n.raw = jsTrim(strings.ReplaceAll(n.raw, "\\\n", ""))
 		if canUnquote(n.value) {
 			n.unquote()
 		}
 	}
-	for _, at := range []int{spName, spOperator, spValue} {
-		a.spaces[at].before, a.spaces[at].after = "", ""
+	if strings.Contains(n.rawNamespace, "/*") {
+		n.escapeNamespace(n.namespace)
 	}
+	flag := a.spaces[spFlag]
+	a.spaces = [spParts]spSpaces{}
 	if a.insensitive {
 		a.spaces[spValue].after = " "
-		a.spaces[spFlag].before, a.spaces[spFlag].after = "", ""
+	} else {
+		a.spaces[spFlag] = flag
 	}
 	if name := jsTrim(a.name); name != "" || n.hasNamespace { // The original writes [\c] as [undefined].
 		n.setName(name)

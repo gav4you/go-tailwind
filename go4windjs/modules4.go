@@ -20,13 +20,22 @@ import (
 
 // main4 runs the file of a plugin or a config and returns what it exports.
 func (e *engine) main4(file string, src []byte) goja.Value {
-	if m := e.tryNode(file, src); m == nil {
-		return e.defaultExport(e.interop4(e.load(file, src, jiti).exports()))
-	} else if m.compiled {
-		return e.defaultExport(m.exports())
-	} else {
-		return m.exports()
+	m := e.tryNode(file, src, true)
+	if m == nil {
+		// Tailwind loads ES modules under a name of its own ("?id="), so jiti doesn't get the same ones
+		maps.DeleteFunc(e.natives, func(_ string, m *module) bool { return m.compiled })
+		clear(e.failed)
+		if !isTypeScript(file) {
+			m = e.tryNode(file, src, true) // jiti lets Node try once more
+		}
 	}
+	switch {
+	case m == nil:
+		return e.defaultExport(e.interop4(e.load(file, src, jiti).exports()))
+	case m.compiled:
+		return e.defaultExport(m.exports())
+	}
+	return m.exports()
 }
 
 // require4 is require for Tailwind 4. statement says that the file has an import
@@ -42,7 +51,7 @@ func (e *engine) require4(from *module, name string, statement bool) goja.Value 
 	if b := e.builtin(from, name); b != nil {
 		switch {
 		case from.loader == node && statement:
-			return e.imported(from, name, b.exports)
+			return e.namespace(b.exports)
 		case from.loader == node:
 			return b.exports
 		case statement:
@@ -55,34 +64,27 @@ func (e *engine) require4(from *module, name string, statement bool) goja.Value 
 		e.notFound(from, name)
 	}
 	ext := filepath.Ext(file)
-	if from.loader == node {
-		if ext == ".json" && statement {
-			e.throw("Module %q needs an import attribute of \"type: json\"", name)
-		}
-		if m := e.byNode(file, src); !statement {
-			return e.required(m)
-		} else {
-			return e.imported(from, name, e.namespaceOf(m))
-		}
+	switch {
+	case from.loader == node && !statement:
+		return e.required(e.byNode(file, src, false))
+	case from.loader == node:
+		return e.imported(from, name, e.byNode(file, src, true))
 	}
 
-	m := e.modules[file]
-	if ext == ".json" {
-		if m == nil {
-			m = e.load(file, src, by)
-			e.jsonDefault(m)
-		}
+	if ext == ".json" { // jiti has the object from Node, so Node's files have the same one
+		m := e.byNode(file, src, false)
+		e.jsonDefault(m)
 		return m.exports()
 	}
-	if m != nil {
+	if m := e.modules[file]; m != nil {
 		return e.interop4(m.exports())
 	}
-	forNode := ext == ".cjs" || ext == ".js" && !esModule.Match(src)
+	forNode := ext == ".cjs" || ext == ".js" && !jsmodule.HasModuleSyntax(src)
 	if ext == ".mjs" || ext == ".js" && e.packageType(file) == "module" {
 		forNode = statement // because require() can't wait for an ES module
 	}
 	if forNode {
-		if m := e.tryNode(file, src); m != nil {
+		if m := e.tryNode(file, src, statement); m != nil {
 			if statement {
 				return e.interop4(e.namespaceOf(m))
 			}
@@ -92,58 +94,48 @@ func (e *engine) require4(from *module, name string, statement bool) goja.Value 
 	return e.interop4(e.load(file, src, by).exports())
 }
 
-func (e *engine) byNode(file string, src []byte) *module {
+// byNode loads a file as Node does. imported tells whether it is for an import statement, and not
+// for require(). Node keeps the mistake of a file that has stopped for the next import statement,
+// and for require() if that is an ES module.
+func (e *engine) byNode(file string, src []byte, imported bool) (m *module) {
 	if m := e.natives[file]; m != nil {
 		return m
 	}
+	keeps := e.v4 && e.link(file, src) || imported
+	if err := e.failed[file]; err != nil && keeps {
+		panic(err)
+	}
+	defer func() {
+		if m == nil && !keeps {
+			delete(e.failed, file)
+		}
+	}()
 	return e.load(file, src, node)
 }
 
 // tryNode is byNode for a file that Node may not be able to run: it is nil then.
-func (e *engine) tryNode(file string, src []byte) (m *module) {
+func (e *engine) tryNode(file string, src []byte, imported bool) (m *module) {
 	e.trying++
 	defer func() { e.trying-- }()
 	e.vm.Try(func() {
 		defer e.rethrow()
-		m = e.byNode(file, src)
+		m = e.byNode(file, src, imported)
 	})
 	return m
 }
 
-// importedNames lists what an ES module imports by name from others, by module.
-// It reads that in the source, because esbuild leaves out what is not used, such
-// as a type that an import statement in TypeScript names like a value.
-func importedNames(src string) map[string][]string {
-	names := map[string][]string{}
-	for _, m := range importStatement.FindAllStringSubmatch(src, -1) {
-		if m[1] != "" { // import type
-			continue
-		}
-		from := m[4]
-		if m[2] != "" {
-			names[from] = append(names[from], "default")
-		}
-		for _, item := range strings.Split(comment.ReplaceAllString(m[3], ""), ",") {
-			words := strings.Fields(item)
-			if len(words) > 0 && (words[0] != "type" || len(words) == 1 || words[1] == "as") {
-				names[from] = append(names[from], strings.Trim(words[0], `"'`))
-			}
-		}
+// enum matches what Node can't take out of a file in TypeScript together with the types.
+var enum = regexp.MustCompile(`(?m)^[ \t]*(?:export\s+)?(?:const\s+)?enum\s+[\pL_$][\pL\pN_$]*\s*\{`)
+
+// imported is what an import statement gets in Node. Of a file in CommonJS Node looks for the
+// names in the text, before it runs anything. Here one can also turn out to be missing when the
+// file has run. Then it is for the loader, which finds more: the default export of a module
+// without one is all of it.
+func (e *engine) imported(from *module, name string, of *module) goja.Value {
+	all := e.namespaceOf(of)
+	if of.compiled {
+		return all // see link
 	}
-	return names
-}
-
-var (
-	importStatement = regexp.MustCompile(`(?:^|[\s;}])(?:import|export)\b\s*(type\s)?\s*([\pL_$][\pL\pN_$]*)?\s*,?\s*(?:\{([^{}]*)\}|\*\s*as\s[^'"]*?)?\s*from\s*["']([^"'\n]+)["']`)
-	comment         = regexp.MustCompile(`//.*|/\*(?s:.*?)\*/`)
-	enum            = regexp.MustCompile(`(?m)^[ \t]*(?:export\s+)?(?:const\s+)?enum\s+[\pL_$][\pL\pN_$]*\s*\{`)
-)
-
-// imported is what an import statement gets in Node. It stops with an error if the
-// file imports something that the module does not export. The loader then finds
-// more: the default export of a module without one is all of it.
-func (e *engine) imported(from *module, name string, exports goja.Value) goja.Value {
-	all := e.namespace(exports)
 	for _, k := range from.imports[name] {
 		if all.Get(k) == nil {
 			e.throw("The requested module %q does not provide an export named %q", name, k)
@@ -175,21 +167,18 @@ func (e *engine) required(m *module) goja.Value {
 }
 
 // isNodeES reports whether a file is an ES module for Node.
-func (e *engine) isNodeES(m *module, src string) bool {
-	if isTypeScript(m.file) && (strings.Contains(filepath.ToSlash(m.file), "/node_modules/") || enum.MatchString(src)) {
+func (e *engine) isNodeES(file, src string) bool {
+	if isTypeScript(file) && (strings.Contains(filepath.ToSlash(file), "/node_modules/") || enum.MatchString(src)) {
 		e.throw("Node does not run TypeScript in a package, or more than types")
 	}
-	t := e.packageType(m.file)
-	switch filepath.Ext(m.file) {
+	t := e.packageType(file)
+	switch filepath.Ext(file) {
 	case ".mjs", ".mts":
 		return true
 	case ".cjs", ".cts":
-		t = "commonjs"
+		return false
 	}
-	if t != "" || !esModule.MatchString(src) {
-		if t == "commonjs" && isTypeScript(m.file) && esModule.MatchString(withoutTypes(src)) {
-			e.throw("Cannot use import statement outside a module")
-		}
+	if t != "" || !looksES(src) {
 		return t == "module"
 	}
 	_, err := goja.Parse("", wrapper+src+"\n})", parser.WithDisableSourceMaps)
@@ -235,13 +224,25 @@ func (e *engine) namespace(exports goja.Value) *goja.Object {
 	return all
 }
 
-// namespaceOf is namespace for a file. Of one in CommonJS Node finds the name __esModule
-// only in the text.
+// namespaceOf is namespace for a file. A JSON file has only a default export, and of one in
+// CommonJS Node finds the name __esModule only in the text. It is the same for all import
+// statements. So what such a file changes in its exports after the first of them has no effect.
 func (e *engine) namespaceOf(m *module) *goja.Object {
-	exports := m.exports()
-	all := e.namespace(exports)
-	if !m.compiled && !m.saysES && exports != goja.Value(all) {
-		_ = all.Delete("__esModule")
+	exports, all := m.exports(), m.forImport
+	switch {
+	case all != nil:
+		return all
+	case filepath.Ext(m.file) == ".json":
+		all = e.listExports(nil, nil, map[string]goja.Value{"default": exports})
+		e.namespaces[all] = true
+	default:
+		all = e.namespace(exports)
+		if !m.compiled && !m.saysES && exports != goja.Value(all) {
+			_ = all.Delete("__esModule")
+		}
+	}
+	if m.loaded {
+		m.forImport = all
 	}
 	return all
 }

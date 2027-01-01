@@ -560,7 +560,7 @@ func (s colorSpace) hueIndex() int {
 
 // mixColors is the computation of CssColor::interpolate: the part p1 of a and
 // the part p2 of b, mixed in the space t.
-func mixColors(a, b spaceColor, p1, p2 float32, t colorSpace, method hueMethod) spaceColor {
+func mixColors(a, b spaceColor, p1, p2 float32, t colorSpace, method hueMethod) CssColor {
 	convert := func(c spaceColor) spaceColor {
 		if c.Space == t {
 			return c
@@ -572,7 +572,11 @@ func mixColors(a, b spaceColor, p1, p2 float32, t colorSpace, method hueMethod) 
 		c.adjustPowerless()
 		return c
 	}
-	a, b = convert(a), convert(b)
+	return interpolate(convert(a), convert(b), p1, p2, t, method).css()
+}
+
+// interpolate mixes two colours that are in the space t.
+func interpolate(a, b spaceColor, p1, p2 float32, t colorSpace, method hueMethod) spaceColor {
 	a.fillMissing(b)
 	b.fillMissing(a)
 	if i := t.hueIndex(); i >= 0 {

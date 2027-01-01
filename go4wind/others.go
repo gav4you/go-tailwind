@@ -2,7 +2,6 @@ package go4wind
 
 import (
 	"bytes"
-	"fmt"
 	"os"
 	"path"
 	"path/filepath"
@@ -13,6 +12,7 @@ import (
 	"github.com/gav4you/go4wind/internal/classcheck"
 	"github.com/gav4you/go4wind/internal/classfind"
 	"github.com/gav4you/go4wind/internal/filekind"
+	"github.com/gav4you/go4wind/internal/jsmodule"
 	"github.com/gav4you/go4wind/internal/lazyregexp"
 	"github.com/gav4you/go4wind/tailwind"
 	"github.com/gav4you/go4wind/tailwind4"
@@ -33,6 +33,8 @@ type others struct {
 	have   []origin
 	isFor  func(file string) bool // for the page that find is at
 	unread []unread
+	// madeFrom are the files of the configs and the plugins that were read for this
+	madeFrom deps
 }
 
 // origin has classes from elsewhere.
@@ -80,7 +82,7 @@ func (ot *others) find() {
 	if ot.looked {
 		return
 	}
-	ot.looked = true
+	ot.looked, ot.madeFrom = true, deps{}
 	var configs []string
 	has3 := ot.version == 3
 	pages := map[string]bool{} // what they load, with its config
@@ -128,7 +130,7 @@ func (ot *others) find() {
 		ot.add(func() (*classcheck.Checker, error) { return ot.checker3("", nil) })
 	}
 	for _, file := range configs {
-		ot.add(func() (*classcheck.Checker, error) { return ot.checker3(file, os.ReadFile) })
+		ot.add(func() (*classcheck.Checker, error) { return ot.checker3(file, ot.madeFrom.read) })
 	}
 }
 
@@ -149,11 +151,7 @@ func exists(c *classcheck.Checker) func(class string) bool {
 // try calls f, and returns a panic in it as an error: a config that is not
 // checked can ask for what go4wind does not have.
 func try[T any](f func() (T, error)) (out T, err error) {
-	defer func() {
-		if r := recover(); r != nil {
-			err = fmt.Errorf("go4wind: %v", r)
-		}
-	}()
+	defer caught(&err)
 	return f()
 }
 
@@ -169,7 +167,7 @@ func (ot *others) checker3(file string, readFile func(string) ([]byte, error), p
 	if err != nil {
 		return nil, err
 	}
-	return classcheck.Tailwind3(cfg, noOwn), nil
+	return classcheck.Tailwind3(cfg, tailwind.NewContext(cfg), noOwn), nil
 }
 
 // checker4 is for a stylesheet of Tailwind 4 in a folder. It does without those
@@ -179,16 +177,20 @@ func (ot *others) checker4(css, dir string) (*classcheck.Checker, error) {
 	if load == nil {
 		load = tailwind4.LoadModule
 	}
+	inGo := &goFiles{folders: []string{dir, ot.o.Dir}, read: jsmodule.FromDisk, noGo: true}
 	compiled, err := tailwind4.Compile(css, tailwind4.Options{
 		Base: dir,
 		LoadStylesheet: func(id, base string) (tailwind4.Stylesheet, error) {
-			sheet, err := tailwind4.LoadFile(id, base)
+			sheet, _, err := inGo.load(id, base)
 			if err != nil {
 				return tailwind4.Stylesheet{Base: base}, nil
 			}
 			return sheet, nil
 		},
-		LoadModule: load,
+		LoadModule: func(r tailwind4.ModuleRequest) (tailwind4.Module, error) {
+			r.ReadFile = ot.madeFrom.read
+			return load(r)
+		},
 	})
 	if err != nil {
 		return nil, err
@@ -342,10 +344,12 @@ func object(src string) string {
 			} else if strings.HasPrefix(src[i:], "/*") {
 				end = "*/"
 			}
-			if n := strings.Index(src[i:], end); n < 0 {
-				return ""
-			} else if end != "" {
-				i += n
+			if end != "" {
+				n := strings.Index(src[i+2:], end)
+				if n < 0 {
+					return ""
+				}
+				i += 2 + n + len(end) - 1
 			}
 		}
 		if depth == 0 {

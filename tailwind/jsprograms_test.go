@@ -5,13 +5,14 @@ import (
 	"errors"
 	"maps"
 	"os"
+	"strings"
 	"testing"
 )
 
 // TestConfigPrograms runs random programs in a config, and expects what Node
 // makes of them. They are recorded in a file by reference/fuzz/programs.mjs, or
 // in another one that CONFIG_PROGRAMS names. The reader may refuse a program,
-// but not many.
+// but not many, and none of the examples in reference/fuzz/programs.txt.
 func TestConfigPrograms(t *testing.T) {
 	var data struct {
 		Start string
@@ -28,6 +29,9 @@ func TestConfigPrograms(t *testing.T) {
 		config, err := ReadConfigFile("/p/tailwind.config.js", read)
 		var unsupported *UnsupportedError
 		if errors.As(err, &unsupported) {
+			if strings.HasPrefix(c.Name, "example-") {
+				t.Errorf("%s\nis refused: %v", c.Src, err)
+			}
 			refused[unsupported.What]++
 			n++
 			continue

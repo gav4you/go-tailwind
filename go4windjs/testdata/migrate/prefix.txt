@@ -1,0 +1,27 @@
+A prefix. Tailwind puts it in front of the classes in what a variant gives, so the new one has them without it.
+-- tailwind.config.js --
+module.exports = {
+  content: [{ raw: 'dark:tw-p-1 on:tw-p-1 on:hover:tw-p-1' }],
+  prefix: 'tw-',
+  corePlugins: { preflight: false },
+  darkMode: ['variant', ({ modifySelectors, separator }) => {
+    const on = ['.dark', '.night'].sort((a, b) => a.localeCompare(b, 'da'))[0]
+    modifySelectors(({ className }) => `${on} .dark\\${separator}${className}`)
+  }],
+  plugins: [({ addVariant, e }) => {
+    addVariant('on', ({ modifySelectors, separator }) => {
+      modifySelectors(new Function('name', 'return ({ className }) => ".on.-x ." + name(className)')((name) => e(`on${separator}${name}`)))
+    })
+  }],
+}
+-- new --
+// tailwind.config.js:9: the plugin gives other CSS for tw-on, tw--x, tw-on:tw-space-x-1 and another one
+module.exports = {
+  content: [{ raw: 'dark:tw-p-1 on:tw-p-1 on:hover:tw-p-1' }],
+  prefix: 'tw-',
+  corePlugins: { preflight: false },
+  darkMode: ['variant', '.dark &'],
+  plugins: [({ addVariant }) => {
+    addVariant('on', '.on.-x &')
+  }],
+}

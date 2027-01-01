@@ -114,6 +114,9 @@ func FindSign(css string) (best Sign, imports []string) {
 			}
 			s.Text += " " + name
 			s.Kind = signs[s.Text]
+			if strings.HasPrefix(name, `"go4wind/`) { // all that it has itself is for Tailwind 4
+				s.Kind = Uses4
+			}
 			if address, ok := strings.CutPrefix(name, "url("); ok {
 				if address == "" { // it is in quotes
 					address, _ = nextToken(css, after)

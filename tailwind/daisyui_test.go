@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/gav4you/go4wind/internal/culori"
 )
 
 // TestDaisyUIClasses builds with every class of daisyUI, and expects the CSS
@@ -54,9 +56,9 @@ func TestDaisyUIColors(t *testing.T) {
 	for _, want := range cases {
 		s := want[0].(string)
 		got := [5]any{s, false, false, false, false}
-		if color, ok := parseCuloriColor(s); ok {
+		if color, ok := culori.Parse3(s); ok {
 			derived := daisyuiDerived(NewObj("base-100", s))
-			got = [5]any{s, color.oklch().oklchString(), derived.lookup("--bc"), derived.lookup("--b2"), derived.lookup("--b3")}
+			got = [5]any{s, oklchString(color.OKLCH()), derived.lookup("--bc"), derived.lookup("--b2"), derived.lookup("--b3")}
 		}
 		if got != want {
 			t.Errorf("got  %q\nwant %q", got, want)

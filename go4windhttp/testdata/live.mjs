@@ -22,6 +22,7 @@ class Tab {
   cached // what the browser has kept for it
   busy = 0 // how long a page waits for what is in its storage
   vendor = '' // of the browser
+  phone // the page is on this one, if it is on a phone: { isApple, line, rules }, with the rules of a stylesheet
 
   // open shows a page that the app made when its mark was that one. It can be the first
   // part of it, until page.end. A script such as htmx can then swap the body for that of
@@ -32,7 +33,7 @@ class Tab {
     this.time += 300
     const page = { address, mark, entry, notices: new Map(), timers: new Map(), connections: [], sheet: { cssRules: ['a{}'] }, link, swap, end }
     page.links = [link('head')]
-    Object.defineProperty(page, 'says', { get: () => [...page.notices.keys()].map((n) => n.textContent).join() })
+    Object.defineProperty(page, 'says', { get: () => [...page.notices.keys()].map((n) => (n.style.display === 'none' ? '' : n.firstChild.data)).join() })
     const place = (name) => ({ append: (notice) => page.notices.set(notice, name) })
     const listeners = {}
     function listen(name, f) {
@@ -58,19 +59,27 @@ class Tab {
         createElement: () => ({
           style: {},
           setAttribute() {},
+          append(data, button) { Object.assign(this, { firstChild: { data }, button }) },
           remove() { page.notices.delete(this) },
           get isConnected() { return page.notices.has(this) },
         }),
         documentElement: place('html'),
         get body() { return isPart ? null : place('body') },
         get readyState() { return isPart ? 'loading' : 'interactive' },
+        scrollingElement: this.phone && { clientWidth: 390, scrollWidth: 390 },
+        querySelector: () => ({ content: this.phone?.line ?? 'width=device-width' }),
+        styleSheets: [{ cssRules: this.phone?.rules ?? [] }],
       },
+      matchMedia: () => ({ matches: Boolean(this.phone) }),
+      CSS: { supports: () => Boolean(this.phone?.isApple) },
+      getComputedStyle: ({ size = 16 }) => ({ fontSize: `${size}px` }),
       Date: { now: () => tab.time },
       performance: { now: () => tab.time - asked, getEntriesByType: () => [{ type, redirectCount }] },
       sessionStorage: storage(tab.stored, () => (tab.time += tab.busy)),
       localStorage: storage(tab.storedForAll),
       history: { state },
       navigator: { vendor: this.vendor },
+      screen: { width: 1280 },
       window: {
         stop() { page.stopped = true },
         navigation: {
@@ -103,6 +112,7 @@ class Tab {
       setTimeout: (f, ms) => (page.timers.set(++this.timers, { f, at: tab.time + ms }), this.timers),
       clearTimeout: (id) => page.timers.delete(id),
     }
+    globals.top = globals.window
     const run = () => new Function(...Object.keys(globals), script)(...Object.values(globals))
     function end() {
       isPart = false
@@ -162,8 +172,48 @@ class Tab {
   }
 }
 
+// field is a text field whose text has that size.
+const field = (size, classes) => ({
+  size, localName: 'input', type: 'text', isConnected: true,
+  classList: Object.assign(classes.split(' '), { contains(name) { return this.includes(name) } }),
+  closest(selector) { return /^(input|label)\b/.test(selector) ? this : null }, // it is in a label
+  getAttribute: (name) => (name === 'class' ? classes : null),
+})
+
 const home = 'http://localhost/', order = 'http://localhost/order'
 const tests = {
+  async 'someone taps a field with small text on a phone'() {
+    const tab = new Tab()
+    const tap = (phone, field) => {
+      tab.phone = phone
+      tab.open(home, 'a.1').focusin({ target: field })
+      return tab.page.says
+    }
+    const small = field(14, 'border text-sm')
+    assert.match(tap({}, small), /because its text has 14 pixels and not 16:\n\n<input class="border text-sm">\n\nWith "text-base md:text-sm" in place of "text-sm"/)
+    assert.match(tap({}, field(13.3333, 'border')), /has 13\.3 pixels .*\n\n<input class="border">\n\nWith "text-base" it stays/)
+    assert.equal(tap({}, field(16, 'border')), '')
+    assert.equal(tap({}, field(15.9, 'border')), '')
+    assert.equal(tap({}, { ...small, type: 'datetime-local' }), '')
+    assert.equal(tap(undefined, small), '')
+    assert.equal(tap({ line: 'width=device-width, initial-scale=1, maximum-scale=1.0' }, small), '')
+    assert.notEqual(tap({ line: 'width=device-width, initial-scale=1, maximum-scale=1.5' }, small), '')
+
+    // daisyUI has a size only for iPhones there, and no other browser goes by that.
+    const own = (selectorText) => [{
+      selectorText,
+      cssRules: [{ conditionText: '(-webkit-touch-callout: none)', cssRules: [{ selectorText: '&:focus', style: { cssText: '--font-size: 1rem;' } }] }],
+    }]
+    assert.equal(tap({ rules: own('input') }, small), '')
+    assert.equal(tap({ rules: own('label') }, small), '')
+    assert.notEqual(tap({ rules: own('textarea') }, small), '')
+    assert.notEqual(tap({ rules: own('input'), isApple: true }, small), '')
+
+    // It goes once the text is larger.
+    small.size = 16
+    await tab.tell('a.1', '')
+    assert.equal(tab.page.says, '')
+  },
   async 'a template changed'() {
     const tab = new Tab()
     tab.open(home, 'a.1')
@@ -206,6 +256,20 @@ const tests = {
     // A link to the same address gives another page, at the same place in the history.
     tab.open(order, 'a.4', { entry: answer.entry })
     assert.equal(await tab.tell('a.5', 'home.html'), true)
+  },
+  async 'someone closes a message'() {
+    const tab = new Tab()
+    const page = tab.open(home, 'a.1')
+    await tab.tell('a.1', '', { error: 'no such class' })
+    page.notices.keys().next().value.button.onclick()
+    assert.equal(page.says, '')
+    await tab.tell('a.1', '', { error: 'no such class', css: 'app.3.css' })
+    assert.equal(page.says, '')
+    await tab.tell('a.1', '', { error: 'no such file' })
+    assert.match(page.says, /no such file$/)
+    await tab.tell('a.1', '')
+    await tab.tell('a.1', '', { error: 'no such file' })
+    assert.match(page.says, /no such file$/)
   },
   async 'the answer to a form, when the computer is busy'() {
     const tab = new Tab()
@@ -544,6 +608,15 @@ const tests = {
     tab.stored.set('htmx-history-cache', 'old pages')
     tab.open(home, 'a.3', { type: 'reload', entry })
     assert.equal(kept(), 0)
+    // Someone can also load the page again, or open another one, before it does so itself.
+    for (const type of ['reload', 'navigate']) {
+      tab.stored.set('htmx-history-cache', 'pages')
+      tab.open(home, 'a.3', { type })
+      assert.equal(kept(), 1)
+      tab.open(home, `a.4 ${type}`, { type })
+      assert.equal(kept(), 0)
+      tab.open(home, 'a.3', { type })
+    }
   },
   async 'a stylesheet that did not load'() {
     const tab = new Tab()

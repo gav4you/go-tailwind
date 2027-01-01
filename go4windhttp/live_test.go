@@ -21,6 +21,7 @@ type testSource struct {
 	mu      sync.Mutex
 	css     string
 	err     error
+	builds  int
 	changes chan bool
 	told    chan struct{} // after changed returned
 }
@@ -28,6 +29,7 @@ type testSource struct {
 func (s *testSource) Build() (string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.builds++
 	return s.css, s.err
 }
 
@@ -239,6 +241,9 @@ func TestLiveScriptAddress(t *testing.T) {
 		if got := res.Header.Get("Cache-Control"); res.StatusCode != 200 || got != want || body(t, res) != liveJS {
 			t.Errorf("GET %s = %d, Cache-Control = %q, want %q and the script", address, res.StatusCode, got, want)
 		}
+		if got := res.Header.Get("Content-Type"); got != "text/javascript; charset=utf-8" {
+			t.Errorf("GET %s has Content-Type = %q", address, got) // which browsers need where an app sends nosniff
+		}
 	}
 }
 
@@ -265,6 +270,9 @@ func TestLiveMerge(t *testing.T) {
 		}
 	}
 	check("before Watch says anything", "p-4")
+	if check("a second time", "p-4"); src.builds != 1 {
+		t.Errorf("%d builds for two pages, want 1", src.builds)
+	}
 	src.set(two, nil, false)
 	check("without p-4 in the stylesheet", "p-2 p-4")
 	src.set(two+four, nil, false)
@@ -283,11 +291,18 @@ func TestLiveMerge(t *testing.T) {
 // that it can still load others.
 func TestLiveManyPages(t *testing.T) {
 	_, src, url := liveServer(t, nil)
+	first, err := http.Get(url + "/styles/live")
+	if err != nil {
+		t.Fatal(err)
+	}
 	var pages []<-chan state
 	for range maxPages + 2 {
 		states := follow(t, url)
 		next(t, states)
 		pages = append(pages, states)
+	}
+	if text := body(t, first); !strings.HasSuffix(text, "\n\nretry: 2000\n") {
+		t.Errorf("the first page got %q, want one that says when to come back", text)
 	}
 	ended(t, pages[0])
 	ended(t, pages[1])
@@ -298,8 +313,14 @@ func TestLiveManyPages(t *testing.T) {
 		}
 	}
 
-	// Pages that left do not count.
+	// They can come faster than the others leave.
 	l := &live{}
+	for range maxPages + 2 {
+		l.join()
+	}
+
+	// Pages that left do not count.
+	l = &live{}
 	turn := l.join()
 	for range 2 * maxPages {
 		l.leave(l.join())

@@ -232,7 +232,7 @@ func (b *box) read(tag string) {
 	isPartly := func(tag string) bool {
 		return attrsRe.MatchString(tag) || partlyRe.MatchString(quotesRe.ReplaceAllString(tag, `""`))
 	}
-	b.isBound = len(attr) > 1 || len(anyClassRe.FindAllStringIndex(tag, 2)) != len(attr) || boundRe.MatchString(tag) ||
+	b.isBound = len(attr) > 1 || len(anyClassRe.FindAllStringIndex(tag, 2)) != len(attr) || canChange(tag) ||
 		len(attr) == 0 && isPartly(tag) ||
 		len(attr) == 1 && isPartly(tag[:attr[0][0]]) && !wholeRe.MatchString(b.file) // of two attributes a browser takes the first
 	_, isKnown := displayOf[b.tag]
@@ -242,7 +242,7 @@ func (b *box) read(tag string) {
 		return
 	}
 	start, end := max(attr[0][2], attr[0][4]), max(attr[0][3], attr[0][5])
-	for _, name := range strings.Fields(tag[start:end]) {
+	for _, name := range strings.FieldsFunc(tag[start:end], isSpaceRune) {
 		start += strings.Index(tag[start:end], name)
 		b.classes = append(b.classes, classfind.Word{Text: name, Pos: b.start + start})
 		start += len(name)
@@ -261,12 +261,15 @@ func (c *checker) addNames(names map[string]bool, b *box) {
 }
 
 // hasWideStyle reports whether the style attribute of an element can say how wide it gets.
-func hasWideStyle(tag string) bool {
+func hasWideStyle(tag string) bool { return hasStyle(tag, wideRe) }
+
+// hasStyle reports whether the style attribute of an element can have one of these properties.
+func hasStyle(tag string, props *lazyregexp.Regexp) bool {
 	if !strings.Contains(tag, "style") {
 		return false
 	}
 	style := styleIsRe.FindStringSubmatch(tag)
-	return style != nil && (!strings.Contains(style[1], ":") || wideRe.MatchString(style[1]))
+	return style != nil && (!strings.Contains(style[1], ":") || props.MatchString(style[1]))
 }
 
 var (
