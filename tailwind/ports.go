@@ -60,7 +60,7 @@ func IsPluginObject(name string, v4 bool) bool {
 func (p *Port) SameCalls() bool {
 	switch p.Name {
 	case "@tailwindcss/aspect-ratio", "@tailwindcss/container-queries", "@tailwindcss/forms", "@tailwindcss/typography",
-		"flowbite/plugin", "tailwindcss-animate":
+		"flowbite/plugin", "tailwindcss-animate", "tailwindcss-rtl":
 		return true
 	}
 	return false

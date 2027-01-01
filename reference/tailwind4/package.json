@@ -24,6 +24,7 @@
     "postcss-import": "16.1.1",
     "tailwindcss": "4.3.5",
     "tailwindcss-animate": "1.0.7",
+    "tailwindcss-rtl": "1.0.0",
     "vite": "8.4.6"
   }
 }

@@ -40,6 +40,8 @@ export const PLUGINS = await Promise.all(lines(`
   "@tailwindcss/typography"
   "@tailwindcss/typography" { className: wysiwyg }
   "@tailwindcss/typography" { target: legacy }
+  "tailwindcss-rtl"
+  "tailwindcss-rtl" { forms: true }
   "daisyui" { logs: false }
   "daisyui" { logs: false; prefix: d- }
 `).map(async (text) => {

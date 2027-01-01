@@ -77,7 +77,7 @@ date,side,area,score
 2026-12-30,Beating Tailwind,Editors and AI assistants,100.00
 2026-12-30,Beating Tailwind,Go apps,89.29
 2026-12-30,Beating Tailwind,From one version to the next,25.00
-2027-01-01,Matching Tailwind,,82.00
+2027-01-01,Matching Tailwind,,82.08
 2027-01-01,Matching Tailwind,CSS of version 4,99.87
 2027-01-01,Matching Tailwind,CSS of version 3,100.00
 2027-01-01,Matching Tailwind,Small files and older browsers,100.00
@@ -86,7 +86,7 @@ date,side,area,score
 2027-01-01,Matching Tailwind,Command and watch mode,84.48
 2027-01-01,Matching Tailwind,Builds with Node,99.79
 2027-01-01,Matching Tailwind,Tailwind's other tools,27.53
-2027-01-01,Matching Tailwind,Keeping up,61.06
+2027-01-01,Matching Tailwind,Keeping up,62.04
 2027-01-01,Matching Tailwind,Tests,94.12
 2027-01-01,Matching Tailwind,Getting and using it,32.69
 2027-01-01,Matching Tailwind,Speed and memory,92.16

@@ -23,6 +23,7 @@ var ports = func() map[string]*tailwind.Port {
 		{Name: "daisyui", Version: daisyUIVersion, Plugin: daisyUI},
 		{Name: "daisyui/theme", Version: daisyUIVersion, Plugin: daisyUITheme},
 		withoutOptions("tailwindcss-animate"),
+		tailwind.FindPort("tailwindcss-rtl"),
 	} {
 		ports[port.Name] = port
 	}

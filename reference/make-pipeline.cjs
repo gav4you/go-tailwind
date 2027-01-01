@@ -14,7 +14,7 @@
 const fs = require('fs'), path = require('path');
 const { pathToFileURL } = require('url');
 const postcss = require('postcss');
-const fe = path.join(__dirname, 'postiz-src', 'apps', 'frontend');
+const fe = require('./postiz.cjs');
 (async () => {
   const cfg = (await import(pathToFileURL(path.join(fe, 'postcss.config.mjs')).href)).default;
   // Like Next's getPostCssPlugins/loadPlugin: object form, plugins by name;

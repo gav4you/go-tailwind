@@ -39,7 +39,7 @@ go4wind is a Go port. The code in `tailwind/` and `internal/` translates the fol
 | [is-glob](https://github.com/micromatch/is-glob) | 4.0.3 | Jon Schlinkert | `startsGlob` in `globseg.go` |
 | [glob-parent](https://github.com/gulpjs/glob-parent) (**ISC**) | 6.0.2 | Elan Shanker, Blaine Bublitz, Eric Schoffstall and other contributors | `startsGlob` in `globseg.go` |
 | [tailwind-scrollbar](https://github.com/adoxography/tailwind-scrollbar) | 3.1.0 | Graham Still | `plugins.go` (ScrollbarPlugin) |
-| [tailwindcss-rtl](https://github.com/20lives/tailwindcss-rtl) | 0.9.0 | 20lives | `plugins.go` (RTLPlugin) |
+| [tailwindcss-rtl](https://github.com/20lives/tailwindcss-rtl) | 1.0.0 | 20lives | `rtl.go` |
 | [@tailwindcss/forms](https://github.com/tailwindlabs/tailwindcss-forms) | 0.5.11 | Tailwind Labs, Inc. | `forms.go` |
 | [@tailwindcss/typography](https://github.com/tailwindlabs/tailwindcss-typography) | 0.5.20 | Tailwind Labs, Inc. | `typography.go`; `typography.json` (its styles, exported by `reference/export-typography.cjs`) |
 | [@tailwindcss/line-clamp](https://github.com/tailwindlabs/tailwindcss-line-clamp) | 0.4.4 | Tailwind Labs | `lineClampPlugin` in `plugins.go` |

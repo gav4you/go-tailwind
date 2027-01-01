@@ -56,6 +56,26 @@
   padding-bottom: 0;
 }
 
+.form-select {
+  background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3e%3cpath stroke='%236b7280' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5' d='M6 8l4 4 4-4'/%3e%3c/svg%3e");
+  background-position: right 0.5rem center;
+  background-repeat: no-repeat;
+  background-size: 1.5em 1.5em;
+  padding-right: 2.5rem;
+  -webkit-print-color-adjust: exact;
+          print-color-adjust: exact;
+}
+
+.form-select:where([size]:not([size="1"])) {
+  background-image: initial;
+  background-position: initial;
+  background-repeat: unset;
+  background-size: initial;
+  padding-right: 0.75rem;
+  -webkit-print-color-adjust: unset;
+          print-color-adjust: unset;
+}
+
 .box-aspect-w-20 {
   position: relative;
   padding-bottom: calc(var(--tw-aspect-h) / var(--tw-aspect-w) * 100%);
@@ -330,6 +350,17 @@
   max-width: 65ch;
 }
 
+.form-select:where(:dir(rtl)) {
+  background-position: left 0.5rem center;
+  padding-right: 0.75rem;
+  padding-left: 2.5rem;
+}
+
+.form-select:where([size]:not([size="1"])):where(:dir(rtl)) {
+  background-position: initial;
+  padding-left: 0.75rem;
+}
+
 .shop :where(.tile) {
   padding: 1rem;
 }
@@ -364,6 +395,18 @@
 
 .z-shop {
   z-index: 77;
+}
+
+.float-start {
+  float: inline-start;
+}
+
+.float-end {
+  float: inline-end;
+}
+
+.clear-start {
+  clear: inline-start;
 }
 
 .text-base {
@@ -423,6 +466,54 @@
   --tw-enter-scale: 0;
 }
 
+.float-start {
+  float: inline-start;
+}
+
+.float-end {
+  float: inline-end;
+}
+
+.at-space-s-2 > :not([hidden]) ~ :not([hidden]) {
+  --tw-space-s-reverse: 0;
+  margin-inline-end: calc(0.5rem * var(--tw-space-s-reverse));
+  margin-inline-start: calc(0.5rem * calc(1 - var(--tw-space-s-reverse)));
+}
+
+.origin-start {
+  transform-origin: left;
+}
+
+.origin-start:where(:dir(rtl)) {
+  transform-origin: right;
+}
+
+.bg-end {
+  background-position: right;
+}
+
+.bg-end:where(:dir(rtl)) {
+  background-position: left;
+}
+
+.-at-translate-s-1\/2 {
+  --tw-translate-x: calc(-50% * -1);
+  transform: translate(var(--tw-translate-x), var(--tw-translate-y, 0)) rotate(var(--tw-rotate, 0)) skewX(var(--tw-skew-x, 0)) skewY(var(--tw-skew-y, 0)) scaleX(var(--tw-scale-x, 1)) scaleY(var(--tw-scale-y, 1));
+}
+
+.-at-translate-s-1\/2:where(:dir(rtl)) {
+  --tw-translate-x: -50%;
+}
+
+.at-translate-e-4 {
+  --tw-translate-x: 1rem;
+  transform: translate(var(--tw-translate-x), var(--tw-translate-y, 0)) rotate(var(--tw-rotate, 0)) skewX(var(--tw-skew-x, 0)) skewY(var(--tw-skew-y, 0)) scaleX(var(--tw-scale-x, 1)) scaleY(var(--tw-scale-y, 1));
+}
+
+.at-translate-e-4:where(:dir(rtl)) {
+  --tw-translate-x: calc(1rem * -1);
+}
+
 .text-headings-inside\:underline :is(:where(h1, h2, h3, h4, h5, h6, th):not(:where([class~="not-text"],[class~="not-text"] *))) {
   text-decoration-line: underline;
 }
@@ -459,6 +550,10 @@
 }
 
 @media (min-width: 768px) {
+  .md\:at-rounded-ts-lg {
+    border-start-start-radius: 0.5rem;
+  }
+
   .peer~.peer-open\:md\:flex {
     display: flex;
   }

@@ -20,7 +20,18 @@ func TestPlugins(t *testing.T) {
 	for _, c := range cases.([]any) {
 		c := c.(*Obj)
 		t.Run(c.lookup("name").(string), func(t *testing.T) {
-			cfg, err := ResolveConfig(c.lookup("config").(*Obj), c.lookup("plugins").([]any)...)
+			config := c.lookup("config").(*Obj)
+			if missing, ok := c.lookup("missing").([]any); ok {
+				theme, _ := config.lookup("theme").(*Obj)
+				if theme == nil {
+					theme = NewObj()
+				}
+				for _, section := range missing {
+					theme.Set(section.(string), nil)
+				}
+				config.Set("theme", theme)
+			}
+			cfg, err := ResolveConfig(config, c.lookup("plugins").([]any)...)
 			if err != nil {
 				t.Fatal(err)
 			}

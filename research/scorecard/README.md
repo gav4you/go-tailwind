@@ -25,7 +25,7 @@ An area is something to work on for a while and then leave behind at 100%, or as
 | [Command and watch mode](matching.md#command-and-watch-mode) | 84.4% | 84.4% |  | Options and commands, 79.3% |
 | [Builds with Node](matching.md#builds-with-node) | 99.7% | 99.7% |  | Whole front ends, 99.6% |
 | [Tailwind's other tools](matching.md#tailwinds-other-tools) | 27.5% | 27.5% |  | Upgrade from version 3 to 4, 0% |
-| [Keeping up](matching.md#keeping-up) | 61% | 60% | 87.2% | Corrections that wait for a release, 46% |
+| [Keeping up](matching.md#keeping-up) | 62% | 60% | 91.1% | Corrections that wait for a release, 46% |
 | [Tests](matching.md#tests) | 94.1% | 94.1% |  | Code of the add-on go4windjs, 92.1% |
 | [Getting and using it](matching.md#getting-and-using-it) | 32.6% | 32.6% |  | Installing, 0% |
 | [Speed and memory](matching.md#speed-and-memory) | 92.1% | 92.1% |  | In Node builds and with icon sets, 88.2% |

@@ -262,7 +262,6 @@ func TestPortConfig(t *testing.T) {
 		{"module.exports = { theme: { fill: { own: " + animate + " === " + animate + " ? 'red' : 'blue' } } }", ".fill-own {\n  fill: red\n}"},
 		{"module.exports = { plugins: [{ handler: " + animate + ".handler }] }", "a plugin needs theme('animationDuration'), which is not there"},
 		{"module.exports = { plugins: [{ ...require('@tailwindcss/typography')(), config: {} }] }", "a plugin needs theme('typography'), which is not there"},
-		{"module.exports = { theme: { padding: undefined }, plugins: [require('tailwindcss-rtl')] }", "a plugin needs theme('padding'), which is not there"},
 	} {
 		cfg, err := LoadConfigFile("/p/tailwind.config.js", readFiles(map[string]string{"/p/tailwind.config.js": c.config}))
 		if err != nil {
@@ -519,8 +518,8 @@ func TestConfigErrors(t *testing.T) {
 		{"module.exports = { plugins: [§require('left-pad')] }", `cannot find "left-pad": it is not installed, and not one of the plugins that go4wind has (`},
 		{"try { §import('left-pad') } catch {}", `cannot find "left-pad": it is not installed, and not one of the plugins that go4wind has (`}, // Node ends a bit later
 		{"module.exports = { plugins: [§import('./missing.js')] }", `cannot find "./missing.js"`},
-		{"module.exports = { plugins: [§require('tailwindcss-rtl')({ a: true })] }", "require() is not a function"},
-		{"const forms = require('@tailwindcss/forms')(), rtl = require('tailwindcss-rtl')\nmodule.exports = { content: [], plugins: [(api) => forms.handler(api), (api) => rtl§.handler({ ...api })] }", "calling tailwindcss-rtl with other functions than Tailwind's" + engine},
+		{"module.exports = { plugins: [§require('tailwindcss-animate')({ a: true })] }", "require() is not a function"},
+		{"const forms = require('@tailwindcss/forms')(), bars = require('tailwind-scrollbar')()\nmodule.exports = { content: [], plugins: [(api) => forms.handler(api), (api) => bars§.handler({ ...api })] }", "calling tailwind-scrollbar with other functions than Tailwind's" + engine},
 		{"module.exports = { plugins: [§require('tailwind-scrollbar')({ preferredStrategy: 'x' })] }", "tailwind-scrollbar: preferredStrategy should be 'standard' or 'pseudoelements'"},
 		{"module.exports = { plugins: [({ addVariant }) => §addVariant('a', '&:b', { before: 'c', sort: 1 })] }", "addVariant() with the option sort is not supported"},
 		{"module.exports = { plugins: [({ addVariant }) => §addVariant('a', ':b')] }", "Your custom variant `a` has an invalid format string. Make sure it's an at-rule or contains a `&` placeholder."},

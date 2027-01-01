@@ -26,7 +26,7 @@ const postcss = require('postcss');
 const tailwindcss = require('tailwindcss');
 const { transform, browserslistToTargets, Features } = require('lightningcss');
 const browserslist = require('browserslist');
-const fe = path.join(__dirname, 'postiz-src', 'apps', 'frontend');
+const fe = require('./postiz.cjs');
 const out = (f) => path.join(__dirname, 'out', f);
 fs.mkdirSync(path.join(__dirname, 'out'), { recursive: true });
 (async () => {

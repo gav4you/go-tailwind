@@ -4,6 +4,7 @@
 const plugin = require('tailwindcss/plugin')
 const forms = require('@tailwindcss/forms')({ strategy: 'class' }), animate = require('tailwindcss-animate')
 const ratio = require('@tailwindcss/aspect-ratio'), typography = require('@tailwindcss/typography')({ className: 'text' })
+const rtl = require('tailwindcss-rtl')({ forms: 'class' })
 const parser = require('postcss-selector-parser')
 const pc = require('picocolors')
 
@@ -69,6 +70,8 @@ module.exports = {
         addComponents: (all) => addComponents(all.map((styles) => Object.fromEntries(Object.entries(styles).map(([selector, style]) => [change(selector), style])))),
       })
     }, { theme: { typography: { DEFAULT: { css: { ...typography.config.theme.typography.base.css[0], maxWidth: '65ch' } } } } }),
+    // It asks which core plugins there are
+    plugin((api) => rtl.handler({ ...api, corePlugins: (name) => name !== 'float' && api.corePlugins(name), matchUtilities: (makers, options) => api.matchUtilities(renamed(makers, 'at-'), options) })),
     scoped('shop', cards({ name: 'tile' })),
     cards,
     plugin(({ addVariant }) => {

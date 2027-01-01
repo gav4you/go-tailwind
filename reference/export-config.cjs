@@ -81,7 +81,7 @@ module.exports = { exportConfig };
 if (require.main === module) {
   const resolveConfig = require('tailwindcss/resolveConfig');
   const [src, dst = 'tailwind.json'] = process.argv.slice(2);
-  const cwd = path.join(__dirname, 'postiz-src', 'apps', 'frontend');
+  const cwd = require('./postiz.cjs');
   if (!src) process.chdir(cwd);
   const cfg = resolveConfig(src ? require('tailwindcss/loadConfig')(path.resolve(src)) : require(path.join(cwd, 'tailwind.config.cjs')));
   const out = exportConfig(cfg, Boolean(src));

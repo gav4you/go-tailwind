@@ -59,6 +59,26 @@ func TestRegisterPlugin(t *testing.T) {
 	}
 }
 
+// TestNoValue has a config with null for a value that tailwindcss-rtl takes from the theme.
+// npm's Tailwind makes no CSS for its class, and none with undefined in it.
+func TestNoValue(t *testing.T) {
+	load := func(r ModuleRequest) (Module, error) {
+		if r.Kind == ConfigModule {
+			space := tailwind.NewObj("none", tailwind.Null{}, "some", "3px")
+			return Module{Config: tailwind.NewObj("theme", tailwind.NewObj("extend", tailwind.NewObj("space", space)))}, nil
+		}
+		return LoadModule(r)
+	}
+	c, err := Compile(`@config "./tailwind.config.js"; @plugin "tailwindcss-rtl"; @tailwind utilities;`, Options{LoadModule: load})
+	if err != nil {
+		t.Fatal(err)
+	}
+	css, err := c.Build([]string{"space-s-none", "space-s-some"})
+	if err != nil || strings.Contains(css, "none") || !strings.Contains(css, "calc(3px * var(--tw-space-s-reverse))") {
+		t.Errorf("%v\n%s", err, css)
+	}
+}
+
 // TestGoValues has plugins with the types that come to mind in Go, and expects what
 // the values of a tailwind.Obj give.
 func TestGoValues(t *testing.T) {

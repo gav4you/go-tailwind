@@ -6,7 +6,7 @@ const path = require('path'), fs = require('fs');
 const postcss = require('postcss');
 const tailwind = require('tailwindcss');
 const shared = require('tailwindcss/lib/lib/sharedState');
-const cwd = path.join(__dirname, 'postiz-src', 'apps', 'frontend');
+const cwd = require('./postiz.cjs');
 process.chdir(cwd);
 const input = fs.readFileSync(path.join(__dirname, 'input.css'), 'utf8');
 postcss([tailwind(path.join(cwd, 'tailwind.config.cjs'))]).process(input, { from: path.join(__dirname, 'input.css') }).then(() => {

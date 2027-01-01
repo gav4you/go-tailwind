@@ -44,7 +44,7 @@ A stylesheet for Tailwind 4 has its config in it:
 - It scans all files in the current folder that git doesn't ignore, `.templ` and `.go` files too, and the [component libraries](go.md#component-libraries) that these import. `-cwd` names another folder. The stylesheet can add files with `@source "./node_modules/ui";` and leave files out with `@source not "./docs";`. What Go puts into a project is left out anyway: compiled programs, go4wind's own source in `vendor`, and Go's caches, which a CI job can have there. They are full of class names that no page uses.
 - If git doesn't ignore the file that `go4wind` writes, leave it out too, with `@source not "./static/app.css";`. Otherwise the variables of the theme that are in it stay in it, also when nothing else uses them any more. A source map in a file of its own has to stay out as well, because the names of hundreds of classes are in it. Tailwind's own command reads both files too.
 - `@import` finds files of the project, and packages in `node_modules`. From version 1.2 on, the two packages that themes of [shadcn/ui](https://ui.shadcn.com) import don't have to be there: `tw-animate-css` 1.5.0 and `shadcn/tailwind.css` 4.24.1 are part of go4wind. If your project has its own, it gets that. The stylesheet of any other package works without Node too: put the file next to yours, and import it by its path, such as `@import "./swiper.css";`. That of a Go module works [by its path in Go](go.md#the-stylesheet-of-a-library).
-- `@plugin` knows Tailwind's own plugins `@tailwindcss/typography`, `@tailwindcss/forms`, `@tailwindcss/aspect-ratio` and `@tailwindcss/container-queries`, `tailwindcss-animate`, and [daisyUI](https://daisyui.com) 5.8.3 with `daisyui` and `daisyui/theme`, all with their options. They are written in Go and don't have to be installed. From version 1.2 on, a project that has [another version](#another-version-of-a-plugin) of one gets that. From Go, `tailwind4.RegisterPlugin` adds others.
+- `@plugin` knows Tailwind's own plugins `@tailwindcss/typography`, `@tailwindcss/forms`, `@tailwindcss/aspect-ratio` and `@tailwindcss/container-queries`, `tailwindcss-animate`, and [daisyUI](https://daisyui.com) 5.8.3 with `daisyui` and `daisyui/theme`, all with their options, and from version 1.2 on [`tailwindcss-rtl`](#right-to-left). They are written in Go and don't have to be installed. From version 1.2 on, a project that has [another version](#another-version-of-a-plugin) of one gets that. From Go, `tailwind4.RegisterPlugin` adds others.
 - The files `daisyui.mjs` and `daisyui-theme.mjs`, which projects without Node download, work as well: `@plugin "./daisyui.mjs"` uses the daisyUI that is part of go4wind. From version 1.2 on, it uses the file if that has [another version](#another-version-of-a-plugin). The files don't even have to be there, but then there is a warning. If they are there, add `@source not "./daisyui{,*}.mjs";`. Otherwise all the class names in them count as used, as with Tailwind's own command, and a page with one button gets 355 KB of CSS in place of 22.
 - `@plugin` and `@config` can also name a package, or a file in JavaScript, TypeScript or JSON, if it is [plain enough to read](#what-it-reads-in-a-javascript-or-typescript-config). The plugin of [Flowbite](https://flowbite.com) is: `@plugin "flowbite/plugin"` when it is installed, or `@plugin "./flowbite.js"` with a copy of its `plugin.js` in the project. One that runs more code stops with an error. [`go4windjs`](#configs-that-run-code) builds with those.
 - From version 1.2 on, `@import "go4wind/extra.css";` below Tailwind's import switches on [more classes](extra-classes.md), for CSS that Tailwind has no class for: `rounded-inherit`, `pb-safe` for the bar of a phone, `spin-button-none` for a number field without arrows.
@@ -133,7 +133,7 @@ These are part of go4wind and don't have to be installed. They are used when the
 | `flowbite/plugin` | 2.5.2, or whichever version is installed |
 | `tailwind-scrollbar` | 3.1.0 |
 | `tailwindcss-animate` | 1.0.7 |
-| `tailwindcss-rtl` | 0.9.0 |
+| `tailwindcss-rtl` | 1.0.0, from version 1.2 on with Tailwind 4 too. Before that it was 0.9.0 ([what changes](#right-to-left)) |
 
 Their options stay where they are: those of daisyUI are in the config under `daisyui`, also in JSON. There is a warning when daisyUI leaves out a theme because it doesn't know the name or can't read a colour.
 
@@ -161,6 +161,34 @@ A build with a daisyUI before 4.3 takes up to a second, because its code works o
 `go4wind` still uses its own for a plugin that is in `package.json` and not installed, and for the names in a JSON config and in `-plugins`. Version 1.1 does so for all of them. There is a warning when `package.json` has another major version.
 
 Let a plugin for icons draw only those that your pages have. `addDynamicIconSelectors()` of `@iconify/tailwind` does that for classes such as `icon-[mdi--home]`, and `dynamicIconsPlugin()` of `@egoist/tailwindcss-icons` for `i-[mdi--home]`. `addIconSelectors()` and `iconsPlugin()` draw whole sets when the config loads, and a set with more than ten thousand icons takes `go4wind` a second or two.
+
+### Right to left
+
+[`tailwindcss-rtl`](https://github.com/20lives/tailwindcss-rtl) is for pages in Hebrew, Arabic and other languages that are written from right to left. Its classes say `start` and `end` in place of left and right, so the same page works in both directions. All that it needs is `dir="rtl"` on the `<html>` element.
+
+Tailwind has most of these classes itself by now, such as `ms-4`, `text-start` and `float-end`. The plugin adds those that it lacks:
+
+| Classes | What they do |
+|---|---|
+| `origin-start`, `origin-top-end` | where a transform starts from |
+| `bg-start`, `bg-bottom-end` | where the background image is |
+| `translate-s-4`, `translate-e-full` | move an element towards the start or the end, such as the knob of a switch |
+| `space-s-4`, `divide-s-2`, `rounded-ts-lg` | space and lines between elements in a row, and the round corner at the top where a line starts |
+
+With the option `forms`, the arrow of a `<select>` from `@tailwindcss/forms` is on the left in these pages. The plugin has to come after that one: `@plugin "tailwindcss-rtl" { forms: true; }`, or `require('tailwindcss-rtl')({ forms: true })` in a config.
+
+**Version 1.2 has the plugin's version 1.0.0 in place of 0.9.0, and the CSS of its classes is another one.** That is for projects that use the plugin without having it in `node_modules`. All of their classes are still there:
+
+- The selectors no longer begin with `[dir="rtl"]` or `[dir="ltr"]`. So `md:text-center` now wins against `text-start`, which it did not, and a page from left to right needs no `dir` any more.
+- Values in brackets and a minus work for all classes where they make sense, as in `space-s-[3px]` and `-space-s-4`.
+- `origin-start` and the others that depend on `dir` need Chrome 120, Safari 16.4 or Firefox 49. In older browsers they do what they do in a page from left to right. With the pipeline `next` they go by the language, such as `lang="he"`, and not by `dir`, because that is what a build of Next makes of them.
+
+A project that has 0.9.0 installed [keeps it](#another-version-of-a-plugin). To stay with it without npm, put it there:
+
+    mkdir -p node_modules/tailwindcss-rtl
+    curl -fsSL https://registry.npmjs.org/tailwindcss-rtl/-/tailwindcss-rtl-0.9.0.tgz | tar -xz --strip-components 1 -C node_modules/tailwindcss-rtl
+
+That works for a config in JavaScript or TypeScript with Tailwind 3. For Tailwind 4 there is only 1.0.0.
 
 ### Base styles for a part of the page
 

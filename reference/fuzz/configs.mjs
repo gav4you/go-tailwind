@@ -101,7 +101,9 @@ export const PACKAGES = {
   '@tailwindcss/typography': { options: ['', "({ className: 'wysiwyg' })", "({ target: 'legacy' })"] },
   'flowbite/plugin': { options: ['', '({ charts: true })', '({ datatables: true, wysiwyg: true, forms: false })', '({ tooltips: false })'] },
   'tailwind-scrollbar': { options: ['', '({ nocompatible: true })', "({ preferredStrategy: 'pseudoelements' })"] },
-  'tailwindcss-rtl': { options: [''] },
+  'tailwindcss-rtl': { options: ['', '({ forms: true })', "({ forms: 'class' })"], sections: {
+    borderRadius: words('rounded-ts rounded-be'), divideWidth: ['divide-s'], space: words('space-s -space-s'), translate: words('translate-s translate-e -translate-e'),
+  } },
   daisyui: { options: [''] },
 }
 /** The class names and the variants that a plugin adds. */
