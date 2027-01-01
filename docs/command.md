@@ -58,6 +58,7 @@ With `-watch`, `go4wind` keeps running. Each time you save a content file, the c
 - After an error, such as an unknown class in `@apply`, the last good stylesheet stays and `go4wind` goes on.
 - From version 1.2 on, what it says about a build ends with `Done in`, as in `go4wind: page.html: wrote static/app.css. Done in 4ms`, also after an error. So an editor or a script that waits for these words from Tailwind's command works with `go4wind` too.
 - The file is written only when the CSS changed. Stop with Ctrl-C.
+- From version 1.2 on, the file is never empty while it is written. So a page that loads during a save has its styles.
 - Start it as `go4wind` or [`go tool go4wind`](../README.md#install), not with `go run`: a script or a container that ends `go run` leaves `go4wind` running.
 
 From Go, `go4wind.Watch` calls a function after each build:
