@@ -203,12 +203,16 @@ func findLists(name, text string, settings *Settings) (lists []List) {
 
 // Find is [classfind.Find] with what the settings add. s can be nil. In a stylesheet it only
 // goes by the patterns.
-func (s *Settings) Find(name, text string) (lists []classfind.List) {
+func (s *Settings) Find(name, text string) []classfind.List { return s.FindValues(name, text, nil) }
+
+// FindValues is Find that also gives the values, as Also.Values in classfind does.
+func (s *Settings) FindValues(name, text string, values *[]classfind.Value) (lists []classfind.List) {
 	if !filekind.IsStylesheet(name) {
 		var also classfind.Also
 		if s != nil {
 			also = s.also()
 		}
+		also.Values = values
 		lists = classfind.FindAlso(name, text, also)
 	}
 	if s == nil || len(s.ClassRegex) == 0 {

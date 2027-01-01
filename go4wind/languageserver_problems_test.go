@@ -111,6 +111,17 @@ func TestEditorThroughLink(t *testing.T) {
 	c.shows("new.html", "1:11-16 unknownClass: unknown class \"flexx\"; did you mean \"flex\"?\n")
 }
 
+// TestEditorFollows has a wrong class that is in no class attribute itself.
+func TestEditorFollows(t *testing.T) {
+	c := editor(t, "\n-- app.css --\n@import \"tailwindcss\";\n", `{}`)
+	const page = "templ A(big bool) {\n\t<p class={ sizeOf(big) }></p>\n}\n\nfunc sizeOf(big bool) string {\n\treturn \"text-smm\"\n}\n"
+	c.open("a.templ", "templ", page)
+	c.shows("a.templ", "6:10-18 unknownClass: unknown class \"text-smm\"; did you mean \"text-sm\"?\n")
+	if got, want := c.repairs("a.templ", page, "6:12-12", "quickfix"), "quickfix: Replace with 'text-sm'\n"+strings.Replace(page, "text-smm", "text-sm", 1)+"\n"; got != want {
+		t.Errorf("repairs: got\n%s\nwant\n%s", got, want)
+	}
+}
+
 // repairs returns what the editor offers for a part of a document with the given text: each
 // with the kind and with the text that it leaves. "1:12-14" is the part.
 func (c *editorClient) repairs(name, text, part string, only ...string) string {

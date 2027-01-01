@@ -85,14 +85,31 @@ type Also struct {
 	Functions func(name string) bool
 	// Attributes reports whether an attribute does, such as enter-from.
 	Attributes func(name string) bool
+	// Values gets what stands where classes do without being a string, unless it is nil: the
+	// sizes[size] of class={ "font-bold", sizes[size] }. [Project.Follow] goes on from there.
+	Values *[]Value
 }
 
 // FindAlso is [Find] for a project with names of its own.
 func FindAlso(name, src string, also Also) []List {
 	ext := path.Ext(name)
-	src = WithoutComments(src)
+	f := newFinder(ext, WithoutComments(src))
+	if f.also = also; !f.goLike && !hasScript(ext) {
+		f.also.Values = nil
+	}
+	f.attributes()
+	f.named()
+	f.calls()
+	f.pairs()
+	f.quoted()
+	lists := *f.lists
+	sort.SliceStable(lists, func(i, j int) bool { return lists[i].pos() < lists[j].pos() })
+	return lists
+}
+
+func newFinder(ext, src string) *finder {
 	left := 1<<20 + 8*len(src)
-	f := &finder{
+	return &finder{
 		src:    src,
 		goLike: ext == ".go" || ext == ".templ",
 		svelte: ext == ".svelte",
@@ -103,16 +120,7 @@ func FindAlso(name, src string, also Also) []List {
 		joined: map[int]bool{},
 		lists:  &[]List{},
 		left:   &left,
-		also:   also,
 	}
-	f.attributes()
-	f.named()
-	f.calls()
-	f.pairs()
-	f.quoted()
-	lists := *f.lists
-	sort.SliceStable(lists, func(i, j int) bool { return lists[i].pos() < lists[j].pos() })
-	return lists
 }
 
 // hashesRe matches the extensions of Elixir and Ruby, and of their templates.
@@ -575,6 +583,10 @@ func (f *finder) isAlso(name string) bool {
 // Val: "..."}, xml.Attr{Name: xml.Name{Local: "class"}, Value: "..."}.
 var pairRe = lazyregexp.New("^(?:Name)?[\"'`]\\s*(?:\\}\\s*,\\s*Val(?:ue)?\\s*:|,(?:\\s*Val(?:ue)?\\s*:)?)\\s*")
 
+// isSettingRe matches what is before the string "class" when it is no name of an attribute:
+// darkMode: "class".
+var isSettingRe = lazyregexp.New(`(?:^|[^\w$])[\w$]*[mM]ode["']?\s*:\s*$`)
+
 // listCallRe matches what follows the name classList where Go calls one of its
 // methods: el.Get("classList").Call("add", "...").
 var listCallRe = lazyregexp.New(`^(?:"\))?\s*\.\s*Call\(\s*"(?:add|remove|toggle|replace|contains)"\s*,`)
@@ -593,7 +605,7 @@ func (f *finder) pairs() {
 			if m := listCallRe.FindStringIndex(rest[len(list):]); m != nil {
 				f.expression(at+len(list)+m[1], Code, []frame{{classes: true}})
 			}
-		} else if start := at - len("class"); start > 0 && f.src[start] == 'c' && isQuote(f.src[start-1]) {
+		} else if start := at - len("class"); start > 0 && f.src[start] == 'c' && isQuote(f.src[start-1]) && !isSettingRe.MatchString(f.src[max(0, start-30):start-1]) {
 			if m := pairRe.FindStringIndex(rest); m != nil && at+m[1] < len(f.src) && !f.done[at+m[1]] {
 				f.expression(at+m[1], Code, nil)
 			}
@@ -614,6 +626,10 @@ func isClassFunc(name string) bool {
 	case "clsx", "classnames", "cn", "Cn", "CN", "cx", "cva", "tv", "tw", "twMerge", "twJoin", "TwMerge", "TwJoin", "KV", "ClassIf", "ClassX":
 		return true
 	case "Merge", "Join":
+		switch pkg {
+		case "styles", "Styles", "merger", "Merger": // of go4windhttp and go4windmerge, as the documentation calls them
+			return name == "Merge"
+		}
 		return strings.HasPrefix(pkg, "tw") || strings.HasPrefix(pkg, "tailwind")
 	case "add", "remove", "toggle", "replace", "contains":
 		return pkg == "classList"
@@ -629,6 +645,7 @@ type frame struct {
 	inherit bool // what they are outside it
 	classes bool // classes
 	first   bool // this holds for the first argument only: templ.KV("flex", on)
+	keys    bool // it holds for strings only, not for names: sizeClasses(size)
 	when    When
 	argument
 }
@@ -674,7 +691,7 @@ func (f *finder) callFrame(name string) frame {
 	}
 	last := name[strings.LastIndexByte(name, '.')+1:]
 	if isClassFunc(name) {
-		fr := frame{classes: true, first: last == "KV"}
+		fr := frame{classes: true, first: last == "KV", keys: returnsClasses(name)}
 		switch last {
 		case "KV", "ClassIf":
 			fr.when = Sometimes
@@ -691,6 +708,8 @@ func (f *finder) callFrame(name string) frame {
 		return frame{inherit: true, first: true}
 	case "append", "Sprint", "Join", "TrimSpace", "String", "join", "trim", "filter", "concat":
 		return frame{inherit: true}
+	case "Merge": // app.css.Merge, of go4windmerge
+		return frame{inherit: true, when: Unsure}
 	case "if": // Elixir's if(on, do: "flex", else: "grid")
 		return frame{inherit: f.hashes}
 	case "If", "IfElse", "Ternary", "TwIf", "TwIfElse":
@@ -770,6 +789,9 @@ func (f *finder) expression(p int, kind Kind, frames []frame) {
 			q := p + 1
 			for q < len(src) && (isNameByte(src[q]) || src[q] == '.' && !strings.HasPrefix(src[q:], "...")) {
 				q++
+			}
+			if f.also.Values != nil && kind < Text && !operand && holdsClasses(frames) {
+				f.note(p, q, last, spaced, frames)
 			}
 			last = strings.TrimPrefix(src[p:q], ".")
 			operand = last != "return" && last != "case"
