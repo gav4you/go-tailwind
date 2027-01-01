@@ -1805,12 +1805,10 @@
 			"section": "Watching",
 			"need": "A page that loads during a save finds no styles",
 			"tailwind": "The stylesheet is empty for a moment while it is written",
-			"go4wind": "no",
-			"how": "Same as Tailwind",
-			"work": "small",
-			"waiting": 245,
-			"sources": ["https://github.com/tailwindlabs/tailwindcss/blob/v4.3.5/packages/%40tailwindcss-cli/src/commands/build/utils.ts"],
-			"checked": "tried"
+			"go4wind": "yes",
+			"how": "The new text goes over the old one, so the file is never empty",
+			"sources": ["https://github.com/gav4you/go-tailwind/blob/main/docs/command.md#watch-mode", "https://github.com/tailwindlabs/tailwindcss/blob/v4.3.5/packages/%40tailwindcss-cli/src/commands/build/utils.ts"],
+			"checked": "test"
 		},
 		{
 			"area": "build",

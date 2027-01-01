@@ -28,6 +28,11 @@ module.exports = {
     Rule: (r) => { log(r.selector); if (r.nodes.length < 3) r.append({ prop: 'x' + r.nodes.length, value: 'y' }) },
     Declaration: (d) => { log(d.prop + d.value); if (d.value === 'y') d.value = 'z' },
   }))),
+  marks: noted((log) => [ // the text of a declaration is a change that PostCSS sees, and the others are not
+    run('.a { b: 1 }', plugin({ Declaration: (d) => { log(d.prop); if (d.done) return; d.done = true; d.cloneBefore({ prop: '-x-' + d.prop }) } })),
+    run('.a { b: 1 }', plugin({ Rule: (r) => { log(r.selector); if (r._seen) return; r._seen = true; r.selector += ', .b' } })),
+    run('.a { b: 1 }', plugin({ RuleExit: (r) => { log(r.prop); r.prop = 'x' } }), plugin({ DeclarationExit: (d) => { log(d.text); d.text = 'x' } })),
+  ]),
   filters: noted((log) => run('@media print { .a { COLOR: red; top: 0 } } @layer x;', plugin({
     AtRule: { media: (r) => log('media', r.params), LAYER: (r) => log('layer'), '*': (r) => log('any', r.name) },
     Declaration: { color: (d) => log(d.prop), '*': (d) => log('any', d.prop) },

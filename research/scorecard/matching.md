@@ -136,20 +136,20 @@ How much of what Tailwind has go4wind has too. [How the scores are made](README.
 
 ## Keeping up
 
-**60%.** Tailwind's releases and corrections, and those of the packages that are part of go4wind.
+**61%.** Tailwind's releases and corrections, and those of the packages that are part of go4wind.
 
 | Section | Score | Counted | What is missing | Work |
 |---|---:|---|---|---|
 | Newest releases | 100% | 2 of 2 versions |  |  |
 | Corrections that wait for a release | 46% | 23 of 50 corrections on its main branches | Three belong to the upgrade, which is missing. 94% with [#248](https://github.com/gav4you/go-tailwind/pull/248) and [#249](https://github.com/gav4you/go-tailwind/pull/249), not merged yet | large |
-| Packages that are part of go4wind | 76.4% | 13 of 17 packages at their newest version | PostCSS, tailwind-scrollbar, tailwindcss-rtl and Flowbite. Projects with a newer one get theirs. 82.3% with [#244](https://github.com/gav4you/go-tailwind/pull/244), not merged yet | small |
+| Packages that are part of go4wind | 82.3% | 14 of 17 packages at their newest version | tailwind-scrollbar, tailwindcss-rtl and Flowbite. Projects with a newer one get theirs | small |
 
 - **Newest releases** is at 100% when: both follow the newest release. Measured on 2026-12-28. How: `tailwind-releases.yml`, every day.
   - There: 4.3.5, 3.4.19
 - **Corrections that wait for a release** is at 100% when: each is right in go4wind, or built. Measured on 2026-12-29. How: The unreleased notes of both branches, each tried. Three more need nothing.
-- **Packages that are part of go4wind** is at 100% when: each is at the newest version, or a note says why not. Measured on 2026-12-27. How: [CREDITS.md](../../CREDITS.md).
-  - There: tailwindcss, @tailwindcss/typography, @tailwindcss/forms, @tailwindcss/aspect-ratio, @tailwindcss/container-queries, @tailwindcss/line-clamp, daisyUI, lightningcss, tw-animate-css, shadcn, tailwindcss-animate, tailwind-merge, browserslist
-  - Missing: PostCSS, tailwind-scrollbar, tailwindcss-rtl, Flowbite
+- **Packages that are part of go4wind** is at 100% when: each is at the newest version, or a note says why not. Measured on 2027-01-01. How: [CREDITS.md](../../CREDITS.md).
+  - There: tailwindcss, @tailwindcss/typography, @tailwindcss/forms, @tailwindcss/aspect-ratio, @tailwindcss/container-queries, @tailwindcss/line-clamp, daisyUI, lightningcss, tw-animate-css, shadcn, tailwindcss-animate, tailwind-merge, browserslist, PostCSS
+  - Missing: tailwind-scrollbar, tailwindcss-rtl, Flowbite
 
 ## Tests
 

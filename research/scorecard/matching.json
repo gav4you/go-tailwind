@@ -448,17 +448,16 @@
 						{"name": "tailwindcss-animate", "has": "yes"},
 						{"name": "tailwind-merge", "has": "yes"},
 						{"name": "browserslist", "has": "yes"},
-						{"name": "PostCSS", "has": "no"},
+						{"name": "PostCSS", "has": "yes"},
 						{"name": "tailwind-scrollbar", "has": "no"},
 						{"name": "tailwindcss-rtl", "has": "no"},
 						{"name": "Flowbite", "has": "no"}
 					],
 					"full": "Each is at the newest version, or a note says why not",
-					"missing": "PostCSS, tailwind-scrollbar, tailwindcss-rtl and Flowbite. Projects with a newer one get theirs",
+					"missing": "tailwind-scrollbar, tailwindcss-rtl and Flowbite. Projects with a newer one get theirs",
 					"work": "small",
 					"how": "[CREDITS.md](../../CREDITS.md)",
-					"measured": "2026-12-27",
-					"waiting": {"have": 14, "pulls": [244]}
+					"measured": "2027-01-01"
 				}
 			]
 		},

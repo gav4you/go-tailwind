@@ -457,6 +457,11 @@ func (m *jsModule) own(at jsread.Stmt, v any, name string) (value any, attrs jsA
 		if x.tag() != "" && (x.name != bufferName || isSymbol(name)) {
 			return nil, 0, false
 		}
+		if css := marked(x); css != nil {
+			if value, ok = css.marks[name]; ok || !slices.Contains(cssNames, name) {
+				return value, 0, ok
+			}
+		}
 	}
 	if !slices.Contains(m.firstNames(at, v), name) {
 		return nil, 0, false
@@ -538,6 +543,9 @@ func (m *jsModule) symbolProperty(v any, name string, at jsread.Stmt) any {
 		if x.library {
 			value, _, _ := m.libraryOwn(at, v, name)
 			return value
+		}
+		if css := marked(x); css != nil {
+			return css.marks[name]
 		}
 		switch tag := x.tag(); {
 		case tag == "":

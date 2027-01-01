@@ -140,7 +140,11 @@ func (s *mcpServer) said(what any) string {
 		}
 	}
 	for _, folder := range s.folders {
-		for _, folder := range []string{folder, realFile(folder)} {
+		// The longer path first, because it can have the other one in it: on a Mac /tmp/app
+		// is /private/tmp/app.
+		paths := []string{folder, realFile(folder)}
+		slices.SortFunc(paths, func(a, b string) int { return len(b) - len(a) })
+		for _, folder := range paths {
 			folder += string(filepath.Separator)
 			parts := strings.Split(text, folder)
 			for i, part := range parts[1:] {
