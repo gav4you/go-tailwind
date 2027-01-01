@@ -75,6 +75,20 @@ module.exports = {
     edited(CSS, (root) => { root.nodes = [comment({ text: 'scoped' }), atRule({ name: 'scope', params: '(.box)', nodes: root.nodes })] }),
     noted((log) => { const { first } = parse('.a { b: 1; c: 2 }'), [b] = first.nodes, d = decl({ prop: 'd', value: '4' }); first.nodes = [d]; log([b.parent === first, String(b.next()), d.parent === first]); return String(first) }),
   ],
+  // Properties that PostCSS doesn't know, such as marks for what a plugin has seen
+  marked: noted((log) => {
+    const seen = Symbol('seen'), root = parse('.a { b: 1 }\n@media print { .c { d: 2 } }'), { first, last } = root
+    log([first.seen, first[seen], 'seen' in first, first.hasOwnProperty('seen'), typeof first.seen, first.length, root.then])
+    first.seen = 1
+    first[seen] = 2
+    first.go = () => 3
+    const copy = first.clone({ other: null })
+    log([first.seen, first[seen], 'seen' in first, first.hasOwnProperty('seen'), copy.seen, copy[seen], copy.go(), copy.other, first.other, parse(String(first)).first.seen])
+    log([delete first.seen, first.seen, 'seen' in first, delete first.none, copy.seen])
+    root.walk((n) => { if (n.type !== 'decl') n.prop = 'p'; if (n.type !== 'rule') n.selector = '.s'; if (n.nodes) n.nodes = n.nodes.flatMap((m) => [m.clone({ prop: '-x-' + m.prop }), m]) })
+    log([first.prop, last.selector, last.first.prop, last.first.selector, first.first.assign({ value: '4', seen: true }).seen])
+    return String(root)
+  }),
   takenOver: ((d, r = rule({ selector: '.a', nodes: [d] })) => { d.value = 'w'; return [String(r), d.parent === r, r.first === d, rule({ selector: '.b', nodes: r.nodes }).first === d] })(decl({ prop: 'b', value: 'c' })),
   instances: [parse(CSS), rule({ selector: 'a' }), atRule({ name: 'x' }), decl({ prop: 'a', value: 'b' }), comment({ text: 'c' }), {}].map((n) =>
     ['Root', 'Rule', 'AtRule', 'Declaration', 'Comment', 'Container', 'Node'].filter((name) => n instanceof postcss[name]).join()),
