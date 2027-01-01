@@ -175,7 +175,7 @@ How much of what Tailwind has go4wind has too. [How the scores are made](README.
 
 | Section | Score | Counted | What is missing | Work |
 |---|---:|---|---|---|
-| Installing | 0% | 0 of 3 ways that work | All three are prepared. The repository has to get its new name first, and then a button is pressed | small |
+| Installing | 0% | 0 of 3 ways that work | All three are prepared, and the repository has its new name. The owner has to press a button | small |
 | Systems | 100% | 7 of 7 systems that Tailwind's program is made for |  |  |
 | Documentation | 96.1% | 50 of 52 real questions that the pages answer | Two | small |
 
