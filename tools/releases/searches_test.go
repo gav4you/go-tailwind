@@ -13,7 +13,7 @@ import (
 // These searches are in hunt.mjs, and not in the nightly run yet: the workflows stay as
 // they are until versions 1.0.0 and 1.1.0 are published.
 var notEachNight = strings.Fields(`assistant browser bun commands components configs daisyui editor edits extractor globs imports imports4 init
-	live loading3 order3 order4 pages plugin3 plugins4 postcss prefixes sorted vite watching`)
+	live loading3 order3 order4 pages plugin3 plugins4 postcss prefixes sorted tokens vite watching`)
 
 // TestSearches looks whether the searches of reference/fuzz/hunt.mjs find what they need,
 // and whether each is in the nightly run. go test passes without a word if no test has the

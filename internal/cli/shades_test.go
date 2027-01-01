@@ -100,6 +100,7 @@ func TestShades(t *testing.T) {
 		run(dir, 0, "", map[bool]string{true: "go4wind: wrote shades.css" + see, false: "go4wind: shades.css is up to date\n"}[fileSize(t, dir, "shades.css") == 0], "brand", "-o", "shades.css")
 	}
 	run(filepath.Dir(dir), 0, css("brand", blue), "", "brand", "-cwd", filepath.Base(dir))
+	run(dir, 1, "", "go4wind: in.css isn't from this command, so it stays as it is. Write into a file of its own, and import that one in in.css\n", "brand", "-o", "in.css")
 	run(dir, 1, "", "go4wind: the theme has no color accent. Write which one it is, as in accent=#3f3cbb\n", "brand", "accent")
 	run(dir, 1, "", "go4wind: the theme has no color huge. Write which one it is, as in huge=#3f3cbb\n", "huge")
 	run(dir, 1, "", "go4wind: \"var(--missing)\", which is for page, is no color\n", "page")

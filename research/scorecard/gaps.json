@@ -2048,9 +2048,8 @@
 			"section": "Colors and tokens",
 			"need": "Colors from a design program (design tokens)",
 			"tailwind": "No",
-			"go4wind": "no",
-			"how": "Reads the common JSON format into a theme",
-			"work": "medium",
+			"go4wind": "yes",
+			"how": "A theme from the files of Figma, Penpot, Tokens Studio or Style Dictionary, with the dark and other themes: `go4wind theme -tokens`",
 			"stars": 4965,
 			"sources": ["https://github.com/style-dictionary/style-dictionary", "https://github.com/tokens-studio/figma-plugin"],
 			"checked": "docs"
