@@ -22,6 +22,7 @@ If you start now: look at which pull requests were merged since, and bring [the 
 - [#245](https://github.com/gav4you/go-tailwind/pull/245) never empties the stylesheet while writing it.
 - [#246](https://github.com/gav4you/go-tailwind/pull/246) reads plugins that put marks of their own on CSS nodes.
 - [#323](https://github.com/gav4you/go-tailwind/pull/323) names files in messages right on a Mac. The workflow `mac` had failed on `main` since 30 December because of this.
+- [#324](https://github.com/gav4you/go-tailwind/pull/324) lets GitHub's security scan of the Go code finish again, which ran out of memory since #244. That scan runs only after a merge. To try it before, start the workflow `security` for the branch.
 
 **To review, in this order.** None of it is in `main`, and merging it is the owner's:
 
