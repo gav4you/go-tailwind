@@ -9,7 +9,7 @@ import (
 // createUtilities in utilities.ts. Those without a value are for the most part
 // in fixed_utilities.css.
 func newUtilities(t *theme) *utilities {
-	u := &utilities{theme: t}
+	u := &utilities{fixes: t.fixes, theme: t}
 	u.layout()
 	u.sizing()
 	u.transforms()
@@ -161,6 +161,19 @@ func (u *utilities) sizing() {
 		{"min-block", "min-block-size", keys{"--spacing"}},
 		{"max-block", "max-block-size", keys{"--spacing"}},
 	} {
+		if u.corrected && strings.HasPrefix(size.name, "max-") {
+			// `max-w-md` was a width of its own before version 4. A `--spacing-md` is for
+			// `p-md`, and shouldn't change that: #20394 goes on with this.
+			slices.SortStableFunc(size.keys, func(a, z string) int {
+				switch {
+				case a == "--container" && z == "--spacing":
+					return -1
+				case a == "--spacing" && z == "--container":
+					return 1
+				}
+				return 0
+			})
+		}
 		u.spacing(size.name, description{keys: size.keys, fractions: true, handle: set(size.property)})
 	}
 
@@ -349,7 +362,7 @@ func (u *utilities) transforms() {
 			}
 			value := c.value.value
 			if c.value.arbitrary {
-				if c.value.typeOf("angle", "vector") == "vector" {
+				if c.value.typeOf(u.fixes, "angle", "vector") == "vector" {
 					return []*node{decl("rotate", value+" var(--tw-rotate)")}
 				}
 				return []*node{decl("rotate", negate(value, negative))}
@@ -552,7 +565,7 @@ func (u *utilities) gridAndSpacing() {
 			keys: keys{"--space", "--spacing"}, negative: true,
 			handle: func(value string) []*node {
 				start, end := "calc("+value+" * var("+reverse+"))", "calc("+value+" * calc(1 - var("+reverse+")))"
-				if isZeroLength(value) {
+				if u.isZeroLength(value) {
 					start, end = "0", "0"
 				}
 				return []*node{
@@ -600,12 +613,12 @@ func between(nodes ...*node) *node {
 }
 
 // isZeroLength reports whether a length is 0, with or without a unit.
-func isZeroLength(value string) bool {
+func (f fixes) isZeroLength(value string) bool {
 	if value == "--spacing(0)" || value == "--spacing(-0)" {
 		return true
 	}
 	n, unit, ok := parseDimension(value)
-	return ok && n == 0 && (unit == "" || isLength(value))
+	return ok && n == 0 && (unit == "" || f.isLength(value))
 }
 
 func (u *utilities) borders() {
@@ -665,11 +678,11 @@ func (u *utilities) borders() {
 			}
 			value := c.value.value
 			if c.value.arbitrary {
-				switch c.value.typeOf("color", "line-width", "length") {
+				switch c.value.typeOf(u.fixes, "color", "line-width", "length") {
 				case "line-width", "length":
 					return width(c, value)
 				}
-				if value, ok := asColor(value, c.modifier, u.theme); ok {
+				if value, ok := u.theme.asColor(value, c.modifier); ok {
 					return []*node{decl(side+"-color", value)}
 				}
 				return nil
@@ -687,40 +700,44 @@ func (u *utilities) borders() {
 		})
 	}
 
-	u.functional("divide-x", description{
-		keys: keys{"--divide-width", "--border-width"}, bare: integer("px"),
-		unnamed: u.themeOr("--default-border-width", "1px"),
-		handle: func(value string) []*node {
-			return []*node{
-				atRoot(property("--tw-divide-x-reverse", "0")),
-				between(
-					decl("--tw-sort", "divide-x-width"),
-					borderProperties(),
-					decl("--tw-divide-x-reverse", "0"),
-					decl("border-inline-style", "var(--tw-border-style)"),
-					decl("border-inline-start-width", "calc("+value+" * var(--tw-divide-x-reverse))"),
-					decl("border-inline-end-width", "calc("+value+" * calc(1 - var(--tw-divide-x-reverse)))"),
-				),
-			}
-		},
+	u.functionalLater("divide-x", func() description {
+		return description{
+			keys: keys{"--divide-width", "--border-width"}, bare: integer("px"),
+			unnamed: u.themeOr("--default-border-width", "1px"),
+			handle: func(value string) []*node {
+				return []*node{
+					atRoot(property("--tw-divide-x-reverse", "0")),
+					between(
+						decl("--tw-sort", "divide-x-width"),
+						borderProperties(),
+						decl("--tw-divide-x-reverse", "0"),
+						decl("border-inline-style", "var(--tw-border-style)"),
+						decl("border-inline-start-width", "calc("+value+" * var(--tw-divide-x-reverse))"),
+						decl("border-inline-end-width", "calc("+value+" * calc(1 - var(--tw-divide-x-reverse)))"),
+					),
+				}
+			},
+		}
 	})
-	u.functional("divide-y", description{
-		keys: keys{"--divide-width", "--border-width"}, bare: integer("px"),
-		unnamed: u.themeOr("--default-border-width", "1px"),
-		handle: func(value string) []*node {
-			return []*node{
-				atRoot(property("--tw-divide-y-reverse", "0")),
-				between(
-					decl("--tw-sort", "divide-y-width"),
-					borderProperties(),
-					decl("--tw-divide-y-reverse", "0"),
-					decl("border-bottom-style", "var(--tw-border-style)"),
-					decl("border-top-style", "var(--tw-border-style)"),
-					decl("border-top-width", "calc("+value+" * var(--tw-divide-y-reverse))"),
-					decl("border-bottom-width", "calc("+value+" * calc(1 - var(--tw-divide-y-reverse)))"),
-				),
-			}
-		},
+	u.functionalLater("divide-y", func() description {
+		return description{
+			keys: keys{"--divide-width", "--border-width"}, bare: integer("px"),
+			unnamed: u.themeOr("--default-border-width", "1px"),
+			handle: func(value string) []*node {
+				return []*node{
+					atRoot(property("--tw-divide-y-reverse", "0")),
+					between(
+						decl("--tw-sort", "divide-y-width"),
+						borderProperties(),
+						decl("--tw-divide-y-reverse", "0"),
+						decl("border-bottom-style", "var(--tw-border-style)"),
+						decl("border-top-style", "var(--tw-border-style)"),
+						decl("border-top-width", "calc("+value+" * var(--tw-divide-y-reverse))"),
+						decl("border-bottom-width", "calc("+value+" * calc(1 - var(--tw-divide-y-reverse)))"),
+					),
+				}
+			},
+		}
 	})
 	for _, axis := range []string{"x", "y"} {
 		reverse := "--tw-divide-" + axis + "-reverse"
@@ -767,7 +784,7 @@ func (u *utilities) backgrounds() {
 					return nil
 				}
 				if negative {
-					if c.value.typeOf("angle") != "angle" {
+					if c.value.typeOf(u.fixes, "angle") != "angle" {
 						return nil
 					}
 					value = "calc(" + value + " * -1)"
@@ -837,7 +854,7 @@ func (u *utilities) backgrounds() {
 		value := c.value.value
 		if c.value.arbitrary {
 			property := ""
-			switch c.value.typeOf("image", "color", "percentage", "position", "bg-size", "length", "url") {
+			switch c.value.typeOf(u.fixes, "image", "color", "percentage", "position", "bg-size", "length", "url") {
 			case "percentage", "position":
 				property = "background-position"
 			case "bg-size", "length", "size":
@@ -845,7 +862,7 @@ func (u *utilities) backgrounds() {
 			case "image", "url":
 				property = "background-image"
 			default:
-				if value, ok := asColor(value, c.modifier, u.theme); ok {
+				if value, ok := u.theme.asColor(value, c.modifier); ok {
 					return []*node{decl("background-color", value)}
 				}
 				return nil
@@ -875,10 +892,10 @@ func (u *utilities) backgrounds() {
 			if c.modifier != nil {
 				return nil
 			}
-			return []*node{gradientProperties(), decl(name+"-position", value)}
+			return []*node{u.gradientProperties(), decl(name+"-position", value)}
 		}
 		color := func(value string) []*node {
-			nodes := []*node{gradientProperties(), decl("--tw-sort", name), decl(name, value)}
+			nodes := []*node{u.gradientProperties(), decl("--tw-sort", name), decl(name, value)}
 			if stop == "via" {
 				return append(nodes,
 					decl("--tw-gradient-via-stops", "var(--tw-gradient-position), "+from+", "+via+", "+to),
@@ -893,11 +910,15 @@ func (u *utilities) backgrounds() {
 			}
 			value := c.value.value
 			if c.value.arbitrary {
-				switch c.value.typeOf("color", "length", "percentage") {
-				case "length", "percentage":
+				types := []string{"color", "length", "percentage"}
+				if u.corrected {
+					types = append(types, "angle") // in a conic gradient: #20861
+				}
+				switch t := c.value.typeOf(u.fixes, types...); {
+				case t == "length", t == "percentage", t == "angle" && u.corrected:
 					return position(c, value)
 				}
-				if value, ok := asColor(value, c.modifier, u.theme); ok {
+				if value, ok := u.theme.asColor(value, c.modifier); ok {
 					return color(value)
 				}
 				return nil
@@ -932,7 +953,11 @@ func interpolationMethod(m *modifier) string {
 	return "in " + m.value
 }
 
-func gradientProperties() *node {
+func (f fixes) gradientProperties() *node {
+	position := "<length-percentage>"
+	if f.corrected {
+		position += " | <angle>"
+	}
 	return atRoot(
 		property("--tw-gradient-position"),
 		property("--tw-gradient-from", "#0000", "<color>"),
@@ -940,9 +965,9 @@ func gradientProperties() *node {
 		property("--tw-gradient-to", "#0000", "<color>"),
 		property("--tw-gradient-stops"),
 		property("--tw-gradient-via-stops"),
-		property("--tw-gradient-from-position", "0%", "<length-percentage>"),
-		property("--tw-gradient-via-position", "50%", "<length-percentage>"),
-		property("--tw-gradient-to-position", "100%", "<length-percentage>"),
+		property("--tw-gradient-from-position", "0%", position),
+		property("--tw-gradient-via-position", "50%", position),
+		property("--tw-gradient-to-position", "100%", position),
 	)
 }
 
@@ -952,7 +977,7 @@ func (u *utilities) masks() {
 			return nil
 		}
 		property := "mask-image"
-		switch c.value.typeOf("image", "percentage", "position", "bg-size", "length", "url") {
+		switch c.value.typeOf(u.fixes, "image", "percentage", "position", "bg-size", "length", "url") {
 		case "percentage", "position":
 			property = "mask-position"
 		case "bg-size", "length", "size":
@@ -987,9 +1012,9 @@ func (u *utilities) masks() {
 			}
 			value := c.value.value
 			if c.value.arbitrary {
-				switch c.value.typeOf("length", "percentage", "color") {
+				switch c.value.typeOf(u.fixes, "length", "percentage", "color") {
 				case "color":
-					if value, ok := asColor(value, c.modifier, u.theme); ok {
+					if value, ok := u.theme.asColor(value, c.modifier); ok {
 						return handle("color", value)
 					}
 					return nil
@@ -1009,8 +1034,11 @@ func (u *utilities) masks() {
 			if c.modifier != nil {
 				return nil
 			}
-			switch inferDataType(value, "number", "percentage") {
+			switch u.inferDataType(value, "number", "percentage") {
 			case "number":
+				if u.corrected && strings.HasPrefix(name, "mask-conic-") {
+					return nil // a circle has no lengths: #20859
+				}
 				if value, ok := u.multipleOfSpacing(c.value); ok {
 					return handle("position", value)
 				}
@@ -1159,11 +1187,11 @@ func (u *utilities) svgAndText() {
 		}
 		value := c.value.value
 		if c.value.arbitrary {
-			switch c.value.typeOf("color", "number", "length", "percentage") {
+			switch c.value.typeOf(u.fixes, "color", "number", "length", "percentage") {
 			case "number", "length", "percentage":
 				return width(value)
 			}
-			if value, ok := asColor(value, c.modifier, u.theme); ok {
+			if value, ok := u.theme.asColor(value, c.modifier); ok {
 				return []*node{decl("stroke", value)}
 			}
 			return nil
@@ -1215,7 +1243,7 @@ func (u *utilities) svgAndText() {
 			}
 		}
 		if c.value.arbitrary {
-			switch c.value.typeOf("number", "generic-name", "family-name") {
+			switch c.value.typeOf(u.fixes, "number", "generic-name", "family-name") {
 			case "generic-name", "family-name":
 				return []*node{decl("font-family", c.value.value)}
 			}
@@ -1264,11 +1292,11 @@ func (u *utilities) svgAndText() {
 		}
 		value := c.value.value
 		if c.value.arbitrary {
-			switch c.value.typeOf("color", "length", "percentage") {
+			switch c.value.typeOf(u.fixes, "color", "length", "percentage") {
 			case "length", "percentage":
 				return thickness(value)
 			}
-			if value, ok := asColor(value, c.modifier, u.theme); ok {
+			if value, ok := u.theme.asColor(value, c.modifier); ok {
 				return []*node{decl("text-decoration-color", value)}
 			}
 			return nil
@@ -1393,13 +1421,13 @@ func (u *utilities) filters() {
 		return []*node{filterProperties(), decl("--tw-drop-shadow", " "), decl("filter", filter)}
 	})
 	u.typed("drop-shadow", func(c *candidate) []*node {
-		alpha, ok := shadowAlpha(c)
+		alpha, ok := u.shadowAlpha(c)
 		size := func(value string) []*node {
 			nodes := []*node{filterProperties()}
 			if alpha != "" {
 				nodes = append(nodes, decl("--tw-drop-shadow-alpha", alpha))
 			}
-			return append(nodes, dropShadowSize(value, alpha)...)
+			return append(nodes, u.dropShadowSize(value, alpha)...)
 		}
 		// filters gives each shadow of a theme value a filter of its own
 		filters := func(value string) string {
@@ -1423,14 +1451,18 @@ func (u *utilities) filters() {
 			if !has || !ok {
 				return nil
 			}
-			return append(size(value), decl("--tw-drop-shadow", filters(resolved)), decl("filter", filter))
+			shadow := filters(resolved)
+			if u.corrected && alpha != "" { // it isn't in the shadow of the theme: #20445
+				shadow = "var(--tw-drop-shadow-size)"
+			}
+			return append(size(value), decl("--tw-drop-shadow", shadow), decl("filter", filter))
 		}
 
 		value := c.value.value
 		if c.value.arbitrary {
-			if c.value.typeOf("color") == "color" {
-				if value, ok := asColor(value, c.modifier, u.theme); ok {
-					return color(withAlpha(value, "var(--tw-drop-shadow-alpha)"))
+			if u.shadowType(c.value) == "color" {
+				if value, ok := u.theme.asColor(value, c.modifier); ok {
+					return color(u.withAlpha(value, "var(--tw-drop-shadow-alpha)"))
 				}
 				return nil
 			}
@@ -1460,41 +1492,43 @@ func (u *utilities) filters() {
 		case value == "inherit":
 			return color(value)
 		}
-		return color(withAlpha(value, "var(--tw-drop-shadow-alpha)"))
+		return color(u.withAlpha(value, "var(--tw-drop-shadow-alpha)"))
 	})
 }
 
 func (u *utilities) transitions() {
-	ease, ok := u.theme.resolveKey(0, "--default-transition-timing-function")
-	if !ok {
-		ease = "ease"
-	}
-	duration, ok := u.theme.resolveKey(0, "--default-transition-duration")
-	if !ok {
-		duration = "0s"
-	}
-	transition := func(property string) []*node {
-		return []*node{
-			decl("transition-property", property),
-			decl("transition-timing-function", "var(--tw-ease, "+ease+")"),
-			decl("transition-duration", "var(--tw-duration, "+duration+")"),
-		}
-	}
 	const colors = "color, background-color, border-color, outline-color, text-decoration-color, fill, stroke, " +
 		"--tw-gradient-from, --tw-gradient-via, --tw-gradient-to"
-	u.functional("transition", description{
-		keys: keys{"--transition-property"},
-		unnamed: colors + ", opacity, box-shadow, transform, translate, scale, rotate, filter, " +
-			"-webkit-backdrop-filter, backdrop-filter, display, content-visibility, overlay, pointer-events",
-		named: named{
-			"none":      {decl("transition-property", "none")},
-			"all":       transition("all"),
-			"colors":    transition(colors),
-			"opacity":   transition("opacity"),
-			"shadow":    transition("box-shadow"),
-			"transform": transition("transform, translate, scale, rotate"),
-		},
-		handle: transition,
+	u.functionalLater("transition", func() description {
+		ease, ok := u.theme.resolveKey(0, "--default-transition-timing-function")
+		if !ok {
+			ease = "ease"
+		}
+		duration, ok := u.theme.resolveKey(0, "--default-transition-duration")
+		if !ok {
+			duration = "0s"
+		}
+		transition := func(property string) []*node {
+			return []*node{
+				decl("transition-property", property),
+				decl("transition-timing-function", "var(--tw-ease, "+ease+")"),
+				decl("transition-duration", "var(--tw-duration, "+duration+")"),
+			}
+		}
+		return description{
+			keys: keys{"--transition-property"},
+			unnamed: colors + ", opacity, box-shadow, transform, translate, scale, rotate, filter, " +
+				"-webkit-backdrop-filter, backdrop-filter, display, content-visibility, overlay, pointer-events",
+			named: named{
+				"none":      {decl("transition-property", "none")},
+				"all":       transition("all"),
+				"colors":    transition(colors),
+				"opacity":   transition("opacity"),
+				"shadow":    transition("box-shadow"),
+				"transform": transition("transform, translate, scale, rotate"),
+			},
+			handle: transition,
+		}
 	})
 	u.functional("delay", description{
 		keys: keys{"--transition-delay"}, bare: integer("ms"), handle: set("transition-delay"),
@@ -1628,11 +1662,11 @@ func (u *utilities) typography() {
 		}
 		value := c.value.value
 		if c.value.arbitrary {
-			switch c.value.typeOf("color", "length", "number", "percentage") {
+			switch c.value.typeOf(u.fixes, "color", "length", "number", "percentage") {
 			case "length", "number", "percentage":
 				return width(value)
 			}
-			if value, ok := asColor(value, c.modifier, u.theme); ok {
+			if value, ok := u.theme.asColor(value, c.modifier); ok {
 				return []*node{decl("outline-color", value)}
 			}
 			return nil
@@ -1687,14 +1721,14 @@ func (u *utilities) typography() {
 		}
 		value := c.value.value
 		if c.value.arbitrary {
-			switch c.value.typeOf("color", "length", "percentage", "absolute-size", "relative-size") {
+			switch c.value.typeOf(u.fixes, "color", "length", "percentage", "absolute-size", "relative-size") {
 			case "size", "length", "percentage", "absolute-size", "relative-size":
 				if c.modifier != nil {
 					return size(value)
 				}
 				return []*node{decl("font-size", value)}
 			}
-			if value, ok := asColor(value, c.modifier, u.theme); ok {
+			if value, ok := u.theme.asColor(value, c.modifier); ok {
 				return []*node{decl("color", value)}
 			}
 			return nil
@@ -1802,7 +1836,7 @@ func (u *utilities) shadow(name, target, colors string, properties func() *node)
 
 	u.static(name+"-initial", func() []*node { return color("initial") })
 	u.typed(name, func(c *candidate) []*node {
-		alpha, ok := shadowAlpha(c)
+		alpha, ok := u.shadowAlpha(c)
 		shadow := func(value, prefix string) []*node {
 			if !ok {
 				return nil
@@ -1811,7 +1845,7 @@ func (u *utilities) shadow(name, target, colors string, properties func() *node)
 			if alpha != "" {
 				nodes = append(nodes, decl(alphaName, alpha))
 			}
-			return finish(append(nodes, shadowDeclarations(target, value, alpha, colorName, prefix)...))
+			return finish(append(nodes, u.shadowDeclarations(target, value, alpha, colorName, prefix)...))
 		}
 
 		if c.value == nil {
@@ -1823,9 +1857,9 @@ func (u *utilities) shadow(name, target, colors string, properties func() *node)
 
 		value := c.value.value
 		if c.value.arbitrary {
-			if c.value.typeOf("color") == "color" {
-				if value, ok := asColor(value, c.modifier, u.theme); ok {
-					return color(withAlpha(value, "var("+alphaName+")"))
+			if u.shadowType(c.value) == "color" {
+				if value, ok := u.theme.asColor(value, c.modifier); ok {
+					return color(u.withAlpha(value, "var("+alphaName+")"))
 				}
 				return nil
 			}
@@ -1851,21 +1885,30 @@ func (u *utilities) shadow(name, target, colors string, properties func() *node)
 			return shadow(value, "")
 		}
 		if value, ok := u.themeColor(c, colors, "--color"); ok {
-			return color(withAlpha(value, "var("+alphaName+")"))
+			return color(u.withAlpha(value, "var("+alphaName+")"))
 		}
 		return nil
 	})
 }
 
+// shadowType is "color" for a value between brackets that is the color of a shadow. Without
+// the corrections a whole shadow is one too when it starts with its color: #20886.
+func (f fixes) shadowType(v *candidateValue) string {
+	if f.corrected && v.dataType == "" && len(segment(trim(v.value), ' ')) > 1 {
+		return ""
+	}
+	return v.typeOf(f, "color")
+}
+
 // shadowAlpha is the opacity that the modifier gives a shadow, empty without a
 // modifier. It returns false when the modifier is not a valid opacity.
-func shadowAlpha(c *candidate) (string, bool) {
+func (f fixes) shadowAlpha(c *candidate) (string, bool) {
 	switch m := c.modifier; {
 	case m == nil:
 		return "", true
 	case m.arbitrary:
 		return m.value, len(m.value) <= maxOpacityLength
-	case isValidOpacityValue(m.value):
+	case f.isOpacity(m.value):
 		return m.value + "%", true
 	}
 	return "", false
@@ -1874,20 +1917,20 @@ func shadowAlpha(c *candidate) (string, bool) {
 // shadowColor returns a function that gives a shadow color its opacity, and
 // lets the variable override it. needsFallback is set when browsers may not
 // support the result.
-func shadowColor(alpha, variable string, needsFallback *bool) func(color string) string {
+func (f fixes) shadowColor(alpha, variable string, needsFallback *bool) func(color string) string {
 	return func(color string) string {
 		switch {
 		case alpha == "":
 		case strings.HasPrefix(color, "current"):
 			// `color-mix()` works in more browsers. Its own fallback is added
 			// when the tree is optimized.
-			color = withAlpha(color, alpha)
+			color = f.withAlpha(color, alpha)
 		default:
 			// Lightning CSS cannot compute the color when it is not known yet
 			if strings.HasPrefix(color, "var(") || strings.HasPrefix(alpha, "var(") {
 				*needsFallback = true
 			}
-			color = replaceAlpha(color, alpha)
+			color = f.replaceAlpha(color, alpha)
 		}
 		return "var(" + variable + ", " + color + ")"
 	}
@@ -1896,7 +1939,7 @@ func shadowColor(alpha, variable string, needsFallback *bool) func(color string)
 // supportsRelativeColors is for browsers that can change a color's opacity.
 const supportsRelativeColors = "(color: lab(from red l a b))"
 
-func shadowDeclarations(property, value, alpha, variable, prefix string) []*node {
+func (f fixes) shadowDeclarations(property, value, alpha, variable, prefix string) []*node {
 	addPrefix := func(value string) string {
 		if prefix == "" {
 			return value
@@ -1909,33 +1952,33 @@ func shadowDeclarations(property, value, alpha, variable, prefix string) []*node
 	}
 
 	needsFallback := false
-	d := decl(property, addPrefix(replaceShadowColors(value, shadowColor(alpha, variable, &needsFallback))))
+	d := decl(property, addPrefix(f.replaceShadowColors(value, f.shadowColor(alpha, variable, &needsFallback))))
 	if !needsFallback {
 		return []*node{d}
 	}
 	return []*node{
-		decl(property, addPrefix(replaceShadowColors(value, shadowColor("", variable, nil)))),
+		decl(property, addPrefix(f.replaceShadowColors(value, f.shadowColor("", variable, nil)))),
 		atRule("@supports", supportsRelativeColors, d),
 	}
 }
 
-func dropShadowSize(value, alpha string) []*node {
+func (f fixes) dropShadowSize(value, alpha string) []*node {
 	filters := func(replacement func(string) string) string {
 		shadows := segment(value, ',')
 		for i, shadow := range shadows {
-			shadows[i] = "drop-shadow(" + replaceShadowColors(shadow, replacement) + ")"
+			shadows[i] = "drop-shadow(" + f.replaceShadowColors(shadow, replacement) + ")"
 		}
 		return strings.Join(shadows, " ")
 	}
 
 	const property, variable = "--tw-drop-shadow-size", "--tw-drop-shadow-color"
 	needsFallback := false
-	d := decl(property, filters(shadowColor(alpha, variable, &needsFallback)))
+	d := decl(property, filters(f.shadowColor(alpha, variable, &needsFallback)))
 	if !needsFallback {
 		return []*node{d}
 	}
 	return []*node{
-		decl(property, filters(shadowColor("", variable, nil))),
+		decl(property, filters(f.shadowColor("", variable, nil))),
 		atRule("@supports", supportsRelativeColors, d),
 	}
 }
@@ -1945,10 +1988,14 @@ func (u *utilities) rings() {
 		return []*node{boxShadowProperties(), decl("--tw-ring-inset", "inset")}
 	})
 
-	defaultColor := u.themeOr("--default-ring-color", "currentcolor")
+	defaultColor := func() string { return u.themeOr("--default-ring-color", "currentcolor") }
+	if !u.corrected { // then a config can't change it: #20825
+		color := defaultColor()
+		defaultColor = func() string { return color }
+	}
 	u.ring("ring", func(value string) string {
 		return "var(--tw-ring-inset, ) 0 0 0 calc(" + value + " + var(--tw-ring-offset-width)) " +
-			"var(--tw-ring-color, " + defaultColor + ")"
+			"var(--tw-ring-color, " + defaultColor() + ")"
 	})
 	u.ring("inset-ring", func(value string) string {
 		return "inset 0 0 0 " + value + " var(--tw-inset-ring-color, currentcolor)"
@@ -1970,10 +2017,10 @@ func (u *utilities) rings() {
 		}
 		value := c.value.value
 		if c.value.arbitrary {
-			if c.value.typeOf("color", "length") == "length" {
+			if c.value.typeOf(u.fixes, "color", "length") == "length" {
 				return width(value)
 			}
-			if value, ok := asColor(value, c.modifier, u.theme); ok {
+			if value, ok := u.theme.asColor(value, c.modifier); ok {
 				return []*node{decl("--tw-ring-offset-color", value)}
 			}
 			return nil
@@ -2012,10 +2059,10 @@ func (u *utilities) ring(name string, shadow func(width string) string) {
 		}
 		value := c.value.value
 		if c.value.arbitrary {
-			if c.value.typeOf("color", "length") == "length" {
+			if c.value.typeOf(u.fixes, "color", "length") == "length" {
 				return width(value)
 			}
-			if value, ok := asColor(value, c.modifier, u.theme); ok {
+			if value, ok := u.theme.asColor(value, c.modifier); ok {
 				return []*node{decl("--tw-"+name+"-color", value)}
 			}
 			return nil

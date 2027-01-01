@@ -4,9 +4,9 @@ import "strings"
 
 // extractUsedVariables lists the variables that the `var(…)` calls in a value
 // use. Port of utils/variables.ts.
-func extractUsedVariables(raw string) []string {
+func (f fixes) extractUsedVariables(raw string) []string {
 	var variables []string
-	ast := parseValue(raw)
+	ast := f.parseValue(raw)
 	walk(&ast, func(n *valueNode, _ *visit[*valueNode]) valueAction {
 		if !n.isFunction("var") {
 			return valueAction{}

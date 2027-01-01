@@ -159,6 +159,38 @@
 			}
 		},
 		{
+			"line": "-i in.css -o out.css --minify --no-minify",
+			"failed": false,
+			"stdout": "",
+			"files": {
+				"out.css": ".flex{display:flex}.box{margin:0;-webkit-user-select:none;-moz-user-select:none;user-select:none;color:red}"
+			}
+		},
+		{
+			"line": "-i in.css -o out.css --minify=false",
+			"failed": false,
+			"stdout": "",
+			"files": {
+				"out.css": ".flex{display:flex}.box{margin:0;-webkit-user-select:none;-moz-user-select:none;user-select:none;color:red}"
+			}
+		},
+		{
+			"line": "-i in.css -o out.css -- --minify",
+			"failed": false,
+			"stdout": "",
+			"files": {
+				"out.css": ".flex {\n  display: flex\n}\n\n.box {\n  margin: 0px;\n  -webkit-user-select: none;\n     -moz-user-select: none;\n          user-select: none;\n  color: red\n}\n"
+			}
+		},
+		{
+			"line": "-- -i in.css -o out.css",
+			"failed": false,
+			"stdout": "",
+			"files": {
+				"out.css": ".flex {\n  display: flex\n}\n\n.box {\n  margin: 0px;\n  -webkit-user-select: none;\n     -moz-user-select: none;\n          user-select: none;\n  color: red\n}\n"
+			}
+		},
+		{
 			"line": "-i in.css -i web/in.css -o out.css",
 			"failed": false,
 			"stdout": "",

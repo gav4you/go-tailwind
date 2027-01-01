@@ -8,8 +8,9 @@
 //   {plugin, prettier, config, stylesheet, files: [{version, name, input, output}]}
 //   Prettier made input without the plugin, and output from input with it. So they differ in
 //   class names only.
-// With a seed and a number after it, it takes that many files of each kind, and writes
-// files-SEED.json.gz for GO4WIND_SORTED=files-SEED.json.gz go test ./go4wind -run TestSortPrettier
+// For other files, as many of each kind as the first number says:
+//   node make-prettier-fixtures.mjs 100 7 /tmp/files.json.gz
+//   GO4WIND_SORTED=/tmp/files.json.gz go test ./go4wind -run TestSortPrettier
 import fs from 'node:fs'
 import path from 'node:path'
 import { gzipSync } from 'node:zlib'
@@ -17,8 +18,9 @@ import prettier from 'prettier'
 import * as plugin from 'prettier-plugin-tailwindcss'
 import { random } from './fuzz/random.mjs'
 
-const [seed = 0, count = 3] = process.argv.slice(2).map(Number)
 const here = import.meta.dirname
+const [count = 3, seed = 0] = process.argv.slice(2, 4).map(Number)
+const to = process.argv[4] ?? path.join(here, '../testdata/class-order/files.json.gz')
 const versionOf = (name) => JSON.parse(fs.readFileSync(path.join(here, 'node_modules', name, 'package.json'), 'utf8')).version
 
 const CONFIG = `module.exports = {
@@ -82,9 +84,10 @@ prose
 `.trim().split('\n').map((line) => line.split(' '))
 const VARIANTS = ['', '', '', '', '', '', 'sm:', 'lg:', 'hover:', 'focus:', 'dark:', 'sm:hover:', 'group-hover:', 'dark:md:', '[&>p]:', 'data-[open]:', 'peer-checked/a:', 'first:', 'before:', 'nope:']
 
-const UNKNOWN = /nope|js-open|custom|group$|peer\/a$|prose/
+const UNKNOWN = /nope|js-open|custom|group$|peer\/a$|prose|^\.{3}$|…/
 
-function lists(r) {
+function lists(r, version) {
+  const isTailwinds = (name) => !UNKNOWN.test(name) && !(version === 4 && name.endsWith('card')) // a class in @layer components is no utility there
   const list = (min, max) => {
     const taken = new Set()
     const names = []
@@ -97,11 +100,13 @@ function lists(r) {
     return names
   }
   const spaced = (names) => names.map((name, i) => (i ? r.pick([' ', ' ', ' ', '  ']) : '') + name).join('')
-  const some = () => {
+  const some = (isInCode) => {
     const names = list(1, 9)
-    if (names.every((name) => UNKNOWN.test(name))) names.push('mt-1') // go4wind leaves other lists alone
-    if (r.chance(0.1)) names.push(r.pick(names)) // twice
+    if (r.chance(0.1) && !(isInCode && names.length === 1)) names.push(r.pick(names)) // twice, but Prettier takes the quotes off a key that is left with one name
     if (r.chance(0.04)) names.splice(r.upTo(names.length), 0, r.pick(['...', '…']))
+    // go4wind leaves a list without one of Tailwind's names alone, and in code also words that could be a sentence
+    const isClear = !isInCode || names.every(isTailwinds) || names.some((name) => isTailwinds(name) && /[-:/[]/.test(name))
+    if (!isClear || !names.some(isTailwinds)) names.push('mt-1')
     return spaced(names)
   }
   return {
@@ -109,7 +114,7 @@ function lists(r) {
     /** The value of an attribute. */
     L: () => (r.chance(0.1) ? ' ' : '') + some() + (r.chance(0.1) ? ' ' : ''),
     /** Names for between quotes in code. There go4wind leaves space at the start and the end. */
-    S: some,
+    S: () => some(true),
     /** Those for @apply. */
     A: () => spaced(list(1, 7).filter((name) => !UNKNOWN.test(name)).concat('italic')),
   }
@@ -223,7 +228,7 @@ for (const version of [3, 4]) {
     for (const [at, [name, make]] of Object.entries(KINDS).entries()) {
       for (let i = 0; i < count; i++) {
         const options = { filepath: path.join(dir, name), printWidth: 1e4, ...(name === 'a.component.html' && { parser: 'angular' }) }
-        const text = make(lists(random(seed, version * 1e6 + at * 1e5 + i)))
+        const text = make(lists(random(seed, version * 1e6 + at * 1e5 + i), version))
         const input = await prettier.format(await prettier.format(text, options), options)
         const output = await prettier.format(input, { ...options, ...setting, plugins: [plugin], tailwindFunctions: functions })
         files.push({ version, name, input, output })
@@ -239,7 +244,6 @@ const packed = gzipSync(
   { level: 9 },
 )
 packed[9] = 0xff // the system it was made on, which is not part of the data
-const to = path.join(here, '../testdata/class-order', seed ? `files-${seed}.json.gz` : 'files.json.gz')
 fs.mkdirSync(path.dirname(to), { recursive: true })
 fs.writeFileSync(to, packed)
 console.log(files.length, 'files,', files.filter((f) => f.input !== f.output).length, 'change,', packed.length, 'bytes')

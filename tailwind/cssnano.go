@@ -73,6 +73,7 @@ type cssnano struct {
 	// What the plugins ask about the browsers when they start.
 	hasInitial, hasAlphaHex, hasTransparent bool
 	hasIE11, hasAllBug, hasUnicodeBug       bool
+	postcss                                 postcssVersion
 }
 
 var cssnanoSteps = []func(m *cssnano, root *Node){
@@ -116,7 +117,7 @@ func (c *Context) minify(root *Node) {
 
 func (c *Context) newCSSNano() *cssnano {
 	project := newBrowserSupport(c.browsers(c.opts.From))
-	m := &cssnano{browserSupport: project, projectSupport: project}
+	m := &cssnano{browserSupport: project, projectSupport: project, postcss: c.postcss()}
 	if st, err := os.Stat(cmp.Or(c.opts.From, ".")); err == nil && st.IsDir() {
 		// Without the name of a stylesheet, cssnano looks for a config from its
 		// own folder up, and finds the one of the package tailwindcss.
@@ -632,16 +633,38 @@ func (m *cssnano) uniqueSelectors(root *Node) {
 			return true
 		}
 		n.RawText, n.RawOf = "", ""
-		if slices.ContainsFunc([]string{")(", " )", "](", "|"}, func(s string) bool { return strings.Contains(n.Selector, s) }) {
-			// The original reads all of them, but changes no others.
+		if changesWhenRead(n.Selector) {
 			if selector, ok := spParse(n.Selector); ok {
 				n.Selector = selector.String()
 			}
 		}
-		n.Selector = strings.Join(sortedSet(n.Selectors()), ",")
-		n.SetSelectors(n.Selectors())
+		n.Selector = strings.Join(sortedSet(n.selectors(m.postcss)), ",")
+		n.SetSelectors(n.selectors(m.postcss))
 		return true
 	})
+}
+
+// changesWhenRead reports whether a selector that minifySelectors wrote can become
+// another one when it is read and written again. The original does that with all.
+func changesWhenRead(selector string) bool {
+	last := byte(0)
+	for i := range len(selector) {
+		c := selector[i]
+		switch c {
+		case '|':
+			return true
+		case '(':
+			if last == ')' || last == ']' {
+				return true
+			}
+		case ')', ',':
+			if isSpace(last) {
+				return true
+			}
+		}
+		last = c
+	}
+	return false
 }
 
 // ---- cssnano-util-raw-cache ----

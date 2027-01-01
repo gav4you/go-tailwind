@@ -13,7 +13,7 @@
 
 - **Names that are not Tailwind's come first,** in the order that they had.
 - **The others have the order of the stylesheet.** So a class comes after those that it overrides, as in `p-4 px-2 hover:p-8`.
-- **A name that is there twice goes,** and so do spaces that nobody needs. A list that is written on several lines stays on them.
+- **A name that is there twice goes,** and so do spaces that nobody needs. A list that is written on several lines stays on them, unless you want [other lines](#long-lists-on-several-lines).
 
 It goes by your own stylesheet or config, so your colors, utilities and plugins have their place too.
 
@@ -34,16 +34,41 @@ For a browser it doesn't matter in which order the names in `class` are. Where i
 - **A component, or a function that merges classes,** such as `twmerge.Merge`, gets two names for the same. It can go by the last one.
 - **A selector goes by the start or the end of the list,** as `[class^="icon-"]` does.
 - **An `@apply` with Tailwind 3** has two classes for the same, such as `px-4 px-2`. There the last one wins. With Tailwind 4 the order makes no difference.
+- **The list has something else in it than class names,** such as `[[if .Wide]]` when your Go templates have these delimiters, or `@if($wide)` from Laravel. A class could come under another condition there. The same goes for a value with a space in it, as in `w-[calc(1rem + 2px)]`, which `go4wind check` reports as a mistake.
 
-That is rare: of 172,000 lists in public Go projects which were in another order, 11 have to stay.
+That is rare: of 96,000 lists in public Go projects which were in another order, 41 have to stay.
 
 If a file changes while the command runs, or can't be written, all of them stay as they were.
+
+## Long lists on several lines
+
+With `-wrap 100`, from version 1.2 on, a list also goes over several lines if its line has more than 100 characters. Names with the same variants are together:
+
+```html
+<button class="
+  flex items-center gap-2 rounded-md px-4 py-2 text-sm font-medium
+  hover:bg-gray-100
+  dark:text-white
+  dark:hover:bg-gray-800
+">
+```
+
+- **You never break a line yourself.** Write a new name anywhere, and `go4wind sort -write -wrap 100` puts it in its place. A list that fits on one line again gets there.
+- **It is for `class="…"`, `className="…"` and `@apply`,** in HTML, templ, Go templates, JSX, Vue, Svelte and Astro. In other places, such as `class={ "flex p-4", more }` in templ, a list is a text in code. That can't go over lines, so it is only sorted.
+- **In templ the attribute gets a line of its own,** as `templ fmt` has it.
+- **A tab counts as 4 characters.**
+- **Your pages have the lines too.** A browser takes them for spaces. A test that compares the HTML of a page sees them.
+
+Prettier has other lines for HTML, Vue and stylesheets, so let only one of the two have a file. It leaves the lines in JSX, unless it has Tailwind's plugin. The newest `templ fmt` gives such a list to Prettier if there is one on your computer, so run `go4wind sort` after it.
+
+For the files of a front end, [ESLint can do the same](https://github.com/schoero/eslint-plugin-better-tailwindcss/blob/main/docs/rules/enforce-consistent-line-wrapping.md) with the plugin `better-tailwindcss` and the options `{ "printWidth": 100, "tabWidth": 4, "preferSingleLine": true }` for its rule `enforce-consistent-line-wrapping`.
 
 ## Options
 
 | Option | Meaning |
 |---|---|
 | `-w`, `-write` | Change the files. |
+| `-wrap` | How many characters a line can have before [a list goes over several lines](#long-lists-on-several-lines). |
 | `-stdin-filepath` | Read a file with this name from standard input, and print it with its class names in order, see [In an editor](#in-an-editor). |
 | `-names` | Sort class names in place of files. Each argument is a list, or each line of standard input. |
 | `-stream` | With `-names`: write the result of each line at once, for a program that asks again and again. |
@@ -59,6 +84,8 @@ This is `-names`:
 The command ends with status 1 if there is something to sort and `-write` isn't there. So it can be a step in a workflow, or a hook of git.
 
 ## In an editor
+
+[`go4wind lsp`](editors.md), from version 1.2 on, has actions that sort the list at the cursor and all lists of the file.
 
 An editor that can run a program over a file at each save can sort its class names then. For Neovim with [conform.nvim](https://github.com/stevearc/conform.nvim):
 
@@ -98,7 +125,7 @@ if err != nil {
 fmt.Println(s.List("hover:p-4 my-card p-2")) // my-card p-2 hover:p-4
 ```
 
-`go4wind.Sort` is for files. In a test it keeps the class names of a project in order:
+`go4wind.Sort` is for files. With `go4wind.SortOptions{Wrap: 100}` it breaks [long lists](#long-lists-on-several-lines) into lines too. In a test it keeps the class names of a project in order:
 
 ```go
 func TestSortedClasses(t *testing.T) {
@@ -118,7 +145,7 @@ A project can have both: Prettier with Tailwind's plugin for a front end, and `g
 
 It differs from the plugin on purpose in these points:
 
-- **Lines stay.** The plugin puts all class names of a list on one line.
+- **Lines stay,** or become [those that you want](#long-lists-on-several-lines). The plugin puts all class names of a list on one line.
 - **A list with `{{…}}` is sorted** around it. The plugin leaves it alone.
 - **Functions and attributes need no setting.** The plugin wants their names in `tailwindFunctions` and `tailwindAttributes`.
 - **Lists whose order matters stay,** [as above](#your-pages-look-the-same-afterwards).

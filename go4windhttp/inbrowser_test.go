@@ -11,6 +11,7 @@ import (
 	"math/rand/v2"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -25,23 +26,25 @@ import (
 // the app changes, and looks whether the page is up to date after each step, or says why it
 // can't be. The steps are random: someone presses a link, sends a form or goes back, a template
 // changes, the stylesheet doesn't build, the app restarts. In half of the apps htmx or Turbo
-// puts the next page into the open one.
+// puts the next page into the open one. Before that it opens pages that are too wide for a phone,
+// and does what they say about it (wide_test.go).
 //
 // It runs only with a seed for the steps in LIVE_SEED, and with the packages of reference/.
 // reference/fuzz/hunt.mjs has it run every night. WEBDRIVER names the program that drives the
-// browser, such as chromedriver (which it takes without that), geckodriver, msedgedriver or
-// safaridriver, and BROWSER the browser, if that is in an unusual place.
+// browser, such as chromedriver (which it takes without that), geckodriver, msedgedriver,
+// safaridriver or WebKitWebDriver, and BROWSER the browser, if that is in an unusual place.
 func TestLiveInBrowser(t *testing.T) {
 	seed, err := strconv.ParseUint(os.Getenv("LIVE_SEED"), 10, 64)
 	if err != nil {
 		t.Skip("there is no seed in LIVE_SEED")
 	}
+	program := cmp.Or(os.Getenv("WEBDRIVER"), "chromedriver")
+	t.Run("wide pages", func(t *testing.T) { testWidePages(t, program, seed) })
 	for _, name := range boosts {
 		if _, err := os.Stat(boostFile(name)); err != nil {
 			t.Fatalf("%v. Run npm ci in reference/ first", err)
 		}
 	}
-	program := cmp.Or(os.Getenv("WEBDRIVER"), "chromedriver")
 	walks, windows := 40, 4
 	if isSafari(program) {
 		walks, windows = 20, 1 // it has only one at a time
@@ -480,6 +483,11 @@ func (w *walk) open(path string) error {
 	w.want, w.leaving = "GET "+path, ""
 	command, in := "/url", map[string]any{"url": "http://" + w.app.addr + path}
 	if err == nil && is == path {
+		if w.app.boost != "" {
+			// If htmx or Turbo adds an entry to the history in the moment in which the page loads
+			// again, Chrome and the page have two opinions on which one it is.
+			time.Sleep(w.app.slow + pulse/5)
+		}
 		command, in = "/refresh", map[string]any{}
 		w.note("load %s again", path)
 	} else {
@@ -661,7 +669,7 @@ func (w *walk) settle() error {
 		w.want = s.What
 	}
 	w.failed = w.failed || s.IsError
-	if s.Entry != "" {
+	if s.Entry != "" && !w.isInPlaceOfAnswer(s) {
 		w.pages[s.Entry] = w.want
 	}
 	a.change(func() {
@@ -669,6 +677,13 @@ func (w *walk) settle() error {
 		w.sent = a.sent
 	})
 	return nil
+}
+
+// isInPlaceOfAnswer returns whether the page at that address answers a form, and another one shows:
+// htmx leaves the page before in its place when it can't get the answer once more.
+func (w *walk) isInPlaceOfAnswer(s shown) bool {
+	address, err := url.Parse(s.Address)
+	return err == nil && w.app.boost != "" && strings.HasPrefix(w.pages[s.Entry], "POST ") && s.What != "GET "+address.Path
 }
 
 // isWrong says what is wrong with what the browser shows, or "".
@@ -710,7 +725,7 @@ func (w *walk) isWrong(s shown, waited time.Duration) string {
 		return "" // it follows when it shows again
 	}
 	isNew := s.Version == strconv.Itoa(a.version)
-	isAnswer := strings.HasPrefix(s.What, "POST ")
+	isAnswer := strings.HasPrefix(s.What, "POST ") || w.isInPlaceOfAnswer(s)
 	says := func(text string) bool { return strings.Contains(s.Notice, text) }
 	switch {
 	case a.broken && (says("the app now answers") || w.failure != nil && says(w.failure.Error())):
@@ -737,6 +752,7 @@ func (w *walk) isWrong(s shown, waited time.Duration) string {
 type driver struct {
 	url        string
 	isChromium bool
+	vendor     string        // goog or ms, in the addresses of what only Chrome and Edge can
 	limit      time.Duration // for an answer
 	hangs      bool          // it gave none
 	close      func()
@@ -783,9 +799,11 @@ func openBrowser(t *testing.T, program string) *driver {
 		options, args, d.isChromium = "moz:firefoxOptions", []string{"-headless"}, false
 	case isSafari(name):
 		options, d.isChromium = "", false
+	case strings.Contains(name, "WebKit"): // Safari's engine, on Linux
+		options, args, d.isChromium = "webkitgtk:browserOptions", []string{"--automation"}, false
 	}
 	if options != "" {
-		if args[0] != "-headless" && os.Getuid() == 0 {
+		if d.isChromium && os.Getuid() == 0 {
 			args = append(args, "--no-sandbox")
 		}
 		browser := map[string]any{"args": args}
@@ -793,6 +811,7 @@ func openBrowser(t *testing.T, program string) *driver {
 			browser["binary"] = name
 		}
 		want[options] = browser
+		d.vendor, _, _ = strings.Cut(options, ":")
 	}
 	var session struct{ SessionID string }
 	start := func() error {
@@ -858,6 +877,14 @@ func (d *driver) do(method, path string, in, out any) error {
 // eval runs a script in the page.
 func (d *driver) eval(script string, out any, args ...any) error {
 	return d.do("POST", "/execute/sync", map[string]any{"script": script, "args": append([]any{}, args...)}, out)
+}
+
+// devTools calls one of the functions that the developer tools of Chrome and Edge have.
+func (d *driver) devTools(name string, params map[string]any) error {
+	if params == nil {
+		params = map[string]any{}
+	}
+	return d.do("POST", "/"+d.vendor+"/cdp/execute", map[string]any{"cmd": name, "params": params}, nil)
 }
 
 // click clicks on an element.

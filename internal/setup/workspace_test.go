@@ -100,7 +100,7 @@ func TestInWorkspace(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range [][2]string{{r.Input, "../../ui/lib/a.css"}, {r.Node.Stylesheet, "../../ui/lib/a.css"}, {r.Node.Config, "postcss.config.mjs"}, {r.Node.Plugin, "go4wind.cjs"}} {
+	for _, name := range [][2]string{{r.Input, "../../ui/lib/a.css"}, {r.Node.Stylesheet, "../../ui/lib/a.css"}, {r.Node.Config, "postcss.config.mjs"}, {r.Node.Plugin, "go4wind.cjs"}, {r.Node.Folder, "."}} {
 		if got := filepath.ToSlash(name[0]); got != name[1] {
 			t.Errorf("got %s, want %s", got, name[1])
 		}

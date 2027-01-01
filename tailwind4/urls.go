@@ -19,10 +19,10 @@ import (
 
 // rebaseURLs makes the relative addresses in the declarations of a stylesheet
 // start from the folder root. They start from folder now.
-func rebaseURLs(nodes []*node, folder, root string) {
+func (f fixes) rebaseURLs(nodes []*node, folder, root string) {
 	walk(&nodes, func(n *node, _ *visit[*node]) nodeAction {
 		if n.kind == declarationNode {
-			n.value = rebaseValue(n.value, func(url string) string { return rebase(url, folder, root) })
+			n.value = f.rebaseValue(n.value, func(url string) string { return rebase(url, folder, root) })
 		}
 		return nodeAction{}
 	}, nil)
@@ -46,9 +46,9 @@ func rebase(name, folder, root string) string {
 
 // rebaseValue calls replace for the addresses in a value: those in image-set(…),
 // or those in url(…) when it has none of these.
-func rebaseValue(value string, replace func(url string) string) string {
+func (f fixes) rebaseValue(value string, replace func(url string) string) string {
 	if start, _ := findImageSet(value); start < 0 {
-		return rebaseURLFunctions(value, replace)
+		return f.rebaseURLFunctions(value, replace)
 	}
 	var b strings.Builder
 	for {
@@ -57,14 +57,14 @@ func rebaseValue(value string, replace func(url string) string) string {
 			break
 		}
 		b.WriteString(value[:start])
-		b.WriteString(rebaseImageSet(value[start:end], replace))
+		b.WriteString(f.rebaseImageSet(value[start:end], replace))
 		value = value[end:]
 	}
 	b.WriteString(value)
 	return b.String()
 }
 
-func rebaseURLFunctions(value string, replace func(url string) string) string {
+func (f fixes) rebaseURLFunctions(value string, replace func(url string) string) string {
 	var b strings.Builder
 	for {
 		start, end, address := findURL(value)
@@ -72,7 +72,7 @@ func rebaseURLFunctions(value string, replace func(url string) string) string {
 			break
 		}
 		b.WriteString(value[:start])
-		b.WriteString(rebaseURL(trim(address), value[start:end], replace))
+		b.WriteString(f.rebaseURL(trim(address), value[start:end], replace))
 		value = value[end:]
 	}
 	b.WriteString(value)
@@ -166,7 +166,7 @@ var (
 )
 
 // rebaseImageSet does it for the images in the brackets of image-set(…).
-func rebaseImageSet(images string, replace func(url string) string) string {
+func (f fixes) rebaseImageSet(images string, replace func(url string) string) string {
 	images = escapedSpaces.ReplaceAllString(trim(images), " ")
 	if i := strings.IndexByte(images, '\n'); i >= 0 {
 		images = strings.TrimSuffix(images[:i], "\r") + images[i+1:]
@@ -177,9 +177,9 @@ func rebaseImageSet(images string, replace func(url string) string) string {
 	for _, match := range imageCandidate.FindAllStringSubmatch(images, -1) {
 		image, descriptor := trim(match[1]), trim(match[2])
 		if start, _, _ := findURL(image); start >= 0 {
-			image = rebaseURLFunctions(image, replace)
+			image = f.rebaseURLFunctions(image, replace)
 		} else if !imageFunction.MatchString(image) {
-			image = rebaseURL(image, image, replace)
+			image = f.rebaseURL(image, image, replace)
 		}
 		if image == "" {
 			continue
@@ -194,13 +194,13 @@ func rebaseImageSet(images string, replace func(url string) string) string {
 
 // rebaseURL returns the url(…) for an address, or source when it is not one that
 // is relative.
-func rebaseURL(address, source string, replace func(url string) string) string {
+func (f fixes) rebaseURL(address, source string, replace func(url string) string) string {
 	quote := ""
 	if address != "" && (address[0] == '"' || address[0] == '\'') {
 		quote = address[:1]
 		address = inner(address, 1)
 	}
-	if address == "" || address[0] != '.' && !isWord(address[0]) || externalURL.MatchString(address) ||
+	if address == "" || address[0] != '.' && !isWord(address[0]) || externalURL.MatchString(f.urlScheme(address)) ||
 		strings.HasPrefix(asciiLower(address), "data:") || functionCall.MatchString(address) {
 		return source
 	}

@@ -83,12 +83,12 @@ func jsParse(obj *Obj, parent *Node) {
 }
 
 // parseObjectStyles converts style objects (or nodes) to CSS nodes.
-func parseObjectStyles(styles ...*Obj) []*Node {
+func (v postcssVersion) parseObjectStyles(styles ...*Obj) []*Node {
 	var out []*Node
 	for _, s := range styles {
 		root := &Node{Type: RootNode}
 		jsParse(s, root)
-		nestRoot(root)
+		v.nestRoot(root)
 		out = append(out, root.Nodes...)
 	}
 	for _, n := range out {
@@ -102,23 +102,23 @@ func parseObjectStyles(styles ...*Obj) []*Node {
 var nestedBubble = map[string]bool{"media": true, "supports": true, "layer": true, "container": true, "starting-style": true, "screen": true}
 var nestedUnwrap = map[string]bool{"document": true, "font-face": true, "keyframes": true, "-webkit-keyframes": true, "-moz-keyframes": true}
 
-func nestRoot(container *Node) {
+func (v postcssVersion) nestRoot(container *Node) {
 	for i := 0; i < len(container.Nodes); i++ {
 		n := container.Nodes[i]
 		switch n.Type {
 		case RuleNode:
-			nestRule(n)
+			v.nestRule(n)
 			// the rule may have been removed; re-find position
 			if i < len(container.Nodes) && container.Nodes[i] != n {
 				i--
 			}
 		case AtRuleNode:
-			nestRoot(n)
+			v.nestRoot(n)
 		}
 	}
 }
 
-func nestRule(rule *Node) {
+func (v postcssVersion) nestRule(rule *Node) {
 	parent := rule.Parent
 	unwrapped := false
 	after := rule
@@ -133,7 +133,7 @@ func nestRule(rule *Node) {
 			}
 			copyDecls = true
 			unwrapped = true
-			child.Selector = joinSelectors(child.Selector, mergeSelectors(rule, child))
+			child.Selector = joinSelectors(child.Selector, v.mergeSelectors(rule, child))
 			after = breakOut(child, after)
 		case AtRuleNode:
 			if len(decls) > 0 {
@@ -143,12 +143,12 @@ func nestRule(rule *Node) {
 			if nestedBubble[child.Name] {
 				copyDecls = true
 				unwrapped = true
-				atruleChilds(rule, child, true)
+				v.atruleChilds(rule, child, true)
 				after = breakOut(child, after)
 			} else if nestedUnwrap[child.Name] {
 				copyDecls = true
 				unwrapped = true
-				atruleChilds(rule, child, false)
+				v.atruleChilds(rule, child, false)
 				after = breakOut(child, after)
 			} else if copyDecls {
 				decls = append(decls, child)
@@ -198,15 +198,15 @@ func breakOut(child, after *Node) *Node {
 	return child
 }
 
-func atruleChilds(rule, atrule *Node, bubbling bool) {
+func (v postcssVersion) atruleChilds(rule, atrule *Node, bubbling bool) {
 	var children []*Node
 	for _, child := range append([]*Node{}, atrule.Nodes...) {
 		switch {
 		case child.Type == RuleNode && bubbling:
-			child.Selector = joinSelectors(child.Selector, mergeSelectors(rule, child))
+			child.Selector = joinSelectors(child.Selector, v.mergeSelectors(rule, child))
 		case child.Type == AtRuleNode && child.HasBody:
 			if nestedBubble[child.Name] {
-				atruleChilds(rule, child, bubbling)
+				v.atruleChilds(rule, child, bubbling)
 			} else {
 				children = append(children, child)
 			}
@@ -235,11 +235,11 @@ func (n *Node) checkNested(selector string) {
 }
 
 // mergeSelectors combines parent and child selectors like SCSS.
-func mergeSelectors(parent, child *Node) []string {
+func (v postcssVersion) mergeSelectors(parent, child *Node) []string {
 	var merged []string
-	for _, ps := range parent.Selectors() {
+	for _, ps := range parent.selectors(v) {
 		parent.checkNested(ps)
-		for _, cs := range child.Selectors() {
+		for _, cs := range child.selectors(v) {
 			if cs == "" {
 				continue
 			}

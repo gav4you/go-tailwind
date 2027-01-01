@@ -35,7 +35,6 @@ func TestStdioBun(t *testing.T) { testRecordedTexts(t, "bun") }
 
 // testRecordedTexts asks for the stylesheets in the record of a tool that has their text.
 func testRecordedTexts(t *testing.T, tool string) {
-	t.Parallel()
 	var recorded struct {
 		Version string
 		Cases   []struct {
@@ -57,6 +56,7 @@ func testRecordedTexts(t *testing.T, tool string) {
 	if recorded.Version != tailwind4.Version || len(recorded.Cases) == 0 {
 		t.Fatalf("%d cases of Tailwind %s", len(recorded.Cases), recorded.Version)
 	}
+	t.Parallel()
 
 	b := startStdio(t, Options{})
 	for _, c := range recorded.Cases {
@@ -273,6 +273,10 @@ func TestStdioBundlerFolders(t *testing.T) {
 		}
 		if list := strings.Join(folders, " "); list != tt.folders || got.Globs == nil || classNumbers(got.CSS) != tt.classes {
 			t.Errorf("%s: folders %s, classes %s", tt.css, list, classNumbers(got.CSS))
+		}
+		// Nothing else tells esbuild that other files are left out now
+		if knows := slices.Contains(got.Files, filepath.Join(realPath(p.dir), ".gitignore")); knows != (tt.folders != "") {
+			t.Errorf("%s: files %q", tt.css, got.Files)
 		}
 	}
 

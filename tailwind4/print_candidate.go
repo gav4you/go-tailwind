@@ -51,7 +51,7 @@ func (ds *designSystem) printCandidate(c *candidate) string {
 		b.WriteByte(':')
 	}
 	for _, v := range slices.Backward(c.variants) {
-		b.WriteString(printVariant(v))
+		b.WriteString(ds.printVariant(v))
 		b.WriteByte(':')
 	}
 
@@ -68,15 +68,15 @@ func (ds *designSystem) printCandidate(c *candidate) string {
 				hint += ":"
 			}
 			b.WriteByte('-')
-			b.WriteString(printBrackets(hint, c.value.value))
+			b.WriteString(ds.printBrackets(hint, c.value.value))
 		default:
 			b.WriteByte('-')
 			b.WriteString(c.value.value)
 		}
-		b.WriteString(printModifier(c.modifier))
+		b.WriteString(ds.printModifier(c.modifier))
 	case arbitraryCandidate:
-		b.WriteString("[" + c.property + ":" + printArbitraryValue(c.arbitrary) + "]")
-		b.WriteString(printModifier(c.modifier))
+		b.WriteString("[" + c.property + ":" + ds.printArbitraryValue(c.arbitrary) + "]")
+		b.WriteString(ds.printModifier(c.modifier))
 	}
 
 	if c.important {
@@ -85,24 +85,24 @@ func (ds *designSystem) printCandidate(c *candidate) string {
 	return b.String()
 }
 
-func printModifier(m *modifier) string {
+func (f fixes) printModifier(m *modifier) string {
 	switch {
 	case m == nil:
 		return ""
 	case m.arbitrary:
-		return "/" + printBrackets("", m.value)
+		return "/" + f.printBrackets("", m.value)
 	}
 	return "/" + m.value
 }
 
-func printVariant(v *variant) string {
+func (f fixes) printVariant(v *variant) string {
 	switch v.kind {
 	case staticVariant:
 		return v.root
 	case arbitraryVariant:
-		return "[" + printArbitraryValue(simplifyArbitraryVariant(v.selector)) + "]"
+		return "[" + f.printArbitraryValue(f.simplifyArbitraryVariant(v.selector)) + "]"
 	case compoundVariant:
-		return v.root + "-" + printVariant(v.variant) + printModifier(v.modifier)
+		return v.root + "-" + f.printVariant(v.variant) + f.printModifier(v.modifier)
 	}
 	text := v.root
 	if v.value != nil {
@@ -110,29 +110,29 @@ func printVariant(v *variant) string {
 			text += "-"
 		}
 		if v.value.arbitrary {
-			text += printBrackets("", v.value.value)
+			text += f.printBrackets("", v.value.value)
 		} else {
 			text += v.value.value
 		}
 	}
-	return text + printModifier(v.modifier)
+	return text + f.printModifier(v.modifier)
 }
 
 // printBrackets writes an arbitrary value with its brackets: `[1px]`, or `(--x)` for a
 // variable. hint is what comes first in them, such as `color:`.
-func printBrackets(hint, value string) string {
-	if isVariable(value) {
-		return "(" + hint + printArbitraryValue(value[len("var("):len(value)-1]) + ")"
+func (f fixes) printBrackets(hint, value string) string {
+	if f.isVariable(value) {
+		return "(" + hint + f.printArbitraryValue(value[len("var("):len(value)-1]) + ")"
 	}
-	return "[" + hint + printArbitraryValue(value) + "]"
+	return "[" + hint + f.printArbitraryValue(value) + "]"
 }
 
 // isVariable reports whether a value is one `var(…)` and nothing else.
-func isVariable(value string) bool {
+func (f fixes) isVariable(value string) bool {
 	if !strings.HasPrefix(value, "var(") {
 		return false
 	}
-	ast := parseValue(value)
+	ast := f.parseValue(value)
 	return len(ast) == 1 && ast[0].isFunction("var")
 }
 
@@ -143,11 +143,11 @@ func isValueSymbol(text string) bool {
 
 // printArbitraryValue writes a value as it can stand between brackets: without
 // whitespace that it does not need, and with underscores for the rest.
-func printArbitraryValue(input string) string {
+func (f fixes) printArbitraryValue(input string) string {
 	if !strings.ContainsAny(input, "_ \t\n\r(),:=<>/\\") {
 		return input
 	}
-	ast := parseValue(input)
+	ast := f.parseValue(input)
 	drop := map[*valueNode]bool{}
 	isSpace := func(n *valueNode) bool { return n.kind == separatorValue && n.value == " " }
 
@@ -216,11 +216,11 @@ func encodeUnderscores(ast []*valueNode) {
 }
 
 // simplifyArbitraryVariant takes off the `&:is(…)` that parsing adds.
-func simplifyArbitraryVariant(selector string) string {
+func (f fixes) simplifyArbitraryVariant(selector string) string {
 	if !strings.HasPrefix(selector, "&:is(") {
 		return selector
 	}
-	if ast := parseValue(selector); len(ast) == 3 {
+	if ast := f.parseValue(selector); len(ast) == 3 {
 		return valueToCSS(ast[2].nodes)
 	}
 	return selector

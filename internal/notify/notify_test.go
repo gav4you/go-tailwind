@@ -12,7 +12,11 @@ import (
 // listener starts a Listener, or skips the test on a system that can't tell about changes.
 func listener(t *testing.T) *Listener {
 	t.Helper()
-	l := New(Early(t.Context()))
+	ctx := Early(t.Context())
+	l := New(ctx)
+	if l != New(ctx) {
+		t.Fatal("New does not return the Listener that Early opened")
+	}
 	if l == nil {
 		if slices.Contains([]string{"linux", "windows", "darwin", "freebsd", "netbsd", "openbsd", "dragonfly"}, runtime.GOOS) {
 			t.Fatal("the system should tell about changes, and New returned nil")
@@ -55,11 +59,13 @@ func testListener(t *testing.T, inTree bool) {
 		t.Fatal(err)
 	}
 	pages, page, other := filepath.Join(dir, "web", "pages"), filepath.Join(dir, "web", "pages", "a.html"), filepath.Join(far, "b.html")
+	logs := []string{filepath.Join(dir, "a.html"), filepath.Join(pages, "a.log"), filepath.Join(far, "b.log")}
 	if err := os.MkdirAll(pages, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	write(t, page, "one")
-	write(t, other, "one")
+	for _, path := range append(logs, page, other) {
+		write(t, path, "one")
+	}
 
 	l := listener(t)
 	defer l.Close()
@@ -90,6 +96,15 @@ func testListener(t *testing.T, inTree bool) {
 	}
 	follow(true)
 	follow(false)
+
+	for l.tells(100 * time.Millisecond) {
+	}
+	for _, path := range logs {
+		write(t, path, "two")
+	}
+	if l.tells(300 * time.Millisecond) {
+		t.Error("something was told about files that don't matter")
+	}
 
 	each("a file with another text", into(page, "two"))
 	each("the same in another folder", into(other, "two"))
@@ -162,6 +177,11 @@ func TestListenerClose(t *testing.T) {
 		}
 		write(t, filepath.Join(dir, "a.html"), "one")
 		l.Close()
+		select {
+		case <-l.done:
+		default:
+			t.Fatal("Close returns before all has ended")
+		}
 	}
 	for start := time.Now(); runtime.NumGoroutine() > before; time.Sleep(time.Millisecond) {
 		if time.Since(start) > 5*time.Second {

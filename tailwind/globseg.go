@@ -11,12 +11,13 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+	"sync"
 	"unicode/utf16"
 
 	"github.com/gav4you/go4wind/internal/lazyregexp"
 )
 
-// globSeg matches one name of a path. Only one goroutine can use it.
+// globSeg matches one name of a path.
 type globSeg struct {
 	any   bool              // "**": any number of folders
 	lit   string            // the name itself, when test is nil
@@ -137,7 +138,12 @@ func compileSeg(seg string, dot, last bool) globSeg {
 		// picomatch's toRegex matches nothing with an invalid expression
 		return globSeg{test: func(string) bool { return false }}
 	}
-	test := re.tester()
+	testers := sync.Pool{New: func() any { return re.tester() }} // a goroutine needs its own
+	test := func(name string) bool {
+		tester := testers.Get().(func(string) bool)
+		defer testers.Put(tester)
+		return tester(name)
+	}
 	// A "*" at the start takes at least one character, unless "*" or "(" follows.
 	empty := (seg[0] != '*' || seg[1] == '*' || seg[1] == '(') && test("")
 	return globSeg{test: test, empty: empty}

@@ -80,6 +80,22 @@ func (w *walk) globs() []Glob {
 	return globs
 }
 
+// missing returns what Search.Missing says.
+func (w *walk) missing() []string {
+	var missing []string
+	for _, e := range w.entries {
+		if e.kind != matching {
+			continue
+		}
+		folders, _ := splitPattern(e.pattern)
+		if path := filepath.Join(e.base, folders); !exists(path) {
+			missing = append(missing, path)
+		}
+	}
+	slices.Sort(missing)
+	return slices.Compact(missing)
+}
+
 // splitPattern splits the folders at the start of a pattern off, up to the first
 // `*` or `!`. A pattern without a `*` is all folders, also when it names a file.
 //

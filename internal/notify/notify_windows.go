@@ -1,9 +1,12 @@
 package notify
 
 import (
+	"encoding/binary"
+	"path/filepath"
 	"strings"
 	"sync"
 	"syscall"
+	"unicode/utf16"
 )
 
 const (
@@ -21,6 +24,7 @@ type system struct{ *opened }
 type opened struct {
 	sync.Mutex
 	port    syscall.Handle     // where the messages come in
+	files   map[string]bool    // those that matter, in small letters
 	folders map[string]*folder // what to listen to, by path
 	numbers map[uint32]*folder // these, and closed ones that the system still has to let go
 	last    uint32             // of the numbers
@@ -30,7 +34,8 @@ type opened struct {
 // names whenever it wants, so it has to stay in opened.numbers.
 type folder struct {
 	overlapped syscall.Overlapped
-	names      []byte // that changed. There is no use for them, but the system insists
+	names      []byte // that changed
+	path       string
 	handle     syscall.Handle
 	number     uint32
 	tree       bool // with all that is in it
@@ -59,6 +64,7 @@ func (l *Listener) listen() {
 		err := syscall.GetQueuedCompletionStatus(l.port, &size, &number, &overlapped, wait)
 		l.Lock()
 		f := l.numbers[number]
+		matters := err != nil || f == nil || l.matters(f, size)
 		switch {
 		case err == nil && number == 0: // from Close
 			for path := range l.folders {
@@ -89,9 +95,32 @@ func (l *Listener) listen() {
 		}
 		l.Unlock()
 		if !isClosed {
-			l.told()
+			l.told(matters)
 		}
 	}
+}
+
+// matters reports whether a message about a folder says more than that a program has written
+// to a file that doesn't matter.
+func (o *opened) matters(f *folder, size uint32) bool {
+	number := binary.LittleEndian.Uint32
+	for rest := f.names[:size]; len(rest) > 0; {
+		next, what, name := number(rest), number(rest[4:]), rest[12:][:number(rest[8:])]
+		letters := make([]uint16, len(name)/2)
+		for i := range letters {
+			letters[i] = binary.LittleEndian.Uint16(name[2*i:])
+		}
+		in := string(utf16.Decode(letters))
+		// One with ~ can be the short name of a file that matters
+		if what != syscall.FILE_ACTION_MODIFIED || strings.Contains(in, "~") || o.files[strings.ToLower(filepath.Join(f.path, in))] {
+			return true
+		}
+		if next == 0 {
+			return false
+		}
+		rest = rest[next:]
+	}
+	return true // there were too many for the folder's names
 }
 
 // next asks for one more message about a folder.
@@ -117,7 +146,10 @@ func (o *opened) open(path string, tree bool) error {
 		return err
 	}
 	o.last++
-	f := &folder{names: make([]byte, 4096), handle: handle, number: o.last, tree: tree}
+	f := &folder{names: make([]byte, 4096), path: path, handle: handle, number: o.last, tree: tree}
+	if tree {
+		f.names = make([]byte, 64<<10) // a drive on the network has no more
+	}
 	if _, err = syscall.CreateIoCompletionPort(handle, o.port, f.number, 0); err == nil {
 		err = o.next(f)
 	}
@@ -149,6 +181,13 @@ func (s *system) Follow(f Files) (all, isNew bool) {
 			all = false
 		}
 	}
+	files := map[string]bool{}
+	for _, path := range f.Files {
+		path = strings.ToLower(path)
+		files[path] = true
+		isNew = isNew || !s.files[path]
+	}
+	s.files = files
 	for path := range s.folders {
 		if !wanted[path] {
 			s.close(path)

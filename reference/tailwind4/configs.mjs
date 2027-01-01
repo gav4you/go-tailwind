@@ -57,7 +57,7 @@ const PATHS = words(`colors.foo colors.foo.500 colors.foo-bar colors.red.500 col
 const VARIABLES = words('--color-foo --color-foo-bar --color-red-500 --color-big --spacing --spacing-foo --text-foo --radius-foo --breakpoint-tablet --width-foo --opacity-foo --font-sans')
 
 /** Text for a value in JavaScript. */
-const quote = (text) => (text.includes("'") || text.includes('\\') || text.includes('\n') ? JSON.stringify(text) : `'${text}'`)
+const quote = (text) => (/['\\\n]/.test(text) ? `"${text.replace(/["\\]/g, '\\$&').replaceAll('\n', '\\n')}"` : `'${text}'`)
 const key = (name) => (/^[a-zA-Z_$][\w$]*$/.test(name) ? name : quote(name))
 const object = (entries) => (entries.length ? `{ ${entries.map(([name, value]) => (value === undefined ? name : `${key(name)}: ${value}`)).join(', ')} }` : '{}')
 

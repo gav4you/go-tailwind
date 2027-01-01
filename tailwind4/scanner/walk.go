@@ -2,14 +2,17 @@ package scanner
 
 import (
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"unicode/utf8"
 
 	"github.com/gav4you/go4wind/internal/filekind"
 	"github.com/gav4you/go4wind/internal/jsmodule"
+	"github.com/gav4you/go4wind/internal/workers"
 	"github.com/gav4you/go4wind/tailwind4"
 )
 
@@ -24,11 +27,21 @@ type walk struct {
 	read    readFile // for the ignore files
 	skips   func(folder string) bool
 
-	inRepository bool     // only the ignore files of a git repository count
-	open         []string // the folders that the walk is in
-	files        []string
-	links        map[string]string      // the real paths of the files that have another one
-	folders      map[string][]subfolder // what is in the folders that the walk went through
+	inRepository bool      // only the ignore files of a git repository count
+	rulesIn      readRules // as the ignore files are now
+
+	mu      sync.Mutex // for what follows, since several folders are searched at the same time
+	files   []string
+	links   map[string]string      // the real paths of the files that have another one
+	folders map[string][]subfolder // what is in the folders that the walk went through
+	circles []string               // the links to a folder that they are in
+}
+
+// A folder is one that the walk goes through.
+type folder struct {
+	path, real string      // real is the path without links
+	above      ignoreFiles // those of the folders that it is in
+	parent     *folder     // nil for the base of a source
 }
 
 // A subfolder is a folder in another one, or a link to one. The walk can have left
@@ -46,7 +59,7 @@ type sourceRule struct {
 
 // newWalk fails when a pattern is not valid.
 func newWalk(sources []tailwind4.Source, read readFile) (*walk, error) {
-	w := &walk{entries: readSources(sources, read), read: read, skips: filekind.FoldersToSkip()}
+	w := &walk{entries: readSources(sources, rulesOnce(read)), read: read, skips: filekind.FoldersToSkip()}
 	for _, e := range w.entries {
 		lines, err := e.rules()
 		if err != nil {
@@ -92,7 +105,9 @@ func (w *walk) find() []string {
 		w.inRepository = inRepository(bases[0])
 	}
 
-	w.files, w.links, w.folders = nil, map[string]string{}, map[string][]subfolder{}
+	w.rulesIn = rulesOnce(w.read)
+	w.files, w.links, w.folders, w.circles = nil, map[string]string{}, map[string][]subfolder{}, nil
+	slices.SortStableFunc(bases, func(a, b string) int { return len(a) - len(b) }) // see search
 	for _, base := range bases {
 		w.search(base)
 	}
@@ -117,6 +132,9 @@ func (w *walk) search(base string) {
 	if err != nil {
 		return
 	}
+	if _, done := w.folders[base]; done && resolved == base && !slices.ContainsFunc(w.circles, func(link string) bool { return isIn(link, base) }) {
+		return // it is in the base of another source, and there is no more to find from here
+	}
 
 	// The ignore files in the folders above the base count too
 	files := ignoreFiles{count: !w.inRepository}
@@ -125,28 +143,27 @@ func (w *walk) search(base string) {
 		could := func(string) bool { return true } // w.read learns where new ones would count
 		files = w.enter(files, folder, could, base, relative(resolved, folder)+"/")
 	}
-	w.folder(base, resolved, files)
+	workers.Tree(&folder{path: base, real: resolved, above: files}, w.folder)
 }
 
-// folder goes through a folder, whose path without links is real. above has the
-// ignore files of the folders that it is in.
-func (w *walk) folder(folder, real string, above ignoreFiles) {
-	items, _ := os.ReadDir(folder) // on an error it returns those that it could read
+// folder looks at what is in a folder. It returns the folders to go on with.
+func (w *walk) folder(f *folder) (search []*folder) {
+	items, _ := os.ReadDir(f.path) // on an error it returns those that it could read
 	has := func(name string) bool {
 		_, found := slices.BinarySearchFunc(items, name, func(item os.DirEntry, name string) int {
 			return strings.Compare(item.Name(), name)
 		})
 		return found
 	}
-	files := w.enter(above, folder, has, folder, "")
+	ignored := w.enter(f.above, f.path, has, f.path, "")
 
-	w.open = append(w.open, folder)
-	subfolders := []subfolder{}
+	var files, circles []string
+	links, subfolders := map[string]string{}, []subfolder{}
 	for _, item := range items {
-		path := filepath.Join(folder, item.Name())
+		path := filepath.Join(f.path, item.Name())
 		realPath := path
-		if real != folder {
-			realPath = filepath.Join(real, item.Name())
+		if f.real != f.path {
+			realPath = filepath.Join(f.real, item.Name())
 		}
 		mode, isLink := item.Type(), item.Type()&os.ModeSymlink != 0
 		inCircle := false
@@ -159,34 +176,45 @@ func (w *walk) folder(folder, real string, above ignoreFiles) {
 				realPath = resolved
 			}
 			mode = target.Mode()
-			inCircle = target.IsDir() && w.isOpen(target)
+			if inCircle = target.IsDir() && f.isIn(target); inCircle {
+				circles = append(circles, path)
+			}
 		}
 		switch {
 		case mode.IsDir():
 			subfolders = append(subfolders, subfolder{path, isLink})
-			if !inCircle && !w.ignores(path, true, files) && !w.skips(path) {
-				w.folder(path, realPath, files)
+			if !inCircle && !w.ignores(path, true, ignored) && !w.skips(path) {
+				search = append(search, &folder{path, realPath, ignored, f})
 			}
 		case mode.IsRegular():
-			if !w.ignores(path, false, files) && w.isWanted(path) {
-				w.files = append(w.files, path)
+			if !w.ignores(path, false, ignored) && w.isWanted(path) {
+				files = append(files, path)
 				if realPath != path {
-					w.links[path] = realPath
+					links[path] = realPath
 				}
 			}
 		}
 	}
-	w.folders[folder] = subfolders
-	w.open = w.open[:len(w.open)-1]
+
+	w.mu.Lock()
+	w.files = append(w.files, files...)
+	maps.Copy(w.links, links)
+	w.folders[f.path] = subfolders
+	w.circles = append(w.circles, circles...)
+	w.mu.Unlock()
+
+	return search
 }
 
-// isOpen tells whether the walk is in a folder already, so that a link to it
-// would lead in a circle.
-func (w *walk) isOpen(folder os.FileInfo) bool {
-	return slices.ContainsFunc(w.open, func(path string) bool {
-		info, err := os.Stat(path)
-		return err == nil && os.SameFile(info, folder)
-	})
+// isIn tells whether a folder is this one or one that it is in, so that a link
+// to it would lead in a circle.
+func (f *folder) isIn(folder os.FileInfo) bool {
+	for ; f != nil; f = f.parent {
+		if info, err := os.Stat(f.path); err == nil && os.SameFile(info, folder) {
+			return true
+		}
+	}
+	return false
 }
 
 // ignores tells whether to leave out a file or folder.
@@ -244,7 +272,7 @@ func (w *walk) enter(files ignoreFiles, folder string, has func(name string) boo
 	}
 
 	add := func(list int, name string) {
-		if rules := readRules(name, w.read); rules != nil {
+		if rules := w.rulesIn(name); rules != nil {
 			files.lists[list] = &ignoreFile{rules, files.lists[list], from, prefix}
 		}
 	}

@@ -29,6 +29,7 @@ package go4windjs
 import (
 	"errors"
 	"fmt"
+	"math/rand/v2"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -97,6 +98,7 @@ func readConfig(name string, readFile func(string) ([]byte, error)) (user *tailw
 
 func (e *engine) readConfig(name, file string, src []byte) (user *tailwind.Obj, err error) {
 	defer inFile(name, &err)
+	defer e.finder.Forget()
 	e.run(func() { user = e.configFile(e.main(file, src)) })
 	return user, nil
 }
@@ -119,7 +121,11 @@ func (e *engine) main(file string, src []byte) goja.Value {
 	if e.v4 {
 		return e.main4(file, src)
 	}
-	if m := e.tryNode(file, src); m != nil {
+	m := e.tryNode(file, src, false)
+	if m == nil && e.finder.IsForNode(file, src) {
+		m = e.tryNode(file, src, false) // jiti lets Node try once more
+	}
+	if m != nil {
 		return e.defaultExport(m.exports())
 	}
 	return e.defaultExport(e.interop(e.load(file, src, jiti).exports()))
@@ -137,7 +143,7 @@ func (e *engine) configFile(v goja.Value) *tailwind.Obj {
 // engine runs one config file with everything it imports.
 type engine struct {
 	vm       *goja.Runtime
-	readFile jsmodule.ReadFile
+	finder   *jsmodule.Finder
 	modules  map[string]*module // by absolute path
 	files    []*module          // by number, which is a file's name in the engine
 	builtins map[string]*builtin
@@ -160,6 +166,10 @@ type engine struct {
 	// missing is set when a package is not installed. go4wind has some itself that
 	// this engine does not have, such as lodash, and may be able to read the file.
 	missing bool
+	// isUnsteady is set when JavaScript asks for something that can be different the next
+	// time although no file has changed, such as the time.
+	isUnsteady bool
+	looked     lookedAt
 
 	// For Migrate (migrate.go):
 	ownPlugins bool                          // Tailwind's official ones and daisyUI in Go, also when that version of them is installed
@@ -186,6 +196,8 @@ type engine struct {
 	v4         bool
 	proxied    map[*goja.Object]*goja.Object // what interop4 gave, and of which exports
 	namespaces map[*goja.Object]bool         // what namespace made
+	links      map[string]*linkedFile        // what Node has looked at before it runs anything, see link
+	failed     map[string]error              // the mistakes of files that have stopped in Node, see byNode
 
 	// For projects with the package postcss (installed.go):
 	postcss      *goja.Object
@@ -201,7 +213,7 @@ func newEngine(readFile func(string) ([]byte, error)) *engine {
 		vm:        goja.New(),
 		given:     map[any]*goja.Object{},
 		entries:   map[*tailwind.PluginDef]goja.Value{},
-		readFile:  readFile,
+		finder:    jsmodule.New(readFile),
 		modules:   map[string]*module{},
 		builtins:  map[string]*builtin{},
 		made:      map[*goja.Object]*goja.Object{},
@@ -213,10 +225,20 @@ func newEngine(readFile func(string) ([]byte, error)) *engine {
 	e.twins = tailwind.NewTwins(twinValues{e}, false)
 	e.natives = e.modules
 	e.vm.SetMaxCallStackSize(10_000)
+	e.vm.SetTimeSource(e.now)
+	e.vm.SetRandSource(func() float64 {
+		e.isUnsteady = true
+		return rand.Float64()
+	})
 	e.setLanguage()
 	e.setIntl()
 	e.setGlobals()
 	return e
+}
+
+func (e *engine) now() time.Time {
+	e.isUnsteady = true
+	return time.Now()
 }
 
 // ---- errors ----

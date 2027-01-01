@@ -56,9 +56,10 @@ func (c *Context) ClassList() []string {
 }
 
 // ClassValue returns the theme's value for a class, such as "1rem" for p-4 and
-// -m-4, or "" when the class has none that is a string.
+// -m-4, or "" when the class has none that is a string. A property in brackets,
+// as in [color:red], has none either.
 func (c *Context) ClassValue(class string) string {
-	for _, mp := range c.resolveMatchedPlugins(class) {
+	for _, mp := range c.registeredPlugins(class) {
 		for _, e := range mp.plugins {
 			if e.fn == nil {
 				continue
@@ -90,7 +91,7 @@ func (c *Context) Ambiguous(class string) (instead []string, ok bool) {
 			if e.fn == nil {
 				continue
 			}
-			rules := parseObjectStyles(e.fn(mp.modifier, false)...)
+			rules := c.postcss().parseObjectStyles(e.fn(mp.modifier, false)...)
 			if len(rules) != 1 || len(rules[0].Nodes) != 1 || rules[0].Selector != asClass(strings.TrimPrefix(class, c.cfg.Prefix)) {
 				continue
 			}

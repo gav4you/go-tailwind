@@ -78,16 +78,16 @@ func (c *jsCall) lookUp(given, abs string) (data []byte, isFolder bool, err erro
 	if given == "" {
 		return nil, false, fs.ErrNotExist
 	}
-	data, err = c.m.run.readFile(abs)
+	data, err = c.m.run.finder.Read(abs)
 	switch {
-	case errors.Is(err, fs.ErrNotExist) && c.m.run.reader == nil && jsmodule.ReadFile(c.m.run.readFile).IsBaseStyles(abs):
+	case errors.Is(err, fs.ErrNotExist) && c.m.run.reader == nil && c.m.run.finder.IsBaseStyles(abs):
 		return []byte(preflightCSS), false, nil
 	case errors.Is(err, syscall.EISDIR):
 		return nil, true, nil
 	case err == nil && strings.HasSuffix(filepath.ToSlash(given), "/"):
 		err = syscall.ENOTDIR
 	case err != nil && os.IsPathSeparator(abs[len(abs)-1]): // Windows has several errors for a file in this place
-		if _, e := c.m.run.readFile(filepath.Clean(abs)); e == nil {
+		if _, e := c.m.run.finder.Read(filepath.Clean(abs)); e == nil {
 			err = errNoFolder
 		}
 	}

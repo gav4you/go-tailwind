@@ -163,6 +163,23 @@ func libraryHas(of, name string) (function, other bool) {
 	return function, other
 }
 
+// isBare reports whether v is an object that inherits what all objects have, and nothing else.
+func isBare(v any) (o *Obj, ok bool) {
+	o, ok = v.(*Obj)
+	return o, ok && (o.js == nil || o.js.proto == nil && o.js.left == nil)
+}
+
+// inAll reports whether all objects can have a property of this name.
+func inAll(name string) bool {
+	switch name {
+	case "__defineGetter__", "__defineSetter__", "__lookupGetter__", "__lookupSetter__", "__proto__", "constructor",
+		"hasOwnProperty", "isPrototypeOf", "propertyIsEnumerable", "toLocaleString", "toString", "valueOf",
+		"default", "__esModule": // these two only with jiti
+		return true
+	}
+	return isSymbol(name)
+}
+
 // length is how many parameters f has if it is one of JavaScript's own functions.
 func (f *jsNative) length() (n int, ok bool) {
 	of := ""

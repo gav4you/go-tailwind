@@ -398,7 +398,11 @@ func (r *cssResult) write(m *jsModule, at jsread.Stmt) string {
 	if !r.written {
 		r.written = true
 		if r.text != nil {
-			r.css = m.styles(at, *r.text)
+			r.css = *r.text
+			if !m.postcssBefore(5, 35) {
+				r.css = escapeHTMLInCSS(r.css)
+			}
+			r.css = m.styles(at, r.css)
 		} else {
 			r.sync(m, at)
 			r.css = cssOf(r.root).print(m, at)
@@ -617,13 +621,17 @@ func (c *jsCall) given(n *Node) any {
 
 // ---- texts ----
 
-// unsafeStyles is what the versions of PostCSS write in different ways, or have a source map
-// for. Since 8.5.10 they write "<" as "\3c " in some places.
-var unsafeStyles = lazyregexp.New(`(?i)(?:<|\\3c )(?:/?style\b|!--)|sourceMappingURL`)
+var (
+	// unsafeStyles is what PostCSS writes with "\3c " in place of "<" since version 8.5.10. Up
+	// to 8.5.28 it does that in some places only.
+	unsafeStyles = lazyregexp.New(`(?i)(?:<|\\3c )(?:/?style\b|!--)`)
+	// PostCSS takes out what styles say about a source map.
+	sourceMapName = lazyregexp.New(`(?i)sourceMappingURL`)
+)
 
 // styles are styles as PostCSS writes them.
 func (m *jsModule) styles(at jsread.Stmt, s string) string {
-	if unsafeStyles.MatchString(s) {
+	if sourceMapName.MatchString(s) || m.postcssBefore(5, 29) && unsafeStyles.MatchString(s) {
 		m.unsupported(at, "the text of these styles")
 	}
 	m.grow(at, len(s), 32*len(s))

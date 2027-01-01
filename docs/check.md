@@ -22,6 +22,15 @@ The same goes for class names that daisyUI 5 dropped:
     views/form.templ:5:23: "input-bordered" is not in daisyUI 5, where "input" has a border without it
     views/form.templ:9:19: "card-compact" is not in daisyUI 5; did you mean "card-sm"?
 
+Tailwind puts what is in the brackets into the CSS as it is, also when no browser can read it. Such a class is in the stylesheet and does nothing, so the check names it:
+
+    views/home.templ:4:15: "h-[100vh-4rem]" has a value that browsers ignore, because they only calculate in calc(); did you mean "h-[calc(100vh-4rem)]"?
+    views/home.templ:4:30: "w-[500]" has a value that browsers ignore, because 500 has no unit; did you mean "w-[500px]"?
+    views/home.templ:5:14: "font-(--font-heading)" has a value that browsers ignore, because Tailwind takes it for a weight, and the variable holds the names of fonts; did you mean "font-(family-name:--font-heading)"?
+    views/home.templ:6:15: "transition-[opacity_transform]" has a value that browsers ignore, because the names need a comma between them; did you mean "transition-[opacity,transform]"?
+
+It only does that when nothing else can be meant. A value that it doesn't know can be a new one, so it says nothing about that. React Native takes numbers without a unit, and the check leaves them alone in files that import it.
+
 Often the class is right and the stylesheet lacks what it needs, because a component was copied without its colors or plugins. Then it says what is missing:
 
     views/card.templ:4:15: unknown class "bg-muted": the theme has no color "muted"
@@ -39,6 +48,12 @@ With Tailwind 3 a color only takes an opacity when the config says where it goes
     views/button.templ:4:15: "bg-brand/90" has no CSS, because its color is "var(--brand)", without <alpha-value>; did you mean "bg-brand"?
 
 If the variable holds a color, write `color-mix(in srgb, var(--brand) calc(<alpha-value> * 100%), transparent)` in the config. If it holds only the numbers, such as `16 185 129`, write `rgb(var(--brand) / <alpha-value>)`.
+
+A property in brackets takes no opacity at all with Tailwind 3. Only Tailwind 4 has CSS for `[color:red]/50`:
+
+    views/button.templ:7:15: "[color:red]/50" has no CSS, because Tailwind 3 takes no / after a property in brackets; did you mean "[color:red]"?
+
+Write `text-[red]/50` there, or put the opacity into the value, as in `[color:rgb(255_0_0/0.5)]`.
 
 When there are more than 20 problems, the last lines say what most of them have in common:
 
@@ -97,7 +112,7 @@ templ Toolbar() {
 
     views/toolbar.templ:8:11: "px-2" has no effect on the <button> of Button, because its own "px-4" in line 4 comes later in Tailwind's CSS; write "px-2!"
 
-It finds that for fields such as `Props.Class` too, for constants, and for functions that choose the classes for a size. In a component that [merges its classes](go.md#merge-conflicting-classes) the ones from the page win without the `!`, and the check knows that as well.
+It finds that for fields such as `Props.Class` too, for constants, and for functions and [maps that choose the classes for a size](go.md#sizes-and-colors-of-a-component). In a component that [merges its classes](go.md#merge-conflicting-classes) the ones from the page win without the `!`, and the check knows that as well.
 
 To do this it puts the components of the project together to whole pages, as the project does it in its templ files and in the rest of its Go code, such as `Layout("Users", Home(user)).Render(ctx, w)` in a handler. It only reads that code and runs none of it. So the rules below also find what no file shows by itself, such as a long text in one component inside a flex row in another. When it can't tell what the code does, it leaves that open and says nothing about it.
 
@@ -122,6 +137,21 @@ A text with `truncate` ends in three dots when it is too long, but only if nothi
 
 With a short name all looks well, so this shows with the first long one. The place is that of the element to change. Items of a flex row or a grid are like that, the columns of a table, and what is laid out as a part of a line, such as a `<span>`. The check only names what it is sure of: it says nothing when a component that it can't read, a class that is put together or your own CSS has a say in how something around the text is laid out.
 
+An element with `sticky` stays on the screen while the rest of the page moves. This heading doesn't:
+
+```templ
+<section class="overflow-hidden rounded-lg border">
+	<h2 class="sticky top-0">{ group.Name }</h2>
+	@users(group)
+</section>
+```
+
+    views/group.templ:4:2: "sticky" in line 5 never sticks, because "overflow-hidden" keeps it to this <section>, which never scrolls; write "overflow-clip" in its place
+
+Things stick inside the nearest element around them that scrolls. For a browser one with `overflow-hidden` counts as that, although nobody can scroll in it. One with `overflow-clip` doesn't, and it cuts off round corners as well. All browsers know it, Safari since version 16. A wide table often has `overflow-x-auto` around it, which keeps the head of the table from sticking too. With a height, such as `max-h-screen`, the table scrolls in there and its head stays.
+
+None of this shows until a page is longer than the screen. The check also finds `sticky` without a side such as `top-0`. It says nothing when it can't tell whether something around the element has a height.
+
 With Tailwind 4 this button never shows on a phone:
 
 ```templ
@@ -138,6 +168,23 @@ With Tailwind 3 a tap on the list item did what the mouse does. Tailwind 4 has `
 ```css
 @custom-variant hover (&:hover);
 ```
+
+This page is tiny on a phone, although it has classes for small screens:
+
+```html
+<html>
+<head>
+	<title>Orders</title>
+	<link rel="stylesheet" href="/app.css">
+</head>
+<body class="p-4 md:flex">
+```
+
+    views/orders.html:2:1: a phone shows this page 980 pixels wide and very small, because its <head> lacks <meta name="viewport" content="width=device-width, initial-scale=1">
+
+Without this line a phone takes the page for one that was made before there were phones. It lays the page out as if the screen were 980 pixels wide and then makes all of it smaller, so `md:flex` is on and the text has less than half of its size. On a computer you see nothing of this, not even in a narrow window. The check reports a page that has classes for some screens. It also reports one without any, such as a page for signing in, if it has a stylesheet and other pages of the project have such classes. It leaves out mails, and it says nothing when it can't tell what a component or a template puts into the `<head>`. If your app is only for computers, use `-ignore viewport`.
+
+The check can't say which element makes a page wider than a phone, because that depends on how wide the texts are. From version 1.2 on, [the live preview](go.md#serve-it-from-a-go-web-app) says so in the page.
 
 Who works with the keyboard has to see where on the page it is. Browsers draw an outline for that, and `focus:outline-none` takes it away:
 
@@ -169,7 +216,22 @@ button.onclick = () => document.documentElement.classList.toggle("dark")
 
     web/theme.js:1:67: "dark" doesn't switch the classes with dark:, because these go by the setting of the system; add "@custom-variant dark (&:where(.dark, .dark *));" to input.css
 
-With Tailwind 3 it is `darkMode` in the config, which Tailwind 4 only reads if the stylesheet names it with `@config`. The check finds such scripts, and pages with `class="dark"` or `data-theme="light"`. It says nothing about scripts that only do what the system says, nor when your config or your stylesheet has a line that asks for the system: `darkMode: "media"`, or `@custom-variant dark (@media (prefers-color-scheme: dark));`.
+From version 1.2 on it says the same about the values in [a theme for `dark`](themes.md#light-dark-and-other-themes).
+
+With Tailwind 3 it is `darkMode` in the config, which Tailwind 4 only reads if the stylesheet names it with `@config`. The check finds such scripts, and pages with `class="dark"` or `data-theme="light"`. From version 1.2 on it finds [the script that go4wind has for this](themes.md#a-switch-for-the-theme) too. It says nothing about scripts that only do what the system says, nor when your config or your stylesheet has a line that asks for the system: `darkMode: "media"`, or `@custom-variant dark (@media (prefers-color-scheme: dark));`.
+
+Chrome and Edge draw the list of a drop-down field on white, also in a dark page, and the icon of a date field in black. They only do it for a dark page when that says `color-scheme: dark`. From version 1.2 on the check finds such fields:
+
+```html
+<body class="bg-white dark:bg-gray-950 dark:text-white">
+  <select class="rounded-md border bg-transparent">
+```
+
+    views/form.html:2:3: in the dark theme the list of this <select> has light text on white in Chrome and Edge on Windows and Linux, because nothing tells the browser that the page is dark; add ".dark { color-scheme: dark; } .dark select * { background-color: canvas; }" to input.css
+
+Firefox chooses colors that one can read, and on a Mac the system draws the list. So if you work with one of these, you don't see the mistake. The first rule makes scroll bars and checkboxes dark as well. The second one is for versions of Chrome and Edge before 158, where the list stays on white all the same.
+
+If this would hide something else, such as the text in a white `<dialog>`, the message has a class for the field alone: `*:bg-gray-800` for the options of a list, or `scheme-dark` for a date, with Tailwind 3 `[color-scheme:dark]`. The check says nothing when your project has anything about `color-scheme` already, as with next-themes and other libraries that set it, or when your own CSS has a color for `option`. If you want to leave it as it is, use `-ignore color-scheme`.
 
 It also reports `className="…"` in templ and HTML, which stays when you copy a component from React. Browsers know only `class`, so the element has none of these classes.
 
@@ -195,9 +257,28 @@ func TestClasses(t *testing.T) {
 }
 ```
 
+Each release of `go4wind` knows more mistakes than the one before. So after an update this test can fail for pages that nobody has changed. The [changelog](../CHANGELOG.md) says what is new.
+
 **In a workflow on GitHub** the command also shows each problem at its line in the pull request, ten at most. There is nothing to set up: [this is a workflow](go.md#in-a-dockerfile-or-a-github-workflow) with it. In a Go file the action `setup-go` does that. The command takes less than a quarter of a second for half of all projects, so it can also run before each commit, as a hook of git.
 
-It looks at class attributes, at the arguments of class helpers such as `templ.KV`, `clsx` and `cn`, at variables and fields named for classes, such as `rowClass` or `cls`, at what follows the attribute's name in code, as in `SetAttr("class", "…")`, and at other strings that are plainly lists of classes. templ, Go, HTML, JSX, Vue and Svelte files all work.
+It looks at class attributes, at the arguments of class helpers such as `templ.KV`, `styles.Merge`, `clsx` and `cn`, at variables and fields named for classes, such as `rowClass` or `cls`, at what follows the attribute's name in code, as in `SetAttr("class", "…")`, and at other strings that are plainly lists of classes. templ, Go, HTML, JSX, Vue and Svelte files all work.
+
+**A name in a class attribute** can stand for classes that are somewhere else, such as in a table with the sizes of a button. From version 1.2 on the check follows the name there:
+
+```templ
+var sizes = map[Size]string{
+	Medium: "text-base",
+	Large:  "text-large",
+}
+
+templ Button(size Size) {
+	<button class={ "rounded font-bold", sizes[size] }>{ children... }</button>
+}
+```
+
+    views/button.templ:5:11: unknown class "text-large"; did you mean "text-lg"?
+
+By itself a string like `"text-large"` could be anything, so the check leaves it alone when nothing leads to it from a class attribute. It follows names to tables, constants, variables, fields and functions, in the same file or in another one of the project. That goes for Go and templ, and for JavaScript with React, Vue, Svelte and Astro.
 
 **Your own classes** are known when a stylesheet or a `<style>` element in the project has a rule for them, or when a script looks them up. So are those of other Tailwind stylesheets and configs in the project, and those of Tailwind, daisyUI or Bootstrap if a page loads them from a CDN. A page that stands alone, such as a mock-up, has these only for itself. Any other class is reported if it looks like one of Tailwind's, such as `text-smm`, `hover:btn` or `bg-primary`. A name like `card-title` is left alone.
 
@@ -237,7 +318,7 @@ The checker follows the values through variables, function calls, structs and ma
 The checker leaves out what it can't be sure of:
 
 - names that can be your own, such as `"tab-" + n`;
-- tests, examples, emails and files that nothing in the app uses;
+- tests, examples, emails and files that nothing in the app uses. A Go package is used when another one imports it or, from version 1.2 on, when a line such as `//go:generate go tool goweb build ./page` builds it;
 - all pages that no pattern matches, if the project has several stylesheets that load Tailwind;
 - pages that can also be in a file that a build writes and git ignores, such as `home_templ.go` or a bundled script, if a pattern is for such files.
 
@@ -268,53 +349,13 @@ This also works for sizes of text, corners, shadows and fonts. In `@theme` they 
 
 `*` stands for any text. A pattern also finds the class with a variant or a `!`, such as `md:text-[11px]`. `-forbid "text-[*"` is only for sizes and colors of text, and `-forbid "dark:*"` for all classes with that variant.
 
+**Classes that nobody should use,** such as `float-left`. `-forbid "float-*"` finds them, and the build still writes their CSS. From version 1.2 on, a theme for Tailwind 4 can [leave them out](themes.md#leave-out-classes) of the build too.
+
 ## In an editor
 
-**Class names, their CSS and colours while you type** come from Tailwind's own language server. For Visual Studio Code that is the extension [Tailwind CSS IntelliSense](https://marketplace.visualstudio.com/items?itemName=bradlc.vscode-tailwindcss). It works for Tailwind 3 and 4 and without npm packages in your project. It needs these lines in `.vscode/settings.json`:
+**While you type:** from version 1.2 on, [`go4wind lsp`](editors.md) shows these problems in Neovim, Emacs, Helix, Zed, GoLand and other editors, many with a repair. It also suggests class names, shows their CSS and colors, and sorts them. For Visual Studio Code there is [Tailwind's extension](editors.md#tailwinds-own-language-server), which knows less about Go projects.
 
-```json
-{
-	"tailwindCSS.includeLanguages": { "templ": "html", "gotmpl": "html", "go": "javascript" },
-	"tailwindCSS.classFunctions": ["(\\w+\\.)?Class"],
-	"files.associations": { "*.gohtml": "html" }
-}
-```
-
-`templ` is for templ files, and `gotmpl` for templates whose names end in `.tmpl` or `.gotmpl`. `go` and `classFunctions` are for Go code with [gomponents](https://www.gomponents.com), such as `Class("px-4 flex")`.
-
-With Tailwind 3 it also needs a `tailwind.config.js`, `.cjs`, `.mjs` or `.ts`. `go4wind` builds without one, and with a `tailwind.config.json`, but then the editor shows nothing.
-
-The extension also warns when two classes set the same property. It doesn't look into other Go strings and doesn't report names that don't exist. `go4wind check` does both.
-
-Other editors use the same server. It needs Node there: `npm install -g @tailwindcss/language-server`.
-
-- **GoLand** comes with the server, and [wants](https://www.jetbrains.com/help/go/tailwind-css.html) Node and the npm package `tailwindcss` in the project, only for the editor. The settings are under Languages & Frameworks > Style Sheets > Tailwind CSS: add `"templ": "html"` to `includeLanguages`. For Go code with gomponents, its [starter kit](https://github.com/maragudk/gomponents-starter-kit#readme) has the lines.
-- **Neovim:** `nvim-lspconfig` has the line for templ already. Its newest version starts the server only next to a `tailwind.config.js` or npm's `tailwindcss`, so a Go project with Tailwind 4 needs these lines:
-
-  ```lua
-  vim.lsp.config("tailwindcss", {
-    root_dir = function(buffer, start)
-      start(vim.fs.root(buffer, ".git"))
-    end,
-  })
-  ```
-
-  For Go code with gomponents, put these in too:
-
-  ```lua
-    filetypes = { "go", "templ", "html", "css" },
-    settings = { tailwindCSS = { includeLanguages = { go = "javascript" }, classFunctions = { "(\\w+\\.)?Class" } } },
-  ```
-
-- **Zed:** its [page on Go](https://zed.dev/docs/languages/go) has the settings for templ.
-- **Helix** starts only templ's own server for templ files. `tailwindcss-ls` and the line for templ have to be added in `languages.toml`.
-
-The server has Tailwind's own plugins, such as `@tailwindcss/typography`. Any other must be in your project for it, even if [`go4wind` has it in Go](config.md#plugins):
-
-- **With Tailwind 4** the classes of a missing plugin are unknown in the editor. For daisyUI, put the file [`daisyui.mjs`](https://daisyui.com/docs/install/standalone/) next to the stylesheet and write `@plugin "./daisyui.mjs";` and `@source not "./daisyui.mjs";`. Then the editor and `go4wind` both know them, without Node. The second line keeps `go4wind` from taking every class name in the file for one that you use. The same goes for the stylesheets [`tw-animate-css`](https://github.com/Wombosvideo/tw-animate-css) and `shadcn/tailwind.css`: import a copy, such as `@import "./tw-animate.css";`.
-- **With Tailwind 3** a missing plugin makes the server leave out your whole config, with your own colours, and it doesn't say so. Install the plugins that the config names, only for the editor.
-
-**The problems that `go4wind check` finds** can be listed in the editor too. For Visual Studio Code, put this in `.vscode/tasks.json`. The task "Check class names" then shows them in the Problems panel.
+**When you ask for it,** an editor can run `go4wind check` and list what it finds. For Visual Studio Code, put this in `.vscode/tasks.json`. The task "Check class names" then shows the problems of all files in the Problems panel.
 
 ```json
 {
@@ -335,27 +376,6 @@ In Vim and Neovim, `:make` lists them with this setting, and `:cnext` goes to th
 
     :set makeprg=go4wind\ check\ -i\ input.css
 
-**Class names in order,** as with Tailwind's plugin for Prettier: from version 1.2 on, [`go4wind sort`](sort.md) does that without Node, in templ and Go files too, and [an editor can call it](sort.md#in-an-editor) at each save.
-
 ## For AI assistants
 
-An AI assistant reads a file such as `AGENTS.md` or `CLAUDE.md` before it changes a project. This text tells it how the stylesheet is made, and how to find its own mistakes:
-
-```md
-## Stylesheet
-
-`go tool go4wind` makes `static/app.css` from `input.css` and the class names in the pages. After a change of any of these, run:
-
-    go tool go4wind -i input.css -o static/app.css -optimize
-    go tool go4wind check -i input.css
-
-The second command names classes that have no CSS, such as misspelled ones. `go4wind` is in `go.mod`, so there is nothing to install, and it needs no Node.
-
-- Write class names in full. `"text-" + color` gives no CSS.
-- Never edit `static/app.css`, and commit it together with the pages. If it has a conflict in git, solve those in the pages, then run the first command again.
-- `go tool go4wind -i input.css -o static/app.css -optimize -diff` writes nothing, and says whether the file is out of date.
-```
-
-It is for a project that has `go4wind` [in `go.mod`](../README.md#install). The names of the files are those that [`go4wind init`](../README.md#start-a-project) uses, so change them if yours are others. With Tailwind 3, leave out `-optimize`. If the stylesheet is [not in git](go.md#publish-the-stylesheet-or-not), leave out the last two lines.
-
-Tailwind 4 looks for class names in these files too. This text adds nothing to your stylesheet, but others can, such as the one that daisyUI has for assistants. `go4wind check` [says so](#check-class-names).
+An assistant that changes your pages can find its own mistakes. There is a [text for `AGENTS.md`](assistants.md#a-text-for-agentsmd) that tells it how, and from version 1.2 on [a server](assistants.md#a-server-that-it-can-ask) that it can ask.

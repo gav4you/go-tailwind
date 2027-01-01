@@ -11,6 +11,9 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+
+	"github.com/gav4you/go4wind/internal/culori"
+	"github.com/gav4you/go4wind/internal/jsmath"
 )
 
 //go:embed daisyui/*.json
@@ -118,7 +121,7 @@ func daisyuiWarnings(config *Obj) (out []string) {
 		for _, c := range daisyuiColors {
 			if v, ok := theme.Get(c.name); ok {
 				s, _ := v.(string)
-				if _, ok := parseCuloriColor(s); !ok {
+				if _, ok := culori.Parse3(s); !ok {
 					out = append(out, fmt.Sprintf("The daisyUI theme %q is left out: its color %s is %q, which daisyUI can't read.", name, c.name, jsString(v)))
 					break
 				}
@@ -223,11 +226,11 @@ func daisyuiTheme(theme any) any {
 			out.Set(name, v)
 		} else {
 			s, _ := v.(string)
-			color, ok := parseCuloriColor(s)
+			color, ok := culori.Parse3(s)
 			if !ok {
 				return false
 			}
-			out.Set("--"+daisyuiColors[i].variable, color.oklch().oklchString())
+			out.Set("--"+daisyuiColors[i].variable, oklchString(color.OKLCH()))
 		}
 		// daisyUI does this for each setting, so a variable that the theme sets
 		// itself only wins from a derived one if it is the last.
@@ -255,7 +258,7 @@ func daisyuiDerived(theme *Obj) *Obj {
 	darker := func(from string, amount float64) func() any {
 		return func() any {
 			if c, ok := daisyuiColor(theme, from); ok {
-				return c.oklch().toward(daisyuiBlack.oklch(), amount).oklchString()
+				return oklchString(c.OKLCH().Toward(daisyuiBlack.OKLCH(), amount))
 			}
 			return false
 		}
@@ -266,11 +269,11 @@ func daisyuiDerived(theme *Obj) *Obj {
 			if !ok {
 				return false
 			}
-			end, l := daisyuiBlack, c.luminance()
-			if contrastWith(l, daisyuiBlack.luminance()) < contrastWith(l, daisyuiWhite.luminance()) {
+			end, l := daisyuiBlack, c.Luminance()
+			if culori.Contrast(l, daisyuiBlack.Luminance()) < culori.Contrast(l, daisyuiWhite.Luminance()) {
 				end = daisyuiWhite
 			}
-			return c.oklch().toward(end.oklch(), 0.8).oklchString()
+			return oklchString(c.OKLCH().Toward(end.OKLCH(), 0.8))
 		}
 	}
 	add("base-100", "b1", fixed("100% 0 0"))
@@ -312,11 +315,25 @@ func daisyuiDerived(theme *Obj) *Obj {
 }
 
 var (
-	daisyuiBlack = culoriColor{space: "rgb"}
-	daisyuiWhite = culoriColor{space: "rgb", ch: channels{1, 1, 1}}
+	daisyuiBlack = culori.Color{Space: "rgb"}
+	daisyuiWhite = culori.Color{Space: "rgb", Ch: culori.Channels{1, 1, 1}}
 )
 
-func daisyuiColor(theme *Obj, name string) (culoriColor, bool) {
+func daisyuiColor(theme *Obj, name string) (culori.Color, bool) {
 	s, _ := theme.lookup(name).(string)
-	return parseCuloriColor(s)
+	return culori.Parse3(s)
+}
+
+// oklchString is how daisyUI writes a colour in a theme, such as
+// "49.12% 0.3096 275.75".
+func oklchString(c culori.Channels) string {
+	return jsmath.Format(toFixed6(toFixed6(c[0])*100)) + "% " + jsmath.Format(toFixed6(c[1])) + " " + jsmath.Format(toFixed6(c[2]))
+}
+
+// toFixed6 is Number(x.toFixed(6)) in JavaScript, and 0 for NaN.
+func toFixed6(x float64) float64 {
+	if x != x {
+		return 0
+	}
+	return jsmath.Fixed(x, 6)
 }

@@ -203,6 +203,126 @@ func TestSheet(t *testing.T) {
 	}
 }
 
+// TestPluginsRunOnce: the plugins of a config run once for all stylesheets, or twice if one asks
+// which kind of build it is. No stylesheet gets what another one adds.
+func TestPluginsRunOnce(t *testing.T) {
+	for _, asks := range []bool{false, true} {
+		cfg, err := ResolveConfig(nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		runs := 0
+		cfg.Plugins = append(cfg.Plugins, func(api *PluginAPI) {
+			runs++
+			name := ".all"
+			if asks && !api.isCommand() {
+				name = ".postcss"
+			}
+			for _, side := range []string{"top", "left", "right"} { // a list with room for one more
+				api.AddUtilities(NewObj(name, NewObj(side, "0")), nil)
+			}
+			api.warn("it runs")
+			api.MatchUtilities([]NamedUtility{{Name: "tab", Fn: func(value, _ any) []*Obj {
+				api.warn("tab " + value.(string))
+				return []*Obj{NewObj("tabSize", value)}
+			}}}, MatchOptions{})
+		})
+		const own = "@tailwind utilities; @layer utilities { .all { color: %s } .postcss { color: %[1]s } .%[1]s { top: 0 } }"
+		sheets := []struct {
+			css     string
+			postcss bool
+		}{
+			{"@tailwind utilities;", false},
+			{fmt.Sprintf(own, "red"), false},
+			{fmt.Sprintf(own, "blue"), false},
+			{"@tailwind utilities; .x { @apply p-1 }", false},
+			{"@tailwind utilities;", true},
+			{fmt.Sprintf(own, "green"), true},
+		}
+		classes := strings.Fields("all postcss red blue green tab-[1] hover:tab-[2]")
+		var want []string
+		for _, sheet := range sheets {
+			css, err := BuildWith(cfg, sheet.css, classes, Options{PostCSS: sheet.postcss})
+			if err != nil {
+				t.Fatal(err)
+			}
+			want = append(want, css)
+		}
+		ordered := []string{"[&_a]:p-1", "[&_z]:p-1"}
+		wantOrder, err := BuildWith(cfg, sheets[0].css, ordered, Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		runs = 0
+		said := make([]string, len(sheets)+1)
+		options := func(i int) Options {
+			return Options{PostCSS: i < len(sheets) && sheets[i].postcss, Warn: func(message string) { said[i] += message + ", " }}
+		}
+		first := NewBuilder(cfg, "", options(len(sheets)))
+		builders := make([]*Builder, len(sheets))
+		for i, sheet := range sheets {
+			builders[i] = first.Sheet(sheet.css, options(i))
+		}
+		for _, some := range [][]string{classes[:2], classes[:5], classes} { // with rules that have to come again
+			for i, b := range builders {
+				got, err := b.Build(some)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if len(some) == len(classes) && got != want[i] {
+					t.Errorf("%s: %s", sheets[i].css, firstDiff(got, want[i]))
+				}
+				b.kept.matches = nil
+			}
+		}
+		ctx := first.Context()
+		if _, err := ctx.ClassOrder([]string{"[&_z]:tab-[1]", "[&_a]:tab-[1]"}); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := first.Sheet(sheets[0].css+" ", Options{}).Build(ordered); err != nil || strings.TrimSpace(got) != strings.TrimSpace(wantOrder) {
+			t.Errorf("after a question about other classes: %v, %s", err, firstDiff(got, wantOrder))
+		}
+		var has []string
+		for _, class := range append(classes, "tab-[3]") {
+			if ctx.HasClass(class) {
+				has = append(has, class)
+			}
+		}
+		static, wantRuns, wantSaid := "all", 1, "it runs, "
+		if asks {
+			static, wantRuns, wantSaid = "postcss", 2, "it runs, it runs, "
+		}
+		if want := []string{static, "tab-[1]", "hover:tab-[2]", "tab-[3]"}; !slices.Equal(has, want) {
+			t.Errorf("the config has %q, want %q", has, want)
+		}
+		e, err := first.Editor(sheets[1].css, Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for class, want := range map[string]bool{"all": true, "red": true, "blue": false, "tab-[4]": true} {
+			if css := e.CSS(class); (css != nil) != want {
+				t.Errorf("the editor has %s: %v", class, css)
+			}
+		}
+		if e.context().builder != nil {
+			t.Error("the editor keeps the rules of all classes")
+		}
+
+		if runs != wantRuns {
+			t.Errorf("the plugin ran %d times, want %d", runs, wantRuns)
+		}
+		if got := said[len(sheets)]; got != wantSaid {
+			t.Errorf("the first Builder got %q, want %q", got, wantSaid)
+		}
+		for i := range sheets {
+			if want := "tab 1, tab 2, "; said[i] != want {
+				t.Errorf("stylesheet %d got %q, want %q", i, said[i], want)
+			}
+		}
+	}
+}
+
 // TestBuilderKeeps: rules are generated once, and candidates that generate
 // none do not cause a build. Only its warnings come again.
 func TestBuilderKeeps(t *testing.T) {

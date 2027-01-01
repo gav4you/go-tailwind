@@ -19,7 +19,6 @@ import (
 // of the same stylesheets, with the places that the rules come from and the files
 // to watch (reference/tailwind4/make-postcss-fixtures.mjs).
 func TestStdioTailwind4(t *testing.T) {
-	t.Parallel()
 	var recorded struct {
 		Version string
 		Cases   []struct {
@@ -40,6 +39,7 @@ func TestStdioTailwind4(t *testing.T) {
 	if recorded.Version != tailwind4.Version || len(recorded.Cases) == 0 {
 		t.Fatalf("%d cases of Tailwind %s", len(recorded.Cases), recorded.Version)
 	}
+	t.Parallel()
 
 	b := startStdio(t, Options{})
 	for _, c := range recorded.Cases {
@@ -133,7 +133,12 @@ func TestStdioTailwind4(t *testing.T) {
 // ReadRecorded reads what a script in reference/tailwind4 has written.
 func ReadRecorded(t *testing.T, name string, to any) {
 	t.Helper()
-	f, err := os.Open("../testdata/tailwind4/" + name + ".json.gz")
+	readRecording(t, "../testdata/tailwind4/"+name+".json.gz", to)
+}
+
+func readRecording(t *testing.T, path string, to any) {
+	t.Helper()
+	f, err := os.Open(path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -252,7 +257,7 @@ func TestStdioOldPlugin(t *testing.T) {
 // TestStdioTailwind4Options: the options of a program that runs a Node build with
 // Stdio count for Tailwind 4 too.
 func TestStdioTailwind4Options(t *testing.T) {
-	p := newProject(t, map[string]string{"a.html": "p-[1px]", "plugin.js": "module.exports = ({ addUtilities }) => { for (;;) addUtilities({}) }"})
+	p := newProject(t, map[string]string{"a.html": "p-[1px]", "plugin.js": "module.exports = ({ addUtilities }) => addUtilities(eval('({})'))"})
 	ask := func(o Options, css string) stdioAnswer {
 		t.Helper()
 		return startStdio(t, o).ask(stdioRequest{Tree: treeOf(t, css, p.path("app.css")), From: p.path("app.css"), Dir: p.dir})
@@ -288,49 +293,131 @@ func TestStdioTailwind4Options(t *testing.T) {
 	}
 }
 
-// TestStdioTailwind4Modules: the stylesheets of a Node build share a plugin, which
-// is loaded again when one of its files has changed, or a stylesheet has it for the
-// second time.
+// TestStdioTailwind4Modules: the stylesheets of a Node build share a plugin, because loading
+// it can take seconds. It is loaded again when one of its files has changed, and unless it
+// says that this is all it depends on, also when a stylesheet has.
 func TestStdioTailwind4Modules(t *testing.T) {
-	p := newProject(t, map[string]string{"plugin.js": "1", "late.txt": "a", "sub/x.css": ""})
-	loaded := 0
-	b := startStdio(t, Options{LoadModule: func(r tailwind4.ModuleRequest) (tailwind4.Module, error) {
-		loaded++
-		_, err := r.ReadFile(p.path("plugin.js"))
-		return tailwind4.Module{Plugin: &tailwind.PluginDef{Handler: func(api *tailwind.PluginAPI) {
-			text, _ := r.ReadFile(p.path("late.txt")) // when a stylesheet runs it
-			api.AddUtilities(tailwind.NewObj(".late", tailwind.NewObj("content", string(text))), nil)
-		}}}, err
-	}})
-	ask := func(file, css string) {
+	for _, repeatable := range []func() bool{nil, func() bool { return false }, func() bool { return true }} {
+		p := newProject(t, map[string]string{"plugin.js": "1", "late.txt": "a", "sub/x.css": ""})
+		loaded := 0
+		b := startStdio(t, Options{LoadModule: func(r tailwind4.ModuleRequest) (tailwind4.Module, error) {
+			loaded++
+			_, err := r.ReadFile(p.path("plugin.js"))
+			return tailwind4.Module{Repeatable: repeatable, Plugin: &tailwind.PluginDef{Handler: func(api *tailwind.PluginAPI) {
+				text, _ := r.ReadFile(p.path("late.txt")) // when a stylesheet runs it
+				api.AddUtilities(tailwind.NewObj(".late", tailwind.NewObj("content", string(text))), nil)
+			}}}, err
+		}})
+		ask := func(file, css string) {
+			t.Helper()
+			text, _ := os.ReadFile(p.path("late.txt"))
+			got := b.ask(stdioRequest{Tree: treeOf(t, css, p.path(file)), From: p.path(file), Dir: p.dir})
+			if got.Error != nil || !strings.Contains(asJSON(got.Tree), `"value":"`+string(text)+`"`) || !slices.Equal(got.Files, []string{p.path("late.txt"), p.path("plugin.js")}) {
+				t.Errorf("%s: answered %s", file, asJSON(got))
+			}
+		}
+		for i, c := range []struct {
+			edit func()
+			want int
+		}{
+			{func() {}, 1},
+			{func() {}, 1},
+			{func() { p.write("plugin.js", "2") }, 2},
+			{func() { p.write("late.txt", "b") }, 3},
+		} {
+			c.edit()
+			ask("a.css", "@plugin './plugin.js'; .a { @apply late }")
+			ask("sub/b.css", "@plugin '../plugin.js'; .b { @apply late }")
+			ask("sub/c.css", "@plugin '../plugin.js'; .c { @apply late }")
+			if loaded != c.want {
+				t.Errorf("after step %d it was loaded %d times, want %d", i, loaded, c.want)
+			}
+		}
+		ask("a.css", "@plugin './plugin.js'; .new { @apply late }")
+		ask("sub/b.css", "@plugin '../plugin.js'; .new { @apply late }")
+		want := 4
+		if repeatable != nil && repeatable() {
+			want = 3
+		}
+		if loaded != want {
+			t.Errorf("after an edit of two stylesheets it was loaded %d times, want %d", loaded, want)
+		}
+	}
+}
+
+// TestStdioTailwind4Missing: the plugins hear which folders and files a stylesheet names that
+// are not there yet, so that a build starts when they come.
+func TestStdioTailwind4Missing(t *testing.T) {
+	p := newProject(t, map[string]string{"web/src/there/a.html": "flex", "web/src/b.html": "grid"})
+	const css = `@import "tailwindcss";
+		@source "../../views";
+		@source "../a/{b,c}/*.html";
+		@source "./one.html";
+		@source "./there";
+		@source "./b.html";
+		@source "./there/**/*.none";
+		@source not "./nobody";
+		@source inline("m-1");`
+	file, dir := p.path("web/src/app.css"), p.path("web")
+	b := startStdio(t, Options{})
+	expect := func(css, reason string, names ...string) {
 		t.Helper()
-		text, _ := os.ReadFile(p.path("late.txt"))
-		got := b.ask(stdioRequest{Tree: treeOf(t, css, p.path(file)), From: p.path(file), Dir: p.dir})
-		if got.Error != nil || !strings.Contains(asJSON(got.Tree), `"value":"`+string(text)+`"`) || !slices.Equal(got.Files, []string{p.path("late.txt"), p.path("plugin.js")}) {
-			t.Errorf("%s: answered %s", file, asJSON(got))
+		want := []string{}
+		for _, name := range names {
+			want = append(want, p.path(name))
+		}
+		for tool, req := range map[string]stdioRequest{
+			"PostCSS": {Tree: treeOf(t, css, file), From: file, Dir: dir},
+			"webpack": {CSS: css, From: file, Dir: dir, Webpack: &webpackRequest{File: file}},
+		} {
+			got := b.ask(req)
+			if (got.Error == nil) != (reason == "") || got.Error != nil && got.Error.Reason != reason {
+				t.Errorf("%s: error %v, want %q", tool, got.Error, reason)
+			}
+			if !slices.Equal(got.Missing, want) {
+				t.Errorf("%s: missing %q, want %q", tool, got.Missing, want)
+			}
 		}
 	}
-	for i, c := range []struct {
-		edit func()
-		want int
-	}{
-		{func() {}, 1},
-		{func() {}, 1},
-		{func() { p.write("plugin.js", "2") }, 2},
-		{func() { p.write("late.txt", "b") }, 3},
+	expect(css, "", "views", "web/a/b", "web/a/c", "web/src/one.html")
+	expect(`@import "tailwindcss" source("../../views/**/*.html");`, "The `source(../../views/**/*.html)` does not exist or is not a directory.", "views")
+	expect(`@import "tailwindcss" source("./there");`, "")
+}
+
+// TestStdioAwaited: when a name leads to no file, webpack hears which files can end that.
+// esbuild waits for a file that is not there like for any other, but for a folder only in the
+// one that it is in.
+func TestStdioAwaited(t *testing.T) {
+	const css = "@import 'tailwindcss/utilities' source(none);\n"
+	p := newProject(t, map[string]string{"web/plugin.js": "module.exports = require('./values.js')", "web/a.html": "flex"})
+	file, dir := p.path("web/app.css"), realPath(p.dir)
+	b := startStdio(t, Options{})
+	for _, tt := range []struct{ css, want, folder string }{
+		{"@import './late.css';", "web/late.css", ""},
+		{"@import '../parts/late';", "parts/late.css", ""},
+		{"@import 'ui/late.css';", "node_modules/ui/package.json", ""},
+		{"@plugin './late';", "web/late.ts", ""},
+		{"@config './plugin.js';", "web/values.js", ""},
+		{"@source '../views/late';", "views/late", "."},
+		{"@source './**/*.html';", "", "web"},
 	} {
-		c.edit()
-		ask("a.css", "@plugin './plugin.js'; .a { @apply late }")
-		ask("sub/b.css", "@plugin '../plugin.js'; .b { @apply late }")
-		ask("sub/c.css", "@plugin '../plugin.js'; .c { @apply late }")
-		if loaded != c.want {
-			t.Errorf("after step %d it was loaded %d times, want %d", i, loaded, c.want)
+		req := stdioRequest{CSS: css + tt.css, From: file, Dir: p.dir, Webpack: &webpackRequest{File: file}}
+		got := b.ask(req)
+		if isLate := slices.Contains(got.Missing, filepath.Join(dir, tt.want)); isLate != (tt.want != "") || (got.Error != nil) != (tt.folder == "") {
+			t.Errorf("%s: webpack waits for %q, error %v", tt.css, got.Missing, got.Error)
 		}
-	}
-	ask("a.css", "@plugin './plugin.js'; .new { @apply late }")
-	ask("sub/b.css", "@plugin '../plugin.js'; .new { @apply late }")
-	if loaded != 4 {
-		t.Errorf("after an edit of two stylesheets it was loaded %d times, want 4", loaded)
+		if there := filepath.Join(dir, "web/plugin.js"); slices.Contains(got.Missing, there) {
+			t.Errorf("%s: webpack waits for %s to come, which is there", tt.css, there)
+		}
+		req.Webpack, req.Bundler = nil, &bundlerRequest{}
+		got = b.ask(req)
+		if tt.folder == "" {
+			if !slices.Contains(got.Files, filepath.Join(dir, tt.want)) || got.Missing != nil {
+				t.Errorf("%s: esbuild waits for %q, and %q is missing", tt.css, got.Files, got.Missing)
+			}
+		} else if !slices.Contains(got.Globs, stdioGlob{filepath.Join(dir, tt.folder), "*"}) {
+			t.Errorf("%s: esbuild looks at %q", tt.css, got.Globs)
+		}
 	}
 }
 
@@ -414,5 +501,20 @@ func TestStdioTailwind4Libraries(t *testing.T) {
 	}
 	if got := startStdio(t, Options{NoLibraries: true}).ask(req); got.Error != nil || strings.Contains(asJSON(got.Tree), `".p-7"`) {
 		t.Errorf("without libraries: answered %s", asJSON(got))
+	}
+
+	// What is wrong with the libraries is said once for all stylesheets, and what is wrong
+	// with a stylesheet each time
+	p.write("app/views/more.templ", "package views\n\nimport \"example.com/app/db\"\n\ntempl More(u db.User) {}\n")
+	const noEffect = "\n* { padding: 0 }"
+	for _, c := range []struct {
+		file, css string
+		warnings  int
+	}{{"app.css", css, 1}, {"app.css", css, 0}, {"more.css", css + noEffect, 1}, {"more.css", css + noEffect + " ", 1}} {
+		from := p.path("web/" + c.file)
+		got := b.ask(stdioRequest{Tree: treeOf(t, strings.Replace(c.css, "@tailwind utilities;", "@layer utilities { @tailwind utilities; }", 1), from), From: from, Dir: p.path("web")})
+		if got.Error != nil || len(got.Warnings) != c.warnings {
+			t.Errorf("%s: error %v, warnings %q, want %d", c.file, got.Error, got.Warnings, c.warnings)
+		}
 	}
 }

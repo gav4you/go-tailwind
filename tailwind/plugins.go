@@ -78,7 +78,7 @@ func lineClampPlugin(options *Obj) (*PluginDef, error) {
 func LineClamp(d *PluginDef) *PluginDef {
 	return &PluginDef{
 		Handler: func(api *PluginAPI) {
-			if d.Handler != nil && api.ctx.command {
+			if d.Handler != nil && api.isCommand() {
 				d.Handler(api)
 			}
 		},

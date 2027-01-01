@@ -63,6 +63,8 @@ In `web/vite.config.js`, or where else your framework has the plugins for Vite, 
  }
 ```
 
+If the config for PostCSS names `@tailwindcss/postcss` too, take it out there. Vite gives that the finished stylesheet, so it has nothing to do.
+
 **With all other tools, and with Tailwind 3,** it is a plugin for PostCSS:
 
     go4wind -postcss-plugin -o web/go4wind.cjs
@@ -116,7 +118,7 @@ For Bun's development server, name it in `bunfig.toml`:
 +plugins = ["./go4wind-tailwind.js"]
 ```
 
-If there are other plugins, put it before them, so that it sees the files that they load. If the project has TypeScript, call it `go4wind-tailwind.ts`. Keep the word `tailwind` in the name, because the server looks for it. The page follows each save, from Bun 1.4.1 on also of a stylesheet that another one imports, of a new file and of the templates of a Go program, which `bun-plugin-tailwind` does not notice. Before Bun 1.5, the message about a mistake stays on the page after you mend it, as with any plugin. Then load the page again.
+If there are other plugins, put it before them, so that it sees the files that they load. If the project has TypeScript, call it `go4wind-tailwind.ts`. Keep the word `tailwind` in the name, because the server looks for it. The page follows each save, from Bun 1.4.1 on also of a stylesheet that another one imports, of a new file and of the templates of a Go program, which `bun-plugin-tailwind` does not notice. Before Bun 1.5, two things go wrong with any plugin. The message about a mistake stays on the page after you mend it, until you load the page again. And if two pages are open when the server starts again, one of them can lack a script, and says `Failed to load bundled module`. Then close one of them, and start the server once more.
 
 **With esbuild in a script,** the same file is a plugin for Tailwind 4, from version 1.2 on:
 
@@ -133,7 +135,7 @@ await esbuild.build({ entryPoints: ['src/app.js'], bundle: true, outdir: 'dist',
 
 For esbuild's watch mode, have git ignore the folder for the output. Otherwise Tailwind looks for classes there too, and a save starts more than one build. For a script in Go, there is [a plugin of a few lines](#with-esbuild).
 
-Nothing else changes, neither the config nor the CSS files and components. The CSS is the same, byte for byte, as from `tailwindcss` 3.4.19, and from version 4.3.5 of `@tailwindcss/vite`, `@tailwindcss/postcss` and `@tailwindcss/webpack`, and the dev server still updates the page when you save a file with classes in it. From version 1.2 on, the plugin for Vite also finds the classes of a new file, in the dev server and in `vite build --watch`. Tailwind's own does not until you save another one.
+Nothing else changes, neither the config nor the CSS files and components. The CSS is the same, byte for byte, as from `tailwindcss` 3.4.19, and from version 4.3.5 of `@tailwindcss/vite`, `@tailwindcss/postcss` and `@tailwindcss/webpack`, and the dev server still updates the page when you save a file with classes in it. From version 1.2 on, the plugin for Vite also finds the classes of a new file, in the dev server and in `vite build --watch`. Tailwind's own does not until you save another one. A page goes on by itself when you correct a mistake that was there when the server started, where Tailwind's own keeps the message until you load the page again. And with Vite 5 to 7, `vite build --watch` goes on noticing your edits after you change the branch, which it doesn't with Tailwind's own, nor with a plugin for PostCSS.
 
 - **Classes in Go files:** with Tailwind 4, name their folder in the stylesheet, for example `@source "../../views";`, which starts from the stylesheet. With Tailwind 3, add the files to the config's `content`, for example `'../**/*.{templ,go,gohtml,tmpl}', '!../**/node_modules'`, which start in the folder where the Node tool runs. The [component libraries](go.md#component-libraries) that the files import are scanned as well. For files outside its own folder, Next.js also needs `turbopack: { root: path.join(__dirname, '..') }` in `next.config.js`. Parcel notices an edit only in the folder with the lock file, such as `package-lock.json`, and below it, also between two builds, unless you add `--watch-dir ..` to its command.
 - **Several packages in one repository,** such as apps that share the package `packages/ui`: the plugin goes to the config that names it. In a config for PostCSS, its path starts in the folder where the build runs. So if `apps/web` loads `packages/ui/postcss.config.mjs`, the plugin there is `[process.cwd() + '/../../packages/ui/go4wind.cjs']`. `go4wind init` finds this out, at the top of the repository and in the folder of an app.
@@ -142,7 +144,7 @@ Nothing else changes, neither the config nor the CSS files and components. The C
 - **Another config file:** name it in the CSS with `@config`. With Tailwind 3 you can also do it in the plugin's options, `{ config: '../tailwind.config.js' }`. A whole config there, as in `tailwind(tailwindConfig)`, doesn't work, because `go4wind` reads the file itself.
 - **The options of Tailwind's own plugins** for version 4 are the same here: `optimize`, `base` except with Vite, and with PostCSS also `transformAssetUrls`. So the CSS is minified in production, unless you set `{ optimize: false }`. Bun and esbuild minify it themselves, if you ask them to. In the file for these two, a function takes the options: `import { withOptions } from './go4wind-tailwind.js'`, and then `plugins: [withOptions({ base: '..' })]`.
 - **The version of Tailwind** in a PostCSS build is 4 if the front end's `package.json` asks for that. Otherwise it is the version of the [stylesheet](config.md#tailwind-3-or-4). Many stylesheets of components don't tell it, and get the one of `package.json` or of the Tailwind in `node_modules`. `{ command: ['go4wind', '-tailwind', '4'] }` sets it.
-- **What you can uninstall:** `tailwindcss`, and Tailwind's package for your build, such as `@tailwindcss/vite`. Tailwind's plugin for Prettier and its [extension for editors](check.md#in-an-editor) work without them. In four cases `tailwindcss` has to stay:
+- **What you can uninstall:** `tailwindcss`, and Tailwind's package for your build, such as `@tailwindcss/vite`. Tailwind's plugin for Prettier and its [extension for editors](editors.md#tailwinds-own-language-server) work without them. In four cases `tailwindcss` has to stay:
   - `tailwind.config.ts` takes its type `Config` from there, and types are checked, as in `next build`.
   - ESLint has a plugin for Tailwind, such as `eslint-plugin-tailwindcss`.
   - The PostCSS plugin runs in Vite. That looks for `@import "tailwindcss"` in `node_modules` before the plugin does.

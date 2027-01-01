@@ -458,7 +458,7 @@ func (e *engine) named(name string, f tailwind.JSFunc) goja.Value {
 		return f(list...)
 	})
 	if e.giving4 && name == "__BARE_VALUE__" {
-		if text := f.BareValueText(); text != "" {
+		if text := tailwind.BareValueText(f); text != "" {
 			print := e.function("toString", func(goja.FunctionCall) goja.Value { return e.vm.ToValue(text) })
 			_ = o.DefineDataProperty("toString", print, goja.FLAG_TRUE, goja.FLAG_TRUE, goja.FLAG_FALSE)
 		}
@@ -507,7 +507,7 @@ func (e *engine) withDefault(api *tailwind.PluginAPI, name string, f tailwind.JS
 		}
 		own := false
 		v := e.twins.Given(api, name, path, func() (v any) {
-			v, own = f.WithDefault(path, like, func() any { return e.argument(def) })
+			v, own = tailwind.WithDefault(f, path, like, func() any { return e.argument(def) })
 			return v
 		})
 		if own {
@@ -583,7 +583,7 @@ func (e *engine) themeFunction(name string, a *tailwind.FuncArgs) *goja.Object {
 				path += "[" + list.Get(i).String() + "]"
 			}
 		}
-		v, own := theme.WithDefault(path, nil, nil)
+		v, own := tailwind.WithDefault(theme, path, nil, nil)
 		if own {
 			return c.Argument(1)
 		}

@@ -78,20 +78,33 @@ func Stdio(o Options, in io.Reader, out io.Writer) error {
 		return err
 	}
 	s := newStdio(o, out)
-	requests := json.NewDecoder(in)
-	for {
-		var req stdioRequest
-		if err := cmp.Or(requests.Decode(&req), s.writeError()); err != nil {
-			s.end()
-			if errors.Is(err, io.EOF) {
-				err = nil
+	requests, ended := json.NewDecoder(in), make(chan error)
+	// Each request is answered by the goroutine that has read it, and another one goes on
+	// with the next. The other way round, a small stylesheet waits longer for a processor to
+	// wake up than it takes to build.
+	var next func()
+	next = func() {
+		for {
+			var req stdioRequest
+			if err := cmp.Or(requests.Decode(&req), s.writeError()); err != nil {
+				ended <- err
+				return
 			}
-			return cmp.Or(err, s.writeError())
-		}
-		if !s.isFound(req) {
-			s.start(req)
+			if !s.isFound(req) {
+				answer := s.turnFor(req)
+				go next()
+				answer()
+				return
+			}
 		}
 	}
+	go next()
+	err := <-ended
+	s.end()
+	if errors.Is(err, io.EOF) {
+		err = nil
+	}
+	return cmp.Or(err, s.writeError())
 }
 
 // maxBuilds is how many stylesheets are built at the same time. Some of them only
@@ -102,7 +115,7 @@ func newStdio(o Options, out io.Writer) *stdio {
 	s := &stdio{
 		o: o, out: out, turns: make(chan bool, maxBuilds),
 		questions: map[int]chan stdioRequest{}, said: map[string]bool{},
-		modules: sharedModules{loaded: map[moduleFile]*loadedModule{}}, last: make(chan bool), projects: map[projectKey]*stdioProject{},
+		modules: sharedModules{loaded: loadedModules{}}, last: make(chan bool), projects: map[projectKey]*stdioProject{},
 	}
 	close(s.last)
 	s.folder.left.L = &s.folder.mu
@@ -111,16 +124,17 @@ func newStdio(o Options, out io.Writer) *stdio {
 	return s
 }
 
-// start answers a request when there is a turn for it. Those that can be for
-// Tailwind 3 stay in their order, because it matters which one is the first.
-func (s *stdio) start(req stdioRequest) {
+// turnFor returns a function that answers a request when there is a turn for it. Those
+// that can be for Tailwind 3 stay in the order of their turns, because it matters which one
+// is the first.
+func (s *stdio) turnFor(req stdioRequest) (answer func()) {
 	s.builds.Add(1)
 	var before, answered chan bool
 	if req.canBeForTailwind3() {
 		before, answered = s.last, make(chan bool)
 		s.last = answered
 	}
-	go func() {
+	return func() {
 		defer s.builds.Done()
 		if before != nil {
 			<-before
@@ -129,7 +143,7 @@ func (s *stdio) start(req stdioRequest) {
 		s.turns <- true
 		defer func() { <-s.turns }()
 		s.write(s.answer(req))
-	}()
+	}
 }
 
 // end waits for the last answers.
@@ -300,7 +314,10 @@ type stdioAnswer struct {
 	// Files and Globs are what the stylesheet depends on besides its own text.
 	Files []string    `json:"files"`
 	Globs []stdioGlob `json:"globs"`
-	Error *stdioError `json:"error,omitempty"`
+	// Missing has the folders and files that `source(…)` and `@source` name and that are not there
+	// yet. After a mistake it also has the files that can end that when they come.
+	Missing []string    `json:"missing,omitempty"`
+	Error   *stdioError `json:"error,omitempty"`
 
 	Version   int  `json:"version,omitempty"`   // 4, or not there
 	Unchanged bool `json:"unchanged,omitempty"` // there is nothing of Tailwind 4 in the stylesheet
@@ -398,9 +415,10 @@ type projectKey struct{ dir, config, at string }
 // stylesheet of its own keeps up to date, and the stylesheets built with it.
 type stdioProject struct {
 	*Builder
-	base   *tailwind.Builder      // has what the stylesheets share
 	sheets map[string]*stdioSheet // those with a @tailwind rule, by file
-	said   map[string]bool        // the warnings about the config that an answer had
+	told   map[string]bool        // the warnings about the config that an answer had
+	names  []string               // the candidates in the content
+	edits  int                    // how often these were looked for again, as the content was another
 
 	// A stylesheet without a @tailwind rule, such as that of a component, can
 	// @apply the classes in the @layer rules of one that has it. For tailwindcss
@@ -417,8 +435,10 @@ type stdioSheet struct {
 	nodes    bool // whether the plugin takes root in place of the CSS
 	warnings []string
 	// Of its last build:
+	built   string
 	root    json.RawMessage
 	sources []int
+	edits   int // those of the project then
 }
 
 func (s *stdio) answer(req stdioRequest) stdioAnswer {
@@ -499,8 +519,7 @@ func (s *stdio) build(req stdioRequest, a *stdioAnswer) error {
 		return err
 	}
 	if isNew {
-		p.base = tailwind.NewBuilder(p.cfg, "", tailwind.Options{})
-		p.sheets, p.said = map[string]*stdioSheet{}, map[string]bool{}
+		p.sheets, p.told = map[string]*stdioSheet{}, map[string]bool{}
 		for _, sheet := range p.layers {
 			sheet.engine = nil // which has the config of before
 		}
@@ -529,47 +548,55 @@ func (s *stdio) build(req stdioRequest, a *stdioAnswer) error {
 		if err := p.loadContent(&l); err != nil {
 			return err
 		}
-		candidates = p.content.Candidates()
+		if p.stale {
+			p.names, p.stale = p.content.Candidates(), false
+			p.edits++
+		}
+		candidates = p.names
 		if libs := p.libs.last; libs != nil {
 			about = append(slices.Clip(about), libs.warnings...)
 			a.Files = append(a.Files, p.libs.watched()...)
 		}
 	}
 	sheet, isMain := p.sheets[req.From], tailwindRules.MatchString(req.CSS)
-	switch isSame := sheet != nil && sheet.css == req.CSS && sheet.nodes == req.Nodes && sheet.postcss == req.PostCSS; {
+	isSame := sheet != nil && sheet.css == req.CSS && sheet.nodes == req.Nodes && sheet.postcss == req.PostCSS
+	switch {
 	case !isMain:
 		sheet = newSheet(p.layersFor(req.From), req.CSS, req.From, req.PostCSS, req.Nodes)
 	case !isSame:
-		sheet = newSheet(p.base, req.CSS, req.From, req.PostCSS, req.Nodes)
+		sheet = newSheet(p.shared(), req.CSS, req.From, req.PostCSS, req.Nodes)
 		p.newest = req.From
 		if p.layers[req.From] == nil {
 			p.layers[req.From] = sheet
 		}
 	}
 	delete(p.sheets, req.From)
-	sheet.warnings = nil
-	css, err := sheet.engine.Build(candidates)
-	if err != nil {
-		return err
+	if !isMain || !isSame || sheet.edits != p.edits {
+		sheet.warnings = nil
+		if sheet.built, err = sheet.engine.Build(candidates); err != nil {
+			return err
+		}
+		sheet.edits = p.edits
 	}
 	if req.Nodes {
 		a.Root = sheet.root
 	} else {
-		a.CSS, a.Sources = css, append(a.Sources, sheet.sources...)
+		a.CSS, a.Sources = sheet.built, append(a.Sources, sheet.sources...)
 	}
-	if i := slices.Index(sheet.warnings, tailwind.NoUtilities); i >= 0 { // Tailwind gives one of the two, once
-		sheet.warnings = slices.Delete(sheet.warnings, i, i+1)
+	warnings := slices.Clone(sheet.warnings)
+	if i := slices.Index(warnings, tailwind.NoUtilities); i >= 0 { // Tailwind gives one of the two, once
+		warnings = slices.Delete(warnings, i, i+1)
 		if !slices.Contains(about, noContent) {
 			about = append(slices.Clip(about), tailwind.NoUtilities)
 		}
 	}
-	for _, w := range about {
-		if !p.said[w] {
-			p.said[w] = true
+	for _, w := range slices.Concat(about, p.said) {
+		if !p.told[w] {
+			p.told[w] = true
 			a.Warnings = append(a.Warnings, w)
 		}
 	}
-	a.Warnings = append(a.Warnings, sheet.warnings...)
+	a.Warnings = append(a.Warnings, warnings...)
 	if isMain {
 		p.sheets[req.From], p.layers[req.From] = sheet, sheet
 	}
@@ -605,11 +632,11 @@ func (p *stdioProject) layersFor(from string) *tailwind.Builder {
 	}
 	sheet := p.layers[main]
 	if sheet == nil {
-		return p.base
+		return p.shared()
 	}
 	p.mains[from] = main
 	if sheet.engine == nil {
-		sheet = newSheet(p.base, sheet.css, main, sheet.postcss, sheet.nodes)
+		sheet = newSheet(p.shared(), sheet.css, main, sheet.postcss, sheet.nodes)
 		p.layers[main] = sheet
 		sheet.engine.Build(nil) // its own answer has the mistakes
 	}

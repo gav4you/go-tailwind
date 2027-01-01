@@ -482,7 +482,7 @@ func (f *folder) usersOf(name string) []*user {
 		}
 	}
 	add := func(one *user, start, end int) {
-		for word := range strings.FieldsFuncSeq(one.file.src[start:end], func(r rune) bool { return r < 128 && !isName(byte(r)) }) {
+		for word := range strings.FieldsFuncSeq(one.file.between(start, end), func(r rune) bool { return r < 128 && !isName(byte(r)) }) {
 			if all := f.users[word]; is[word] && (len(all) == 0 || all[len(all)-1] != one) {
 				f.users[word] = append(all, one)
 			}

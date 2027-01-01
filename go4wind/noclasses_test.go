@@ -38,8 +38,9 @@ func TestEmptyInput(t *testing.T) {
 // TestNoClasses: a build that finds no classes says why, and so does Check. Where
 // they say what to do, the stylesheet has classes once that is done.
 func TestNoClasses(t *testing.T) {
+	t.Parallel()
 	const (
-		page   = `<p class="flex p-4 mt-2 gap-1"></p>`
+		page   = `<p class="flex p-4 mt-2 w-[32rem]"></p>`
 		for3   = "@tailwind components; @tailwind utilities; @layer components { .btn { color: red } }"
 		for4   = "@import 'tailwindcss'; .btn { color: red }"
 		starts = "They start in the folder where the build runs, so run it in "
@@ -136,6 +137,11 @@ func TestNoClasses(t *testing.T) {
 		"a slip": {
 			files: map[string]string{"tailwind.config.js": content(`'./views/*.{html, templ}'`), "views/a.templ": page},
 			why:   `the content patterns in DIR/tailwind.config.js match no file; write "./views/*.{html,templ}" in place of "./views/*.{html, templ}"`,
+		},
+		"a slip with one name": {
+			files: map[string]string{"input.css": for3, "views/a.templ": page},
+			o:     Options{Version: 3, Input: "input.css", Content: []string{"./views/*.{templ}"}},
+			why:   `the content patterns match no file; write "./views/*.templ" in place of "./views/*.{templ}"`,
 		},
 		"pages somewhere else": {
 			files: map[string]string{"tailwind.config.js": content(`'./templates/*.html', '!./dist/**', './*.html'`), "views/a.templ": page},

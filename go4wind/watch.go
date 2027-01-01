@@ -69,6 +69,10 @@ const (
 	// While nothing changes, looking at the files takes at most one part in
 	// share of the time, and so does searching everywhere for new ones.
 	share = 50
+
+	// When the system keeps telling about other files, Watch stops listening between two
+	// looks, for this long times the number of such looks in a row, up to pace.
+	noise = 10 * time.Millisecond
 )
 
 var after = time.After // tests replace it, to wait for the system alone
@@ -263,7 +267,7 @@ func (w *watcher) settle(l listing) (wait time.Duration) {
 	if changed || !told {
 		w.idle = 0
 	} else if w.idle > 1 { // the first can be for the stylesheet, which fn has written
-		w.deaf = rest(l.took, 0, time.Second)
+		w.deaf = rest(l.took+w.took, min(time.Duration(w.idle)*noise, pace), time.Second)
 	}
 	if !w.started || changed || told {
 		w.stale, w.wanted = true, true
@@ -273,8 +277,12 @@ func (w *watcher) settle(l listing) (wait time.Duration) {
 	wait = rest(l.took, pace, time.Second)
 	if w.isCalm() {
 		wait = calm
+		due := time.Until(w.next)
+		if f := w.b.found; w.wanted && due <= 0 && f != nil && f.scan != nil {
+			w.wanted = f.namesChanged(w.searched) // most often not, and then this look is enough
+		}
 		if w.wanted {
-			wait = min(wait, max(0, time.Until(w.next)))
+			wait = min(wait, max(0, due))
 		}
 	}
 	return wait

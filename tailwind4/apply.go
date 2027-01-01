@@ -14,7 +14,8 @@ import (
 // applier finds out in what order to replace the `@apply` rules: a utility that
 // others apply has to be complete before them.
 type applier struct {
-	ds *designSystem
+	ds       *designSystem
+	mistakes *mistakes
 
 	parents     orderedMap[*node, *utilityNames] // the nodes with an `@apply` in them, and what they apply
 	definitions map[string][]*node               // the `@utility` rules, by name
@@ -33,16 +34,19 @@ const (
 
 // substituteApply replaces every `@apply` in a tree. It reports whether there
 // was any.
-func (ds *designSystem) substituteApply(ast *[]*node) bool {
+func (ds *designSystem) substituteApply(ast *[]*node, m *mistakes) bool {
 	a := applier{
 		ds:          ds,
+		mistakes:    m,
 		definitions: map[string][]*node{},
 		state:       map[*node]applierState{},
 	}
 	root := styleRule("&", *ast...) // so that every `@apply` has a parent
 	found := a.collect(root)
 	for parent := range a.parents.all() {
-		a.visit(parent, nil)
+		if !m.try(func() { a.visit(parent, nil) }) {
+			a.breakCircles()
+		}
 	}
 	changed := changedLists[*node]{}
 	for _, parent := range a.sorted {
@@ -50,7 +54,7 @@ func (ds *designSystem) substituteApply(ast *[]*node) bool {
 			if n.kind != atRuleNode || n.name != "@apply" {
 				return nodeAction{}
 			}
-			return ds.apply(n)
+			return ds.apply(n, m)
 		}, nil)
 	}
 	*ast = root.nodes
@@ -82,6 +86,7 @@ func (a *applier) collect(root *node) (found bool) {
 		case "@keyframes":
 			walk(&n.nodes, func(child *node, _ *visit[*node]) nodeAction {
 				if isApply(child) {
+					defer a.mistakes.note()
 					defer locate(child.src)
 					throw("You cannot use `@apply` inside `@keyframes`.")
 				}
@@ -158,6 +163,22 @@ func (a *applier) visit(n *node, path []*node) {
 	a.sorted = append(a.sorted, n)
 }
 
+// breakCircles makes comments of the `@apply` rules in the nodes that a mistake has ended a visit in.
+func (a *applier) breakCircles() {
+	for n, state := range a.state {
+		if state != applierBusy {
+			continue
+		}
+		a.state[n] = applierDone
+		walk(&n.nodes, func(child *node, _ *visit[*node]) nodeAction {
+			if isApply(child) {
+				return nodeAction{kind: walkReplaceSkip, nodes: []*node{asComment("@apply " + child.params)}}
+			}
+			return nodeAction{}
+		}, nil)
+	}
+}
+
 func (a *applier) throwCircular(n *node, path []*node) {
 	next := path[(slices.Index(path, n)+1)%len(path)]
 	isUtility := func(n *node) bool { return n.kind == atRuleNode && n.name == "@utility" }
@@ -181,7 +202,8 @@ func (a *applier) throwCircular(n *node, path []*node) {
 }
 
 // apply returns the nodes that replace an `@apply`.
-func (ds *designSystem) apply(n *node) nodeAction {
+func (ds *designSystem) apply(n *node, m *mistakes) nodeAction {
+	defer m.note()
 	defer locate(n.src)
 	var classes, mixins []string
 	for _, name := range splitSpace(n.params) {
@@ -206,9 +228,15 @@ func (ds *designSystem) apply(n *node) nodeAction {
 
 	places := classPlaces(n)
 	var nodes []*node
+	var unknown []string // after a mistake
 	for _, r := range ds.compileCandidates(classes, false, func(class string) {
-		defer locate(n.src.word(class))
-		ds.throwCannotApply(class)
+		if m == nil || m.first == nil { // nobody asks what is wrong with a second one
+			m.try(func() {
+				defer locate(n.src.word(class))
+				ds.throwCannotApply(class)
+			})
+		}
+		unknown = append(unknown, class)
 	}) {
 		rule := ds.budget.clone([]*node{r.node})[0]
 		setSource([]*node{rule}, places[r.class])
@@ -218,7 +246,16 @@ func (ds *designSystem) apply(n *node) nodeAction {
 			nodes = append(nodes, rule)
 		}
 	}
+	if len(unknown) > 0 {
+		nodes = append(nodes, asComment("@apply "+strings.Join(unknown, " ")))
+	}
 	return nodeAction{kind: walkReplace, nodes: nodes}
+}
+
+// asComment returns the comment that takes the place of an `@apply` or a declaration with a mistake.
+// So a class that has nothing else is still one.
+func asComment(css string) *node {
+	return comment(" " + strings.ReplaceAll(css, "*/", "* /") + " ")
 }
 
 // keyOrder is the place that a key has in a JavaScript object: a number for one that is
@@ -264,6 +301,12 @@ func (ds *designSystem) throwCannotApply(class string) {
 	}
 	if ds.invalid[class] {
 		throw("Cannot apply utility class `%s` because it has been explicitly disabled: https://tailwindcss.com/docs/detecting-classes-in-source-files#explicitly-excluding-classes", class)
+	}
+
+	if _, name, ok := ds.readVariants(class); ok {
+		if i := ds.utilities.leavesOut(strings.Trim(name, "!")); i > 0 {
+			throw("Cannot apply utility class `%s` because `%s: initial` in the theme leaves it out.", class, utilityNamespace+ds.utilities.leftOut[i-1])
+		}
 	}
 
 	if parts := segment(class, ':'); len(parts) > 1 && ds.isValidClass(parts[len(parts)-1]) {
