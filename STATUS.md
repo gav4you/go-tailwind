@@ -62,9 +62,13 @@ They are ports, so start from Tailwind's repository at the tag of the version th
 
 The owner asked for them on 29 December 2026, as "the best measure" of go4wind, and with one rule: [Go does the work, everywhere](AGENTS.md#what-it-is-for). [NOTES.md](NOTES.md#packages-for-npm) says how they work and which scripts to run after a change, and [question 139](research/questions/139-can-node-projects-use-go4wind-in-place-of-tailwind.md) what was measured. [Eight real projects](research/data/real-node-projects-2026-12-30.md) get the same CSS as with Tailwind, and so do Tailwind's own 207 test builds.
 
+The work is on the branch `claude/go4wind-for-node`, for review, with `main` of 31 December (`83ab28d6`) in it. Merging it, and everything on npm, is the owner's.
+
+**Not tried again on this version:** the eight real projects and the 207 test builds. They ran on the morning of 30 December, and what came into `main` from then on is in the packages now. `reference/npm/projects.mjs` runs the projects, and it installs and runs what they list, so ask the owner first on a computer that matters.
+
 Left to do, the most useful first:
 
-1. **The order in which a config's files run in Node.** Since #318 `main` runs them in the order of Tailwind's loader, and has recorded projects that show it. `load.cjs` and `internal/jscompile` have one order for all: 130 of these made-up projects give other values. `tailwind/jsimport.go` has the rules. Seven more of the projects recorded on 30 December differ too, six in `TestConfigs4` and one in `TestRandomProjects`. Nobody has looked at these yet. `reference/npm/link.mjs` shows all of them.
+1. **32 recorded projects that differ in Node,** all made up, and recorded for `main` on 30 December. `reference/npm/link.mjs` shows them. In 12, a file changes a variable after it has exported it (`let n = 1; export { n }; n = 2`), and the files that import it keep the value of before. In 9, a file runs more often with Tailwind, because its loader lets Node try first. 9 are in `TestConfigs4` with `(corrected)` in their names, one is in `TestRandomProjects`, and one lists what a JSON file gives.
 2. **Plugins that change the theme while they run.** go4wind doesn't see that when they run in Node. `tailwind.Twins` is the way to do it, and `changesTheme` in `internal/nodejs/recorded_test.go` has the 59 cases.
 3. **The checks on GitHub.** [`reference/npm/jobs.yml`](reference/npm/jobs.yml) has the jobs for `node-builds.yml` that run all of this after each change, also on Windows. Put them there once 1.0.0 and 1.1.0 are out, because until then nothing in `.github/workflows` on `main` should change.
 4. **`resolveConfig` in a web page** needs [one other import](docs/node.md#in-a-page), because Go can't run there. The other way would be a part of Tailwind in JavaScript, which only the owner can decide.

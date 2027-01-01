@@ -166,7 +166,7 @@
 > load {"version": 4, "message": {"find": {"name": "./a", "from": "$DIR/ts/config.ts", "import": true}}}
 < {"file":"$DIR/ts/a.ts"}
 > load {"version": 4, "message": {"compile": "$DIR/ts/config.ts"}}
-< {"code":{"text":"\"use strict\";{$go4wind.exports([[\"default\", () => $d], ]);let $d;const $0 = $go4wind.require(\"./a\");let a;$go4wind.names($0, () => { a = $0[\"a\"] });;                      \n$d={default:   { a }                 }.default;\n\n}","shift":148,"async":false,"es":true}}
+< {"code":{"text":"\"use strict\";{$go4wind.exports([[\"default\", () => $d], ], true);let $d;let $0, a;$0 = $go4wind.require(\"./a\");$go4wind.names(() => { a = $0[\"a\"] });;                      \n$d={default:   { a }                 }.default;\n\n}","shift":148,"async":false,"es":true}}
 > load {"version": 3, "message": {"compile": "$DIR/ts/namespace.ts"}}
 < {"error":{"reason":"go4wind can't compile TypeScript's namespace","file":"$DIR/ts/namespace.ts","line":1,"column":1}}
 > load {"version": 3, "message": {"find": {"name": "./nope", "from": "$DIR/ts/config.ts"}}}

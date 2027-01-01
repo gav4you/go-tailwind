@@ -14,10 +14,15 @@ import (
 	"github.com/gav4you/go4wind/internal/jsread"
 )
 
-// TestCompile compares with testdata/cases.txt. Each case there is a file, a line with ---- and what it
+// TestCompile compares with testdata/cases.txt for Tailwind 4, and with cases3.txt for Tailwind 3. Each case there is a file, a line with ---- and what it
 // becomes, or the error. UPDATE=1 writes them again: read the difference before you commit it.
 func TestCompile(t *testing.T) {
-	const file = "testdata/cases.txt"
+	testCases(t, "testdata/cases.txt", true)
+	testCases(t, "testdata/cases3.txt", false)
+}
+
+func testCases(t *testing.T, file string, v4 bool) {
+	t.Helper()
 	b, err := os.ReadFile(file)
 	if err != nil {
 		t.Fatal(err)
@@ -25,7 +30,7 @@ func TestCompile(t *testing.T) {
 	var now strings.Builder
 	for i, c := range strings.Split(strings.TrimSuffix(string(b), "\n"), "\n====\n") {
 		src, want, _ := strings.Cut(c, "\n----\n")
-		code, err := Compile("config.ts", src)
+		code, err := Compile("config.ts", src, v4)
 		got := ""
 		if err != nil {
 			got = "error: " + err.Error()
@@ -139,21 +144,23 @@ func TestFiles(t *testing.T) {
 		if err != nil {
 			continue
 		}
-		code, err := Compile(name, src)
-		if err != nil {
-			if !strings.Contains(err.Error(), "go4wind can't compile") {
-				t.Errorf("%s: %v", name, err)
+		for _, v4 := range []bool{false, true} {
+			code, err := Compile(name, src, v4)
+			if err != nil {
+				if !strings.Contains(err.Error(), "go4wind can't compile") {
+					t.Errorf("%s: %v", name, err)
+				}
+				continue
 			}
-			continue
+			compiled++
+			if code.ES != file.Modules {
+				t.Errorf("%s: it is an ES module: %t", name, code.ES)
+			}
+			checkPlaces(t, src, code)
 		}
-		compiled++
-		if code.ES != file.Modules {
-			t.Errorf("%s: it is an ES module: %t", name, code.ES)
-		}
-		checkPlaces(t, src, code)
 	}
-	if t.Logf("%d of %d files", compiled, len(files)); compiled < 3_000 {
-		t.Errorf("only %d of %d files", compiled, len(files))
+	if t.Logf("%d of %d files", compiled, 2*len(files)); compiled < 6_000 {
+		t.Errorf("only %d of %d files", compiled, 2*len(files))
 	}
 }
 

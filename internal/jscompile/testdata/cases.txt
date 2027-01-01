@@ -18,7 +18,7 @@ export default {
   plugins: [plugin(({ addUtilities }: { addUtilities: any }) => mark(addUtilities))],
 } satisfies Config
 ----
-"use strict";{$go4wind.exports([["default", () => $d], ]);let $d;const $0 = $go4wind.require("tailwindcss/plugin");let plugin;$go4wind.names($0, () => { plugin = $go4wind.default($0) });;                                        
+"use strict";{$go4wind.exports([["default", () => $d], ], true);let $d;let $0, plugin;$0 = $go4wind.require("tailwindcss/plugin");$go4wind.names(() => { plugin = $go4wind.default($0) });;                                        
 ;                                      
 
 $d={default:   {
@@ -35,64 +35,64 @@ import { Unused } from './types'
 const mark = [a, b, d, e, all], f = 1
 export { b, f as g2 }; export { g, h as default } from './z'; export * from './w'; export * as v from './v'
 ----
-"use strict";{$go4wind.exports([["b", () => b], ["g2", () => f], ["g", () => $3["g"]], ["default", () => $3["h"]], () => $4, ["v", () => $go4wind.all($5)], ]);const $0 = $go4wind.require("./x");let a, b, d, e;$go4wind.names($0, () => { a = $go4wind.default($0); b = $0["b"]; d = $0["c"]; e = $go4wind.default($0) });const $1 = $go4wind.require("y");let all;$go4wind.names($1, () => { all = $go4wind.all($1) });const $2 = $go4wind.require("side-effect");const $3 = $go4wind.require("./z");const $4 = $go4wind.require("./w");const $5 = $go4wind.require("./v");;                                                       
+"use strict";{$go4wind.exports([["b", () => b], ["g2", () => f], ["g", () => $3["g"]], ["default", () => $3["h"]], () => $4, ["v", () => $go4wind.all($5)], ], true);let $0, a, b, d, e;let $1, all;let $2;let $3;let $4;let $5;$0 = $go4wind.require("./x");$go4wind.names(() => { a = $go4wind.default($0); b = $0["b"]; d = $0["c"]; e = $go4wind.default($0) });$1 = $go4wind.require("y");$go4wind.names(() => { all = $go4wind.all($1) });$2 = $go4wind.require("side-effect");$3 = $go4wind.require("./z");$4 = $go4wind.require("./w");$5 = $go4wind.require("./v");;                                                       
 ;                       
 ;                   
 ;                               
 const mark = [a, b, d, e, all], f = 1
 ;                      ;                                      ;                    ;                       
 }
-{"Shift":558,"Async":false,"ES":true}
+{"Shift":556,"Async":false,"ES":true}
 ====
 export default function () { return import.meta.url +
   mark }
 ----
-"use strict";{$go4wind.exports([["default", () => $d], ]);let $d;$d={default:   function () { return $go4wind.meta.url +
+"use strict";{$go4wind.exports([["default", () => $d], ], true);let $d;$d={default:   function () { return $go4wind.meta.url +
   mark }}.default;
 }
-{"Shift":65,"Async":false,"ES":true}
+{"Shift":71,"Async":false,"ES":true}
 ====
 export default function named() {}
 export class A { static mark = 1; private readonly b?: string = 'x'; declare c: number; constructor(private name: string, public age = 1) { mark() } }
 export const { x, y: [z] } = { x: 1, y: [2] }, w = 3
 ----
-"use strict";{$go4wind.exports([["default", () => named], ["A", () => A], ["x", () => x], ["z", () => z], ["w", () => w], ]);               function named() {}
+"use strict";{$go4wind.exports([["default", () => named], ["A", () => A], ["x", () => x], ["z", () => z], ["w", () => w], ], true);               function named() {}
        class A { static mark = 1; ;                b          = 'x'; ;                  constructor(        name        ,        age = 1) { this.name = name; this.age = age; mark() } }
        const { x, y: [z] } = { x: 1, y: [2] }, w = 3
 }
-{"Shift":125,"Async":false,"ES":true}
+{"Shift":131,"Async":false,"ES":true}
 ====
 export default class extends B { constructor(public a: number, b?: string) { super(b) }
   mark() {}
  }
 ----
-"use strict";{$go4wind.exports([["default", () => $d], ]);let $d;$d={default:   class extends B { constructor(       a        , b         ) { super(b), this.a = a }
+"use strict";{$go4wind.exports([["default", () => $d], ], true);let $d;$d={default:   class extends B { constructor(       a        , b         ) { super(b), this.a = a }
   mark() {}
  }}.default;
 }
-{"Shift":65,"Async":false,"ES":true}
+{"Shift":71,"Async":false,"ES":true}
 ====
 const a = await import('./x.js')
 const mark = <T,>(x: T): x is T => x as unknown as T
 let b = mark!.c!, d = <any>e
 export default a
 ----
-"use strict";{$go4wind.exports([["default", () => $d], ]);let $d;const a = await $go4wind.import('./x.js')
+"use strict";{$go4wind.exports([["default", () => $d], ], true);let $d;const a = await $go4wind.import('./x.js')
 const mark =     (x   )         => x                
 let b = mark .c , d =      e
 $d={default:   a}.default;
 }
-{"Shift":65,"Async":true,"ES":true}
+{"Shift":71,"Async":true,"ES":true}
 ====
 enum Size { Small, Medium = 5, Large, 'a-b' = 'text', Both = Small | Medium }
 const enum Flat { A = 'a' }
 export default [Size.Large, Flat.A]
 ----
-"use strict";{$go4wind.exports([["default", () => $d], ]);let $d;var Size = ((e) => { let $ = -1;  const Small = $ = ($ + 1); e["Small"] = $; if (typeof $ === 'number') e[$] = "Small";  const Medium = $ = ( 5); e["Medium"] = $; if (typeof $ === 'number') e[$] = "Medium";  const Large = $ = ($ + 1); e["Large"] = $; if (typeof $ === 'number') e[$] = "Large";  $ = ( 'text'); e["a-b"] = $; if (typeof $ === 'number') e[$] = "a-b";  const Both = $ = ( Small | Medium); e["Both"] = $; if (typeof $ === 'number') e[$] = "Both"; return e })(Size || {});
+"use strict";{$go4wind.exports([["default", () => $d], ], true);let $d;var Size = ((e) => { let $ = -1;  const Small = $ = ($ + 1); e["Small"] = $; if (typeof $ === 'number') e[$] = "Small";  const Medium = $ = ( 5); e["Medium"] = $; if (typeof $ === 'number') e[$] = "Medium";  const Large = $ = ($ + 1); e["Large"] = $; if (typeof $ === 'number') e[$] = "Large";  $ = ( 'text'); e["a-b"] = $; if (typeof $ === 'number') e[$] = "a-b";  const Both = $ = ( Small | Medium); e["Both"] = $; if (typeof $ === 'number') e[$] = "Both"; return e })(Size || {});
       var Flat = ((e) => { let $ = -1;  const A = $ = ( 'a'); e["A"] = $; if (typeof $ === 'number') e[$] = "A"; return e })(Flat || {});
 $d={default:   [Size.Large, Flat.A]}.default;
 }
-{"Shift":65,"Async":false,"ES":true}
+{"Shift":71,"Async":false,"ES":true}
 ====
 type A = { b: string }
 interface B extends A { c(): void }
@@ -118,12 +118,12 @@ import fs = require('fs')
 export = {
   mark: x }
 ----
-"use strict";{$go4wind.exports([["default", () => $d], ]);let $d;const $0 = $go4wind.require("y");let x;$go4wind.names($0, () => { x = $0 });;                      
+"use strict";{$go4wind.exports([["default", () => $d], ], true);let $d;const x = require("y");
 ;                        
 $d={default:{
   mark: x }}.default;
 }
-{"Shift":141,"Async":false,"ES":true}
+{"Shift":71,"Async":false,"ES":true}
 ====
 let a: number
 [1].forEach(mark)
@@ -153,10 +153,10 @@ error: config.ts:2:8: expected the name of a property, found ","
 export default { __dirname, 'é': mark }
 const __dirname = '/x'
 ----
-"use strict";{$go4wind.exports([["default", () => $d], ]);let $d;$d={default:   { __dirname, 'é': mark }}.default;
+"use strict";{$go4wind.exports([["default", () => $d], ], true);let $d;$d={default:   { __dirname, 'é': mark }}.default;
 const __dirname = '/x'
 }
-{"Shift":65,"Async":false,"ES":true}
+{"Shift":71,"Async":false,"ES":true}
 ====
 const f = async (a: string) => { await mark(a) }; for await (const x of y) mark(x)
 ----

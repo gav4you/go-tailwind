@@ -121,6 +121,7 @@ exports.Loader = class Loader {
     const file = module.filename
     const v4 = this.#v4
     let list = []
+    let stops = false // at an export that the file doesn't have
     const define = () => {
       for (const item of list) {
         if (Array.isArray(item)) pass(module.exports, ...item)
@@ -137,12 +138,13 @@ exports.Loader = class Loader {
       },
       require: (name) => this.#require(file, name, !isRequired),
       import: async (name) => all(this.#require(file, String(name), true), v4),
-      exports: (getters) => {
+      exports: (getters, isBabel) => {
         list = getters
+        stops = isBabel
         Object.defineProperty(module.exports, '__esModule', { value: true })
         define()
       },
-      names: (from, set) => {
+      names: (set) => {
         set()
         // Those of a file that is still running get their values later
         if ([...this.#modules.values()].some((other) => other.loaded === false && other !== module)) this.#later.push(set)
@@ -152,6 +154,13 @@ exports.Loader = class Loader {
     }
     const finish = () => {
       module.loaded = true
+      for (const item of stops ? list : []) {
+        try {
+          if (Array.isArray(item)) item[1]()
+        } catch (error) {
+          if (error instanceof ReferenceError) throw error
+        }
+      }
       if (list.some((item) => !Array.isArray(item))) {
         for (const name of Object.keys(module.exports)) delete module.exports[name]
         define()

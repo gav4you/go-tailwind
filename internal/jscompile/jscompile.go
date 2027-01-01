@@ -2,6 +2,8 @@
 // modules, for the configs and plugins of a project. It takes out the types and makes calls of
 // the import and export statements. Everything else stays in its line and column, so that an
 // error says the right place without a source map.
+//
+// A file runs what it imports when the one of Tailwind's loader does, see tailwind/jsimport.go.
 package jscompile
 
 import (
@@ -11,6 +13,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/gav4you/go4wind/internal/jsmodule"
 	"github.com/gav4you/go4wind/internal/jsread"
 )
 
@@ -24,8 +27,9 @@ type Code struct {
 	ES    bool   `json:"es"`    // it was an ES module
 }
 
-// Compile compiles a file. name is used in errors.
-func Compile(name, src string) (*Code, error) {
+// Compile compiles a file, for the loader of Tailwind 4 or for that of Tailwind 3. name is used in
+// errors, and tells whether it is in TypeScript.
+func Compile(name, src string, v4 bool) (*Code, error) {
 	src = strings.TrimPrefix(src, "\ufeff")
 	if strings.HasPrefix(src, "#!") {
 		src = "//" + src[2:] // as long as before
@@ -38,7 +42,7 @@ func Compile(name, src string) (*Code, error) {
 		line, col := position(src, source.Unread.Offset())
 		return nil, &jsread.Error{File: name, Line: line, Col: col, Msg: "go4wind can't compile " + source.Unread.What}
 	}
-	c := &compiler{src: src}
+	c := &compiler{src: src, v4: v4, inPlace: !v4 && len(source.Metas) == 0, isTypeScript: jsmodule.IsTypeScript(name)}
 	for _, cut := range source.Cuts {
 		text := blank(src[cut.Start:cut.End], cut.OneLine)
 		if cut.Mark != 0 {
@@ -69,10 +73,13 @@ func Compile(name, src string) (*Code, error) {
 }
 
 type compiler struct {
-	src    string
-	edits  []edit
-	froms  []*from
-	places []*place
+	src          string
+	v4           bool
+	inPlace      bool // what the file imports runs where the statement is, as Sucrase has it. Babel puts that first
+	isTypeScript bool
+	edits        []edit
+	froms        []*from
+	places       []*place
 	// hasDefault says that the file exports a value without a name, which is $d.
 	hasDefault bool
 }
@@ -86,6 +93,7 @@ type edit struct {
 type from struct {
 	*place
 	name  string
+	at    string   // what it exports, in the compiled file
 	names []string // code that sets names, such as `a = $1.a`
 }
 
@@ -128,15 +136,52 @@ func (c *compiler) text() string {
 
 // modules takes the import and export statements out of the file.
 func (c *compiler) modules(statements []jsread.ModuleStatement) {
+	needed := map[string]bool{} // there is more of this file than names that nothing uses
 	for _, s := range statements {
-		remove := func() { c.edit(s.Start, s.End, ";"+blank(c.src[s.Start+1:s.End], false)) }
 		switch d := s.Stmts[0].(type) {
 		case *jsread.Import:
-			remove()
-			c.importFrom(d)
+			needed[d.From] = needed[d.From] || !d.Requires && (isUsed(d) || len(d.Locals()) == 0)
 		case *jsread.ExportNames:
-			remove()
-			c.exportNames(d)
+			needed[d.From] = needed[d.From] || len(d.Names) > 0
+		}
+	}
+	for _, s := range statements {
+		// replace puts a call in the place of the statement
+		replace := func(call string) {
+			old := c.src[s.Start:s.End]
+			c.edit(s.Start, s.End, call+";"+blank(old[min(len(call)+1, len(old)):], false)+lines(old[:min(len(call)+1, len(old))]))
+		}
+		from := func(name string) *from {
+			f, isNew := c.from(name)
+			if isNew && c.inPlace {
+				replace(fmt.Sprintf("$r[%d]()", len(c.froms)-1))
+			} else {
+				replace("")
+			}
+			return f
+		}
+		switch d := s.Stmts[0].(type) {
+		case *jsread.Import:
+			switch {
+			case d.Requires && (isUsed(d) || c.isOldBabel()):
+				replace("const " + d.Names[0].Local + " = require(" + jsread.Quote(d.From) + ")")
+			case d.Requires || c.leavesOut(d, needed[d.From]):
+				replace("")
+			default:
+				from(d.From).imports(d)
+			}
+		case *jsread.ExportNames:
+			switch {
+			case d.From == "":
+				replace("")
+				for _, n := range d.Names {
+					c.export(n.Local, n.Name)
+				}
+			case !c.leavesOut(d, needed[d.From]):
+				from(d.From).passesOn(d)
+			default:
+				replace("")
+			}
 		case *jsread.ExportDefault:
 			if s.InnerEnd == 0 { // a function or a class with a name
 				c.edit(s.Start, s.Inner, blank(c.src[s.Start:s.Inner], false))
@@ -167,62 +212,79 @@ func (c *compiler) modules(statements []jsread.ModuleStatement) {
 	}
 }
 
-func (c *compiler) from(name string) (*from, string) {
-	for i, f := range c.froms {
-		if f.name == name {
-			return f, fmt.Sprintf("$%d", i)
+// isOldBabel reports whether it is the Babel in Tailwind 3's loader, which gets what Sucrase
+// does not know.
+func (c *compiler) isOldBabel() bool { return !c.v4 && !c.inPlace }
+
+// leavesOut reports whether the compiler of Tailwind's loader leaves out a statement, because it
+// takes what that names for types. isNeeded says whether any statement for the same file needs it.
+func (c *compiler) leavesOut(s jsread.Stmt, isNeeded bool) bool {
+	switch d := s.(type) {
+	case *jsread.Import:
+		isEmpty := len(d.Locals()) == 0 // import {} from, or import { type a } from
+		switch {
+		case d.OnlyRuns():
+			return false
+		case c.inPlace:
+			return isEmpty || !isNeeded
+		case isEmpty:
+			return d.Types
+		}
+		return !isUsed(d) && c.isTypeScript
+	case *jsread.ExportNames:
+		if !c.inPlace {
+			return len(d.Names) == 0 && d.Types
 		}
 	}
-	c.places = append(c.places, &place{})
-	c.froms = append(c.froms, &from{name: name, place: c.places[len(c.places)-1]})
-	return c.froms[len(c.froms)-1], fmt.Sprintf("$%d", len(c.froms)-1)
+	return !isNeeded
 }
 
-func (c *compiler) importFrom(d *jsread.Import) {
-	hasNames := d.Default != "" || d.Namespace != "" || d.Names != nil
-	if hasNames && !d.Used {
-		return // these are types
+func isUsed(d *jsread.Import) bool { return d.Used || d.UsedEarlier }
+
+func (c *compiler) from(name string) (f *from, isNew bool) {
+	for _, f := range c.froms {
+		if f.name == name {
+			return f, false
+		}
 	}
-	f, at := c.from(d.From)
+	f = &from{name: name, at: fmt.Sprintf("$%d", len(c.froms)), place: &place{}}
+	c.places, c.froms = append(c.places, f.place), append(c.froms, f)
+	return f, true
+}
+
+// imports adds the names of an import statement.
+func (f *from) imports(d *jsread.Import) {
 	if d.Default != "" {
-		f.names = append(f.names, d.Default+" = $go4wind.default("+at+")")
+		f.names = append(f.names, d.Default+" = $go4wind.default("+f.at+")")
 	}
 	if d.Namespace != "" {
-		f.names = append(f.names, d.Namespace+" = $go4wind.all("+at+")")
+		f.names = append(f.names, d.Namespace+" = $go4wind.all("+f.at+")")
 	}
 	for _, n := range d.Names {
-		f.names = append(f.names, n.Local+" = "+value(at, n.Name))
+		f.names = append(f.names, n.Local+" = "+value(f.at, n.Name))
+	}
+}
+
+// passesOn adds the names of `export ... from`.
+func (f *from) passesOn(d *jsread.ExportNames) {
+	for _, n := range d.Names {
+		switch {
+		case n.Name != "*":
+			f.exports = append(f.exports, export{n.Local, value(f.at, n.Name)})
+		case n.Local != "*":
+			f.modules = append(f.modules, export{n.Local, "$go4wind.all(" + f.at + ")"})
+		default:
+			f.star = f.at
+		}
 	}
 }
 
 func value(module, name string) string {
 	switch name {
-	case "module.exports": // of import x = require("y")
-		return module
 	case "default":
 		return "$go4wind.default(" + module + ")"
 	}
 	return module + "[" + jsread.Quote(name) + "]"
-}
-
-func (c *compiler) exportNames(d *jsread.ExportNames) {
-	at := ""
-	var f *from
-	if d.From != "" {
-		f, at = c.from(d.From)
-	}
-	for _, n := range d.Names {
-		switch {
-		case at == "":
-			c.export(n.Local, n.Name)
-		case n.Name != "*":
-			f.exports = append(f.exports, export{n.Local, value(at, n.Name)})
-		case n.Local != "*":
-			f.modules = append(f.modules, export{n.Local, "$go4wind.all(" + at + ")"})
-		default:
-			f.star = at
-		}
-	}
 }
 
 // start is what comes before the code of the file: its exports, which are there before their
@@ -238,22 +300,33 @@ func (c *compiler) start() string {
 			fmt.Fprintf(&b, "() => %s, ", p.star)
 		}
 	}
-	b.WriteString("]);")
+	if b.WriteString("]"); !c.inPlace {
+		b.WriteString(", true") // Babel stops at an export that the file doesn't have
+	}
+	b.WriteString(");")
 	if c.hasDefault {
 		b.WriteString("let $d;")
 	}
-	for i, f := range c.froms {
-		fmt.Fprintf(&b, "const $%d = $go4wind.require(%s);", i, jsread.Quote(f.name))
-		if len(f.names) == 0 {
-			continue
-		}
-		var names []string
+	var runs []string // what each file is for
+	for _, f := range c.froms {
+		run := fmt.Sprintf("%s = $go4wind.require(%s);", f.at, jsread.Quote(f.name))
+		names := []string{f.at}
 		for _, set := range f.names {
 			name, _, _ := strings.Cut(set, " ")
 			names = append(names, name)
 		}
-		// Files that import each other can get a value only when the other one has run
-		fmt.Fprintf(&b, "let %s;$go4wind.names($%d, () => { %s });", strings.Join(names, ", "), i, strings.Join(f.names, "; "))
+		if len(f.names) > 0 {
+			// Files that import each other can get a value only when the other one has run
+			run += fmt.Sprintf("$go4wind.names(() => { %s });", strings.Join(f.names, "; "))
+		}
+		fmt.Fprintf(&b, "let %s;", strings.Join(names, ", "))
+		runs = append(runs, run)
+	}
+	switch {
+	case !c.inPlace:
+		b.WriteString(strings.Join(runs, ""))
+	case len(runs) > 0:
+		fmt.Fprintf(&b, "const $r = [() => { %s }];", strings.Join(runs, " }, () => { "))
 	}
 	return b.String()
 }

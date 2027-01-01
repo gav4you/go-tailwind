@@ -31,6 +31,7 @@ type parser struct {
 	closures     int             // how many functions and classes there were
 	ownArguments bool            // the word arguments was in this function, or in an arrow function in it
 	used         map[string]bool // the variables that the code uses, from the first import on
+	usedEarlier  map[string]bool // and before it, if there may be one
 
 	records bool   // somebody asked for source
 	source  Record // without what try gave up
@@ -131,6 +132,9 @@ func parse(name, src string, layout *Layout, records bool) (f *File, source *Rec
 		}
 	}()
 	p := &parser{lexer: lexer{src: src}, layout: layout, failed: map[attempt]bool{}, used: map[string]bool{}, records: records}
+	if records && strings.Contains(src, "import") {
+		p.usedEarlier = map[string]bool{}
+	}
 	if layout != nil {
 		p.names = layout.Names
 	}
@@ -170,7 +174,10 @@ func (p *parser) markUsed(body []Stmt) {
 	}
 	for _, s := range body {
 		if d, ok := s.(*Import); ok {
-			d.Used = p.used[d.Default] || p.used[d.Namespace] || slices.ContainsFunc(d.Names, func(n ImportName) bool { return p.used[n.Local] })
+			isIn := func(used map[string]bool) bool {
+				return used[d.Default] || used[d.Namespace] || slices.ContainsFunc(d.Names, func(n ImportName) bool { return used[n.Local] })
+			}
+			d.Used, d.UsedEarlier = isIn(p.used), isIn(p.usedEarlier)
 		}
 	}
 }
@@ -1342,6 +1349,8 @@ func (p *parser) ident(at At, name string) *Ident {
 	p.ownArguments = p.ownArguments || name == "arguments"
 	if p.modules {
 		p.used[name] = true
+	} else if p.usedEarlier != nil {
+		p.usedEarlier[name] = true
 	}
 	return &Ident{at, name, p.numbers}
 }

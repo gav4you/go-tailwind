@@ -1,0 +1,77 @@
+import './a'
+const list = []
+list.push('before')
+import { b } from './b'
+import { unused } from './c'
+import {} from './d'
+import type { T } from './e'
+export * from './f'
+export { g } from './g'
+export default { b }
+----
+"use strict";{$go4wind.exports([() => $2, ["g", () => $3["g"]], ["default", () => $d], ]);let $d;let $0;let $1, b;let $2;let $3;const $r = [() => { $0 = $go4wind.require("./a"); }, () => { $1 = $go4wind.require("./b");$go4wind.names(() => { b = $1["b"] }); }, () => { $2 = $go4wind.require("./f"); }, () => { $3 = $go4wind.require("./g"); }];$r[0]();    
+const list = []
+list.push('before')
+$r[1]();               
+;                           
+;                   
+;                           
+$r[2]();           
+$r[3]();               
+$d={default:   { b }}.default;
+}
+{"Shift":342,"Async":false,"ES":true}
+====
+import {} from './a'
+console.log(1)
+import { one } from './a'
+import two from './a'
+export default two
+----
+"use strict";{$go4wind.exports([["default", () => $d], ]);let $d;let $0, one, two;const $r = [() => { $0 = $go4wind.require("./a");$go4wind.names(() => { one = $0["one"]; two = $go4wind.default($0) }); }];;                   
+console.log(1)
+$r[0]();                 
+;                    
+$d={default:   two}.default;
+}
+{"Shift":205,"Async":false,"ES":true}
+====
+import './a'
+const here = import.meta.url
+import { unused } from './b'
+import { c } from './c'
+import plugin = require('./d')
+export default c
+----
+"use strict";{$go4wind.exports([["default", () => $d], ], true);let $d;let $0;let $1, c;$0 = $go4wind.require("./a");$1 = $go4wind.require("./c");$go4wind.names(() => { c = $1["c"] });;           
+const here = $go4wind.meta.url
+;                           
+;                      
+const plugin = require("./d");
+$d={default:   c}.default;
+}
+{"Shift":184,"Async":false,"ES":true}
+====
+const a = 1
+import plugin = require('./d')
+import unused = require('./e')
+export default { plugins: [plugin] }
+----
+"use strict";{$go4wind.exports([["default", () => $d], ]);let $d;const a = 1
+const plugin = require("./d");
+;                             
+$d={default:   { plugins: [plugin] }}.default;
+}
+{"Shift":65,"Async":false,"ES":true}
+====
+early(import.meta.url)
+import early from './a'
+import { late } from './b'
+export const a = 1
+----
+"use strict";{$go4wind.exports([["a", () => a], ], true);let $0, early;$0 = $go4wind.require("./a");$go4wind.names(() => { early = $go4wind.default($0) });early($go4wind.meta.url)
+;                      
+;                         
+       const a = 1
+}
+{"Shift":155,"Async":false,"ES":true}

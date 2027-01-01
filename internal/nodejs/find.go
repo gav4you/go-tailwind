@@ -44,7 +44,7 @@ func (l *Link) asked(m Message) (answer Message, ok bool) {
 		if err != nil {
 			return Message{Error: &problem{Reason: err.Error()}}, true
 		}
-		code, err := jscompile.Compile(m.Compile, jsmodule.Text(src))
+		code, err := jscompile.Compile(m.Compile, jsmodule.Text(src), l.v4)
 		var at *jsread.Error
 		if errors.As(err, &at) {
 			return Message{Error: &problem{Reason: at.Msg, File: at.File, Line: at.Line, Column: at.Col}}, true

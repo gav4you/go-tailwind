@@ -526,12 +526,13 @@ type (
 	Import struct {
 		At
 		Source
-		Default   string
-		Namespace string
-		Names     []ImportName
-		Used      bool // the code uses one of these names, and not only as a type
-		Types     bool // it also names types: `import { type a } from`
-		Requires  bool // it is `import x = require("from")`
+		Default     string
+		Namespace   string
+		Names       []ImportName
+		Used        bool // the code uses one of these names, and not only as a type
+		UsedEarlier bool // the code before the first import does. Only ParseSource says so
+		Types       bool // it also names types: `import { type a } from`
+		Requires    bool // it is `import x = require("from")`
 	}
 	// ExportDefault is `export default X` or `export = X`.
 	ExportDefault struct {

@@ -29,7 +29,7 @@ distinct: Q80 and Q85 are about the front ends of Go projects, where Go is there
 
 ## Opinion
 
-**Build:** it is built, on the branch `node-package`. [NOTES.md](../../NOTES.md#packages-for-npm) says how, and [docs/node.md](../../docs/node.md) how to use it.
+**Build:** it is built, on the branch `claude/go4wind-for-node`, for review. [NOTES.md](../../NOTES.md#packages-for-npm) says how, and [docs/node.md](../../docs/node.md) how to use it.
 
 The reason to change is one tool for Go and for Node, fewer packages, and no script or native module at the install. Speed is one only where Tailwind is most of a build: with its command, and in small apps with Vite. In a large project it is a second of a minute, and some hundredths of a second after an edit.
 
