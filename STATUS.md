@@ -1,6 +1,6 @@
 # Where things stand
 
-As of **30 December 2026**. This page is for whoever goes on from here, person or agent, without having been part of it so far. It says what is finished, what waits for what, and what comes next. [AGENTS.md](AGENTS.md) says how work is done here.
+As of **1 January 2027**. This page is for whoever goes on from here, person or agent, without having been part of it so far. It says what is finished, what waits for what, and what comes next. [AGENTS.md](AGENTS.md) says how work is done here.
 
 It gets old. Look at [the open pull requests](https://github.com/gav4you/go-tailwind/pulls) and [issues](https://github.com/gav4you/go-tailwind/issues) first, and change this page in the same pull request that changes what it says.
 
@@ -14,6 +14,22 @@ It gets old. Look at [the open pull requests](https://github.com/gav4you/go-tail
 
 If you start now: look at which pull requests were merged since, and bring [the scorecard](research/scorecard/README.md#how-to-go-on) and this page up to date for each. Then go on with [what comes next](#what-comes-next).
 
+## Handover of 1 January 2027
+
+`main` has not changed since 30 December (`83ab28d`). What is new since then is on branches.
+
+**To review, in this order:**
+
+1. **The upgrade from Tailwind 3 to 4,** `go4wind upgrade`, is finished on the branch [`claude/upgrade-3-to-4`](https://github.com/gav4you/go-tailwind/tree/claude/upgrade-3-to-4). It has no pull request yet. A first review asked for seven corrections, which are not on the branch yet. They come there next, with their details. The branch is in conflict with `main` in this page and in four files of lists and documentation. It also brings the lines about the upgrade [below](#1-tailwinds-other-tools) up to date, which still say that the work is not pushed.
+2. **go4wind for Node,** as npm packages, comes on a branch of its own. It is not there yet.
+3. **A correction for Vite** comes into [#248](https://github.com/gav4you/go-tailwind/pull/248). It is not there yet.
+
+**To merge, by the owner, in this order:** [#244](https://github.com/gav4you/go-tailwind/pull/244), [#245](https://github.com/gav4you/go-tailwind/pull/245), [#246](https://github.com/gav4you/go-tailwind/pull/246), and then [#320](https://github.com/gav4you/go-tailwind/pull/320). The first three are finished, and drafts until the owner says otherwise. They have today's `main` or fit it, all their checks pass, and all tests pass with the three together on `main`. Among themselves they can go in any order.
+
+**#320 needs one line after #244.** Both add a name to the list `notEachNight` in `tools/releases/searches_test.go`, `postcss` and `tokens`. Keep both names.
+
+**Versions 1.0.0 and 1.1.0 are not published:** on 1 January there is no tag and no release. [Below](#what-only-the-owner-can-do) is what they wait for.
+
 ## Open pull requests
 
 The owner merges, nobody else. All of them come from `main`.
@@ -23,12 +39,15 @@ The owner merges, nobody else. All of them come from `main`.
 | [#244](https://github.com/gav4you/go-tailwind/pull/244) | Reads and writes CSS as PostCSS 8.5.35 does | pass | The owner's merge |
 | [#245](https://github.com/gav4you/go-tailwind/pull/245) | Never empties the stylesheet while writing it | pass | The owner's merge |
 | [#246](https://github.com/gav4you/go-tailwind/pull/246) | Reads plugins that put marks of their own on CSS nodes | pass | The owner's merge |
-| [#248](https://github.com/gav4you/go-tailwind/pull/248) | Tailwind's corrections for version 4 that are not released yet | red on purpose | Tailwind's release after 4.3.5. Then [these steps](research/tailwind-next.md#on-the-day-of-the-release) |
-| [#249](https://github.com/gav4you/go-tailwind/pull/249) | The same for version 3 | red on purpose | Tailwind 3.4.20, then the same steps |
+| [#320](https://github.com/gav4you/go-tailwind/pull/320) | Makes a theme of what a design program has saved: `go4wind theme -tokens` | pass | The owner's merge, after #244 |
+| [#302](https://github.com/gav4you/go-tailwind/pull/302) | Finds text that has nearly the color of what is behind it | pass | It is a draft, and begun only: the rule for `go4wind check` is missing |
+| [#290](https://github.com/gav4you/go-tailwind/pull/290) | A second port of the upgrade from version 3 to 4 | pass, in conflict now | Paused, and not to be merged as it is. Its recordings of Tailwind's tool are of use to check [the finished one](#handover-of-1-january-2027) with |
+| [#248](https://github.com/gav4you/go-tailwind/pull/248) | Tailwind's corrections for version 4 that are not released yet | red on purpose, in conflict now | Tailwind's release after 4.3.5. Then [these steps](research/tailwind-next.md#on-the-day-of-the-release) |
+| [#249](https://github.com/gav4you/go-tailwind/pull/249) | The same for version 3 | red on purpose, in conflict now | Tailwind 3.4.20, then the same steps |
 | [#247](https://github.com/gav4you/go-tailwind/pull/247) | Keeps private sponsorships out of the logs of the workflow for sponsors | pass | An independent review, which `CLAUDE_REVIEW_SPONSOR_TRIAGE.md` on its branch describes, then the owner's merge |
 | [#168](https://github.com/gav4you/go-tailwind/pull/168) | Copies this repository into another one after each change | passed on an older `main`, in conflict now | Whether the owner still wants it, and a secret that only the owner can add |
 
-244, 245 and 246 merge into each other without a conflict, and their tests pass together. 244 and 249 both change one recording, and [the steps](research/tailwind-next.md#on-the-day-of-the-release) say what to do about it. These are in conflict with `main` since 30 December: 244 and 246 in `CHANGELOG.md`, and 248 in `tools/releases/engines.go`, in the list `otherScripts`. Keep the lines of both sides. 249 and `main` both change `testdata/random/tailwind3.json.gz`. Take the one of `main` and let `reference/fuzz/tailwind3.mjs` record it again with the new Tailwind. After each merge, take the numbers under `waiting` in the scorecard's data over into its scores.
+244, 245 and 246 merge into each other and into `main` without a conflict. 244 and 249 both change one recording, and [the steps](research/tailwind-next.md#on-the-day-of-the-release) say what to do about it. 248 is in conflict with `main` in 16 files, most of them in `tailwind4` and `go4wind`. [Its page](research/tailwind-next.md#on-the-day-of-the-release) says how the corrections and `main` belong together, and in the list `otherScripts` of `tools/releases/engines.go` the lines of both sides stay. 249 and `main` both change `testdata/random/tailwind3.json.gz`. Take the one of `main` and let `reference/fuzz/tailwind3.mjs` record it again with the new Tailwind. After each merge, take the numbers under `waiting` in the scorecard's data over into its scores.
 
 ## What only the owner can do
 
@@ -74,4 +93,4 @@ The lowest areas of [the scorecard](research/scorecard/README.md#the-scores). On
 
 ## Branches
 
-Only these are in use: `main`, those of the open pull requests, `research`, which has nothing that `main` lacks but has to stay for now, as said above, and `website`. The others are of pull requests that are merged or closed, and can go once both versions are out.
+Only these are in use: `main`, those of the open pull requests, `claude/upgrade-3-to-4`, which has the upgrade, `research`, which has nothing that `main` lacks but has to stay for now, as said above, and `website`. The others are of pull requests that are merged or closed, and can go once both versions are out.
