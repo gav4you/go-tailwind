@@ -26,7 +26,7 @@ Works:
 
 A stylesheet can name a plugin or a config: `@plugin "@tailwindcss/typography" { className: wysiwyg; }`, `@config "./tailwind.config.ts"`. `Options.LoadModule` loads them, as Go values (`tailwind.PluginDef`, `tailwind.Obj`). The function `LoadModule` is one for that, and what `go4wind` uses. It has three ways:
 
-- **Plugins in Go.** `@tailwindcss/typography`, `@tailwindcss/forms`, `@tailwindcss/aspect-ratio`, `@tailwindcss/container-queries`, `tailwindcss-animate` and daisyUI 5 (`daisyui` and `daisyui/theme`) are here. A project that has another version of one [gets that](../NOTES.md#config-without-node). `RegisterPlugin` gives others a name, and these go before an installed package. All of them work in a config too, and `PluginNames` lists them.
+- **Plugins in Go.** `@tailwindcss/typography`, `@tailwindcss/forms`, `@tailwindcss/aspect-ratio`, `@tailwindcss/container-queries`, `tailwindcss-animate`, [`tailwindcss-rtl`](../NOTES.md#right-to-left) and daisyUI 5 (`daisyui` and `daisyui/theme`) are here. A project that has another version of one [gets that](../NOTES.md#config-without-node). `RegisterPlugin` gives others a name, and these go before an installed package. All of them work in a config too, and `PluginNames` lists them.
 - **JavaScript and TypeScript** that the reader of the Tailwind 3 engine knows (`tailwind.JSReader`). That is enough for most plugins from npm, also for those that a compiler has written and those that read icons from files. [Config without Node](../NOTES.md#config-without-node) has the details. For more it returns a `*tailwind.UnsupportedError`.
 - **JSON** for a config. The list `plugins` in it can have names, `"@tailwindcss/forms"` or `["@tailwindcss/typography", { "className": "wysiwyg" }]`, of plugins in Go. Tailwind has no such thing.
 
@@ -77,10 +77,10 @@ The Go tests compare the output with recorded output of the npm packages, byte f
 | Test | What it compares |
 |---|---|
 | `TestUpstream` | 2,316 of the 2,321 stylesheets in Tailwind's own unit tests, with their errors. 297 of them have plugins and configs. `go4windjs` builds three of the other five (`TestRecorded4`). Two need the functions of the test. |
-| `TestPlugins` | the CSS of the four official plugins and `tailwindcss-animate`, with their options, a prefix, `important` and other themes |
+| `TestPlugins` | the CSS of the four official plugins, `tailwindcss-animate` and `tailwindcss-rtl`, with their options, a prefix, `important` and other themes |
 | `TestPackages` in `go4windjs` | those with `tailwindcss-animate` or `@tailwindcss/container-queries` alone once more, with the npm packages, which the engine runs |
 | `TestLoading`, here and in `go4windjs` | the CSS for 2,940 projects whose plugin or config imports other files: it shows what each import gives. 338 of them are random, 138 of these for the order in which the files run, and most of the others are a table of what a file can export and what is done with it. In 110 the presets, the plugins or the content are of a wrong kind. Without an engine 2,323 of them are read, and the others are an `UnsupportedError`. |
-| `TestConfigs`, here and in `go4windjs` | the CSS for 1,401 projects, each with one of 22 values, such as `null`, a list or a number, in one of 88 places of a config for Tailwind 3 or of a plugin; and for 273 random ones with configs and plugins of their own, 28 of which change the theme, their values or the settings |
+| `TestConfigs`, here and in `go4windjs` | the CSS for 1,401 projects, each with one of 22 values, such as `null`, a list or a number, in one of 88 places of a config for Tailwind 3 or of a plugin; and for 277 random ones with configs and plugins of their own, 28 of which change the theme, their values or the settings |
 | `TestDaisyUI` | every class of daisyUI 5, with and without a prefix, and 70 stylesheets with its options, themes and variants |
 | `TestShadowRoot` | all recorded stylesheets once more with [the import for a shadow root](#in-a-shadow-root): npm's CSS but for one block. `TestShadowRootInBrowser` in `go4wind` has Chrome compare the classes there with those on a page, if `CHROME` names it |
 | `TestPackageStylesheets` | every class of `tw-animate-css` and of shadcn's stylesheet, and 22 more stylesheets that import them: with a prefix, variants, other values, a theme of shadcn/ui or in another order |

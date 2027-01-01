@@ -23,24 +23,15 @@ func readLines(t *testing.T, path string) []string {
 	return out
 }
 
+// postizConfig has Postiz's plugins as its config does. tailwindcss-rtl is the version that
+// Postiz installs, and not that of the port. So these tests also show that a project with
+// another version of a plugin keeps its CSS.
 func postizConfig(t *testing.T) *Config {
 	t.Helper()
-	cfg, err := LoadResolvedConfigFile("../testdata/postiz-resolved-config.json")
+	cfg, err := LoadConfigFile("../testdata/postiz/tailwind.config.cjs", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, n := range []string{"tailwind-scrollbar", "tailwindcss-rtl"} {
-		p, err := NewPlugin(n, nil)
-		if err != nil {
-			t.Fatal(err)
-		}
-		cfg.Plugins = append(cfg.Plugins, p.Handler)
-	}
-	// A plugin that is written in Postiz's config itself.
-	cfg.Plugins = append(cfg.Plugins, func(api *PluginAPI) {
-		api.AddVariant("child", "& > *")
-		api.AddVariant("child-hover", "& > *:hover")
-	})
 	return cfg
 }
 

@@ -13,7 +13,7 @@ const lines = fs.readFileSync(path.join(__dirname, 'extractor-lines.txt'), 'utf8
 const cases = lines.map((line) => ({ line, out: ex(line).filter((s) => s !== '!*') }));
 fs.writeFileSync(path.join(__dirname, '..', 'testdata', 'extractor-cases.json'), JSON.stringify(cases, null, 1) + '\n');
 console.log('cases', cases.length);
-const fe = path.join(__dirname, 'postiz-src', 'apps', 'frontend');
+const fe = require('./postiz.cjs');
 if (fs.existsSync(fe)) {
   const cfg = require(path.join(fe, 'tailwind.config.cjs'));
   const pats = cfg.content.map((p) => path.resolve(fe, p).replace(/\\/g, '/'));

@@ -259,11 +259,12 @@ var npmPluginNames = map[string][]string{
 	"@tailwindcss/typography": optionsPlugin,
 	"flowbite/plugin":         optionsPlugin,
 	"tailwind-scrollbar":      optionsPlugin,
+	"tailwindcss-rtl":         optionsPlugin,
 }
 
 // npmPluginObjects are the ported plugins that are what plugin() returns.
 var npmPluginObjects = []string{
-	"@tailwindcss/aspect-ratio", "@tailwindcss/container-queries", lineClampName, "daisyui", "tailwindcss-animate", "tailwindcss-rtl",
+	"@tailwindcss/aspect-ratio", "@tailwindcss/container-queries", lineClampName, "daisyui", "tailwindcss-animate",
 }
 
 // sure stops where Node and Tailwind's loader would give an object other properties, or in

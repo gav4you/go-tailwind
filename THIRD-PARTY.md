@@ -39,6 +39,10 @@ The main stylesheet the pinned Postiz v2.26.4 image ships, copied unchanged by t
 
 Output of Tailwind CSS 3.4.17 (MIT) run on the Postiz (AGPL-3.0) config and sources, with the version in the first line brought to the engine's, here and in the files above: Tailwind-generated CSS, Postiz theme values, and the class names Tailwind extracted from Postiz files. `candidates-miss.txt` holds the 74,192 other strings its extractor found in those files, such as import paths, URLs and SVG path data.
 
+## testdata/postiz/
+
+`node_modules/tailwindcss-rtl` is [tailwindcss-rtl](https://github.com/20lives/tailwindcss-rtl) 0.9.0 (MIT, 20lives) from npm, which Postiz installs, without its readme and the settings of its authors. Its licence is next to it. The config was written for this project, and has the two variants that Postiz's own config adds.
+
 ## Not committed
 
 `reference/out/global-tw.css` and `global-tw-noprefix.css` (the Tailwind CLI's output for global.css) stay in the ignored `reference/out/`. The tests pin them by size and sha256 instead.

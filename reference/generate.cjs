@@ -7,7 +7,7 @@ const { spawnSync } = require('child_process');
 const path = require('path');
 const fs = require('fs');
 const root = __dirname;
-const cwd = path.join(root, 'postiz-src', 'apps', 'frontend');
+const cwd = require('./postiz.cjs');
 const out = path.join(root, 'out');
 fs.mkdirSync(out, { recursive: true });
 const bin = path.join(root, 'node_modules', 'tailwindcss', 'lib', 'cli.js');

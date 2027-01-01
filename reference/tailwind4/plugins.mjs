@@ -1,5 +1,6 @@
-// Records what npm tailwindcss makes of Tailwind's official plugins and of
-// tailwindcss-animate, which package tailwind4 has in Go: plugins.json.gz.
+// Records what npm tailwindcss makes of Tailwind's official plugins, of
+// tailwindcss-animate and of tailwindcss-rtl, which package tailwind4 has in Go:
+// plugins.json.gz.
 //
 // Run: cd reference/tailwind4 && npm ci && node plugins.mjs
 import { recordCases, writeFixture } from './lib.mjs'
@@ -44,6 +45,14 @@ const CONTAINERS = words(`@container @container/main @container/side-bar @contai
   @[17.5rem]/main:flex @[.5em]:flex @[1e3px]:flex @[100]:flex @[abc]:flex @min-[300px]:flex @max-[300px]:flex hover:@lg:flex @lg:hover:flex @sm:@lg:flex
   md:@lg:flex @lg:md:flex dark:@lg/main:hover:flex group-hover:@lg:flex @lg:-mt-1 @lg:mt-[3px] @lg:before:flex @lg:@container @lg/a:flex @lg/b:flex
   @lg/a10:flex @lg/a2:flex @lg/B:flex @lg/[x]:flex @lg/(--x):flex not-@lg:flex @lg:flex!`)
+const RTL = words(`text-start text-end ms-4 ps-4 start-0 end-1/2 rounded-s rounded-e-lg border-s border-e-2 float-start clear-end
+  rounded-ts rounded-te-lg rounded-bs-none rounded-be-full rounded-ts-4xl rounded-te-2 rounded-ts-[5px] rounded-be-(--r) -rounded-ts-lg rounded-bs-big
+  space-s space-s-2 space-s-0 space-s-0.5 space-s-1.25 space-s-1.3 space-s-97 space-s-1000000 space-s-px -space-s-2 -space-s-px space-s-[3px] -space-s-[3px] space-s-(--x) space-s-1/2 space-s-big space-s-reverse space-s-02 space-s-2.50
+  divide-s divide-s-0 divide-s-2 divide-s-3 divide-s-2.5 divide-s-[3px] divide-s-(--w) -divide-s-2 divide-s-thin divide-s-reverse divide-s-1/2
+  origin-start origin-end origin-top-start origin-top-end origin-bottom-start origin-bottom-end bg-start bg-end bg-top-start bg-top-end bg-bottom-start bg-bottom-end bg-start-[3px] bg-start/50
+  translate-s translate-s-4 translate-e-4 translate-e-0 translate-e-2.5 translate-e-2.6 translate-e-97 -translate-s-4 -translate-e-1/2 translate-e-1/2 translate-e-3/7 translate-e-full -translate-s-full translate-s-px
+  translate-e-[calc(100%-1rem)] -translate-e-[3px] translate-e-(--x) translate-e-big translate-x-4 -translate-y-1 md:origin-start hover:bg-end group-hover:translate-e-4 peer-checked:translate-e-5 rtl:bg-start before:origin-end
+  *:translate-e-4 origin-start! !space-s-2 md:divide-s form-select form-input space-x-2 divide-x`)
 
 const TYPOGRAPHY = '@plugin "@tailwindcss/typography"'
 const cases = [
@@ -95,6 +104,19 @@ const cases = [
   ['container queries with a prefix', '@import "tailwindcss" prefix(tw); @plugin "@tailwindcss/container-queries";', CONTAINERS.flatMap((c) => [c, `tw:${c}`])],
   ['container queries with options', '@import "tailwindcss"; @plugin "@tailwindcss/container-queries" { a: b; }', CONTAINERS],
   ['container queries in @apply', '@import "tailwindcss"; @plugin "@tailwindcss/container-queries"; .card { @apply @container/card flex @lg:hover:flex @sm/main:underline @[3rem]:flex; }', ['@lg:flex']],
+
+  ['rtl', '@import "tailwindcss"; @plugin "tailwindcss-rtl";', RTL],
+  ['rtl without a theme', '@plugin "tailwindcss-rtl"; @tailwind utilities;', RTL],
+  ['rtl with another theme', `@import "tailwindcss"; @theme { --spacing: 3px; --spacing-big: 9rem; --spacing-97: 97vw; --radius-big: 40px; --radius-2: 2px; --radius-lg: initial; --divide-width-thin: 0.5px; --border-width-thin: 0.25px;
+    --translate-big: 77%; --translate-97: 9px; --space-big: 1ch; } @plugin "tailwindcss-rtl";`, RTL],
+  ['rtl with no spacing', '@import "tailwindcss"; @theme { --spacing: initial; --radius-*: initial; } @plugin "tailwindcss-rtl";', RTL],
+  ['rtl with a prefix', '@import "tailwindcss" prefix(tw); @plugin "tailwindcss-rtl";', RTL.flatMap((c) => [c, `tw:${c}`])],
+  ['rtl that is important', '@import "tailwindcss" important; @plugin "tailwindcss-rtl";', RTL],
+  ['rtl in @apply', `@import "tailwindcss"; @plugin "tailwindcss-rtl"; .knob { @apply translate-e-0 origin-start rounded-ts-lg md:translate-e-5 ms-2; } .list { @apply space-s-2 divide-s; }`, []],
+  ['rtl as a reference', '@reference "tailwindcss"; @plugin "tailwindcss-rtl" { forms: true; } .a { @apply bg-start -translate-s-2; }', []],
+  ['rtl and utilities of the project', '@import "tailwindcss"; @plugin "tailwindcss-rtl"; @utility bg-start { color: red; } @utility space-s-* { --x: --value(integer); }', RTL],
+  ...['true', 'false', 'base', 'class', '"base"', '"true"', 'null', 'other', '1', 'base, class'].map((value) => [`rtl with forms: ${value}`, `@import "tailwindcss"; @plugin "@tailwindcss/forms"; @plugin "tailwindcss-rtl" { forms: ${value}; }`, RTL]),
+  ['rtl with options that do nothing', '@import "tailwindcss"; @plugin "tailwindcss-rtl" { foo: 1, 2; }', RTL],
 
   ['all of them', `@import "tailwindcss"; @plugin "@tailwindcss/forms"; ${TYPOGRAPHY}; @plugin "@tailwindcss/aspect-ratio"; @plugin "tailwindcss-animate";`, [...prose('prose'), ...FORMS, ...ASPECT, ...ANIMATE]],
   ['twice', `@import "tailwindcss"; ${TYPOGRAPHY}; ${TYPOGRAPHY} { className: text; } @plugin "@tailwindcss/forms"; @plugin "@tailwindcss/forms";`, ['prose', 'text', 'text-lg', 'prose-lg', 'form-input']],
