@@ -314,7 +314,7 @@ What people need and Tailwind doesn't give them, and whether go4wind does. Made 
 
 ## Writing and sharing classes
 
-**32.9%.** How people write class names, keep them readable and change those of a component.
+**42.3%.** How people write class names, keep them readable and change those of a component.
 
 ### Shorter to write: 27.2%
 
@@ -325,13 +325,13 @@ What people need and Tailwind doesn't give them, and whether go4wind does. Made 
 | Write a prefix of your own, or have it added | A prefix has to look like tw: | no | A build can add it, and a tool can write it into the pages | 2 | medium, switch | [discussion 16046](https://github.com/tailwindlabs/tailwindcss/discussions/16046), [discussion 2598](https://github.com/tailwindlabs/tailwindcss/discussions/2598), 25 votes |
 | Break a long list into lines | No, its plugin for Prettier keeps one line | yes | `go4wind sort -wrap 100` does it in class attributes and in `@apply`, with a new line for each group of variants, and `go4wind lsp -wrap 100` when the editor sorts | 3 |  | [discussion 7763](https://github.com/tailwindlabs/tailwindcss/discussions/7763), [eslint-plugin-better-tailwindcss](https://github.com/schoero/eslint-plugin-better-tailwindcss), 170 votes, 883 stars |
 
-### Classes of a component: 50%
+### Classes of a component: 87.5%
 
 | What people need | Tailwind | go4wind | How | Counts | Work | Source |
 |---|---|---|---|---:|---|---|
-| Sizes and colors of a component in one table | No, needs a package | no | A small package for Go that also merges | 3 | small | [cva](https://github.com/joe-bell/cva), [tailwind-variants](https://github.com/heroui-inc/tailwind-variants), 6,930 stars |
 | Class names that the compiler checks | No | no | Generated from the stylesheet. Three packages for Go have it, and no public project of others uses them | 1 | medium | [tailwindcss-classnames](https://github.com/muhammadsammy/tailwindcss-classnames), [Q6](../questions/006-do-go-developers-want-class-names-that-the.md), 708 stars |
 | The classes of a page win against those of the component | No, needs a package | yes | Merge, which reads the project's own stylesheet | 3 |  | [tailwind-merge](https://github.com/dcastil/tailwind-merge), [discussion 1446](https://github.com/tailwindlabs/tailwindcss/discussions/1446), [discussion 14400](https://github.com/tailwindlabs/tailwindcss/discussions/14400), 56 votes, 5,710 stars |
+| Sizes and colors of a component in one table | No, needs a package | yes | In plain Go: a type for each and a map with the classes, and `Merge` puts them together. The documentation has the example, and the build, the check and sorting know the classes in the maps | 3 |  | [cva](https://github.com/joe-bell/cva), [tailwind-variants](https://github.com/heroui-inc/tailwind-variants), [Q6](../questions/006-do-go-developers-want-class-names-that-the.md), 6,930 stars |
 | Say when they do not win | No | yes | The check puts the components of a project together | 1 |  | [Q111](../questions/111-does-a-class-that-is-there-under-a-condition-win.md), 12 of 776 projects |
 
 ## Themes and design

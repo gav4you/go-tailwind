@@ -370,3 +370,103 @@ Good to know:
 - When a class is missing in a page, `Explain` takes the same lists and tells which later classes replaced it.
 - It takes about 2 µs for a button with 25 classes.
 - Version 1.1 is the first that has it.
+
+## Sizes and colors of a component
+
+A button in three sizes and two colors needs no package of its own. A type with a constant for each size, and a map with the classes, are enough:
+
+```templ
+type Size int
+
+const (
+	Medium Size = iota // the first one is for a button that doesn't say
+	Small
+	Large
+)
+
+var sizes = map[Size]string{
+	Small:  "px-3 py-1 text-sm",
+	Medium: "px-4 py-2 text-base",
+	Large:  "px-6 py-3 text-lg",
+}
+
+type Color int
+
+const (
+	Blue Color = iota
+	Red
+)
+
+var colors = map[Color]string{
+	Blue: "bg-blue-600 text-white hover:bg-blue-700",
+	Red:  "bg-red-600 text-white hover:bg-red-700",
+}
+
+type Look struct {
+	Size  Size
+	Color Color
+	Class string // more classes, for this button only
+}
+
+templ Button(look Look) {
+	<button class={ styles.Merge("rounded-md font-medium", sizes[look.Size], colors[look.Color], look.Class) }>
+		{ children... }
+	</button>
+}
+```
+
+A page only says what it needs:
+
+```templ
+templ Page() {
+	@Button(Look{}) {
+		Save
+	}
+	@Button(Look{Size: Large, Color: Red, Class: "px-8"}) {
+		Delete
+	}
+}
+```
+
+The second button has `px-8` and no `px-6`, because [`Merge`](#merge-conflicting-classes) leaves out what `Class` replaces.
+
+With html/template, a method gives the classes, and the template has `<button class="{{.Classes}}">`:
+
+```go
+func (look Look) Classes() string {
+	return styles.Merge("rounded-md font-medium", sizes[look.Size], colors[look.Color], look.Class)
+}
+```
+
+Classes that only one combination has, or a component with several elements, are maps too:
+
+```templ
+type SizeAndColor struct {
+	Size  Size
+	Color Color
+}
+
+var both = map[SizeAndColor]string{
+	{Small, Red}: "font-bold uppercase",
+}
+
+var cards = map[Size]struct{ Box, Title string }{
+	Medium: {Box: "p-4", Title: "text-lg"},
+	Large:  {Box: "p-6", Title: "text-xl"},
+}
+
+templ Card(size Size, title string) {
+	<div class={ cards[size].Box }>
+		<h2 class={ cards[size].Title }>{ title }</h2>
+		<button class={ colors[Red], both[SizeAndColor{Small, Red}] }>Close</button>
+	</div>
+}
+```
+
+Good to know:
+
+- A misspelled size doesn't compile, and [`go4wind check`](check.md) finds a misspelled class. From version 1.2 on it also finds one that stands alone in such a map.
+- The build finds the classes in the maps, and `go4wind sort` sorts them. Write each one out, because `"bg-" + color + "-600"` makes no CSS.
+- A function with a `switch` does the same as a map.
+
+In JavaScript there are packages for this, such as `cva` and `tailwind-variants`. What they call `variants` are the maps here, `defaultVariants` is the first constant of each type, `compoundVariants` is `both`, and `slots` are the fields of `cards`.

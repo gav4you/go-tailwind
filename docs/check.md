@@ -112,7 +112,7 @@ templ Toolbar() {
 
     views/toolbar.templ:8:11: "px-2" has no effect on the <button> of Button, because its own "px-4" in line 4 comes later in Tailwind's CSS; write "px-2!"
 
-It finds that for fields such as `Props.Class` too, for constants, and for functions that choose the classes for a size. In a component that [merges its classes](go.md#merge-conflicting-classes) the ones from the page win without the `!`, and the check knows that as well.
+It finds that for fields such as `Props.Class` too, for constants, and for functions and [maps that choose the classes for a size](go.md#sizes-and-colors-of-a-component). In a component that [merges its classes](go.md#merge-conflicting-classes) the ones from the page win without the `!`, and the check knows that as well.
 
 To do this it puts the components of the project together to whole pages, as the project does it in its templ files and in the rest of its Go code, such as `Layout("Users", Home(user)).Render(ctx, w)` in a handler. It only reads that code and runs none of it. So the rules below also find what no file shows by itself, such as a long text in one component inside a flex row in another. When it can't tell what the code does, it leaves that open and says nothing about it.
 
@@ -261,7 +261,24 @@ Each release of `go4wind` knows more mistakes than the one before. So after an u
 
 **In a workflow on GitHub** the command also shows each problem at its line in the pull request, ten at most. There is nothing to set up: [this is a workflow](go.md#in-a-dockerfile-or-a-github-workflow) with it. In a Go file the action `setup-go` does that. The command takes less than a quarter of a second for half of all projects, so it can also run before each commit, as a hook of git.
 
-It looks at class attributes, at the arguments of class helpers such as `templ.KV`, `clsx` and `cn`, at variables and fields named for classes, such as `rowClass` or `cls`, at what follows the attribute's name in code, as in `SetAttr("class", "…")`, and at other strings that are plainly lists of classes. templ, Go, HTML, JSX, Vue and Svelte files all work.
+It looks at class attributes, at the arguments of class helpers such as `templ.KV`, `styles.Merge`, `clsx` and `cn`, at variables and fields named for classes, such as `rowClass` or `cls`, at what follows the attribute's name in code, as in `SetAttr("class", "…")`, and at other strings that are plainly lists of classes. templ, Go, HTML, JSX, Vue and Svelte files all work.
+
+**A name in a class attribute** can stand for classes that are somewhere else, such as in a table with the sizes of a button. From version 1.2 on the check follows the name there:
+
+```templ
+var sizes = map[Size]string{
+	Medium: "text-base",
+	Large:  "text-large",
+}
+
+templ Button(size Size) {
+	<button class={ "rounded font-bold", sizes[size] }>{ children... }</button>
+}
+```
+
+    views/button.templ:5:11: unknown class "text-large"; did you mean "text-lg"?
+
+By itself a string like `"text-large"` could be anything, so the check leaves it alone when nothing leads to it from a class attribute. It follows names to tables, constants, variables, fields and functions, in the same file or in another one of the project. That goes for Go and templ, and for JavaScript with React, Vue, Svelte and Astro.
 
 **Your own classes** are known when a stylesheet or a `<style>` element in the project has a rule for them, or when a script looks them up. So are those of other Tailwind stylesheets and configs in the project, and those of Tailwind, daisyUI or Bootstrap if a page loads them from a CDN. A page that stands alone, such as a mock-up, has these only for itself. Any other class is reported if it looks like one of Tailwind's, such as `text-smm`, `hover:btn` or `bg-primary`. A name like `card-title` is left alone.
 
