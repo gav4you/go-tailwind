@@ -897,7 +897,7 @@ func transformsTheme(section string) bool {
 // transformThemeValue mirrors util/transformThemeValue for the given section.
 // opts goes to a colour function; the sections with a rule of their own pass
 // it nothing.
-func transformThemeValue(section string, v any, opts ColorOptions) any {
+func (postcss postcssVersion) transformThemeValue(section string, v any, opts ColorOptions) any {
 	switch v.(type) {
 	case ColorFunc, ConfigFunc:
 		if transformsTheme(section) {
@@ -939,7 +939,7 @@ func transformThemeValue(section string, v any, opts ColorOptions) any {
 		return v
 	case "gridTemplateColumns", "gridTemplateRows", "objectPosition":
 		if s, ok := v.(string); ok {
-			return strings.Join(listComma(s), " ")
+			return strings.Join(postcss.comma(s), " ")
 		}
 		return v
 	}

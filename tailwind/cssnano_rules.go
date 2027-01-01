@@ -108,7 +108,7 @@ func (m *cssnano) canMerge(a, b *Node, browsers *browserSupport) bool {
 	if a.Parent != nil && a.Parent.Type == AtRuleNode && strings.Contains(a.Parent.Name, "keyframes") {
 		return false
 	}
-	of, others := a.Selectors(), b.Selectors()
+	of, others := a.selectors(m.postcss), b.selectors(m.postcss)
 	for _, selector := range slices.Concat(of, others) {
 		if strings.HasSuffix(selector, ":") || strings.Contains(selector, ":host") || !browsers.knowSelector(selector) {
 			return false

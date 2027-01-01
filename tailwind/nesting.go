@@ -43,14 +43,15 @@ type NestOptions struct {
 // The error is a [*BuildError] for a selector that can't be read.
 func Nest(css string, o NestOptions) (root *Node, err error) {
 	defer catchBuildError(&err)
-	root = parseCSSFile(css, o.From)
+	postcss := parsePostCSSVersion(o.PostCSSVersion)
+	root = postcss.parse(css, o.From)
 	root.src.input = true
-	root.overwrites = parsePostCSSVersion(o.PostCSSVersion).before(5, 19)
+	root.overwrites = postcss.before(5, 19)
 	if o.Step != NestAfter {
 		beforeNesting(root)
 	}
 	if o.Step == NestAll {
-		new(nesting).run(root)
+		(&nesting{postcss: postcss}).run(root)
 	}
 	if o.Step != NestBefore {
 		afterNesting(root)
@@ -99,6 +100,7 @@ type nesting struct {
 	// change places with a rule too.
 	inPlugin bool
 	atRoot   map[*Node]atRootRule // the rules with @at-root
+	postcss  postcssVersion
 }
 
 func (n *nesting) run(root *Node) {
@@ -241,7 +243,7 @@ func (n *nesting) rule(rule *Node) {
 		case child.Type == RuleNode:
 			pick()
 			copies, unwrapped = true, true
-			child.SetSelectors(mergeSelectors(rule, child))
+			child.SetSelectors(n.postcss.mergeSelectors(rule, child))
 			after = breakOut(child, after)
 		case child.Type == AtRuleNode:
 			pick()
@@ -285,7 +287,7 @@ func (n *nesting) children(rule, atRule *Node, bubbling, merge bool) {
 		switch {
 		case child.Type == RuleNode && bubbling:
 			if merge {
-				child.SetSelectors(mergeSelectors(rule, child))
+				child.SetSelectors(n.postcss.mergeSelectors(rule, child))
 			}
 		case child.Type == AtRuleNode && child.HasBody:
 			if n.bubbles(child.Name) {
@@ -336,12 +338,12 @@ func (n *Node) previous() *Node {
 }
 
 // mergeSelectors returns the selectors of a rule inside of another one.
-func mergeSelectors(parent, child *Node) []string {
+func (v postcssVersion) mergeSelectors(parent, child *Node) []string {
 	merged := []string{}
-	for _, outer := range parent.Selectors() {
+	for _, outer := range parent.selectors(v) {
 		parent.checkNested(outer)
 		var around *selSel
-		for _, inner := range child.Selectors() {
+		for _, inner := range child.selectors(v) {
 			if inner == "" {
 				continue
 			}

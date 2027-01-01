@@ -36,8 +36,9 @@ type Options struct {
 	// the Tailwind CLI: no postcss-import step and no formatNodes, so the
 	// output keeps the input's raws and postcss infers the rest.
 	PostCSS bool
-	// PostCSSVersion is the version of PostCSS that runs the plugin, if it isn't the newest.
-	// Before 8.5.19, some rules get other spaces around them.
+	// PostCSSVersion is the version of PostCSS that runs Tailwind, such as "8.4.49", if it
+	// isn't the newest. They differ in the spaces around some rules, in a few things that
+	// are rare in CSS, such as url( a.png ), and in how they take mistakes.
 	PostCSSVersion string
 	// InlineImports runs postcss-import before Tailwind in the PostCSS
 	// pipeline, like postcss([postcssImport, tailwindcss]). Without it only
@@ -100,6 +101,7 @@ func (c *Context) warnAt(n *Node, format string, a ...any) {
 // Up to withPlugins only the config and the options are used of it.
 func (c *Context) Build(inputCSS string, candidates []string) (out string, err error) {
 	defer catchBuildError(&err)
+	postcss := c.postcss()
 	from := c.opts.From
 	if from != "" {
 		from = absPath(from)
@@ -116,7 +118,7 @@ func (c *Context) Build(inputCSS string, candidates []string) (out string, err e
 			})
 		})
 	} else {
-		root = parseCSSFile(inputCSS, from)
+		root = postcss.parse(inputCSS, from)
 		c = c.process(root, candidates)
 		if other != nil {
 			root = c.around(func(from string, uses func(string)) (around.Sheet[*Node], error) {
@@ -136,7 +138,7 @@ func (c *Context) Build(inputCSS string, candidates []string) (out string, err e
 	if c.opts.Tree != nil {
 		c.opts.Tree(root)
 	}
-	return Format(root), nil
+	return root.write(&stringifier{postcss: postcss}), nil
 }
 
 // process does what the plugin tailwindcss does, with what its command has right before and
@@ -218,7 +220,7 @@ func (c *Context) read(inputCSS string) *Node {
 	if from != "" {
 		from = absPath(from)
 	}
-	root := parseCSSFile(inputCSS, from)
+	root := c.postcss().parse(inputCSS, from)
 	c.prepare(root)
 	return root
 }
@@ -226,8 +228,9 @@ func (c *Context) read(inputCSS string) *Node {
 // prepare puts in place what the stylesheet imports, and does the rest that comes before the
 // plugins get it.
 func (c *Context) prepare(root *Node) {
+	postcss := c.postcss()
 	root.src.input = true
-	root.overwrites = parsePostCSSVersion(c.opts.PostCSSVersion).before(5, 19)
+	root.overwrites = postcss.before(5, 19)
 	c.warnOpen(root)
 	switch {
 	case c.opts.Around != nil && c.opts.Around.All != nil: // another plugin does it, or nobody
@@ -244,7 +247,7 @@ func (c *Context) prepare(root *Node) {
 		// The plugin prints the sheet here to see if it changed
 		// (hasContentChanged). postcss remembers the raws it infers then for
 		// nodes without their own, which are those postcss-import made.
-		Format(root)
+		root.write(&stringifier{postcss: postcss})
 	}
 }
 
@@ -436,7 +439,7 @@ func (c *Context) themeFn(n *Node, args []string) string {
 		if !isThemeValue(v) {
 			return nil, false
 		}
-		return transformThemeValue(parts[0], v, ColorOptions{OpacityValue: alpha}), true
+		return c.postcss().transformThemeValue(parts[0], v, ColorOptions{OpacityValue: alpha}), true
 	}
 	value, ok := try(path, nil)
 	var alpha any

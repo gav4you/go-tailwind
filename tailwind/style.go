@@ -83,12 +83,12 @@ func jsParse(obj *Obj, parent *Node) {
 }
 
 // parseObjectStyles converts style objects (or nodes) to CSS nodes.
-func parseObjectStyles(styles ...*Obj) []*Node {
+func (v postcssVersion) parseObjectStyles(styles ...*Obj) []*Node {
 	var out []*Node
 	for _, s := range styles {
 		root := &Node{Type: RootNode}
 		jsParse(s, root)
-		(&nesting{inPlugin: true}).run(root)
+		(&nesting{inPlugin: true, postcss: v}).run(root)
 		out = append(out, root.Nodes...)
 	}
 	for _, n := range out {

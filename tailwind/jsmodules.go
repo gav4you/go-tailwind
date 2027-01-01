@@ -125,7 +125,7 @@ func jsThemeValue(section string) func(args ...any) any {
 			}
 			v = f(options)
 		}
-		return transformThemeValue(section, v, ColorOptions{})
+		return postcssVersion(0).transformThemeValue(section, v, ColorOptions{}) // as the newest one
 	}
 }
 
