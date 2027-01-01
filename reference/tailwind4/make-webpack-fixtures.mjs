@@ -30,7 +30,7 @@ const require = createRequire(import.meta.url)
 const tailwindcss = require('@tailwindcss/webpack')
 
 /** Has a loader build a stylesheet, again after each edit, and returns all that it did. */
-async function run(loader, folder, { from = 'src/app.css', query = '', css, options = {}, mode, edits = [], missing = new Set(), forgotten = [] }) {
+async function run(loader, folder, { from = 'src/app.css', query = '', css, options = {}, mode, webpackMode, edits = [], missing = new Set(), forgotten = [] }) {
   const short = shortener(folder)
   const webpackFiles = { purge: (name) => forgotten.push(short(name)) }
   const file = path.join(folder, from)
@@ -47,6 +47,7 @@ async function run(loader, folder, { from = 'src/app.css', query = '', css, opti
         loader.call({
           resource: file + query,
           resourcePath: file,
+          mode: webpackMode ?? 'none',
           getOptions: () => options,
           async: () => (error, css) => (error ? reject(error) : resolve(css)),
           addDependency: (name) => files.add(name),
@@ -140,6 +141,9 @@ const WEBPACK_CASES = [
   { name: 'a style in a component', files: app, from: 'src/App.vue', query: '?vue&type=style&index=0&id=7a7a37b1&lang.css', css: component },
   { name: 'a query for a CSS module', files: app, from: 'src/App.vue', query: '?vue&type=style&index=1&lang.module.css', css: '@reference "./app.css";\n.a { @apply shadow-sm; }' },
   { name: 'a production build', files: app, mode: 'production' },
+  { name: 'a production build that only webpack knows of', files: app, webpackMode: 'production' },
+  { name: 'a production build that only webpack knows of, without optimizing', files: app, webpackMode: 'production', options: { optimize: false } },
+  { name: 'a development build', files: app, webpackMode: 'development' },
   { name: 'a production build without optimizing', files: app, mode: 'production', options: { optimize: false } },
   { name: 'a production build that only optimizes', files: app, mode: 'production', options: { optimize: {} } },
 ]

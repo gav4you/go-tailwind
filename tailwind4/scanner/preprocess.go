@@ -489,8 +489,9 @@ func haml(text []byte) []byte {
 		case (c == '-' || c == '=' || c == '~') && first():
 			// A line of Ruby.
 			start := pos + 1
-			pos, lineStart = hamlBlock(text, pos, lineStart)
-			copy(out[start:lineStart], ruby(text[start:lineStart]))
+			pos = hamlRuby(text, pos)
+			lineStart = pos
+			copy(out[start:pos], ruby(text[start:pos]))
 
 		case c == '.':
 			if open.empty() && isClassDot(text, pos) {
@@ -519,20 +520,65 @@ func haml(text []byte) []byte {
 	return out
 }
 
-// hamlBlock goes past a comment or a line of Ruby at pos, and the lines that
-// belong to it. It returns the position after it and that of the last newline.
+// hamlRuby goes past a line of Ruby at pos, and the lines on which it goes on. It
+// returns the end of the last one.
+func hamlRuby(text []byte, pos int) int {
+	level := pos - (bytes.LastIndexByte(text[:pos], '\n') + 1)
+	continues := false
+	for {
+		line := pos
+		if n := bytes.IndexByte(text[pos:], '\n'); n >= 0 {
+			pos += n
+		} else {
+			pos = len(text)
+		}
+		continues = rubyContinues(text[line:pos], continues)
+		if !continues || pos == len(text) {
+			return pos
+		}
+
+		// What looks like a line of Haml further left is one, such as a tag after the
+		// text `- Apples,` in `:markdown`.
+		next := pos + 1
+		for next < len(text) && (text[next] == ' ' || text[next] == '\t') {
+			next++
+		}
+		if next-pos-1 < level {
+			switch at(text, next) {
+			case '%', '.', '#', '-', '=', '~', '/', ':':
+				return pos
+			}
+		}
+		pos++
+	}
+}
+
+// rubyContinues reports whether a line of Ruby goes on in the next one, because it ends
+// with a comma. The characters `?,` and `?\,` are none. After an empty line it is as it
+// was before.
+func rubyContinues(line []byte, before bool) bool {
+	line = bytes.TrimRight(line, " \t\n\r\f")
+	n := len(line)
+	switch {
+	case n == 0:
+		return before
+	case line[n-1] != ',':
+		return false
+	case n > 1 && line[n-2] == '?':
+		// But a method can have the name `x?`
+		return n > 2 && (line[n-3] == '_' || isLower(line[n-3]) || isUpper(line[n-3]) || isDigit(line[n-3]))
+	}
+	return !bytes.HasSuffix(line, []byte(`?\,`))
+}
+
+// hamlBlock goes past a comment at pos, and the lines that belong to it. It returns
+// the position after it and that of the last newline.
 func hamlBlock(text []byte, pos, lineStart int) (end, newline int) {
-	kind := text[pos]
 	level := max(pos-lineStart-1, 0)
 	newline = lineStart
 
 	for pos < len(text) && text[pos] != '\n' {
 		pos++
-	}
-
-	// A line that starts with `=` only goes on after a comma.
-	if kind == '=' && at(text, pos-1) != ',' {
-		return pos, pos
 	}
 
 lines:
@@ -544,17 +590,11 @@ lines:
 
 		case c == '\n':
 			newline = pos
-			if kind == '=' && text[pos-1] != ',' {
-				break lines
-			}
 
 		case isSpace(c):
 			for pos < len(text) && isSpace(text[pos]) {
 				if text[pos] == '\n' {
 					newline = pos
-					if kind == '=' && text[pos-1] != ',' {
-						break lines
-					}
 				}
 				pos++
 			}

@@ -103,7 +103,7 @@ func (t *Tree) Rebase(urls bool) {
 			case n.Type == "atrule":
 				n.rebaseParams(folder, root)
 			case n.Type == "decl" && urls && file.Path != t.Files[0].Path:
-				n.Value = f.rebaseValue(n.Value, func(url string) string { return rebase(url, folder, root) })
+				n.Value = f.rebaseValue(n.Value, func(url string) string { return rebaseAddress(url, folder, root) })
 			}
 		}
 	}

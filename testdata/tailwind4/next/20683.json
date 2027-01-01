@@ -1,0 +1,666 @@
+{
+  "what": "An address in a stylesheet from another drive of Windows stays whole",
+  "version": "0.0.0-insiders.Xe4b450a",
+  "addresses": [
+    {
+      "value": "url(\"./images/a.svg\")",
+      "from": "H:/tw-repro/app",
+      "to": "C:/Users/app/entry",
+      "rebased": "url(\"H:/tw-repro/app/images/a.svg\")"
+    },
+    {
+      "value": "url(\"../a.svg\")",
+      "from": "H:/tw-repro/app",
+      "to": "C:/Users/app/entry",
+      "rebased": "url(\"H:/tw-repro/a.svg\")"
+    },
+    {
+      "value": "url(\"../../../../a.svg\")",
+      "from": "H:/tw-repro/app",
+      "to": "C:/Users/app/entry",
+      "rebased": "url(\"H:/a.svg\")"
+    },
+    {
+      "value": "url(a/)",
+      "from": "H:/tw-repro/app",
+      "to": "C:/Users/app/entry",
+      "rebased": "url(H:/tw-repro/app/a/)"
+    },
+    {
+      "value": "url(.)",
+      "from": "H:/tw-repro/app",
+      "to": "C:/Users/app/entry",
+      "rebased": "url(H:/tw-repro/app)"
+    },
+    {
+      "value": "url(../../../..)",
+      "from": "H:/tw-repro/app",
+      "to": "C:/Users/app/entry",
+      "rebased": "url(H:/)"
+    },
+    {
+      "value": "image-set('a.png' 1x)",
+      "from": "H:/tw-repro/app",
+      "to": "C:/Users/app/entry",
+      "rebased": "image-set(url('H:/tw-repro/app/a.png') 1x)"
+    },
+    {
+      "value": "url(\"./my\\ image.svg\")",
+      "from": "H:/tw-repro/app",
+      "to": "C:/Users/app/entry",
+      "rebased": "url(\"H:/tw-repro/app/my\\ image.svg\")"
+    },
+    {
+      "value": "url(\"H:/tw-repro/app/a.svg\")",
+      "from": "H:/tw-repro/app",
+      "to": "C:/Users/app/entry",
+      "rebased": "url(\"H:/tw-repro/app/a.svg\")"
+    },
+    {
+      "value": "url(\"c:/a.svg\")",
+      "from": "H:/tw-repro/app",
+      "to": "C:/Users/app/entry",
+      "rebased": "url(\"c:/a.svg\")"
+    },
+    {
+      "value": "url(\"c:\\\\a.svg\")",
+      "from": "H:/tw-repro/app",
+      "to": "C:/Users/app/entry",
+      "rebased": "url(\"c:\\\\a.svg\")"
+    },
+    {
+      "value": "url(/a.svg)",
+      "from": "H:/tw-repro/app",
+      "to": "C:/Users/app/entry",
+      "rebased": "url(/a.svg)"
+    },
+    {
+      "value": "url(\"./images/a.svg\")",
+      "from": "h:\\tw-repro\\app",
+      "to": "C:\\Users\\app\\entry",
+      "rebased": "url(\"H:/tw-repro/app/images/a.svg\")"
+    },
+    {
+      "value": "url(\"../a.svg\")",
+      "from": "h:\\tw-repro\\app",
+      "to": "C:\\Users\\app\\entry",
+      "rebased": "url(\"H:/tw-repro/a.svg\")"
+    },
+    {
+      "value": "url(\"../../../../a.svg\")",
+      "from": "h:\\tw-repro\\app",
+      "to": "C:\\Users\\app\\entry",
+      "rebased": "url(\"H:/a.svg\")"
+    },
+    {
+      "value": "url(a/)",
+      "from": "h:\\tw-repro\\app",
+      "to": "C:\\Users\\app\\entry",
+      "rebased": "url(H:/tw-repro/app/a/)"
+    },
+    {
+      "value": "url(.)",
+      "from": "h:\\tw-repro\\app",
+      "to": "C:\\Users\\app\\entry",
+      "rebased": "url(H:/tw-repro/app)"
+    },
+    {
+      "value": "url(../../../..)",
+      "from": "h:\\tw-repro\\app",
+      "to": "C:\\Users\\app\\entry",
+      "rebased": "url(H:/)"
+    },
+    {
+      "value": "image-set('a.png' 1x)",
+      "from": "h:\\tw-repro\\app",
+      "to": "C:\\Users\\app\\entry",
+      "rebased": "image-set(url('H:/tw-repro/app/a.png') 1x)"
+    },
+    {
+      "value": "url(\"./my\\ image.svg\")",
+      "from": "h:\\tw-repro\\app",
+      "to": "C:\\Users\\app\\entry",
+      "rebased": "url(\"H:/tw-repro/app/my\\ image.svg\")"
+    },
+    {
+      "value": "url(\"./images/a.svg\")",
+      "from": "C:/Users/app/entry/styles",
+      "to": "c:/Users/app/entry",
+      "rebased": "url(\"./styles/images/a.svg\")"
+    },
+    {
+      "value": "url(\"../a.svg\")",
+      "from": "C:/Users/app/entry/styles",
+      "to": "c:/Users/app/entry",
+      "rebased": "url(\"./a.svg\")"
+    },
+    {
+      "value": "url(\"../../../../a.svg\")",
+      "from": "C:/Users/app/entry/styles",
+      "to": "c:/Users/app/entry",
+      "rebased": "url(\"../../../a.svg\")"
+    },
+    {
+      "value": "url(a/)",
+      "from": "C:/Users/app/entry/styles",
+      "to": "c:/Users/app/entry",
+      "rebased": "url(./styles/a)"
+    },
+    {
+      "value": "url(.)",
+      "from": "C:/Users/app/entry/styles",
+      "to": "c:/Users/app/entry",
+      "rebased": "url(./styles)"
+    },
+    {
+      "value": "url(../../../..)",
+      "from": "C:/Users/app/entry/styles",
+      "to": "c:/Users/app/entry",
+      "rebased": "url(../../..)"
+    },
+    {
+      "value": "image-set('a.png' 1x)",
+      "from": "C:/Users/app/entry/styles",
+      "to": "c:/Users/app/entry",
+      "rebased": "image-set(url('./styles/a.png') 1x)"
+    },
+    {
+      "value": "url(\"./my\\ image.svg\")",
+      "from": "C:/Users/app/entry/styles",
+      "to": "c:/Users/app/entry",
+      "rebased": "url(\"./styles/my\\ image.svg\")"
+    },
+    {
+      "value": "url(\"./images/a.svg\")",
+      "from": "C:/styles",
+      "to": "C:/entry",
+      "rebased": "url(\"../styles/images/a.svg\")"
+    },
+    {
+      "value": "url(\"../a.svg\")",
+      "from": "C:/styles",
+      "to": "C:/entry",
+      "rebased": "url(\"../a.svg\")"
+    },
+    {
+      "value": "url(\"../../../../a.svg\")",
+      "from": "C:/styles",
+      "to": "C:/entry",
+      "rebased": "url(\"../a.svg\")"
+    },
+    {
+      "value": "url(a/)",
+      "from": "C:/styles",
+      "to": "C:/entry",
+      "rebased": "url(../styles/a)"
+    },
+    {
+      "value": "url(.)",
+      "from": "C:/styles",
+      "to": "C:/entry",
+      "rebased": "url(../styles)"
+    },
+    {
+      "value": "url(../../../..)",
+      "from": "C:/styles",
+      "to": "C:/entry",
+      "rebased": "url(..)"
+    },
+    {
+      "value": "image-set('a.png' 1x)",
+      "from": "C:/styles",
+      "to": "C:/entry",
+      "rebased": "image-set(url('../styles/a.png') 1x)"
+    },
+    {
+      "value": "url(\"./my\\ image.svg\")",
+      "from": "C:/styles",
+      "to": "C:/entry",
+      "rebased": "url(\"../styles/my\\ image.svg\")"
+    },
+    {
+      "value": "url(\"./images/a.svg\")",
+      "from": "D:/styles",
+      "to": "C:/entry",
+      "rebased": "url(\"D:/styles/images/a.svg\")"
+    },
+    {
+      "value": "url(\"../a.svg\")",
+      "from": "D:/styles",
+      "to": "C:/entry",
+      "rebased": "url(\"D:/a.svg\")"
+    },
+    {
+      "value": "url(\"../../../../a.svg\")",
+      "from": "D:/styles",
+      "to": "C:/entry",
+      "rebased": "url(\"D:/a.svg\")"
+    },
+    {
+      "value": "url(a/)",
+      "from": "D:/styles",
+      "to": "C:/entry",
+      "rebased": "url(D:/styles/a/)"
+    },
+    {
+      "value": "url(.)",
+      "from": "D:/styles",
+      "to": "C:/entry",
+      "rebased": "url(D:/styles)"
+    },
+    {
+      "value": "url(../../../..)",
+      "from": "D:/styles",
+      "to": "C:/entry",
+      "rebased": "url(D:/)"
+    },
+    {
+      "value": "image-set('a.png' 1x)",
+      "from": "D:/styles",
+      "to": "C:/entry",
+      "rebased": "image-set(url('D:/styles/a.png') 1x)"
+    },
+    {
+      "value": "url(\"./my\\ image.svg\")",
+      "from": "D:/styles",
+      "to": "C:/entry",
+      "rebased": "url(\"D:/styles/my\\ image.svg\")"
+    },
+    {
+      "value": "url(\"./images/a.svg\")",
+      "from": "D:/",
+      "to": "C:/",
+      "rebased": "url(\"D:/images/a.svg\")"
+    },
+    {
+      "value": "url(\"../a.svg\")",
+      "from": "D:/",
+      "to": "C:/",
+      "rebased": "url(\"D:/a.svg\")"
+    },
+    {
+      "value": "url(\"../../../../a.svg\")",
+      "from": "D:/",
+      "to": "C:/",
+      "rebased": "url(\"D:/a.svg\")"
+    },
+    {
+      "value": "url(a/)",
+      "from": "D:/",
+      "to": "C:/",
+      "rebased": "url(D:/a/)"
+    },
+    {
+      "value": "url(.)",
+      "from": "D:/",
+      "to": "C:/",
+      "rebased": "url(D:/)"
+    },
+    {
+      "value": "url(../../../..)",
+      "from": "D:/",
+      "to": "C:/",
+      "rebased": "url(D:/)"
+    },
+    {
+      "value": "image-set('a.png' 1x)",
+      "from": "D:/",
+      "to": "C:/",
+      "rebased": "image-set(url('D:/a.png') 1x)"
+    },
+    {
+      "value": "url(\"./my\\ image.svg\")",
+      "from": "D:/",
+      "to": "C:/",
+      "rebased": "url(\"D:/my\\ image.svg\")"
+    },
+    {
+      "value": "url(\"./images/a.svg\")",
+      "from": "D:",
+      "to": "c:",
+      "rebased": "url(\"D:/images/a.svg\")"
+    },
+    {
+      "value": "url(\"../a.svg\")",
+      "from": "D:",
+      "to": "c:",
+      "rebased": "url(\"D:/a.svg\")"
+    },
+    {
+      "value": "url(\"../../../../a.svg\")",
+      "from": "D:",
+      "to": "c:",
+      "rebased": "url(\"D:/a.svg\")"
+    },
+    {
+      "value": "url(a/)",
+      "from": "D:",
+      "to": "c:",
+      "rebased": "url(D:/a/)"
+    },
+    {
+      "value": "url(.)",
+      "from": "D:",
+      "to": "c:",
+      "rebased": "url(D:/)"
+    },
+    {
+      "value": "url(../../../..)",
+      "from": "D:",
+      "to": "c:",
+      "rebased": "url(D:/)"
+    },
+    {
+      "value": "image-set('a.png' 1x)",
+      "from": "D:",
+      "to": "c:",
+      "rebased": "image-set(url('D:/a.png') 1x)"
+    },
+    {
+      "value": "url(\"./my\\ image.svg\")",
+      "from": "D:",
+      "to": "c:",
+      "rebased": "url(\"D:/my\\ image.svg\")"
+    },
+    {
+      "value": "url(\"./images/a.svg\")",
+      "from": "\\\\server\\share\\styles",
+      "to": "C:/Users/app/entry",
+      "rebased": "url(\"//server/share/styles/images/a.svg\")"
+    },
+    {
+      "value": "url(\"../a.svg\")",
+      "from": "\\\\server\\share\\styles",
+      "to": "C:/Users/app/entry",
+      "rebased": "url(\"//server/share/a.svg\")"
+    },
+    {
+      "value": "url(\"../../../../a.svg\")",
+      "from": "\\\\server\\share\\styles",
+      "to": "C:/Users/app/entry",
+      "rebased": "url(\"//server/share/a.svg\")"
+    },
+    {
+      "value": "url(a/)",
+      "from": "\\\\server\\share\\styles",
+      "to": "C:/Users/app/entry",
+      "rebased": "url(//server/share/styles/a/)"
+    },
+    {
+      "value": "url(.)",
+      "from": "\\\\server\\share\\styles",
+      "to": "C:/Users/app/entry",
+      "rebased": "url(//server/share/styles)"
+    },
+    {
+      "value": "url(../../../..)",
+      "from": "\\\\server\\share\\styles",
+      "to": "C:/Users/app/entry",
+      "rebased": "url(//server/share/)"
+    },
+    {
+      "value": "image-set('a.png' 1x)",
+      "from": "\\\\server\\share\\styles",
+      "to": "C:/Users/app/entry",
+      "rebased": "image-set(url('//server/share/styles/a.png') 1x)"
+    },
+    {
+      "value": "url(\"./my\\ image.svg\")",
+      "from": "\\\\server\\share\\styles",
+      "to": "C:/Users/app/entry",
+      "rebased": "url(\"//server/share/styles/my\\ image.svg\")"
+    },
+    {
+      "value": "url(\"./images/a.svg\")",
+      "from": "C:/styles",
+      "to": "\\\\server\\share",
+      "rebased": "url(\"C:/styles/images/a.svg\")"
+    },
+    {
+      "value": "url(\"../a.svg\")",
+      "from": "C:/styles",
+      "to": "\\\\server\\share",
+      "rebased": "url(\"C:/a.svg\")"
+    },
+    {
+      "value": "url(\"../../../../a.svg\")",
+      "from": "C:/styles",
+      "to": "\\\\server\\share",
+      "rebased": "url(\"C:/a.svg\")"
+    },
+    {
+      "value": "url(a/)",
+      "from": "C:/styles",
+      "to": "\\\\server\\share",
+      "rebased": "url(C:/styles/a/)"
+    },
+    {
+      "value": "url(.)",
+      "from": "C:/styles",
+      "to": "\\\\server\\share",
+      "rebased": "url(C:/styles)"
+    },
+    {
+      "value": "url(../../../..)",
+      "from": "C:/styles",
+      "to": "\\\\server\\share",
+      "rebased": "url(C:/)"
+    },
+    {
+      "value": "image-set('a.png' 1x)",
+      "from": "C:/styles",
+      "to": "\\\\server\\share",
+      "rebased": "image-set(url('C:/styles/a.png') 1x)"
+    },
+    {
+      "value": "url(\"./my\\ image.svg\")",
+      "from": "C:/styles",
+      "to": "\\\\server\\share",
+      "rebased": "url(\"C:/styles/my\\ image.svg\")"
+    },
+    {
+      "value": "url(\"./images/a.svg\")",
+      "from": "\\\\server\\share\\app\\styles",
+      "to": "\\\\server\\share\\app",
+      "rebased": "url(\"./styles/images/a.svg\")"
+    },
+    {
+      "value": "url(\"../a.svg\")",
+      "from": "\\\\server\\share\\app\\styles",
+      "to": "\\\\server\\share\\app",
+      "rebased": "url(\"./a.svg\")"
+    },
+    {
+      "value": "url(\"../../../../a.svg\")",
+      "from": "\\\\server\\share\\app\\styles",
+      "to": "\\\\server\\share\\app",
+      "rebased": "url(\"../a.svg\")"
+    },
+    {
+      "value": "url(a/)",
+      "from": "\\\\server\\share\\app\\styles",
+      "to": "\\\\server\\share\\app",
+      "rebased": "url(./styles/a)"
+    },
+    {
+      "value": "url(.)",
+      "from": "\\\\server\\share\\app\\styles",
+      "to": "\\\\server\\share\\app",
+      "rebased": "url(./styles)"
+    },
+    {
+      "value": "url(../../../..)",
+      "from": "\\\\server\\share\\app\\styles",
+      "to": "\\\\server\\share\\app",
+      "rebased": "url(..)"
+    },
+    {
+      "value": "image-set('a.png' 1x)",
+      "from": "\\\\server\\share\\app\\styles",
+      "to": "\\\\server\\share\\app",
+      "rebased": "image-set(url('./styles/a.png') 1x)"
+    },
+    {
+      "value": "url(\"./my\\ image.svg\")",
+      "from": "\\\\server\\share\\app\\styles",
+      "to": "\\\\server\\share\\app",
+      "rebased": "url(\"./styles/my\\ image.svg\")"
+    },
+    {
+      "value": "url(\"./images/a.svg\")",
+      "from": "\\\\SERVER\\SHARE\\app\\styles",
+      "to": "\\\\server\\share\\app",
+      "rebased": "url(\"./styles/images/a.svg\")"
+    },
+    {
+      "value": "url(\"../a.svg\")",
+      "from": "\\\\SERVER\\SHARE\\app\\styles",
+      "to": "\\\\server\\share\\app",
+      "rebased": "url(\"./a.svg\")"
+    },
+    {
+      "value": "url(\"../../../../a.svg\")",
+      "from": "\\\\SERVER\\SHARE\\app\\styles",
+      "to": "\\\\server\\share\\app",
+      "rebased": "url(\"../a.svg\")"
+    },
+    {
+      "value": "url(a/)",
+      "from": "\\\\SERVER\\SHARE\\app\\styles",
+      "to": "\\\\server\\share\\app",
+      "rebased": "url(./styles/a)"
+    },
+    {
+      "value": "url(.)",
+      "from": "\\\\SERVER\\SHARE\\app\\styles",
+      "to": "\\\\server\\share\\app",
+      "rebased": "url(./styles)"
+    },
+    {
+      "value": "url(../../../..)",
+      "from": "\\\\SERVER\\SHARE\\app\\styles",
+      "to": "\\\\server\\share\\app",
+      "rebased": "url(..)"
+    },
+    {
+      "value": "image-set('a.png' 1x)",
+      "from": "\\\\SERVER\\SHARE\\app\\styles",
+      "to": "\\\\server\\share\\app",
+      "rebased": "image-set(url('./styles/a.png') 1x)"
+    },
+    {
+      "value": "url(\"./my\\ image.svg\")",
+      "from": "\\\\SERVER\\SHARE\\app\\styles",
+      "to": "\\\\server\\share\\app",
+      "rebased": "url(\"./styles/my\\ image.svg\")"
+    },
+    {
+      "value": "url(\"./images/a.svg\")",
+      "from": "\\\\server\\other",
+      "to": "\\\\server\\share\\app",
+      "rebased": "url(\"//server/other/images/a.svg\")"
+    },
+    {
+      "value": "url(\"../a.svg\")",
+      "from": "\\\\server\\other",
+      "to": "\\\\server\\share\\app",
+      "rebased": "url(\"//server/other/a.svg\")"
+    },
+    {
+      "value": "url(\"../../../../a.svg\")",
+      "from": "\\\\server\\other",
+      "to": "\\\\server\\share\\app",
+      "rebased": "url(\"//server/other/a.svg\")"
+    },
+    {
+      "value": "url(a/)",
+      "from": "\\\\server\\other",
+      "to": "\\\\server\\share\\app",
+      "rebased": "url(//server/other/a/)"
+    },
+    {
+      "value": "url(.)",
+      "from": "\\\\server\\other",
+      "to": "\\\\server\\share\\app",
+      "rebased": "url(//server/other/)"
+    },
+    {
+      "value": "url(../../../..)",
+      "from": "\\\\server\\other",
+      "to": "\\\\server\\share\\app",
+      "rebased": "url(//server/other/)"
+    },
+    {
+      "value": "image-set('a.png' 1x)",
+      "from": "\\\\server\\other",
+      "to": "\\\\server\\share\\app",
+      "rebased": "image-set(url('//server/other/a.png') 1x)"
+    },
+    {
+      "value": "url(\"./my\\ image.svg\")",
+      "from": "\\\\server\\other",
+      "to": "\\\\server\\share\\app",
+      "rebased": "url(\"//server/other/my\\ image.svg\")"
+    },
+    {
+      "value": "url(\"./images/a.svg\")",
+      "from": "//root/foo",
+      "to": "/root",
+      "rebased": "url(\"./foo/images/a.svg\")"
+    },
+    {
+      "value": "url(\"../a.svg\")",
+      "from": "//root/foo",
+      "to": "/root",
+      "rebased": "url(\"./a.svg\")"
+    },
+    {
+      "value": "url(\"../../../../a.svg\")",
+      "from": "//root/foo",
+      "to": "/root",
+      "rebased": "url(\"../a.svg\")"
+    },
+    {
+      "value": "url(a/)",
+      "from": "//root/foo",
+      "to": "/root",
+      "rebased": "url(./foo/a)"
+    },
+    {
+      "value": "url(.)",
+      "from": "//root/foo",
+      "to": "/root",
+      "rebased": "url(./foo)"
+    },
+    {
+      "value": "url(../../../..)",
+      "from": "//root/foo",
+      "to": "/root",
+      "rebased": "url(..)"
+    },
+    {
+      "value": "image-set('a.png' 1x)",
+      "from": "//root/foo",
+      "to": "/root",
+      "rebased": "image-set(url('./foo/a.png') 1x)"
+    },
+    {
+      "value": "url(\"./my\\ image.svg\")",
+      "from": "//root/foo",
+      "to": "/root",
+      "rebased": "url(\"./foo/my\\ image.svg\")"
+    },
+    {
+      "value": "url(c:/a.png)",
+      "from": "/x",
+      "to": "/y",
+      "rebased": "url(c:/a.png)"
+    },
+    {
+      "value": "url(a:b/c.png)",
+      "from": "/x",
+      "to": "/y",
+      "rebased": "url(../x/a:b/c.png)"
+    }
+  ]
+}

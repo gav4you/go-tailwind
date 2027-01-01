@@ -22,10 +22,59 @@ import (
 func (f fixes) rebaseURLs(nodes []*node, folder, root string) {
 	walk(&nodes, func(n *node, _ *visit[*node]) nodeAction {
 		if n.kind == declarationNode {
-			n.value = f.rebaseValue(n.value, func(url string) string { return rebase(url, folder, root) })
+			n.value = f.rebaseValue(n.value, func(url string) string { return rebaseAddress(url, folder, root) })
 		}
 		return nodeAction{}
 	}, nil)
+}
+
+// rebaseAddress returns the address for a stylesheet in the folder root of what one in
+// folder names url. On another drive of Windows, or in another shared folder of a
+// network, that is the whole address: no path leads there.
+func rebaseAddress(url, folder, root string) string {
+	if volume, _ := splitVolume(url); volume != "" && len(url) > len(volume) {
+		return url
+	}
+	// What follows a `?` or a `#` is no path
+	name, suffix := url, ""
+	if i := strings.IndexAny(url, "?#"); i >= 0 {
+		name, suffix = url[:i], url[i:]
+		if last := name[strings.LastIndexByte(name, '/')+1:]; last == "." || last == ".." {
+			name += "/"
+		}
+	}
+	isFolder := strings.HasSuffix(name, "/")
+
+	folderVolume, folder := splitVolume(folder)
+	rootVolume, root := splitVolume(root)
+	var address string
+	if folderVolume != rootVolume {
+		address = folderVolume + path.Join("/", folder, name)
+	} else {
+		address = rebase(name, folder, root)
+		isFolder = isFolder && suffix != "" // else it loses the slash
+	}
+	if isFolder && !strings.HasSuffix(address, "/") {
+		address += "/"
+	}
+	return address + suffix
+}
+
+// splitVolume returns the drive of a path, such as `C:`, or the shared folder of a
+// network, such as `//server/share`, and the rest with slashes, which starts with one.
+// Windows makes no difference between upper and lower case in them. Other paths have no
+// volume.
+func splitVolume(name string) (volume, rest string) {
+	switch {
+	case len(name) > 1 && name[1] == ':' && (isLower(name[0]) || isUpper(name[0])) && (len(name) == 2 || name[2] == '/' || name[2] == '\\'):
+		return strings.ToUpper(name[:2]), "/" + strings.ReplaceAll(name[2:], `\`, "/")
+	case strings.HasPrefix(name, `\\`):
+		parts := strings.SplitN(strings.ReplaceAll(name[2:], `\`, "/"), "/", 3)
+		if len(parts) > 1 && parts[0] != "" && parts[1] != "" {
+			return strings.ToLower("//" + parts[0] + "/" + parts[1]), "/" + strings.Join(parts[2:], "")
+		}
+	}
+	return "", name
 }
 
 // rebase returns the path from the folder root to what a path that starts from

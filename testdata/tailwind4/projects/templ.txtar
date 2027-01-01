@@ -874,9 +874,6 @@ var _ = templruntime.GeneratedTemplate
   .bg-brand-600 {
     background-color: var(--color-brand-600);
   }
-  .bg-inherit\/80 {
-    background-color: color-mix(in oklab, inherit 80%, transparent);
-  }
   .bg-red-600\/90 {
     background-color: color-mix(in srgb, oklch(57.7% 0.245 27.325) 90%, transparent);
     @supports (color: color-mix(in lab, red, red)) {

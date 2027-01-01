@@ -1,0 +1,40 @@
+{
+  "what": "`justify-baseline` is no class any more, because `justify-content` has no such value",
+  "version": "0.0.0-insiders.Xe4b450a",
+  "cases": [
+    {
+      "test": "the class",
+      "css": "@tailwind utilities;",
+      "base": "/base",
+      "builds": [
+        {
+          "candidates": [
+            "justify-baseline",
+            "hover:justify-baseline",
+            "justify-baseline!",
+            "justify-stretch",
+            "items-baseline",
+            "justify-items-baseline",
+            "content-baseline",
+            "self-baseline"
+          ],
+          "css": "/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */\n.content-baseline {\n  align-content: baseline;\n}\n.items-baseline {\n  align-items: baseline;\n}\n.justify-stretch {\n  justify-content: stretch;\n}\n.self-baseline {\n  align-self: baseline;\n}\n"
+        }
+      ],
+      "features": 16,
+      "root": null,
+      "sources": []
+    },
+    {
+      "test": "in @apply",
+      "css": ".a { @apply justify-baseline; } @tailwind utilities;",
+      "base": "/base",
+      "builds": [
+        {
+          "candidates": []
+        }
+      ],
+      "error": "Cannot apply unknown utility class `justify-baseline`. Are you using CSS modules or similar and missing `@reference`? https://tailwindcss.com/docs/functions-and-directives#reference-directive"
+    }
+  ]
+}

@@ -486,7 +486,6 @@
 .justify-between { justify-content: space-between; }
 .justify-around { justify-content: space-around; }
 .justify-evenly { justify-content: space-evenly; }
-.justify-baseline { justify-content: baseline; }
 .justify-stretch { justify-content: stretch; }
 
 .justify-items-normal { justify-items: normal; }

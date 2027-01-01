@@ -189,7 +189,6 @@ func TestPlaces(t *testing.T) {
 		{"@import 'button.css';", "/css/button.css:1:34: Cannot apply unknown utility class `text-foo`"},
 		{"@utility a { @apply b; }\n@utility b { @apply a; }", "/css/app.css:1:21: You cannot `@apply` the `b` utility here"},
 		{".a { @apply foo-bar foo; }", "/css/app.css:1:13: Cannot apply unknown utility class `foo-bar`"},
-		{".a { @apply ; }", "/css/app.css:1:6: Cannot apply unknown utility class ``"},
 
 		// Mistakes in the import of Tailwind's own stylesheet
 		{"@import 'tailwindcss/theme.css';\n@import 'tailwindcss' prefix(A);", "/css/app.css:2:1: The prefix \"A\" is invalid."},

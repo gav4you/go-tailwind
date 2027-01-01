@@ -1113,8 +1113,8 @@ func TestCheckStops(t *testing.T) {
 	}
 }
 
-// TestCheckUnreadable has classes for which Tailwind writes CSS that nothing can read. The
-// others of the page get checked as without them.
+// TestCheckUnreadable has a class for which Tailwind 3 writes CSS that nothing can read, and one
+// for which version 4 did so until 4.3.5. The others of the page get checked as without them.
 func TestCheckUnreadable(t *testing.T) {
 	for input, class := range map[string]string{"@import 'tailwindcss';": "[a(b:c]", "@tailwind utilities;": "[@media_)x]:flex"} {
 		check := func(class string) string {
@@ -1125,7 +1125,9 @@ func TestCheckUnreadable(t *testing.T) {
 			}
 			var found []string
 			for _, p := range res.Problems {
-				found = append(found, p.Class+": "+p.Message)
+				if p.Class != class { // now Tailwind 4 has no CSS for it
+					found = append(found, p.Class+": "+p.Message)
+				}
 			}
 			return strings.Join(found, "\n")
 		}

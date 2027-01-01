@@ -97,7 +97,7 @@ bg-[#123456]/150 an opacity can't be more than 100
 hover:text-black/[50] an opacity in brackets is a part of 1; did you mean "hover:text-black/50"?
 col-span-0 a span can't be 0
 row-start-0 the lines of a grid are counted from 1
-content-[don't] its CSS can't be read
+w-[{] its CSS can't be read
 `
 	// Browsers take these, but for rotate-[0_0_1_45deg] with Tailwind 3.
 	taken = `w-[20px] w-[0] m-[0] w-[calc(100%-20px)] w-[calc(100vh-var(--x))] h-[calc(var(--x,0)+3.5rem)] w-[calc(100%/3-2*4px)] w-[calc((100%-(2-1)*2rem)/2)] w-[min(100%,20rem)] grid-cols-[repeat(2,minmax(0,1fr))] opacity-[calc(1-0.5)] w-[calc(100%*(1-0.25))]

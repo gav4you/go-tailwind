@@ -541,6 +541,7 @@ func (b *Builder) build(content []entry) error {
 			b.warnings = append(b.warnings, noContent)
 		}
 		cands = b.content.Candidates()
+		b.shareScan(cands)
 		for _, e := range content {
 			if b.files[e.path] != nil {
 				files = append(files, e.path)

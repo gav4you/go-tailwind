@@ -49,6 +49,12 @@ type nodeSheet struct {
 
 	shared  *sharedModules
 	hasLock bool // of these, during a build
+
+	// For Vite, if the environments of its build share what is found:
+	build     string
+	scans     *sharedScans
+	sources   string // where to look, as text
+	isScanned bool   // whether the class names come from there
 }
 
 // waitFor remembers which files can end a mistake: those that the search for a name
@@ -137,6 +143,7 @@ func (s *stdio) builderFor(req stdioRequest) (b *Builder, done func()) {
 		switch {
 		case req.Vite != nil:
 			b.sheet.tool, b.sheet.file, b.sheet.rebaseURLs = vite, filepath.FromSlash(req.Vite.File), true
+			b.sheet.build, b.sheet.scans = req.Vite.Build, &s.scans
 		case req.Webpack != nil:
 			b.sheet.tool, b.sheet.file, b.sheet.rebaseURLs = webpack, req.Webpack.File, true
 		case req.Bundler != nil:
@@ -150,7 +157,12 @@ func (s *stdio) builderFor(req stdioRequest) (b *Builder, done func()) {
 		b.sheet.unlockModules()
 		s.mu.Lock()
 		defer s.mu.Unlock()
-		s.sheets = append(slices.DeleteFunc(s.sheets, isSame), sheetBuilder{key, b}) // there can be one from a build at the same time
+		// There can be one from a build at the same time, or from the last build of Vite
+		s.sheets = slices.DeleteFunc(s.sheets, func(b sheetBuilder) bool {
+			b.vite.Build = key.vite.Build
+			return isSame(b)
+		})
+		s.sheets = append(s.sheets, sheetBuilder{key, b})
 		if len(s.sheets) > maxSheets {
 			s.sheets = slices.Delete(s.sheets, 0, 1)
 		}
@@ -176,6 +188,105 @@ func (s *nodeSheet) unlockModules() {
 	if s.hasLock {
 		s.hasLock = false
 		s.shared.Unlock()
+	}
+}
+
+// sharedScans are the class names that were found in the last builds of Vite. All
+// environments of a build get the ones that the first of them has found, as with npm
+// @tailwindcss/vite. Or the CSS for the server would also have those in what was
+// written for the browser, when git does not ignore that.
+type sharedScans struct {
+	sync.Mutex
+	builds []viteScans // the newest at the end
+}
+
+type viteScans struct {
+	build   string
+	names   map[string][]string // by where they were looked for
+	answers map[string]*sharedAnswer
+}
+
+// sharedAnswer is the answer for a stylesheet that all environments of a build have. They
+// have the same class names, so they would get the same CSS.
+type sharedAnswer struct {
+	sync.Mutex // while it is built
+	answer     *stdioAnswer
+}
+
+// maxViteBuilds is for how many builds there are class names. Several can run at the
+// same time.
+const maxViteBuilds = 8
+
+// of returns what there is for a build, which can be changed until the end of the lock.
+func (s *sharedScans) of(build string) *viteScans {
+	i := slices.IndexFunc(s.builds, func(b viteScans) bool { return b.build == build })
+	if i < 0 {
+		i, s.builds = len(s.builds), append(s.builds, viteScans{build, map[string][]string{}, map[string]*sharedAnswer{}})
+		if i == maxViteBuilds {
+			i, s.builds = i-1, slices.Delete(s.builds, 0, 1)
+		}
+	}
+	return &s.builds[i]
+}
+
+// answerFor returns the answer that the environments of a build share for a stylesheet, or
+// nil outside of a build. They share it when nothing but their name is different.
+func (s *sharedScans) answerFor(req stdioRequest) *sharedAnswer {
+	if req.Vite == nil || req.Vite.Build == "" {
+		return nil
+	}
+	vite := *req.Vite
+	vite.Environment = ""
+	req.ID, req.Vite = 0, &vite
+	key, err := json.Marshal(req)
+	if err != nil {
+		return nil
+	}
+	s.Lock()
+	defer s.Unlock()
+	answers := s.of(vite.Build).answers
+	if answers[string(key)] == nil {
+		answers[string(key)] = &sharedAnswer{}
+	}
+	return answers[string(key)]
+}
+
+// scanOf returns the class names that were found in this build already, or nil.
+func (b *Builder) scanOf(sources []tailwind4.Source) []string {
+	s := b.sheet
+	if s == nil || s.build == "" || b.o.Candidates != nil {
+		return nil
+	}
+	s.scans.Lock()
+	defer s.scans.Unlock()
+	return s.scans.of(s.build).names[fmt.Sprintf("%+v", sources)]
+}
+
+// takeScan is for a stylesheet that was just compiled. If its class names were looked for
+// already in this build, it gets those.
+func (b *Builder) takeScan(sources []tailwind4.Source) {
+	if b.sheet == nil {
+		return
+	}
+	names := b.scanOf(sources)
+	b.sheet.sources = fmt.Sprintf("%+v", sources)
+	if names != nil {
+		b.o.Candidates, b.sheet.isScanned = names, true
+		b.ahead.stop() // a config can have changed the sources
+		b.ahead = nil
+	}
+}
+
+// shareScan has the others in the build take the class names that were found.
+func (b *Builder) shareScan(names []string) {
+	s := b.sheet
+	if s == nil || s.build == "" || s.sources == "" {
+		return
+	}
+	s.scans.Lock()
+	defer s.scans.Unlock()
+	if scans := s.scans.of(s.build).names; scans[s.sources] == nil {
+		scans[s.sources] = append([]string{}, names...) // which is not nil
 	}
 }
 
@@ -238,6 +349,26 @@ func (s *stdio) buildText(req stdioRequest, a *stdioAnswer) error {
 		a.Unchanged = err == nil
 		return err
 	}
+	shared := s.scans.answerFor(req)
+	if shared == nil {
+		return s.compileText(req, a)
+	}
+	shared.Lock()
+	defer shared.Unlock()
+	if shared.answer != nil {
+		*a = *shared.answer
+		a.ID = req.ID
+		return nil
+	}
+	err := s.compileText(req, a)
+	if err == nil {
+		answer := *a
+		shared.answer = &answer
+	}
+	return err
+}
+
+func (s *stdio) compileText(req stdioRequest, a *stdioAnswer) error {
 	b, done := s.builderFor(req)
 	defer done()
 	if css := []byte(req.CSS); !bytes.Equal(b.sheet.given, css) {

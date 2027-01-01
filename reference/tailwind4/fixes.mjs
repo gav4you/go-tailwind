@@ -5,7 +5,9 @@
 // programs to compare.
 //
 // Run: cd reference/tailwind4 && npm ci && node fixes.mjs <checkout>
-//   <checkout>: a git checkout of tailwindlabs/tailwindcss at tag v4.3.5. It stays as it is.
+//   <checkout>: a git checkout of tailwindlabs/tailwindcss at the version that the patch is for.
+//     It stays as it is. So far that is commit e4b450a2, because the version after 4.3.5 is not
+//     released yet, see research/tailwind-next.md.
 // Writes ../../testdata/tailwind4/fixes.json.gz. It takes about three minutes.
 //
 // To compare much more, name a folder. All that the other scripts here record goes there, from

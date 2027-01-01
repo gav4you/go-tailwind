@@ -274,6 +274,6 @@ func hexValue(c int) int {
 	return c&0xf + 9
 }
 
-func isCSSSpace(c int) bool {
+func isCSSSpace[char byte | int](c char) bool {
 	return c == ' ' || c == '\t' || c == '\n' || c == '\f' || c == '\r'
 }

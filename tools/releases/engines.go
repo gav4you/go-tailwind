@@ -176,6 +176,7 @@ var otherScripts = map[string]string{
 	// tailwind4/NOTES.md
 	"reference/tailwind4/canonicalize.mjs":         "needs corrections of Tailwind that are in no release yet",
 	"reference/tailwind4/harvest-canonicalize.mjs": "needs corrections of Tailwind that are in no release yet",
+	"reference/tailwind4/next.mjs":                 "is about what Tailwind has not released yet",
 	"reference/make-merge-fixtures.cjs":            "is about tailwind-merge",
 	"reference/make-prettier-fixtures.mjs":         "is about Prettier and its plugin for Tailwind",
 	"reference/tailwind4/make-line-fixtures.mjs":   "is about a plugin for ESLint",

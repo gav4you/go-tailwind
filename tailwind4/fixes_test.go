@@ -83,7 +83,6 @@ func TestFixes(t *testing.T) {
 			`  color: var(--color-a\.b);`,
 			"  color: color-mix(in srgb, #f00 50%, transparent);"},
 		{20788, small{css: red + utilities, classes: "bg-red/[0.07]"}, "var(--color-red) 7.000000000000001%", "var(--color-red) 7%"},
-		{20784, small{css: utilities, classes: "bg-inherit/50"}, "color-mix(in oklab, inherit 50%, transparent)", ""},
 		{20784, small{css: utilities, classes: "text-[unset]/50"}, "color-mix(in oklab, unset 50%, transparent)", ""},
 		{20789, small{css: utilities, classes: "bg-[linear-gradient(red,blue),_url(/a.png)]"},
 			"background-color: linear-gradient(red,blue), url(/a.png);",

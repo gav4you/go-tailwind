@@ -74,7 +74,7 @@ An element with a name of your own, such as `<my-box>`, keeps what the browser a
 | `mask-conic-from-4` | Makes CSS that no browser takes | Is no class. `mask-conic-from-[45deg]` and `mask-conic-from-25%` are | [20859](https://github.com/tailwindlabs/tailwindcss/pull/20859) |
 | `drop-shadow/50` | Has the whole color | Has half of it | [20445](https://github.com/tailwindlabs/tailwindcss/pull/20445) |
 | `bg-red-500/150` | Makes CSS that no browser takes | Is no class, so `go4wind check` finds it | [20609](https://github.com/tailwindlabs/tailwindcss/pull/20609) |
-| `bg-inherit/50` and `text-[unset]/50` | Make CSS that no browser takes | Are no classes | [20784](https://github.com/tailwindlabs/tailwindcss/pull/20784) |
+| `text-[unset]/50` | Makes CSS that no browser takes | Is no class | [20784](https://github.com/tailwindlabs/tailwindcss/pull/20784) |
 | `bg-[linear-gradient(red,blue),_url(/a.png)]`, with a space after the comma | Takes the images for a color | Shows them | [20789](https://github.com/tailwindlabs/tailwindcss/pull/20789) |
 | `bg-red-500/[0.07]` | Writes `7.000000000000001%` | Writes `7%` | [20788](https://github.com/tailwindlabs/tailwindcss/pull/20788) |
 | `tw:bg-red-500/50`, with a prefix, in old browsers without `color-mix()` | Has no opacity | Has it | [20606](https://github.com/tailwindlabs/tailwindcss/pull/20606) |

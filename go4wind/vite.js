@@ -22,6 +22,7 @@
 /* eslint-disable */
 // @ts-nocheck
 import { spawn } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -43,6 +44,7 @@ export default (options = {}) => {
   const servers = new Set() // Nuxt has two with the same plugin
   const runs = new Map() // the last build of each stylesheet in each environment
   let timer
+  let buildId, built // the environments that were built since there is this id
   // For `vite build --watch`
   const isBuilding = new Map() // for each environment with an open watcher, whether it builds right now
   const contexts = new WeakMap() // the one of buildStart, by what is in both, for Vite 5 to 7
@@ -56,6 +58,7 @@ export default (options = {}) => {
     enforce: 'pre',
     configResolved(resolved) {
       config = resolved
+      startBuild()
     },
     // Vitest 5 keeps what plugins return for a file until that file changes, and version 4
     // does if it is told to. But a stylesheet comes from other files too
@@ -83,6 +86,7 @@ export default (options = {}) => {
           minify: isOptimized && (typeof optimize === 'object' ? optimize.minify !== false : config.build.cssMinify !== false),
           vite: { file: fileOf(id), environment, sourceMap: Boolean(config.css.devSourcemap) },
         }
+        if (config.command === 'build' && !config.build.watch && !this.meta?.watchMode) request.vite.build = buildId
         const build = () => ask(command, request, finders.get(environment))
         // The date of a file can be behind this clock by so many milliseconds
         const start = Date.now() - (process.platform === 'win32' ? 20 : 4)
@@ -129,8 +133,11 @@ export default (options = {}) => {
     // `vite build --watch` builds again only when a file changes that it knows. So between
     // two builds this looks for other classes itself
     buildStart() {
+      const { name } = this.environment ?? {}
+      if (built.has(name)) startBuild()
+      built.add(name)
       if (isWatched(this)) {
-        isBuilding.set(this.environment?.name, true)
+        isBuilding.set(name, true)
         if (!this.meta.rolldownVersion) contexts.set(this.meta, this)
       }
       stopLooking()
@@ -188,6 +195,14 @@ export default (options = {}) => {
       const answer = await run.going
       if (run === runs.get(key)) return { ...run, answer }
     }
+  }
+
+  // startBuild has the program look for classes again. All environments of a build get the
+  // ones that it finds for the first, as in @tailwindcss/vite. Or the server's CSS would
+  // also have those in what was written for the browser, if git does not ignore that
+  function startBuild() {
+    buildId = randomUUID()
+    built = new Set()
   }
 
   function lookLater(ms) {

@@ -1,0 +1,300 @@
+{
+  "what": "The rules for new class names are made alone and put between the others",
+  "version": "0.0.0-insiders.Xe4b450a",
+  "cases": [
+    {
+      "test": "a body on @tailwind utilities goes with the first class name",
+      "css": "@tailwind utilities { color: red; }",
+      "base": "/base",
+      "builds": [
+        {
+          "candidates": [],
+          "css": "/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */\ncolor: red;\n"
+        },
+        {
+          "candidates": [
+            "nope"
+          ],
+          "css": "/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */\n"
+        },
+        {
+          "candidates": [
+            "flex"
+          ],
+          "css": "/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */\n.flex {\n  display: flex;\n}\n"
+        }
+      ],
+      "features": 16,
+      "root": null,
+      "sources": []
+    },
+    {
+      "test": "and with a variable of the theme",
+      "css": "@theme { --color-red: red } @tailwind utilities { color: red; }",
+      "base": "/base",
+      "builds": [
+        {
+          "candidates": [],
+          "css": "/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */\ncolor: red;\n"
+        },
+        {
+          "candidates": [
+            "--color-red"
+          ],
+          "css": "/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */\n:root, :host {\n  --color-red: red;\n}\n"
+        }
+      ],
+      "features": 80,
+      "root": null,
+      "sources": []
+    },
+    {
+      "test": "but not in a rule",
+      "css": ".a { @tailwind utilities { color: red; } }",
+      "base": "/base",
+      "builds": [
+        {
+          "candidates": [],
+          "css": "/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */\n.a {\n  color: red;\n}\n"
+        },
+        {
+          "candidates": [
+            "nope"
+          ],
+          "css": "/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */\n.a {\n  color: red;\n}\n"
+        },
+        {
+          "candidates": [
+            "flex"
+          ],
+          "css": "/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */\n.a .flex {\n  display: flex;\n}\n"
+        }
+      ],
+      "features": 16,
+      "root": null,
+      "sources": []
+    },
+    {
+      "test": "nor in a scope",
+      "css": "@scope (.a) { @tailwind utilities { .b { color: red; } } }",
+      "base": "/base",
+      "builds": [
+        {
+          "candidates": [],
+          "css": "/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */\n@scope (.a) {\n  .b {\n    color: red;\n  }\n}\n"
+        },
+        {
+          "candidates": [
+            "nope"
+          ],
+          "css": "/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */\n@scope (.a) {\n  .b {\n    color: red;\n  }\n}\n"
+        },
+        {
+          "candidates": [
+            "flex"
+          ],
+          "css": "/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */\n@scope (.a) {\n  .flex {\n    display: flex;\n  }\n}\n"
+        }
+      ],
+      "features": 16,
+      "root": null,
+      "sources": []
+    },
+    {
+      "test": "the same layer twice after the utilities",
+      "css": "@tailwind utilities; @layer base { .a { top: 0 } } @layer base; @layer base { .b { top: 0 } }",
+      "base": "/base",
+      "builds": [
+        {
+          "candidates": [],
+          "css": "/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */\n@layer base {\n  .a {\n    top: 0;\n  }\n}\n@layer base {\n  .b {\n    top: 0;\n  }\n}\n"
+        },
+        {
+          "candidates": [
+            "nope"
+          ],
+          "css": "/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */\n@layer base {\n  .a {\n    top: 0;\n  }\n}\n@layer base {\n  .b {\n    top: 0;\n  }\n}\n"
+        },
+        {
+          "candidates": [
+            "flex"
+          ],
+          "css": "/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */\n.flex {\n  display: flex;\n}\n@layer base {\n  .a {\n    top: 0;\n  }\n  .b {\n    top: 0;\n  }\n}\n"
+        }
+      ],
+      "features": 16,
+      "root": null,
+      "sources": []
+    },
+    {
+      "test": "and before them",
+      "css": "@layer base { .a { top: 0 } } @layer base; @layer base { .b { top: 0 } } @tailwind utilities;",
+      "base": "/base",
+      "builds": [
+        {
+          "candidates": [],
+          "css": "/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */\n@layer base {\n  .a {\n    top: 0;\n  }\n}\n@layer base {\n  .b {\n    top: 0;\n  }\n}\n"
+        },
+        {
+          "candidates": [
+            "nope"
+          ],
+          "css": "/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */\n@layer base {\n  .a {\n    top: 0;\n  }\n}\n@layer base {\n  .b {\n    top: 0;\n  }\n}\n"
+        },
+        {
+          "candidates": [
+            "flex"
+          ],
+          "css": "/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */\n@layer base {\n  .a {\n    top: 0;\n  }\n}\n@layer base {\n  .b {\n    top: 0;\n  }\n}\n.flex {\n  display: flex;\n}\n"
+        }
+      ],
+      "features": 16,
+      "root": null,
+      "sources": []
+    },
+    {
+      "test": "in the same layer",
+      "css": "@layer utilities { @layer base { .a { top: 0 } } @layer base; @layer base { .b { top: 0 } } @tailwind utilities; @layer base { .a { top: 0 } } @layer base; @layer base { .b { top: 0 } } } @layer base { .a { top: 0 } } @layer base; @layer base { .b { top: 0 } } @layer utilities { @layer base { .a { top: 0 } } @layer base; @layer base { .b { top: 0 } } }",
+      "base": "/base",
+      "builds": [
+        {
+          "candidates": [],
+          "css": "/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */\n@layer utilities {\n  @layer base {\n    .a {\n      top: 0;\n    }\n  }\n  @layer base {\n    .b {\n      top: 0;\n    }\n    .a {\n      top: 0;\n    }\n  }\n  @layer base {\n    .b {\n      top: 0;\n    }\n  }\n}\n@layer base {\n  .a {\n    top: 0;\n  }\n}\n@layer base {\n  .b {\n    top: 0;\n  }\n}\n@layer utilities {\n  @layer base {\n    .a {\n      top: 0;\n    }\n  }\n  @layer base {\n    .b {\n      top: 0;\n    }\n  }\n}\n"
+        },
+        {
+          "candidates": [
+            "flex"
+          ],
+          "css": "/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */\n@layer utilities {\n  @layer base {\n    .a {\n      top: 0;\n    }\n  }\n  @layer base {\n    .b {\n      top: 0;\n    }\n  }\n  .flex {\n    display: flex;\n  }\n  @layer base {\n    .a {\n      top: 0;\n    }\n    .b {\n      top: 0;\n    }\n  }\n}\n@layer base {\n  .a {\n    top: 0;\n  }\n}\n@layer base {\n  .b {\n    top: 0;\n  }\n}\n@layer utilities {\n  @layer base {\n    .a {\n      top: 0;\n    }\n  }\n  @layer base {\n    .b {\n      top: 0;\n    }\n  }\n}\n"
+        }
+      ],
+      "features": 16,
+      "root": null,
+      "sources": []
+    },
+    {
+      "test": "in a rule",
+      "css": ".a { @tailwind utilities; @layer base { .a { top: 0 } } @layer base; @layer base { .b { top: 0 } } }",
+      "base": "/base",
+      "builds": [
+        {
+          "candidates": [],
+          "css": "/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */\n@layer base {\n  .a .a {\n    top: 0;\n  }\n}\n.a {\n  @layer base;\n}\n@layer base {\n  .a .b {\n    top: 0;\n  }\n}\n"
+        },
+        {
+          "candidates": [
+            "flex"
+          ],
+          "css": "/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */\n.a .flex {\n  display: flex;\n}\n@layer base {\n  .a .a {\n    top: 0;\n  }\n}\n.a {\n  @layer base;\n}\n@layer base {\n  .a .b {\n    top: 0;\n  }\n}\n"
+        }
+      ],
+      "features": 16,
+      "root": null,
+      "sources": []
+    },
+    {
+      "test": "in a scope",
+      "css": "@scope (.a) { @tailwind utilities; @layer base { .a { top: 0 } } @layer base; @layer base { .b { top: 0 } } }",
+      "base": "/base",
+      "builds": [
+        {
+          "candidates": [],
+          "css": "/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */\n@scope (.a) {\n  @layer base {\n    .a {\n      top: 0;\n    }\n  }\n  @layer base {\n    .b {\n      top: 0;\n    }\n  }\n}\n"
+        },
+        {
+          "candidates": [
+            "flex"
+          ],
+          "css": "/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */\n@scope (.a) {\n  .flex {\n    display: flex;\n  }\n  @layer base {\n    .a {\n      top: 0;\n    }\n  }\n  @layer base {\n    .b {\n      top: 0;\n    }\n  }\n}\n"
+        }
+      ],
+      "features": 16,
+      "root": null,
+      "sources": []
+    },
+    {
+      "test": "in other at-rules",
+      "css": "@media print { @supports (a: b) { @tailwind utilities; @layer base { .a { top: 0 } } @layer base; @layer base { .b { top: 0 } } } @layer base { .a { top: 0 } } @layer base; @layer base { .b { top: 0 } } } @layer base { .a { top: 0 } } @layer base; @layer base { .b { top: 0 } }",
+      "base": "/base",
+      "builds": [
+        {
+          "candidates": [],
+          "css": "/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */\n@media print {\n  @supports (a: b) {\n    @layer base {\n      .a {\n        top: 0;\n      }\n    }\n    @layer base {\n      .b {\n        top: 0;\n      }\n    }\n  }\n  @layer base {\n    .a {\n      top: 0;\n    }\n  }\n  @layer base {\n    .b {\n      top: 0;\n    }\n  }\n}\n@layer base {\n  .a {\n    top: 0;\n  }\n}\n@layer base {\n  .b {\n    top: 0;\n  }\n}\n"
+        },
+        {
+          "candidates": [
+            "flex"
+          ],
+          "css": "/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */\n@media print {\n  @supports (a: b) {\n    .flex {\n      display: flex;\n    }\n    @layer base {\n      .a {\n        top: 0;\n      }\n      .b {\n        top: 0;\n      }\n    }\n  }\n  @layer base {\n    .a {\n      top: 0;\n    }\n  }\n  @layer base {\n    .b {\n      top: 0;\n    }\n  }\n}\n@layer base {\n  .a {\n    top: 0;\n  }\n}\n@layer base {\n  .b {\n    top: 0;\n  }\n}\n"
+        }
+      ],
+      "features": 16,
+      "root": null,
+      "sources": []
+    },
+    {
+      "test": "more than twice",
+      "css": "@tailwind utilities; @layer a { .a { top: 0 } } @layer a; @layer a { .b { top: 0 } } @layer a; @layer a { .b { left: 0 } @media print { .c { top: 0 } } } @layer a; @layer a { @media print { .c { left: 0 } } } @layer a; @layer b; @layer a { .d { top: 0 } }",
+      "base": "/base",
+      "builds": [
+        {
+          "candidates": [],
+          "css": "/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */\n@layer a {\n  .a {\n    top: 0;\n  }\n}\n@layer a {\n  .b {\n    top: 0;\n  }\n}\n@layer a {\n  .b {\n    left: 0;\n  }\n  @media print {\n    .c {\n      top: 0;\n    }\n  }\n}\n@layer a {\n  @media print {\n    .c {\n      left: 0;\n    }\n  }\n}\n@layer a;\n@layer b;\n@layer a {\n  .d {\n    top: 0;\n  }\n}\n"
+        },
+        {
+          "candidates": [
+            "flex"
+          ],
+          "css": "/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */\n.flex {\n  display: flex;\n}\n@layer a {\n  .a {\n    top: 0;\n  }\n  .b {\n    top: 0;\n    left: 0;\n  }\n  @media print {\n    .c {\n      top: 0;\n      left: 0;\n    }\n  }\n}\n@layer a;\n@layer b;\n@layer a {\n  .d {\n    top: 0;\n  }\n}\n"
+        }
+      ],
+      "features": 16,
+      "root": null,
+      "sources": []
+    },
+    {
+      "test": "with a theme",
+      "css": "@import \"tailwindcss\"; @layer base { .a { top: 0 } } @layer base; @layer base { .b { top: 0 } }",
+      "base": "/base",
+      "builds": [
+        {
+          "candidates": [],
+          "css": "/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */\n@layer theme, base, components, utilities;\n@layer theme {\n  :root, :host {\n    --font-sans: -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, \"Helvetica Neue\",\n      \"Noto Sans\", Arial, sans-serif, \"Apple Color Emoji\", \"Segoe UI Emoji\",\n      \"Segoe UI Symbol\", \"Noto Color Emoji\";\n    --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, \"Liberation Mono\",\n      \"Courier New\", monospace;\n    --default-font-family: var(--font-sans);\n    --default-mono-font-family: var(--font-mono);\n  }\n}\n@layer base {\n  *, ::after, ::before, ::backdrop, ::file-selector-button {\n    box-sizing: border-box;\n    margin: 0;\n    padding: 0;\n    border: 0 solid;\n  }\n  html, :host {\n    line-height: 1.5;\n    -webkit-text-size-adjust: 100%;\n    tab-size: 4;\n    font-family: var(--default-font-family, -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, \"Helvetica Neue\", \"Noto Sans\", Arial, sans-serif, \"Apple Color Emoji\", \"Segoe UI Emoji\", \"Segoe UI Symbol\", \"Noto Color Emoji\");\n    font-feature-settings: var(--default-font-feature-settings, normal);\n    font-variation-settings: var(--default-font-variation-settings, normal);\n    -webkit-tap-highlight-color: transparent;\n  }\n  hr {\n    height: 0;\n    color: inherit;\n    border-top-width: 1px;\n  }\n  abbr:where([title]) {\n    -webkit-text-decoration: underline dotted;\n    text-decoration: underline dotted;\n  }\n  h1, h2, h3, h4, h5, h6 {\n    font-size: inherit;\n    font-weight: inherit;\n  }\n  a {\n    color: inherit;\n    -webkit-text-decoration: inherit;\n    text-decoration: inherit;\n  }\n  b, strong {\n    font-weight: bolder;\n  }\n  code, kbd, samp, pre {\n    font-family: var(--default-mono-font-family, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, \"Liberation Mono\", \"Courier New\", monospace);\n    font-feature-settings: var(--default-mono-font-feature-settings, normal);\n    font-variation-settings: var(--default-mono-font-variation-settings, normal);\n    font-size: 1em;\n  }\n  small {\n    font-size: 80%;\n  }\n  sub, sup {\n    font-size: 75%;\n    line-height: 0;\n    position: relative;\n    vertical-align: baseline;\n  }\n  sub {\n    bottom: -0.25em;\n  }\n  sup {\n    top: -0.5em;\n  }\n  table {\n    text-indent: 0;\n    border-color: inherit;\n    border-collapse: collapse;\n  }\n  :-moz-focusring:where(:not(iframe)) {\n    outline: auto;\n  }\n  progress {\n    vertical-align: baseline;\n  }\n  summary {\n    display: list-item;\n  }\n  ol, ul, menu {\n    list-style: none;\n  }\n  img, svg, video, canvas, audio, iframe, embed, object {\n    display: block;\n    vertical-align: middle;\n  }\n  img, video {\n    max-width: 100%;\n    height: auto;\n  }\n  button, input, select, optgroup, textarea, ::file-selector-button {\n    font: inherit;\n    font-feature-settings: inherit;\n    font-variation-settings: inherit;\n    letter-spacing: inherit;\n    color: inherit;\n    border-radius: 0;\n    background-color: transparent;\n    opacity: 1;\n  }\n  :where(select:is([multiple], [size])) optgroup {\n    font-weight: bolder;\n  }\n  :where(select:is([multiple], [size])) optgroup option {\n    padding-inline-start: 20px;\n  }\n  ::file-selector-button {\n    margin-inline-end: 4px;\n  }\n  ::placeholder {\n    opacity: 1;\n  }\n  @supports (not (-webkit-appearance: -apple-pay-button))  or (contain-intrinsic-size: 1px) {\n    ::placeholder {\n      color: currentcolor;\n      @supports (color: color-mix(in lab, red, red)) {\n        color: color-mix(in oklab, currentcolor 50%, transparent);\n      }\n    }\n  }\n  textarea {\n    resize: vertical;\n  }\n  ::-webkit-search-decoration {\n    -webkit-appearance: none;\n  }\n  ::-webkit-date-and-time-value {\n    min-height: 1lh;\n    text-align: inherit;\n  }\n  ::-webkit-datetime-edit {\n    display: inline-flex;\n  }\n  ::-webkit-datetime-edit-fields-wrapper {\n    padding: 0;\n  }\n  ::-webkit-datetime-edit, ::-webkit-datetime-edit-year-field, ::-webkit-datetime-edit-month-field, ::-webkit-datetime-edit-day-field, ::-webkit-datetime-edit-hour-field, ::-webkit-datetime-edit-minute-field, ::-webkit-datetime-edit-second-field, ::-webkit-datetime-edit-millisecond-field, ::-webkit-datetime-edit-meridiem-field {\n    padding-block: 0;\n  }\n  ::-webkit-calendar-picker-indicator {\n    line-height: 1;\n  }\n  :-moz-ui-invalid {\n    box-shadow: none;\n  }\n  button, input:where([type=\"button\"], [type=\"reset\"], [type=\"submit\"]), ::file-selector-button {\n    appearance: button;\n  }\n  ::-webkit-inner-spin-button, ::-webkit-outer-spin-button {\n    height: auto;\n  }\n  [hidden]:where(:not([hidden=\"until-found\"])) {\n    display: none !important;\n  }\n}\n@layer utilities;\n@layer base {\n  .a {\n    top: 0;\n  }\n}\n@layer base {\n  .b {\n    top: 0;\n  }\n}\n"
+        },
+        {
+          "candidates": [
+            "flex",
+            "animate-spin",
+            "shadow-sm"
+          ],
+          "css": "/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */\n@layer properties;\n@layer theme, base, components, utilities;\n@layer theme {\n  :root, :host {\n    --font-sans: -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, \"Helvetica Neue\",\n      \"Noto Sans\", Arial, sans-serif, \"Apple Color Emoji\", \"Segoe UI Emoji\",\n      \"Segoe UI Symbol\", \"Noto Color Emoji\";\n    --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, \"Liberation Mono\",\n      \"Courier New\", monospace;\n    --animate-spin: spin 1s linear infinite;\n    --default-font-family: var(--font-sans);\n    --default-mono-font-family: var(--font-mono);\n  }\n}\n@layer base {\n  *, ::after, ::before, ::backdrop, ::file-selector-button {\n    box-sizing: border-box;\n    margin: 0;\n    padding: 0;\n    border: 0 solid;\n  }\n  html, :host {\n    line-height: 1.5;\n    -webkit-text-size-adjust: 100%;\n    tab-size: 4;\n    font-family: var(--default-font-family, -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, \"Helvetica Neue\", \"Noto Sans\", Arial, sans-serif, \"Apple Color Emoji\", \"Segoe UI Emoji\", \"Segoe UI Symbol\", \"Noto Color Emoji\");\n    font-feature-settings: var(--default-font-feature-settings, normal);\n    font-variation-settings: var(--default-font-variation-settings, normal);\n    -webkit-tap-highlight-color: transparent;\n  }\n  hr {\n    height: 0;\n    color: inherit;\n    border-top-width: 1px;\n  }\n  abbr:where([title]) {\n    -webkit-text-decoration: underline dotted;\n    text-decoration: underline dotted;\n  }\n  h1, h2, h3, h4, h5, h6 {\n    font-size: inherit;\n    font-weight: inherit;\n  }\n  a {\n    color: inherit;\n    -webkit-text-decoration: inherit;\n    text-decoration: inherit;\n  }\n  b, strong {\n    font-weight: bolder;\n  }\n  code, kbd, samp, pre {\n    font-family: var(--default-mono-font-family, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, \"Liberation Mono\", \"Courier New\", monospace);\n    font-feature-settings: var(--default-mono-font-feature-settings, normal);\n    font-variation-settings: var(--default-mono-font-variation-settings, normal);\n    font-size: 1em;\n  }\n  small {\n    font-size: 80%;\n  }\n  sub, sup {\n    font-size: 75%;\n    line-height: 0;\n    position: relative;\n    vertical-align: baseline;\n  }\n  sub {\n    bottom: -0.25em;\n  }\n  sup {\n    top: -0.5em;\n  }\n  table {\n    text-indent: 0;\n    border-color: inherit;\n    border-collapse: collapse;\n  }\n  :-moz-focusring:where(:not(iframe)) {\n    outline: auto;\n  }\n  progress {\n    vertical-align: baseline;\n  }\n  summary {\n    display: list-item;\n  }\n  ol, ul, menu {\n    list-style: none;\n  }\n  img, svg, video, canvas, audio, iframe, embed, object {\n    display: block;\n    vertical-align: middle;\n  }\n  img, video {\n    max-width: 100%;\n    height: auto;\n  }\n  button, input, select, optgroup, textarea, ::file-selector-button {\n    font: inherit;\n    font-feature-settings: inherit;\n    font-variation-settings: inherit;\n    letter-spacing: inherit;\n    color: inherit;\n    border-radius: 0;\n    background-color: transparent;\n    opacity: 1;\n  }\n  :where(select:is([multiple], [size])) optgroup {\n    font-weight: bolder;\n  }\n  :where(select:is([multiple], [size])) optgroup option {\n    padding-inline-start: 20px;\n  }\n  ::file-selector-button {\n    margin-inline-end: 4px;\n  }\n  ::placeholder {\n    opacity: 1;\n  }\n  @supports (not (-webkit-appearance: -apple-pay-button))  or (contain-intrinsic-size: 1px) {\n    ::placeholder {\n      color: currentcolor;\n      @supports (color: color-mix(in lab, red, red)) {\n        color: color-mix(in oklab, currentcolor 50%, transparent);\n      }\n    }\n  }\n  textarea {\n    resize: vertical;\n  }\n  ::-webkit-search-decoration {\n    -webkit-appearance: none;\n  }\n  ::-webkit-date-and-time-value {\n    min-height: 1lh;\n    text-align: inherit;\n  }\n  ::-webkit-datetime-edit {\n    display: inline-flex;\n  }\n  ::-webkit-datetime-edit-fields-wrapper {\n    padding: 0;\n  }\n  ::-webkit-datetime-edit, ::-webkit-datetime-edit-year-field, ::-webkit-datetime-edit-month-field, ::-webkit-datetime-edit-day-field, ::-webkit-datetime-edit-hour-field, ::-webkit-datetime-edit-minute-field, ::-webkit-datetime-edit-second-field, ::-webkit-datetime-edit-millisecond-field, ::-webkit-datetime-edit-meridiem-field {\n    padding-block: 0;\n  }\n  ::-webkit-calendar-picker-indicator {\n    line-height: 1;\n  }\n  :-moz-ui-invalid {\n    box-shadow: none;\n  }\n  button, input:where([type=\"button\"], [type=\"reset\"], [type=\"submit\"]), ::file-selector-button {\n    appearance: button;\n  }\n  ::-webkit-inner-spin-button, ::-webkit-outer-spin-button {\n    height: auto;\n  }\n  [hidden]:where(:not([hidden=\"until-found\"])) {\n    display: none !important;\n  }\n}\n@layer utilities {\n  .flex {\n    display: flex;\n  }\n  .animate-spin {\n    animation: var(--animate-spin);\n  }\n  .shadow-sm {\n    --tw-shadow: 0 1px 3px 0 var(--tw-shadow-color, rgb(0 0 0 / 0.1)), 0 1px 2px -1px var(--tw-shadow-color, rgb(0 0 0 / 0.1));\n    box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);\n  }\n}\n@layer base {\n  .a {\n    top: 0;\n  }\n}\n@layer base {\n  .b {\n    top: 0;\n  }\n}\n@property --tw-shadow {\n  syntax: \"*\";\n  inherits: false;\n  initial-value: 0 0 #0000;\n}\n@property --tw-shadow-color {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --tw-shadow-alpha {\n  syntax: \"<percentage>\";\n  inherits: false;\n  initial-value: 100%;\n}\n@property --tw-inset-shadow {\n  syntax: \"*\";\n  inherits: false;\n  initial-value: 0 0 #0000;\n}\n@property --tw-inset-shadow-color {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --tw-inset-shadow-alpha {\n  syntax: \"<percentage>\";\n  inherits: false;\n  initial-value: 100%;\n}\n@property --tw-ring-color {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --tw-ring-shadow {\n  syntax: \"*\";\n  inherits: false;\n  initial-value: 0 0 #0000;\n}\n@property --tw-inset-ring-color {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --tw-inset-ring-shadow {\n  syntax: \"*\";\n  inherits: false;\n  initial-value: 0 0 #0000;\n}\n@property --tw-ring-inset {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --tw-ring-offset-width {\n  syntax: \"<length>\";\n  inherits: false;\n  initial-value: 0px;\n}\n@property --tw-ring-offset-color {\n  syntax: \"*\";\n  inherits: false;\n  initial-value: #fff;\n}\n@property --tw-ring-offset-shadow {\n  syntax: \"*\";\n  inherits: false;\n  initial-value: 0 0 #0000;\n}\n@keyframes spin {\n  to {\n    transform: rotate(360deg);\n  }\n}\n@layer properties {\n  @supports ((-webkit-hyphens: none) and (not (margin-trim: block))) or ((-moz-orient: inline) and (not (color:rgb(from red r g b)))) {\n    *, ::before, ::after, ::backdrop {\n      --tw-shadow: 0 0 #0000;\n      --tw-shadow-color: initial;\n      --tw-shadow-alpha: 100%;\n      --tw-inset-shadow: 0 0 #0000;\n      --tw-inset-shadow-color: initial;\n      --tw-inset-shadow-alpha: 100%;\n      --tw-ring-color: initial;\n      --tw-ring-shadow: 0 0 #0000;\n      --tw-inset-ring-color: initial;\n      --tw-inset-ring-shadow: 0 0 #0000;\n      --tw-ring-inset: initial;\n      --tw-ring-offset-width: 0px;\n      --tw-ring-offset-color: #fff;\n      --tw-ring-offset-shadow: 0 0 #0000;\n    }\n  }\n}\n"
+        }
+      ],
+      "features": 90,
+      "root": null,
+      "sources": []
+    },
+    {
+      "test": "with the utilities alone",
+      "css": "@import \"tailwindcss/theme\"; @import \"tailwindcss/utilities\"; @layer base { .a { top: 0 } } @layer base; @layer base { .b { top: 0 } }",
+      "base": "/base",
+      "builds": [
+        {
+          "candidates": [],
+          "css": "/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */\n@layer base {\n  .a {\n    top: 0;\n  }\n}\n@layer base {\n  .b {\n    top: 0;\n  }\n}\n"
+        },
+        {
+          "candidates": [
+            "flex",
+            "animate-spin",
+            "shadow-sm"
+          ],
+          "css": "/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */\n@layer properties;\n:root, :host {\n  --animate-spin: spin 1s linear infinite;\n}\n.flex {\n  display: flex;\n}\n.animate-spin {\n  animation: var(--animate-spin);\n}\n.shadow-sm {\n  --tw-shadow: 0 1px 3px 0 var(--tw-shadow-color, rgb(0 0 0 / 0.1)), 0 1px 2px -1px var(--tw-shadow-color, rgb(0 0 0 / 0.1));\n  box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);\n}\n@layer base {\n  .a {\n    top: 0;\n  }\n  .b {\n    top: 0;\n  }\n}\n@property --tw-shadow {\n  syntax: \"*\";\n  inherits: false;\n  initial-value: 0 0 #0000;\n}\n@property --tw-shadow-color {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --tw-shadow-alpha {\n  syntax: \"<percentage>\";\n  inherits: false;\n  initial-value: 100%;\n}\n@property --tw-inset-shadow {\n  syntax: \"*\";\n  inherits: false;\n  initial-value: 0 0 #0000;\n}\n@property --tw-inset-shadow-color {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --tw-inset-shadow-alpha {\n  syntax: \"<percentage>\";\n  inherits: false;\n  initial-value: 100%;\n}\n@property --tw-ring-color {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --tw-ring-shadow {\n  syntax: \"*\";\n  inherits: false;\n  initial-value: 0 0 #0000;\n}\n@property --tw-inset-ring-color {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --tw-inset-ring-shadow {\n  syntax: \"*\";\n  inherits: false;\n  initial-value: 0 0 #0000;\n}\n@property --tw-ring-inset {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --tw-ring-offset-width {\n  syntax: \"<length>\";\n  inherits: false;\n  initial-value: 0px;\n}\n@property --tw-ring-offset-color {\n  syntax: \"*\";\n  inherits: false;\n  initial-value: #fff;\n}\n@property --tw-ring-offset-shadow {\n  syntax: \"*\";\n  inherits: false;\n  initial-value: 0 0 #0000;\n}\n@keyframes spin {\n  to {\n    transform: rotate(360deg);\n  }\n}\n@layer properties {\n  @supports ((-webkit-hyphens: none) and (not (margin-trim: block))) or ((-moz-orient: inline) and (not (color:rgb(from red r g b)))) {\n    *, ::before, ::after, ::backdrop {\n      --tw-shadow: 0 0 #0000;\n      --tw-shadow-color: initial;\n      --tw-shadow-alpha: 100%;\n      --tw-inset-shadow: 0 0 #0000;\n      --tw-inset-shadow-color: initial;\n      --tw-inset-shadow-alpha: 100%;\n      --tw-ring-color: initial;\n      --tw-ring-shadow: 0 0 #0000;\n      --tw-inset-ring-color: initial;\n      --tw-inset-ring-shadow: 0 0 #0000;\n      --tw-ring-inset: initial;\n      --tw-ring-offset-width: 0px;\n      --tw-ring-offset-color: #fff;\n      --tw-ring-offset-shadow: 0 0 #0000;\n    }\n  }\n}\n"
+        }
+      ],
+      "features": 90,
+      "root": null,
+      "sources": []
+    }
+  ]
+}

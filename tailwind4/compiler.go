@@ -108,6 +108,7 @@ type Compiler struct {
 	candidates orderedMap[string, struct{}] // the class names so far
 	changed    bool                         // there are class names from the stylesheet
 	rules      int                          // how many rules the last build had for them
+	inOrder    *node                        // the place for the utilities, unless it is in a rule. See isInAtRules
 	built      bool
 	tree       []*node // what the last build made, and its CSS
 	css        string
@@ -473,6 +474,9 @@ func PackageStylesheet(id string) (sheet Stylesheet, ok bool) {
 
 func compile(ast []*node, base string, load loaders, polyfills polyfills) *Compiler {
 	c := &Compiler{stylesheet: readStylesheet(ast, base, load, polyfills)}
+	if isInAtRules(c.ast, c.utilities) {
+		c.inOrder = c.utilities
+	}
 	c.start = startOfBuilds{variants: len(c.ds.parsedVariants.entries), invalid: maps.Clone(c.ds.invalid), budget: *c.ds.budget}
 	if c.utilities != nil {
 		c.start.rules = c.utilities.nodes
@@ -509,7 +513,7 @@ func (c *Compiler) Build(classes []string) (css string, err error) {
 	}
 	if !c.built {
 		most := 2 * c.ds.budget.max // there is as much already, and these steps change all of it
-		c.tree = c.ds.optimizeAST(c.ast, c.polyfills, &budget{max: most})
+		c.tree = c.ds.optimizeAST(c.ast, c.inOrder, c.polyfills, &budget{max: most})
 		p := printer{most: most}
 		p.print(c.tree)
 		c.css = p.String()
@@ -559,8 +563,10 @@ func (c *Compiler) update(classes []string) {
 	}
 
 	rules := c.ds.compileCandidates(c.candidates.keys(), true, func(class string) { c.ds.invalid[class] = true })
-	// Rules are only ever added, so with the same number of them they are the same
-	if !usesVariables && len(rules) == c.rules {
+	// Rules are only ever added, so with the same number of them they are the same. But what
+	// is in `@tailwind utilities { … }` goes with the first class name, also when it has none
+	hasBody := c.inOrder != nil && c.rules == 0 && len(c.utilities.nodes) > 0
+	if !usesVariables && !hasBody && len(rules) == c.rules {
 		return
 	}
 	c.rules = len(rules)

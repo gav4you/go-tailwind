@@ -50,8 +50,9 @@ func TestCheckForbid(t *testing.T) {
 		// A mistake is one first
 		{page + `<p class="w-[calc(100% - 2rem)] bg-brand p-4">`, "*-[* bg-*", "", "w-[calc(100% - 2rem)] bg-brand", ""},
 
-		// In code, where a text is only a list of classes when others are in it
-		{"\n-- a.go --\npackage a\n\nvar bindClass = `[sizeClass, colorClass]`\nvar itemClass = `p-4 [--Size1:2px] [data-side='left'] [data-on='a'][data-b='c:d'] [LI:hover] md:[color:red]`\n", "*[*", "", "[--Size1:2px] md:[color:red]", four},
+		// In code, where a text is only a list of classes when others are in it. The one with
+		// c:d is in no pattern, but Tailwind took it for a class once and does not any more
+		{"\n-- a.go --\npackage a\n\nvar bindClass = `[sizeClass, colorClass]`\nvar itemClass = `p-4 [--Size1:2px] [data-side='left'] [data-on='a'][data-b='c:d'] [LI:hover] md:[color:red]`\n", "*[*", "", "[--Size1:2px] [data-on='a'][data-b='c:d'] md:[color:red]", four},
 		{"\n-- a.go --\npackage a\n\nconst cardClass = `text-[11px] p-4`\n\nvar note = `see a-[1] or text-[2]`\n", "*-[*", "", "text-[11px]", four},
 	} {
 		for _, version := range []string{four, three} {

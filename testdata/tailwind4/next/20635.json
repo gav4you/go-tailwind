@@ -1,0 +1,2866 @@
+{
+  "what": "Ruby in a Haml template goes on in the next line after a comma",
+  "version": "0.0.0-insiders.Xe4b450a",
+  "texts": [
+    {
+      "extension": "haml",
+      "text": "= render(\"card\",\n  title: \"Hello\",\n  class: \"bg-[#f8f5ff] min-w-[140px]\")\n- links = link_to(\"Home\", root_path,\n  class: \"text-[#0b3fa8] w-[240px]\")\n- items.each do |item|\n  %p.flex= item\n-# A comment that ends with a comma,\n%p.px-2.5.text-center\n",
+      "names": [
+        "a",
+        "bg-[#f8f5ff]",
+        "card",
+        "class",
+        "comment",
+        "do",
+        "each",
+        "ends",
+        "flex",
+        "item",
+        "links",
+        "min-w-[140px]",
+        "px-2.5",
+        "text-[#0b3fa8]",
+        "text-center",
+        "that",
+        "title",
+        "w-[240px]",
+        "with"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "= render(\"card\",\r\n  class: \"bg-[#f8f5ff] min-w-[140px]\")\r\n- links = link_to(\"Home\", root_path,\r\n  class: \"w-[240px]\")\r\n%p.px-2.5.text-center\r\n",
+      "names": [
+        "bg-[#f8f5ff]",
+        "card",
+        "class",
+        "links",
+        "min-w-[140px]",
+        "px-2.5",
+        "text-center",
+        "w-[240px]"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "= render(\"card\",  \n  class: \"bg-[#f8f5ff]\")\n%p.px-2.5.text-center\n",
+      "names": [
+        "bg-[#f8f5ff]",
+        "card",
+        "class",
+        "px-2.5",
+        "text-center"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "- separator = ?,\n%div.flex.items-center\n- escaped = ?\\,\n%p.px-2.5.text-center\n- x = y?,\n  \"w-[1px]\"\n- ?x,\n  \"w-[2px]\"",
+      "names": [
+        "escaped",
+        "flex",
+        "items-center",
+        "px-2.5",
+        "separator",
+        "text-center",
+        "w-[1px]",
+        "w-[2px]",
+        "x"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "= render(\"card\",\n  class: \"bg-[#f8f5ff] min-w-[140px]\")",
+      "names": [
+        "bg-[#f8f5ff]",
+        "card",
+        "class",
+        "min-w-[140px]"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "= render(\"card\",\n\n  class: \"bg-[#f8f5ff]\")\n- links = link_to(\"Home\", root_path,\n  \n  class: \"w-[240px]\")\n%p.px-2.5.text-center\n",
+      "names": [
+        "bg-[#f8f5ff]",
+        "card",
+        "class",
+        "links",
+        "px-2.5",
+        "text-center",
+        "w-[240px]"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "= render(\"card\",\n  class\\",
+      "names": [
+        "card",
+        "class"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "- render(\"card\",\n  class\\",
+      "names": [
+        "card",
+        "class"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "%div\n  %div\n    = render \"card\",\n  class: \"bg-[#f8f5ff]\"\n    - links = link_to(\"Home\", root_path,\n  class: \"w-[240px]\")\n%p.px-2.5.text-center\n",
+      "names": [
+        "bg-[#f8f5ff]",
+        "card",
+        "class",
+        "links",
+        "px-2.5",
+        "render",
+        "text-center",
+        "w-[240px]"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": ":markdown\n  - Apples,\n  - Oranges,\n%p.px-2.5.text-center\n",
+      "names": [
+        "px-2.5",
+        "text-center"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": ":markdown\n  - Apples,\n  Oranges,\n .px-2.5.text-center\n",
+      "names": [
+        "px-2.5",
+        "text-center"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "~ \"a\",\n  \"w-[1px] %w[a b]\"\n.p-4\n",
+      "names": [
+        "a",
+        "p-4",
+        "w-[1px]"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "=\n.p-4",
+      "names": [
+        "p-4"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "-,\n.p-4",
+      "names": [
+        "p-4"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "= ,",
+      "names": []
+    },
+    {
+      "extension": "haml",
+      "text": "=,\n",
+      "names": []
+    },
+    {
+      "extension": "haml",
+      "text": "=,\n\n\n",
+      "names": []
+    },
+    {
+      "extension": "haml",
+      "text": "\t= a,\n\t\"w-[1px]\"\n.p-4",
+      "names": [
+        "p-4",
+        "w-[1px]"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "  - a,\n#x.p-4",
+      "names": [
+        "p-4",
+        "x"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "  - a,\n x.p-4",
+      "names": [
+        "p-4"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "    = %w[a-1 b-2]\")\nflex.w-2.5\")\n\t/ { class: \"w-[1px]\" }\\\n  .p-4%w[a-1 b-2],\t\n  - { class: \"w-[1px]\" }, \n.p-4link,",
+      "names": [
+        "a-1",
+        "b-2",
+        "class",
+        "flex",
+        "w-2.5",
+        "w-[1px]"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "\trender \"card\"\\\n  :css\\\n\t:css,\n= %w[a-1 b-2],\t",
+      "names": [
+        "a-1",
+        "b-2",
+        "card",
+        "render"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "\t(x\")\n/ (x\n    -# flex.w-2.5,\t\nxflex.w-2.5 ,\n:cssflex.w-2.5,",
+      "names": [
+        "w-2.5",
+        "x",
+        "xflex"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "link?,\nflex.w-2.5?,\n\\%w[a-1 b-2],\n %pflex.w-2.5\n\t- render \"card\"",
+      "names": [
+        "a-1",
+        "b-2",
+        "card",
+        "flex",
+        "render",
+        "w-2.5"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "\\flex.w-2.5a?,\n- { class: \"w-[1px]\" },\t\n    #a;\nxlink, \n- render \"card\",\n= %w[a-1 b-2];\n#alink,\t",
+      "names": [
+        "a-1",
+        "b-2",
+        "card",
+        "class",
+        "render",
+        "w-[1px]"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "    flex.w-2.5\")\nxflex.w-2.5a?,\n/ { class: \"w-[1px]\" }?,\n\t= (xa?,\n{ class: \"w-[1px]\" }, ",
+      "names": [
+        "class",
+        "flex",
+        "w-2.5",
+        "w-[1px]",
+        "xflex"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "    - { class: \"w-[1px]\" }\\\n / { class: \"w-[1px]\" };",
+      "names": [
+        "class",
+        "w-[1px]"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "    - link\\\n~ %w[a-1 b-2]\")",
+      "names": [
+        "a-1",
+        "b-2",
+        "link"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "\t%p%w[a-1 b-2],\t\n\t= (x\\\nflex.w-2.5, \n    / flex.w-2.5,",
+      "names": [
+        "a-1",
+        "b-2",
+        "flex"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "/ { class: \"w-[1px]\" }\\\r\n\t\\{ class: \"w-[1px]\" }\r\n    -# ?,\r\n  #aflex.w-2.5a?,",
+      "names": [
+        "aflex",
+        "class",
+        "w-[1px]"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "    = ;\n\\flex.w-2.5;",
+      "names": []
+    },
+    {
+      "extension": "haml",
+      "text": "\t~ flex.w-2.5\\\n#a(x,\n    / \n  %plink,\n    = %w[a-1 b-2]a?,\n  { class: \"w-[1px]\" } ,\n  / render \"card\"\\",
+      "names": [
+        "a",
+        "a-1",
+        "b-2",
+        "card",
+        "class",
+        "render",
+        "w-2.5",
+        "w-[1px]"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "= { class: \"w-[1px]\" }, ",
+      "names": [
+        "class",
+        "w-[1px]"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": " - %w[a-1 b-2],\r\n\t\\{ class: \"w-[1px]\" }\")\r\n #a(x,",
+      "names": [
+        "a",
+        "a-1",
+        "b-2",
+        "class",
+        "w-[1px]"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "/ a?,\n    / (x,\n    .p-4link,\n x,\n    linka?,\n:css%w[a-1 b-2] ,\n.p-4{ class: \"w-[1px]\" }",
+      "names": [
+        "a-1",
+        "b-2",
+        "class",
+        "p-4",
+        "w-[1px]"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "    = link, \n    x(x\\\n\\%w[a-1 b-2]\")\n:csslink\nx;",
+      "names": [
+        "a-1",
+        "b-2"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": " .p-4render \"card\"\")\n#a(x,\n  .p-4{ class: \"w-[1px]\" }\")",
+      "names": [
+        "a",
+        "card",
+        "class",
+        "p-4",
+        "p-4render",
+        "w-[1px]"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "#alink,",
+      "names": []
+    },
+    {
+      "extension": "haml",
+      "text": "  -# link\\\n  - ;\n  link,\n  #aflex.w-2.5;",
+      "names": [
+        "aflex",
+        "link"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "-# { class: \"w-[1px]\" }a?,\n  .p-4\")",
+      "names": [
+        "class",
+        "p-4",
+        "w-[1px]"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "  #aa?,\n  #a?\\,\n-# (x?,",
+      "names": []
+    },
+    {
+      "extension": "haml",
+      "text": "    :css%w[a-1 b-2]\")\r\nxlinka?,\r\n    %plink,\r\n%p\")\r\n  -# link?,\r\n-# render \"card\"?\\,",
+      "names": [
+        "a-1",
+        "b-2",
+        "card",
+        "render"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "    x{ class: \"w-[1px]\" },\n%p(x?\\,\n    %p,",
+      "names": [
+        "class",
+        "w-[1px]",
+        "x"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": ":css{ class: \"w-[1px]\" }?\\,\n  = %w[a-1 b-2],\n  -# flex.w-2.5a?,\n    #aflex.w-2.5, \n :css%w[a-1 b-2],\n  \\flex.w-2.5\\\n:css,",
+      "names": [
+        "a-1",
+        "b-2",
+        "class",
+        "w-2.5",
+        "w-[1px]"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": " flex.w-2.5 ,\n\t\\,\n\t#a{ class: \"w-[1px]\" }\\\n/ %w[a-1 b-2]\n  - flex.w-2.5\n :css{ class: \"w-[1px]\" }\\\n ~ link,",
+      "names": [
+        "a",
+        "a-1",
+        "b-2",
+        "class",
+        "flex",
+        "w-2.5",
+        "w-[1px]"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": ".p-4{ class: \"w-[1px]\" }a?,\r\n    :css(x, ",
+      "names": [
+        "class",
+        "p-4",
+        "w-[1px]"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": " .p-4?,\n  .p-4(xa?,\n~ flex.w-2.5,\n  %pflex.w-2.5\\\n~ (x?,",
+      "names": [
+        "p-4",
+        "w-2.5"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "  %w[a-1 b-2], \n\t.p-4link;\n\t.p-4flex.w-2.5,\n :css(x,",
+      "names": [
+        "a-1",
+        "b-2",
+        "p-4flex"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": " .p-4%w[a-1 b-2],\n  -# %w[a-1 b-2]?,\n #a?\\,\n\t-# ?\\,\n :css(x?,\n  x%w[a-1 b-2] ,\n  \\ ,",
+      "names": [
+        "a-1",
+        "b-2"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": " = (x\\\r\n / %w[a-1 b-2]\")\r\n-# { class: \"w-[1px]\" },",
+      "names": [
+        "b-2",
+        "class",
+        "w-[1px]"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": " %pflex.w-2.5 ,",
+      "names": [
+        "w-2.5"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "/ %w[a-1 b-2],",
+      "names": [
+        "b-2"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "    ~ { class: \"w-[1px]\" },",
+      "names": [
+        "class",
+        "w-[1px]"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "\t#alink,\t\n%p(x;\n = flex.w-2.5, ",
+      "names": []
+    },
+    {
+      "extension": "haml",
+      "text": "\t{ class: \"w-[1px]\" }\")\r\nflex.w-2.5, \r\n  :csslink?,\r\n\t/ link ,",
+      "names": [
+        "class",
+        "flex",
+        "link",
+        "w-[1px]"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "\\link,\n\t#a(x,\n= link,\n -# { class: \"w-[1px]\" }?,\n    -# flex.w-2.5,\nrender \"card\"\\",
+      "names": [
+        "a",
+        "card",
+        "render"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "\txlink,\n  ~ ,\t\n  - link\n -# %w[a-1 b-2]\")",
+      "names": [
+        "b-2",
+        "link"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "/ { class: \"w-[1px]\" },\n\txrender \"card\"\")\n/ render \"card\", \n  #a{ class: \"w-[1px]\" },\nxrender \"card\"?,\n/ linka?,",
+      "names": [
+        "a",
+        "card",
+        "class",
+        "render",
+        "w-[1px]",
+        "xrender"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "  #alink?,\n  -# { class: \"w-[1px]\" };\nx%w[a-1 b-2]?\\,\n  %plink\")\n= %w[a-1 b-2], ",
+      "names": [
+        "a-1",
+        "b-2",
+        "class",
+        "w-[1px]"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "%w[a-1 b-2];\n -# %w[a-1 b-2]\")\n.p-4{ class: \"w-[1px]\" },\n xlink;\n\\,\n  / render \"card\",\t",
+      "names": [
+        "a-1",
+        "b-2",
+        "card",
+        "class",
+        "p-4",
+        "render",
+        "w-[1px]"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": " xflex.w-2.5\")\r\n    ~ ,\r\n \\flex.w-2.5a?,\r\n.p-4%w[a-1 b-2],\r\n    \\%w[a-1 b-2]?,",
+      "names": [
+        "a-1",
+        "b-2",
+        "w-2.5",
+        "xflex"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "%p%w[a-1 b-2]\n\t:cssrender \"card\", \n\t.p-4;\n  ~ link,\t\n x(x,\t",
+      "names": [
+        "a-1",
+        "b-2",
+        "card"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": " xrender \"card\";\n \\{ class: \"w-[1px]\" };",
+      "names": [
+        "card",
+        "class",
+        "xrender"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "\t~ link,\n\t.p-4{ class: \"w-[1px]\" }\n:css{ class: \"w-[1px]\" }, \n    x\")",
+      "names": [
+        "class",
+        "p-4",
+        "w-[1px]",
+        "x"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": " %p%w[a-1 b-2];\r\nx{ class: \"w-[1px]\" },\r\n\t:css ,\r\n\t%prender \"card\"?\\,\r\n\tflex.w-2.5?,\r\n%p%w[a-1 b-2]?\\,",
+      "names": [
+        "a-1",
+        "b-2",
+        "card",
+        "class",
+        "flex",
+        "w-[1px]",
+        "x"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "    - link;\n ~ flex.w-2.5,\n  -# { class: \"w-[1px]\" },",
+      "names": []
+    },
+    {
+      "extension": "haml",
+      "text": " :cssflex.w-2.5\\\n %p%w[a-1 b-2] ,\n- link, \n#a%w[a-1 b-2]a?,\n #a{ class: \"w-[1px]\" }?\\,\n\t~ link,",
+      "names": [
+        "a-1",
+        "b-2",
+        "w-2.5"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "    = (x\")\n  %p;\n- flex.w-2.5 ,\n = (x, ",
+      "names": [
+        "w-2.5"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "/ render \"card\"a?,\n .p-4link?\\,\nrender \"card\"?\\,\n - flex.w-2.5;",
+      "names": [
+        "card",
+        "render"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "- { class: \"w-[1px]\" }",
+      "names": [
+        "class",
+        "w-[1px]"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "  / flex.w-2.5\\\r\n / { class: \"w-[1px]\" }?,\r\n\t:cssflex.w-2.5?,\r\n    :csslink\r\n    #a\\\r\n#aa?,",
+      "names": [
+        "class",
+        "w-2.5",
+        "w-[1px]"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "/ %w[a-1 b-2],\r\nxlink, \r\n    .p-4link;",
+      "names": [
+        "b-2"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "    / \\\r\nxflex.w-2.5,\t\r\n    xa?,\r\n    :cssflex.w-2.5,\r\n~ (x, \r\n / { class: \"w-[1px]\" }\\\r\n\t/ (x ,",
+      "names": [
+        "class",
+        "w-[1px]",
+        "xflex"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "\t= ,\n    - link,\n#arender \"card\"?,",
+      "names": [
+        "arender",
+        "card"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "xlink ,\na?,\n -# %w[a-1 b-2] ,",
+      "names": [
+        "b-2",
+        "xlink"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "    .p-4(x\n    - ,\n%w[a-1 b-2]?,\n\t/ \n\t\\%w[a-1 b-2];\nxflex.w-2.5,\n    -# { class: \"w-[1px]\" }, ",
+      "names": [
+        "a-1",
+        "b-2",
+        "class",
+        "p-4",
+        "w-[1px]",
+        "x"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "#a%w[a-1 b-2], \n    \\render \"card\", \n - { class: \"w-[1px]\" }a?,\n x%w[a-1 b-2],",
+      "names": [
+        "a-1",
+        "b-2",
+        "card",
+        "class",
+        "w-[1px]"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "\t-# link, \r\n    { class: \"w-[1px]\" }?\\,\r\n  \\,\r\n.p-4,",
+      "names": [
+        "class",
+        "w-[1px]"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": " #aflex.w-2.5 ,\r\n / link,\r\n    = { class: \"w-[1px]\" }\")\r\n  :css{ class: \"w-[1px]\" },\r\n    -# { class: \"w-[1px]\" };\r\n    -# (x\\",
+      "names": [
+        "aflex",
+        "class",
+        "w-2.5",
+        "w-[1px]"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "\t/ render \"card\"a?,\r\n  = \")\r\n(x ,",
+      "names": [
+        "card",
+        "render",
+        "x"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "%plink,\n\t#arender \"card\",\t\n- link,",
+      "names": [
+        "arender",
+        "card"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "%prender \"card\",\n  -# \")\n\t\\%w[a-1 b-2]?\\,\n -# (x\")",
+      "names": [
+        "a-1",
+        "b-2",
+        "card"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "#aflex.w-2.5,\n- flex.w-2.5?,\n\t-# ;\n \\flex.w-2.5, \n    / (x, \n  %p?,\n -# render \"card\",",
+      "names": [
+        "aflex",
+        "card",
+        "render"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "flex.w-2.5,\n\t- flex.w-2.5 ,\n %w[a-1 b-2], \n  %p?\\,\n\\(x\")",
+      "names": [
+        "a-1",
+        "b-2",
+        "flex",
+        "w-2.5"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "    / (x, \r\n - link?,\r\n  -# %w[a-1 b-2]",
+      "names": []
+    },
+    {
+      "extension": "haml",
+      "text": "    = link ,\n(x?\\,\n    #a(x ,",
+      "names": [
+        "a",
+        "link",
+        "x"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "\t-# { class: \"w-[1px]\" };",
+      "names": [
+        "class",
+        "w-[1px]"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "\t- (x,\r\n  (x\r\n  = (x?\\,\r\n/ render \"card\";",
+      "names": [
+        "card",
+        "render"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "\t.p-4render \"card\"a?,\n/ flex.w-2.5, \n/ ,\n\t-# %w[a-1 b-2],\n:css%w[a-1 b-2]?\\,",
+      "names": [
+        "a-1",
+        "b-2",
+        "card",
+        "p-4render"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "%w[a-1 b-2],\n.p-4render \"card\"\\",
+      "names": [
+        "a-1",
+        "b-2",
+        "card",
+        "p-4render"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "    #a%w[a-1 b-2] ,\r\n#alink?\\,\r\n  ~ ",
+      "names": [
+        "a-1",
+        "b-2"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "  = { class: \"w-[1px]\" },\t\n  #alink ,",
+      "names": [
+        "class",
+        "w-[1px]"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": ":css%w[a-1 b-2]\r\n  %p{ class: \"w-[1px]\" },",
+      "names": [
+        "a-1",
+        "b-2",
+        "class",
+        "w-[1px]"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": " %p%w[a-1 b-2]\\\n\\flex.w-2.5,\n    \\flex.w-2.5,\n\t= (x?\\,\n  - { class: \"w-[1px]\" }?\\,",
+      "names": [
+        "a-1",
+        "b-2",
+        "class",
+        "w-[1px]"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "  = (x ,\n\t%p(x ,\n %p%w[a-1 b-2],",
+      "names": [
+        "b-2",
+        "x"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "  .p-4(x;\n\tx{ class: \"w-[1px]\" }?\\,\n.p-4{ class: \"w-[1px]\" }, \n\t:css\n-# link\")\nrender \"card\"?,\n    .p-4render \"card\"\\",
+      "names": [
+        "card",
+        "class",
+        "link",
+        "p-4",
+        "p-4render",
+        "render",
+        "w-[1px]"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "  xrender \"card\";",
+      "names": [
+        "card",
+        "xrender"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": " .p-4{ class: \"w-[1px]\" }, \n -# flex.w-2.5,\n    .p-4{ class: \"w-[1px]\" }a?,\n .p-4%w[a-1 b-2],\n    .p-4flex.w-2.5,\n= (x,",
+      "names": [
+        "a-1",
+        "b-2",
+        "class",
+        "p-4",
+        "p-4flex",
+        "w-[1px]"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": " x(x\")\r\n= { class: \"w-[1px]\" }?,\r\n\\{ class: \"w-[1px]\" };",
+      "names": [
+        "class",
+        "w-[1px]",
+        "x"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": " link, \r\n  :csslink\\",
+      "names": []
+    },
+    {
+      "extension": "haml",
+      "text": " ~ { class: \"w-[1px]\" }\")\n -# linka?,\n%p{ class: \"w-[1px]\" }\\",
+      "names": [
+        "class",
+        "w-[1px]"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "  ~ flex.w-2.5?,\r\n\t/ render \"card\"\\\r\n    - %w[a-1 b-2]?\\,",
+      "names": [
+        "a-1",
+        "b-2",
+        "card",
+        "render"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": " xrender \"card\"?,\r\n    %p{ class: \"w-[1px]\" } ,\r\n\t= (x?,\r\n#a?\\,\r\n  .p-4flex.w-2.5 ,\r\n  xflex.w-2.5;\r\n-# flex.w-2.5, ",
+      "names": [
+        "card",
+        "class",
+        "p-4flex",
+        "w-2.5",
+        "w-[1px]",
+        "xflex",
+        "xrender"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": " :csslink,\t\n    - link;\n  %w[a-1 b-2]a?,",
+      "names": [
+        "a-1",
+        "b-2"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "    ~ flex.w-2.5?,\r\n \\link ,\r\n~ flex.w-2.5\r\n/ { class: \"w-[1px]\" }\")\r\n    %pflex.w-2.5,",
+      "names": [
+        "class",
+        "w-2.5",
+        "w-[1px]"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "~ (x, \n ?\\,\n  %p{ class: \"w-[1px]\" },\t\n .p-4{ class: \"w-[1px]\" }\\\n\t~ render \"card\"a?,\n    #a(x ,",
+      "names": [
+        "a",
+        "card",
+        "class",
+        "p-4",
+        "render",
+        "w-[1px]",
+        "x"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "  / flex.w-2.5 ,\n #a(x?,",
+      "names": [
+        "a",
+        "w-2.5"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": ".p-4render \"card\",\n .p-4%w[a-1 b-2], \n= flex.w-2.5?,\n .p-4flex.w-2.5\")\n    :css,\nxlink ,\n    %pflex.w-2.5;",
+      "names": [
+        "a-1",
+        "b-2",
+        "card",
+        "p-4render",
+        "w-2.5",
+        "xlink"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "\t/ { class: \"w-[1px]\" }?,\n  #a%w[a-1 b-2]a?,\n -# { class: \"w-[1px]\" },\n    ~ link?\\,\n  - link,\t",
+      "names": [
+        "a-1",
+        "b-2",
+        "class",
+        "w-[1px]"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": ";\r\n  / (x,\r\n/ (x\")\r\n/ flex.w-2.5;",
+      "names": []
+    },
+    {
+      "extension": "haml",
+      "text": "\\(x\")\r\n\\{ class: \"w-[1px]\" },\r\n    x(x?\\,\r\n    #aflex.w-2.5,\t",
+      "names": [
+        "class",
+        "x"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "\t.p-4(x\\",
+      "names": [
+        "p-4"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "= (x?\\,\n -# (x,\t\n.p-4\")\n{ class: \"w-[1px]\" },\n -# link?\\,\n\t%plink,\n    \\(x,",
+      "names": [
+        "class",
+        "p-4",
+        "w-[1px]"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "    -# %w[a-1 b-2], \n\\,\n    = render \"card\",\n    - { class: \"w-[1px]\" }\\\n  %p,\n    \\?,",
+      "names": [
+        "b-2",
+        "card",
+        "class",
+        "render",
+        "w-[1px]"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "\t\\render \"card\"a?,\n    ~ render \"card\"?,",
+      "names": [
+        "card",
+        "render"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": " #a,\n%p(x\n  - (x,\t\n\t-# link,\t",
+      "names": [
+        "x"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "\t:csslink\")\n    .p-4{ class: \"w-[1px]\" }?,\n\t\\;\n\t-# { class: \"w-[1px]\" }?\\,",
+      "names": [
+        "class",
+        "p-4",
+        "w-[1px]"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "\t(x,\n  ~ { class: \"w-[1px]\" },\n~ flex.w-2.5 ,\n xlinka?,\n    .p-4flex.w-2.5?,",
+      "names": [
+        "class",
+        "w-2.5",
+        "w-[1px]"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "  \\render \"card\",\n\t= %w[a-1 b-2]\\\n  %p%w[a-1 b-2],\nx,",
+      "names": [
+        "a-1",
+        "b-2",
+        "card"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "- %w[a-1 b-2],\n    #aflex.w-2.5,\n    ~ link,",
+      "names": [
+        "a-1",
+        "b-2"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": " ~ ,",
+      "names": []
+    },
+    {
+      "extension": "haml",
+      "text": " -# (x,\t\n  xlinka?,\n\t/ link\")\n\t%w[a-1 b-2],",
+      "names": [
+        "a-1",
+        "b-2",
+        "link"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "    xrender \"card\"a?,\r\n  = ?\\,\r\n\t\\(x,\r\n  ~ %w[a-1 b-2],\r\n    ~ render \"card\"\\\r\n%p,\r\n    - { class: \"w-[1px]\" }\\",
+      "names": [
+        "a-1",
+        "b-2",
+        "card",
+        "class",
+        "render",
+        "w-[1px]",
+        "xrender"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": " ~ %w[a-1 b-2]?,\r\n\tx%w[a-1 b-2], \r\n    -# render \"card\",",
+      "names": [
+        "a-1",
+        "b-2",
+        "card",
+        "render"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "\t-# link,\r\n\t#a(x ,\r\n  x%w[a-1 b-2],\r\n= %w[a-1 b-2]?\\,\r\n\t:css{ class: \"w-[1px]\" }\")",
+      "names": [
+        "a",
+        "a-1",
+        "b-2",
+        "class",
+        "w-[1px]",
+        "x"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "  #arender \"card\"\nrender \"card\"\\\n    / { class: \"w-[1px]\" }\n\\%w[a-1 b-2],",
+      "names": [
+        "a-1",
+        "arender",
+        "b-2",
+        "card",
+        "class",
+        "render",
+        "w-[1px]"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "- %w[a-1 b-2]\\\r\n- render \"card\" ,\r\n  #a,\t",
+      "names": [
+        "a-1",
+        "b-2",
+        "card",
+        "render"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "\t-# (x ,\r\n    x{ class: \"w-[1px]\" }?,\r\n%plink,\r\n;\r\n    render \"card\"?,",
+      "names": [
+        "card",
+        "class",
+        "render",
+        "w-[1px]",
+        "x"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "\\{ class: \"w-[1px]\" },\n\t%plink\")\n- (x\\\n    #a%w[a-1 b-2]?\\,",
+      "names": [
+        "a-1",
+        "b-2",
+        "class"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "  #a%w[a-1 b-2],\n    / %w[a-1 b-2],\t\n    %p?\\,",
+      "names": [
+        "a-1",
+        "b-2"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "%plink\r\n  = render \"card\",\r\n  ~ link;",
+      "names": [
+        "card",
+        "render"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "/ (x;\n\t- link\n\t-# , ",
+      "names": [
+        "link"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "  ~ , \r\n  %plink\")\r\n .p-4%w[a-1 b-2],\r\nxlink,\r\n\tx(x\")",
+      "names": [
+        "a-1",
+        "b-2",
+        "x"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "-# link?,\r\n:cssflex.w-2.5,\r\n.p-4(x?\\,\r\n :css(x\\",
+      "names": [
+        "p-4"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "link\\\r\n    .p-4render \"card\",\r\n/ render \"card\", \r\n/ ",
+      "names": [
+        "card",
+        "link",
+        "p-4render",
+        "render"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "  / { class: \"w-[1px]\" }a?,\nxrender \"card\" ,\n%p(x",
+      "names": [
+        "card",
+        "class",
+        "w-[1px]",
+        "x",
+        "xrender"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": " #a(x\nflex.w-2.5\n    xflex.w-2.5,",
+      "names": [
+        "a",
+        "w-2.5",
+        "x"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "    -# render \"card\"?\\,\r\n\t.p-4;\r\n = flex.w-2.5\r\n\t= %w[a-1 b-2]\")",
+      "names": [
+        "a-1",
+        "b-2",
+        "card",
+        "render",
+        "w-2.5"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "\t/  ,\r\n  -# render \"card\" ,\r\n :css(x?\\,\r\n    / flex.w-2.5\")\r\n#a%w[a-1 b-2]?\\,\r\n= link,\r\n\t-# %w[a-1 b-2]",
+      "names": [
+        "b-2",
+        "card",
+        "render",
+        "w-2.5"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "/ { class: \"w-[1px]\" }\")\n  #alink, \n\t:css(x\n = (x?\\,\n  #a,\n%plink;\n    .p-4link\")",
+      "names": [
+        "class",
+        "p-4link",
+        "w-[1px]",
+        "x"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "\t~ \n\t\\,\n#a,\n\t.p-4a?,\n    link ,\n    %p{ class: \"w-[1px]\" },\t",
+      "names": [
+        "class",
+        "link",
+        "w-[1px]"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": " %plink",
+      "names": []
+    },
+    {
+      "extension": "haml",
+      "text": "  #a%w[a-1 b-2],\t\r\n    - link\")\r\n= flex.w-2.5a?,\r\n    -# render \"card\"?,\r\n    .p-4link\")\r\n    ~ ,\t",
+      "names": [
+        "a-1",
+        "b-2",
+        "link",
+        "p-4link"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "  / ",
+      "names": []
+    },
+    {
+      "extension": "haml",
+      "text": "- (x,\r\n ~ ,\t\r\n    ~ flex.w-2.5,\r\n - %w[a-1 b-2]\")\r\n/ (x?\\,",
+      "names": [
+        "a-1",
+        "b-2"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "  / %w[a-1 b-2],\n%p ,\n\t\\link\\\n\t-# flex.w-2.5\")\n    :cssflex.w-2.5a?,",
+      "names": [
+        "b-2",
+        "flex",
+        "w-2.5"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "    / render \"card\" ,\n\t/ { class: \"w-[1px]\" },\n%prender \"card\"\nflex.w-2.5 ,",
+      "names": [
+        "card",
+        "class",
+        "flex",
+        "render",
+        "w-2.5",
+        "w-[1px]"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "~ %w[a-1 b-2]?,\n%w[a-1 b-2]\\\n/ { class: \"w-[1px]\" }a?,\n\tflex.w-2.5?\\,\n- %w[a-1 b-2],\n  #aflex.w-2.5,",
+      "names": [
+        "a-1",
+        "b-2",
+        "class",
+        "flex",
+        "w-[1px]"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": " ~ (x,",
+      "names": []
+    },
+    {
+      "extension": "haml",
+      "text": " - %w[a-1 b-2] ,",
+      "names": [
+        "a-1",
+        "b-2"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "  { class: \"w-[1px]\" }, \r\n    - ,",
+      "names": [
+        "class",
+        "w-[1px]"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "  - { class: \"w-[1px]\" }?,\n\t\\render \"card\",\n  x(x,\nxrender \"card\",\n/ flex.w-2.5;",
+      "names": [
+        "card",
+        "class",
+        "w-[1px]",
+        "x",
+        "xrender"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "    ~ link ,\r\n -# (x?,\r\n  #a%w[a-1 b-2],\t\r\n    = (x ,\r\n ~ (x\\\r\n\t~ link,",
+      "names": [
+        "a-1",
+        "b-2",
+        "link"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": " = (x,\r\n= { class: \"w-[1px]\" }\\\r\n  ~ (xa?,\r\n / { class: \"w-[1px]\" }a?,",
+      "names": [
+        "class",
+        "w-[1px]"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "  \\%w[a-1 b-2]\")\r\n\t- ,\r\n~ render \"card\";\r\n\t:csslink,\r\n\t/ render \"card\"a?,\r\n  :cssrender \"card\",\t\r\n  { class: \"w-[1px]\" },\t",
+      "names": [
+        "a-1",
+        "b-2",
+        "card",
+        "class",
+        "render",
+        "w-[1px]"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "- (xa?,\r\n .p-4(x\\\r\n  xlink,",
+      "names": []
+    },
+    {
+      "extension": "haml",
+      "text": "#aflex.w-2.5 ,\r\n %p(x,\t\r\n  %p(x,\t\r\n  = (x,\r\n\t= render \"card\"\r\n~ render \"card\",\t\r\n  #alink,\t",
+      "names": [
+        "aflex",
+        "card",
+        "render",
+        "w-2.5"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "    -# render \"card\"\\\n ~ render \"card\"?,\n- { class: \"w-[1px]\" }a?,\n~ link,\n\t%p{ class: \"w-[1px]\" }",
+      "names": [
+        "card",
+        "class",
+        "render",
+        "w-[1px]"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": " \\{ class: \"w-[1px]\" },",
+      "names": [
+        "class"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "    \\a?,\n  xlinka?,\n \n - (x,\n\t~ { class: \"w-[1px]\" }?,\n\tflex.w-2.5a?,\n\t%prender \"card\"a?,",
+      "names": [
+        "card",
+        "class",
+        "flex",
+        "w-[1px]"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": ".p-4render \"card\"\")",
+      "names": [
+        "card",
+        "p-4render"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "/ %w[a-1 b-2], \r\n  :css%w[a-1 b-2],\r\n:css{ class: \"w-[1px]\" }a?,",
+      "names": [
+        "a-1",
+        "b-2",
+        "class",
+        "w-[1px]"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "    = %w[a-1 b-2],\n    %p(x,\n= flex.w-2.5,\n%p?,\n.p-4link\\\n/ link,",
+      "names": [
+        "a-1",
+        "b-2",
+        "p-4link"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "-# (x,\t\n  = (x\\\n .p-4%w[a-1 b-2]\n  (x,\n\\flex.w-2.5, \nlink,",
+      "names": [
+        "a-1",
+        "b-2"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "\t:cssflex.w-2.5,\r\n    \\(x ,\r\n~ (x, \r\n  xflex.w-2.5, ",
+      "names": []
+    },
+    {
+      "extension": "haml",
+      "text": "  - flex.w-2.5, \n  = %w[a-1 b-2]\n xflex.w-2.5,\n    x%w[a-1 b-2]?,\n\t~ flex.w-2.5\\\n  %plink,",
+      "names": [
+        "a-1",
+        "b-2",
+        "w-2.5",
+        "xflex"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "#a(x,\t\n- %w[a-1 b-2],\nflex.w-2.5a?,\n- flex.w-2.5a?,",
+      "names": [
+        "a",
+        "a-1",
+        "b-2"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": " ~ flex.w-2.5,\r\n    = (x, \r\n= ,\r\n  #aflex.w-2.5, \r\n  -# { class: \"w-[1px]\" }a?,\r\n\t.p-4%w[a-1 b-2]?\\,\r\n#a%w[a-1 b-2] ,",
+      "names": [
+        "a-1",
+        "b-2"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "~ (x?,",
+      "names": []
+    },
+    {
+      "extension": "haml",
+      "text": "\tflex.w-2.5?\\,",
+      "names": [
+        "flex"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "x{ class: \"w-[1px]\" },\r\n  / flex.w-2.5,\t\r\n\t\\{ class: \"w-[1px]\" },\r\n    #a{ class: \"w-[1px]\" }?,\r\n\t%p(x,\r\n ~  ,\r\n    %w[a-1 b-2],",
+      "names": [
+        "a",
+        "a-1",
+        "b-2",
+        "class",
+        "w-[1px]",
+        "x"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "    / %w[a-1 b-2],\n\t;\n  / { class: \"w-[1px]\" } ,\n    \\(x,\t\n{ class: \"w-[1px]\" }\")\n\t= link\\\n  / render \"card\"",
+      "names": [
+        "b-2",
+        "card",
+        "class",
+        "link",
+        "render",
+        "w-[1px]"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": " = %w[a-1 b-2]\")\r\n  .p-4{ class: \"w-[1px]\" },\r\n    .p-4(x?\\,",
+      "names": [
+        "a-1",
+        "b-2",
+        "class",
+        "p-4",
+        "w-[1px]"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "    - ?\\,",
+      "names": []
+    },
+    {
+      "extension": "haml",
+      "text": "    %pflex.w-2.5?\\,\r\n  -# flex.w-2.5?,\r\n = { class: \"w-[1px]\" }a?,\r\n    \\render \"card\"\")",
+      "names": [
+        "card",
+        "class",
+        "w-[1px]"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "x(x, \r\n  #arender \"card\",\r\n\t- { class: \"w-[1px]\" } ,\r\n  - flex.w-2.5,\r\n\t:css,\r\n - { class: \"w-[1px]\" },\r\n\t- link\\",
+      "names": [
+        "card",
+        "class",
+        "link",
+        "w-[1px]",
+        "x"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "  = ?,\n  \\render \"card\",\t\n- link,\t\n    #aflex.w-2.5\")\n\t- flex.w-2.5\")\n\tx\n- render \"card\"\")",
+      "names": [
+        "card",
+        "render",
+        "w-2.5",
+        "x"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "    - { class: \"w-[1px]\" }a?,\nx%w[a-1 b-2], ",
+      "names": [
+        "b-2",
+        "class",
+        "w-[1px]"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "%w[a-1 b-2],\n\t%w[a-1 b-2]?,\n %p{ class: \"w-[1px]\" },\t\n\t~ link;\n  / flex.w-2.5a?,\n - render \"card\",",
+      "names": [
+        "a-1",
+        "b-2",
+        "card",
+        "class",
+        "render",
+        "w-[1px]"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "  ~ (x,\t\r\n  ~ link\")",
+      "names": [
+        "link"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "  \\flex.w-2.5;\r\n~ flex.w-2.5a?,",
+      "names": []
+    },
+    {
+      "extension": "haml",
+      "text": " x{ class: \"w-[1px]\" }\\\n\t/ %w[a-1 b-2],",
+      "names": [
+        "a-1",
+        "b-2",
+        "class",
+        "w-[1px]",
+        "x"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "\\link,\t\n  link\n\t.p-4linka?,\n  \\{ class: \"w-[1px]\" },",
+      "names": [
+        "class",
+        "link"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "\t-# flex.w-2.5,\n    \\{ class: \"w-[1px]\" }\")",
+      "names": [
+        "class"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "%p\r\n    #aflex.w-2.5 ,",
+      "names": [
+        "aflex",
+        "w-2.5"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": ".p-4flex.w-2.5,\n    xflex.w-2.5,\n .p-4link?\\,\n    #aflex.w-2.5\\\n  :cssflex.w-2.5\")\n  / flex.w-2.5, ",
+      "names": [
+        "aflex",
+        "p-4flex",
+        "w-2.5",
+        "xflex"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": ":csslink,\r\n#a\\\r\n\trender \"card\"?\\,\r\n\t- ,\t\r\n%plink,\r\n\t\\render \"card\"\\",
+      "names": [
+        "card",
+        "render"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "    .p-4render \"card\"?\\,",
+      "names": [
+        "card",
+        "p-4render"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "    - flex.w-2.5\\",
+      "names": [
+        "w-2.5"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "\\(x\")",
+      "names": []
+    },
+    {
+      "extension": "haml",
+      "text": "#a{ class: \"w-[1px]\" };\n\\(x,\n\tflex.w-2.5,",
+      "names": [
+        "a",
+        "class",
+        "flex",
+        "w-[1px]"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "~ ?,\r\n= (x,\r\n%p ,\r\nxflex.w-2.5a?,",
+      "names": []
+    },
+    {
+      "extension": "haml",
+      "text": "\t-# (x;\n    -# flex.w-2.5,\n\t/ (x?\\,\n= (xa?,",
+      "names": []
+    },
+    {
+      "extension": "haml",
+      "text": "    :cssrender \"card\",",
+      "names": [
+        "card"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "    \\{ class: \"w-[1px]\" },\r\n / { class: \"w-[1px]\" }",
+      "names": [
+        "class",
+        "w-[1px]"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "    -# link?\\,\n    = (x?,\nx(x?\\,",
+      "names": []
+    },
+    {
+      "extension": "haml",
+      "text": " ~ (x,\n    = flex.w-2.5a?,\n  #a%w[a-1 b-2]\n:csslink\")",
+      "names": []
+    },
+    {
+      "extension": "haml",
+      "text": "  .p-4flex.w-2.5,\n    ~ link?,\n  %p%w[a-1 b-2],\t",
+      "names": [
+        "a-1",
+        "b-2",
+        "p-4flex"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "  -# (x;",
+      "names": []
+    },
+    {
+      "extension": "haml",
+      "text": "\t- { class: \"w-[1px]\" },\n  link\")\n\t/ %w[a-1 b-2]\n%pflex.w-2.5",
+      "names": [
+        "b-2",
+        "class",
+        "link",
+        "w-2.5",
+        "w-[1px]"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "\t:cssflex.w-2.5 ,\r\n    ~ flex.w-2.5\\\r\nx%w[a-1 b-2]?\\,\r\n%p%w[a-1 b-2] ,\r\n\t/ ?\\,\r\n :css%w[a-1 b-2]?,",
+      "names": [
+        "a-1",
+        "b-2",
+        "w-2.5"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "\t-# %w[a-1 b-2] ,",
+      "names": [
+        "b-2"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": ".p-4(x,\n    %pflex.w-2.5,",
+      "names": [
+        "p-4"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "-# %w[a-1 b-2]\")\n    \\%w[a-1 b-2]\")\n    ~ render \"card\",\n    - %w[a-1 b-2]",
+      "names": [
+        "a-1",
+        "b-2",
+        "card",
+        "render"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "\t%w[a-1 b-2],",
+      "names": [
+        "a-1",
+        "b-2"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "-# ,\n~ render \"card\",\t\n#arender \"card\",\n\t~ render \"card\",\n\t#alink?\\,\n  \\{ class: \"w-[1px]\" }",
+      "names": [
+        "card",
+        "class",
+        "render"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "%p(x\")\r\n:css(x,\r\n\t#a ,\r\n  - render \"card\"?\\,\r\n  \\(xa?,\r\n- link,\r\n    \\link, ",
+      "names": [
+        "card",
+        "render",
+        "x"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "  %w[a-1 b-2]?\\,\n    - flex.w-2.5,",
+      "names": [
+        "a-1",
+        "b-2"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "    :css,\n.p-4{ class: \"w-[1px]\" },",
+      "names": [
+        "class",
+        "p-4",
+        "w-[1px]"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "x{ class: \"w-[1px]\" }, \n\t#a{ class: \"w-[1px]\" } ,\n(x;\n= render \"card\";\n x%w[a-1 b-2],\n.p-4\")",
+      "names": [
+        "a",
+        "b-2",
+        "card",
+        "class",
+        "p-4",
+        "render",
+        "w-[1px]",
+        "x"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "= { class: \"w-[1px]\" },\t\n  :css{ class: \"w-[1px]\" }?,\n:cssflex.w-2.5 ,\n  ,\n :cssflex.w-2.5,\n  ~ %w[a-1 b-2];\n\t- flex.w-2.5,",
+      "names": [
+        "a-1",
+        "b-2",
+        "class",
+        "w-2.5",
+        "w-[1px]"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "#aflex.w-2.5?\\,",
+      "names": [
+        "aflex"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "  / %w[a-1 b-2],\n -# \nxrender \"card\" ,\n\t:css(x?\\,\n    %p%w[a-1 b-2]a?,\n#a%w[a-1 b-2]\\",
+      "names": [
+        "b-2",
+        "card",
+        "xrender"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "  / %w[a-1 b-2];\n    = render \"card\",\n .p-4(x;\n    / %w[a-1 b-2],",
+      "names": [
+        "b-2",
+        "card",
+        "p-4",
+        "render"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "  ~ render \"card\"?,\n %w[a-1 b-2],",
+      "names": [
+        "a-1",
+        "b-2",
+        "card",
+        "render"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "-# { class: \"w-[1px]\" },\t\n:css(xa?,\n    ;\n - render \"card\"\\",
+      "names": [
+        "card",
+        "class",
+        "render",
+        "w-[1px]"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": " x{ class: \"w-[1px]\" }, ",
+      "names": [
+        "class",
+        "w-[1px]",
+        "x"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "  #a(x,\t\r\n.p-4(x,",
+      "names": [
+        "a"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "  - link,\t\r\n\t- { class: \"w-[1px]\" } ,\r\n  %plink,\t",
+      "names": [
+        "class",
+        "w-[1px]"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "  #a{ class: \"w-[1px]\" } ,\r\n\t:css{ class: \"w-[1px]\" };",
+      "names": [
+        "a",
+        "class",
+        "w-[1px]"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "= flex.w-2.5\\\r\n  :csslink,\r\n    / render \"card\"?,\r\n    - flex.w-2.5,",
+      "names": [
+        "card",
+        "render",
+        "w-2.5"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "  { class: \"w-[1px]\" }, \n    x{ class: \"w-[1px]\" } ,\n x(x,\n - render \"card\",",
+      "names": [
+        "card",
+        "class",
+        "render",
+        "w-[1px]",
+        "x"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": " x, \r\n render \"card\";\r\n  :css%w[a-1 b-2],\r\nrender \"card\"\\",
+      "names": [
+        "a-1",
+        "b-2",
+        "card",
+        "render"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "  :css?\\,\n  -# %w[a-1 b-2],\n  :css%w[a-1 b-2],\t\n = , ",
+      "names": [
+        "a-1",
+        "b-2"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "    :css{ class: \"w-[1px]\" },\n\trender \"card\"?,\n    \\{ class: \"w-[1px]\" }, \n= (x,\n\t{ class: \"w-[1px]\" },",
+      "names": [
+        "card",
+        "class",
+        "render",
+        "w-[1px]"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "-# flex.w-2.5?\\,\r\n\\{ class: \"w-[1px]\" };\r\n    xlink;\r\n .p-4flex.w-2.5\\",
+      "names": [
+        "class",
+        "p-4flex",
+        "w-2.5"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "    x(x,\t\n    .p-4{ class: \"w-[1px]\" }, ",
+      "names": [
+        "class",
+        "p-4",
+        "w-[1px]",
+        "x"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "%p%w[a-1 b-2]a?,\n#a%w[a-1 b-2]\")\n.p-4flex.w-2.5,\n:css{ class: \"w-[1px]\" },\n\t:cssrender \"card\" ,",
+      "names": [
+        "a-1",
+        "b-2",
+        "card",
+        "class",
+        "p-4flex",
+        "w-[1px]"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "-# ?\\,\n\t.p-4link,\t\n/ flex.w-2.5\")\n\t/ flex.w-2.5,\t",
+      "names": [
+        "w-2.5"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": ".p-4%w[a-1 b-2], \r\n\t~ flex.w-2.5\\\r\n\t~ { class: \"w-[1px]\" },\r\n~ %w[a-1 b-2]\r\n~ { class: \"w-[1px]\" }?\\,",
+      "names": [
+        "a-1",
+        "b-2",
+        "class",
+        "w-2.5",
+        "w-[1px]"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "linka?,\n -# ?\\,\n  %prender \"card\" ,\n - \\\n-# ?\\,\n.p-4link\")\n / { class: \"w-[1px]\" }",
+      "names": [
+        "card",
+        "class",
+        "p-4link",
+        "w-[1px]"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "  = %w[a-1 b-2]?,\n\t.p-4%w[a-1 b-2]?\\,\n\tflex.w-2.5\")\n - linka?,\n    xflex.w-2.5,",
+      "names": [
+        "a-1",
+        "b-2",
+        "flex",
+        "w-2.5"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": " xflex.w-2.5?\\,\n\t- { class: \"w-[1px]\" }\\\n\t/ { class: \"w-[1px]\" },",
+      "names": [
+        "class",
+        "w-[1px]",
+        "xflex"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "  \\link ,\n{ class: \"w-[1px]\" }\\\n  xflex.w-2.5,\n\t.p-4link,",
+      "names": [
+        "class",
+        "w-[1px]",
+        "xflex"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "\txflex.w-2.5",
+      "names": [
+        "w-2.5",
+        "xflex"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "  %w[a-1 b-2];\r\n  ~ (x\\\r\nxrender \"card\"\\\r\n  -# flex.w-2.5,",
+      "names": [
+        "a-1",
+        "b-2",
+        "card",
+        "xrender"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "= { class: \"w-[1px]\" },\n :cssflex.w-2.5?\\,\n.p-4link\n  / %w[a-1 b-2]?,\n / (x\")\n/ { class: \"w-[1px]\" }, ",
+      "names": [
+        "b-2",
+        "class",
+        "p-4link",
+        "w-[1px]"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "    \\render \"card\",",
+      "names": [
+        "card"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "~ %w[a-1 b-2],\t\n/ { class: \"w-[1px]\" },\n / ?\\,\n\t#a, \n    %prender \"card\",\n x(x?,",
+      "names": [
+        "a-1",
+        "b-2",
+        "card",
+        "class",
+        "w-[1px]",
+        "x"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "#arender \"card\"\n:css(x,\n = { class: \"w-[1px]\" };\nflex.w-2.5,\t\n\\?\\,\n    \\render \"card\",\t",
+      "names": [
+        "arender",
+        "card",
+        "class",
+        "w-[1px]"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "\\flex.w-2.5,\n    :css, \n~ link\")\n  -# (x,\n/ render \"card\", \n= ?,\n\t-# %w[a-1 b-2]\")",
+      "names": [
+        "b-2",
+        "card",
+        "link",
+        "render"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "\t-# render \"card\",\t\n  :cssflex.w-2.5\\",
+      "names": [
+        "card",
+        "render",
+        "w-2.5"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "%p,\r\nx{ class: \"w-[1px]\" }?\\,",
+      "names": [
+        "class",
+        "w-[1px]",
+        "x"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": " .p-4%w[a-1 b-2],\n \\(x,\n / (x;\n  %p",
+      "names": [
+        "a-1",
+        "b-2"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "    :css%w[a-1 b-2]a?,\r\n#a%w[a-1 b-2],\r\n    #arender \"card\";\r\n  \\%w[a-1 b-2];\r\n    -# render \"card\"\\",
+      "names": [
+        "a-1",
+        "arender",
+        "b-2",
+        "card",
+        "render"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "-# (x,",
+      "names": []
+    },
+    {
+      "extension": "haml",
+      "text": "\\{ class: \"w-[1px]\" };\r\n -# flex.w-2.5,\t\r\n- render \"card\";\r\n/ render \"card\"\")",
+      "names": [
+        "card",
+        "class",
+        "render"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "%p(x,\r\n    %plink\\\r\n\t/ render \"card\",\t\r\nx%w[a-1 b-2]a?,\r\n= flex.w-2.5, \r\n x(xa?,",
+      "names": [
+        "b-2",
+        "card",
+        "render"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "  - \\\n    xa?,\n %plink\\",
+      "names": []
+    },
+    {
+      "extension": "haml",
+      "text": "#a,\t\n\t= { class: \"w-[1px]\" }, ",
+      "names": [
+        "class",
+        "w-[1px]"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": " x(x,\t\n - link?,\n:css%w[a-1 b-2]\\",
+      "names": [
+        "b-2",
+        "x"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "\t~ flex.w-2.5\")\n .p-4(x, \n\t#a,\n- render \"card\"?\\,\n - flex.w-2.5?,\n  ~ { class: \"w-[1px]\" },\n .p-4render \"card\",",
+      "names": [
+        "card",
+        "class",
+        "p-4",
+        "p-4render",
+        "render",
+        "w-2.5",
+        "w-[1px]"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "/ link,",
+      "names": []
+    },
+    {
+      "extension": "haml",
+      "text": "  #aflex.w-2.5,\r\nrender \"card\"\")",
+      "names": [
+        "aflex",
+        "card",
+        "render"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": ":csslink?\\,\n  .p-4flex.w-2.5,\n  \\(x,\n\t#a(x\\\n\tflex.w-2.5\")\n\tx(x\\\nflex.w-2.5,",
+      "names": [
+        "a",
+        "p-4flex",
+        "w-2.5",
+        "x"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": ":csslink ,\r\n\t.p-4link, \r\n\t.p-4link,\r\n -# render \"card\"\r\n   ,\r\n    -# %w[a-1 b-2]\")\r\n    -# %w[a-1 b-2],",
+      "names": [
+        "b-2",
+        "card",
+        "render"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "    #a(x,",
+      "names": [
+        "a"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": " -# link\")\r\n\t%pflex.w-2.5,\t\r\n= %w[a-1 b-2], ",
+      "names": [
+        "a-1",
+        "b-2",
+        "link"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "\t.p-4{ class: \"w-[1px]\" }, \n  #alink,\t\n\t= { class: \"w-[1px]\" }\")\n x%w[a-1 b-2];\n  ~ a?,\n:css(x ,",
+      "names": [
+        "a-1",
+        "b-2",
+        "class",
+        "p-4",
+        "w-[1px]",
+        "x"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "  -# (x,\r\n~ flex.w-2.5,\t\r\n\t= flex.w-2.5,\t\r\n  - render \"card\"a?,",
+      "names": [
+        "card",
+        "render"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "\\(x;\n\t.p-4,",
+      "names": []
+    },
+    {
+      "extension": "haml",
+      "text": "  { class: \"w-[1px]\" },\r\n#a%w[a-1 b-2],\r\n  .p-4flex.w-2.5,\r\n -  ,\r\n    :css%w[a-1 b-2]a?,",
+      "names": [
+        "a-1",
+        "b-2",
+        "class",
+        "p-4flex",
+        "w-[1px]"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": ":csslink,\n    x(x;",
+      "names": [
+        "x"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "\t- , \r\n\t= ;\r\n\t~ render \"card\"\\",
+      "names": [
+        "card",
+        "render"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": " -# flex.w-2.5?\\,\n/ link,\t\n    xlink,\n\t/ flex.w-2.5\")",
+      "names": [
+        "w-2.5"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "  .p-4(x\\\n  \\\\\n - render \"card\"?\\,\n.p-4link\")\n  #a{ class: \"w-[1px]\" }a?,",
+      "names": [
+        "a",
+        "card",
+        "class",
+        "p-4",
+        "p-4link",
+        "render",
+        "w-[1px]"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": " -# %w[a-1 b-2];\n  x(x ,",
+      "names": [
+        "b-2",
+        "x"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": " \\render \"card\", \n\t-# %w[a-1 b-2]?\\,\n  x%w[a-1 b-2]\")\n - { class: \"w-[1px]\" };\n\t= render \"card\"\n  = flex.w-2.5,\n    -# link;",
+      "names": [
+        "a-1",
+        "b-2",
+        "card",
+        "class",
+        "render",
+        "w-[1px]"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": " .p-4link\")\r\n.p-4render \"card\" ,\r\n%p{ class: \"w-[1px]\" }?\\,\r\n #a%w[a-1 b-2]\r\n #a%w[a-1 b-2],\r\n #alink,\r\n#arender \"card\"a?,",
+      "names": [
+        "a-1",
+        "arender",
+        "b-2",
+        "card",
+        "class",
+        "p-4link",
+        "p-4render",
+        "w-[1px]"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "    \\render \"card\",\n{ class: \"w-[1px]\" },\n-# link, \n    (x;",
+      "names": [
+        "card",
+        "class",
+        "w-[1px]"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "x{ class: \"w-[1px]\" } ,",
+      "names": [
+        "class",
+        "w-[1px]",
+        "x"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "~ flex.w-2.5\r\n    \\render \"card\",\r\n.p-4%w[a-1 b-2]?,\r\n\t- %w[a-1 b-2]",
+      "names": [
+        "a-1",
+        "b-2",
+        "card",
+        "w-2.5"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "%w[a-1 b-2]?\\,\n- %w[a-1 b-2],\n = { class: \"w-[1px]\" },\n #aflex.w-2.5\\\n- { class: \"w-[1px]\" }?\\,\n    = %w[a-1 b-2],",
+      "names": [
+        "a-1",
+        "b-2",
+        "class",
+        "w-[1px]"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": ".p-4(x\")\n  :css{ class: \"w-[1px]\" }\")\n  \\flex.w-2.5 ,\n= link?,\n #a(x, \n\t:cssflex.w-2.5 ,",
+      "names": [
+        "class",
+        "p-4",
+        "w-2.5",
+        "w-[1px]",
+        "x"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": " ~ ,\n#alink,\n\t:css{ class: \"w-[1px]\" }\")",
+      "names": [
+        "class",
+        "w-[1px]"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "    -# link,\n\t%pa?,",
+      "names": []
+    },
+    {
+      "extension": "haml",
+      "text": ":cssrender \"card\",\r\n    = flex.w-2.5\\\r\n  / { class: \"w-[1px]\" }?,\r\n\t= link, \r\n\t~ ,\r\n\t-# { class: \"w-[1px]\" }?\\,",
+      "names": [
+        "card",
+        "class",
+        "w-2.5",
+        "w-[1px]"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "  %pflex.w-2.5,\n\t\\render \"card\"?,\n  / %w[a-1 b-2]\")\n / %w[a-1 b-2],",
+      "names": [
+        "b-2",
+        "card"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": " ~ %w[a-1 b-2]\\\r\n  render \"card\";\r\n\t%prender \"card\";\r\n ~ (x ,",
+      "names": [
+        "a-1",
+        "b-2",
+        "card",
+        "render"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "~ \\",
+      "names": []
+    },
+    {
+      "extension": "haml",
+      "text": ".p-4{ class: \"w-[1px]\" }a?,\n #a%w[a-1 b-2]\")\n\t-# render \"card\"\\\n    = link\\\n- (x, \n  = %w[a-1 b-2], \n\tx ,",
+      "names": [
+        "a-1",
+        "b-2",
+        "card",
+        "class",
+        "link",
+        "p-4",
+        "render",
+        "w-[1px]",
+        "x"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "\t,\t\n%p(x?,\n= { class: \"w-[1px]\" }a?,",
+      "names": [
+        "class",
+        "w-[1px]"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "  \\,\t\n  ~ flex.w-2.5\\\n  %p,\t\n    -# (x,\t\n= ,\t",
+      "names": [
+        "w-2.5"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "    / flex.w-2.5?\\,\r\n    .p-4flex.w-2.5a?,\r\n - %w[a-1 b-2]\")\r\n = flex.w-2.5\r\nxlink,",
+      "names": [
+        "a-1",
+        "b-2",
+        "p-4flex",
+        "w-2.5"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": " x,\n/ link\")\n\t%p;",
+      "names": [
+        "link"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "- \")\n= { class: \"w-[1px]\" },\n    = render \"card\"\")\n\t- link ,\n\t(x,",
+      "names": [
+        "card",
+        "class",
+        "link",
+        "render",
+        "w-[1px]"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "= (x;\n\t-# ,\n %plink?,\n%pflex.w-2.5, ",
+      "names": []
+    },
+    {
+      "extension": "haml",
+      "text": "%p{ class: \"w-[1px]\" }a?,\r\n :csslinka?,\r\n ~ (x,\r\n  \\\")",
+      "names": [
+        "class",
+        "w-[1px]"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "    ~ render \"card\",\r\n  - ,\r\n    \\render \"card\",\r\n    ?\\,\r\n:css%w[a-1 b-2], \r\n\t/ ?,\r\n/ %w[a-1 b-2]a?,",
+      "names": [
+        "a-1",
+        "b-2",
+        "card",
+        "render"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "%pflex.w-2.5, \n- %w[a-1 b-2]?\\,",
+      "names": [
+        "a-1",
+        "b-2"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "    :csslink\")\r\n (x?\\,\r\n/ (x?\\,\r\n    flex.w-2.5\\",
+      "names": [
+        "w-2.5"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "%plink,\r\n\\%w[a-1 b-2]?,\r\n.p-4render \"card\"\r\n    ~ link,",
+      "names": [
+        "a-1",
+        "b-2",
+        "card",
+        "p-4render"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "/ ,\n    .p-4(x;\n\t~ flex.w-2.5,\n#arender \"card\"\\\n  ~ %w[a-1 b-2]?\\,\n= render \"card\"\\",
+      "names": [
+        "a-1",
+        "b-2",
+        "card",
+        "p-4",
+        "render"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "~ flex.w-2.5a?,\n  - (x?,\n  xrender \"card\"\")\n- ?\\,\n  \\render \"card\",",
+      "names": [
+        "card",
+        "xrender"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "  %p%w[a-1 b-2], \n ~ link\")\n#alink\\",
+      "names": [
+        "a-1",
+        "alink",
+        "b-2",
+        "link"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": " -# { class: \"w-[1px]\" },\n    %p%w[a-1 b-2]?\\,\n  #a{ class: \"w-[1px]\" },\t\n-# { class: \"w-[1px]\" } ,\n    / %w[a-1 b-2],\t\n    #a?\\,",
+      "names": [
+        "a",
+        "a-1",
+        "b-2",
+        "class",
+        "w-[1px]"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "\t.p-4(x,\t\n\t%p,\n:cssflex.w-2.5?\\,\n    %p, ",
+      "names": [
+        "p-4"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": " #a(x;\r\n    -# linka?,\r\n x, \r\n :cssflex.w-2.5\r\n\t.p-4link ,\r\n\t(x ,",
+      "names": [
+        "a",
+        "p-4link",
+        "w-2.5"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": " / (xa?,\n    - \n:css(x,",
+      "names": []
+    },
+    {
+      "extension": "haml",
+      "text": "  xlink?,\n- { class: \"w-[1px]\" },\t\n= flex.w-2.5,\n / link,\n- { class: \"w-[1px]\" };\n\t:cssflex.w-2.5,",
+      "names": [
+        "class",
+        "w-[1px]"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "xrender \"card\" ,\n/ ?,\n\t:csslink\n~ render \"card\", \n= %w[a-1 b-2],\t\n  = link\\",
+      "names": [
+        "a-1",
+        "b-2",
+        "card",
+        "link",
+        "render",
+        "xrender"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": ".p-4?,",
+      "names": []
+    },
+    {
+      "extension": "haml",
+      "text": "x{ class: \"w-[1px]\" },",
+      "names": [
+        "class",
+        "w-[1px]",
+        "x"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": ".p-4%w[a-1 b-2]\n:css%w[a-1 b-2]a?,\n\\{ class: \"w-[1px]\" },\n    %w[a-1 b-2],\n~ (x",
+      "names": [
+        "a-1",
+        "b-2",
+        "class"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": " %pflex.w-2.5;",
+      "names": []
+    },
+    {
+      "extension": "haml",
+      "text": " #a{ class: \"w-[1px]\" }?,\r\n\\a?,",
+      "names": [
+        "a",
+        "class",
+        "w-[1px]"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": " \\{ class: \"w-[1px]\" },\t\n= link,\n\t~ flex.w-2.5?\\,",
+      "names": [
+        "class"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "x;\r\n\t#aflex.w-2.5 ,\r\n- (x\\\r\n\t-# %w[a-1 b-2];\r\n#a(x ,\r\n -# flex.w-2.5;",
+      "names": [
+        "a",
+        "aflex",
+        "b-2",
+        "w-2.5",
+        "x"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "    %plink?,\r\nflex.w-2.5,\r\n    / %w[a-1 b-2]?,\r\n\t= ",
+      "names": [
+        "b-2",
+        "flex"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "-# (x ,",
+      "names": []
+    },
+    {
+      "extension": "haml",
+      "text": " %p ,\n- flex.w-2.5;",
+      "names": []
+    },
+    {
+      "extension": "haml",
+      "text": "    / link, ",
+      "names": []
+    },
+    {
+      "extension": "haml",
+      "text": "#aflex.w-2.5;\n\tflex.w-2.5\\\n%prender \"card\"?\\,\n%plink?,\nx(x?,\n - { class: \"w-[1px]\" }?,",
+      "names": [
+        "aflex",
+        "card",
+        "class",
+        "flex",
+        "w-2.5",
+        "w-[1px]",
+        "x"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "  .p-4flex.w-2.5\\\n\t#aflex.w-2.5,\n  x%w[a-1 b-2]\")\n:cssa?,\n    %p(x,\t",
+      "names": [
+        "a-1",
+        "aflex",
+        "b-2",
+        "p-4flex",
+        "w-2.5"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": ":cssrender \"card\"\n%plink\n\\{ class: \"w-[1px]\" }, \n  { class: \"w-[1px]\" },\n- { class: \"w-[1px]\" }a?,\n\n  %p(x, ",
+      "names": [
+        "card",
+        "class",
+        "w-[1px]"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "link,\n %p,\n %prender \"card\",\t\n    ;\n  xlink ,\n\t~ flex.w-2.5;\n\\(x\")",
+      "names": [
+        "card",
+        "xlink"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": " %p%w[a-1 b-2] ,\n/ { class: \"w-[1px]\" }, \n :css{ class: \"w-[1px]\" }, \n    .p-4 ,\n  -# { class: \"w-[1px]\" }?\\,",
+      "names": [
+        "a-1",
+        "b-2",
+        "class",
+        "p-4",
+        "w-[1px]"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "- render \"card\",",
+      "names": [
+        "card",
+        "render"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "  -# ,\t\n #a(x, \n/ flex.w-2.5,\n -# flex.w-2.5 ,",
+      "names": [
+        "a",
+        "w-2.5"
+      ]
+    },
+    {
+      "extension": "haml",
+      "text": "    (x,\r\n.p-4{ class: \"w-[1px]\" }, \r\n:cssrender \"card\",",
+      "names": [
+        "card",
+        "class",
+        "p-4",
+        "w-[1px]"
+      ]
+    }
+  ]
+}

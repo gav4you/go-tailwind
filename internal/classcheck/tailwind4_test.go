@@ -178,7 +178,7 @@ func TestCorrected4(t *testing.T) {
 	classes := map[string]string{ // with what is said about each
 		"bg-red-500/150":             "has no CSS, because an opacity can't be more than 100: ",
 		"hover:bg-red-500/101!":      "has no CSS, because an opacity can't be more than 100: ",
-		"bg-inherit/50":              ": bg-inherit",
+		"text-[unset]/50":            ": text-[unset]",
 		"mask-conic-from-4":          ": mask-conic-from-4%",
 		"text-stroke-brand":          ": ",
 		"text-lg/150 bg-red-500/100": "",

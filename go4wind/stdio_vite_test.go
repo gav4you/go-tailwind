@@ -361,6 +361,82 @@ func TestStdioViteQuestions(t *testing.T) {
 	}
 }
 
+// TestStdioViteOnce: in one build of Vite, the environments share the finished CSS of a
+// stylesheet, but no mistakes.
+func TestStdioViteOnce(t *testing.T) {
+	t.Parallel()
+	p := newProject(t, map[string]string{"a.html": "flex", "a.css": "", "more.css": ".a { color: red }"})
+	b := startStdio(t, Options{})
+	ask := func(build, environment, css string, minify bool) stdioAnswer {
+		req := stdioRequest{CSS: css, From: p.path("a.css"), Dir: p.dir, Minify: minify, Vite: &viteRequest{File: p.path("a.css"), Environment: environment, Build: build}}
+		return b.askWith(req, func(q fileQuestion) string {
+			if q.Name[0] != '.' {
+				return "" // go4wind has it itself
+			}
+			return p.path(q.Name)
+		})
+	}
+	const css = "@import './more.css'; @import 'tailwindcss/utilities';"
+	first := ask("1", "client", css, false)
+	p.write("more.css", ".a { color: blue }") // nobody reads it again
+	if got := ask("1", "ssr", css, false); got.CSS != first.CSS || !reflect.DeepEqual(got.Files, first.Files) || !strings.Contains(got.CSS, "red") {
+		t.Error("the server has another stylesheet:", got.CSS)
+	}
+	for name, got := range map[string]stdioAnswer{
+		"with other options": ask("1", "ssr", css, true),
+		"with other CSS":     ask("1", "ssr", css+"\n", false),
+		"in the next build":  ask("2", "client", css, false),
+		"without a build":    ask("", "client", css, false),
+	} {
+		if !strings.Contains(got.CSS, "blue") && !strings.Contains(got.CSS, "#00f") {
+			t.Errorf("%s it is still the old one: %s", name, got.CSS)
+		}
+	}
+
+	if got := ask("3", "client", "@import './late.css'; "+css, false); got.Error == nil {
+		t.Error("no error for a file that is missing")
+	}
+	p.write("late.css", ".late { color: green }")
+	if got := ask("3", "ssr", "@import './late.css'; "+css, false); got.Error != nil || !strings.Contains(got.CSS, ".late") {
+		t.Error("the mistake is still there:", asJSON(got))
+	}
+}
+
+// TestStdioViteBuild: in one build of Vite, the stylesheets for the browser and for the
+// server have the same classes, also when the first ones are written into the project.
+func TestStdioViteBuild(t *testing.T) {
+	t.Parallel()
+	p := newProject(t, map[string]string{"a.html": "flex", "ui/a.html": "block", "a.css": ""})
+	b := startStdio(t, Options{})
+	classes := func(build, environment, css string) string {
+		t.Helper()
+		got := b.ask(stdioRequest{CSS: css, From: p.path("a.css"), Dir: p.dir, Vite: &viteRequest{File: p.path("a.css"), Environment: environment, Build: build}})
+		if got.Error != nil {
+			t.Fatal(asJSON(got))
+		}
+		return strings.Join(regexp.MustCompile(`(?m)^\.\S+`).FindAllString(got.CSS, -1), " ")
+	}
+	const app, ui = "@tailwind utilities;", "@import 'tailwindcss/utilities' source('./ui');"
+	for _, step := range []struct{ write, build, environment, css, want string }{
+		{"", "1", "client", app, ".block .flex"},
+		{"underline", "1", "ssr", app, ".block .flex"},
+		{"", "1", "ssr", ui, ".block"}, // other folders
+		{"", "1", "ssr", app, ".block .flex"},
+		{"", "2", "client", app, ".block .flex .underline"},
+		{"italic", "2", "ssr", app, ".block .flex .underline"},
+		{"", "", "client", app, ".block .flex .italic"}, // the dev server, and older plugins
+		{"underline", "", "client", app, ".block .flex .underline"},
+		{"", "", "ssr", app, ".block .flex .underline"},
+	} {
+		if step.write != "" {
+			p.write("out/a.js", step.write)
+		}
+		if got := classes(step.build, step.environment, step.css); got != step.want {
+			t.Errorf("%+v: got %s", step, got)
+		}
+	}
+}
+
 // TestStdioAtOnce: a Node build can ask for many stylesheets at once, and gets the
 // same as one after the other. A plugin that needs a JavaScript engine is loaded
 // once, and only one build at a time uses it.

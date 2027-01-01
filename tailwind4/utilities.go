@@ -475,7 +475,12 @@ func (f fixes) isOpacity(value string) bool {
 func (u *utilities) themeColor(c *candidate, keys ...string) (string, bool) {
 	var color string
 	switch name := c.value.value; name {
-	case "inherit", "transparent":
+	case "inherit":
+		if c.modifier != nil { // it can't go into `color-mix()`
+			return "", false
+		}
+		color = name
+	case "transparent":
 		color = name
 	case "current":
 		color = "currentcolor"

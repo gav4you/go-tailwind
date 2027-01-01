@@ -1,6 +1,7 @@
 package tailwind4
 
 import (
+	"math"
 	"slices"
 	"strings"
 
@@ -206,7 +207,7 @@ func (ds *designSystem) containerNodes(container any) []*node {
 			case []any:
 				continue
 			}
-			replaced.set(name, containerScreen(jsString(value)))
+			replaced.set(name, containerScreen(value))
 		}
 		if ds.corrected {
 			replaced = sortContainerScreens(replaced)
@@ -217,7 +218,13 @@ func (ds *designSystem) containerNodes(container any) []*node {
 	values := map[string][]*node{}
 	for name, value := range entries(padding) {
 		if name != "DEFAULT" {
-			width, _ := ds.theme.resolveValue(name, "--breakpoint")
+			width, ok := ds.theme.resolveValue(name, "--breakpoint")
+			if !ok && replaced != nil {
+				_, ok = replaced.get(name)
+			}
+			if !ok {
+				continue // it is for no screen
+			}
 			paddings = append(paddings, breakpoint{name, width})
 			if !isNullish(value) {
 				values[name] = []*node{decl("padding-inline", jsString(value))}
@@ -240,8 +247,13 @@ func (ds *designSystem) containerNodes(container any) []*node {
 	return nodes
 }
 
-func containerScreen(width string) *node {
-	return atRule("@media", "(width >= "+width+")", decl("max-width", width))
+func containerScreen(value any) *node {
+	width := jsString(value)
+	rule := atRule("@media", "(width >= "+width+")")
+	if !isNullish(value) {
+		rule.nodes = append(rule.nodes, decl("max-width", width))
+	}
+	return rule
 }
 
 // sortContainerScreens puts the smallest one first, as Tailwind 3 does: #20872. Of two that
@@ -250,6 +262,9 @@ func sortContainerScreens(screens *orderedMap[string, *node]) *orderedMap[string
 	names := screens.keys()
 	width := func(name string) float64 {
 		screen, _ := screens.get(name)
+		if len(screen.nodes) == 0 {
+			return math.NaN()
+		}
 		return parseFloatPrefix(screen.nodes[0].value)
 	}
 	slices.SortStableFunc(names, func(a, z string) int {

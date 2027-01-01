@@ -24,9 +24,10 @@ import atImport from 'postcss-import'
 import postcss from 'postcss'
 import tailwindcss from '@tailwindcss/postcss'
 import { writeFixture } from './lib.mjs'
-import { buildProgram, check, CRASH, finish, isForRecords, olderPlugin, others, projects, recorded, runParts, shortener, talk, top, UNKNOWN, withoutFolders, write } from './node-builds.mjs'
+import { buildProgram, check, CRASH, finish, isForRecords, olderPlugin, others, projects, recorded, runParts, saveEdit, shortener, shortMessage, talk, top, undoEdits, UNKNOWN, withoutFolders, write } from './node-builds.mjs'
 import { CASES } from './postcss-cases.mjs'
 import * as urls from './urls.mjs'
+import { VITE_CASES } from './vite-cases.mjs'
 
 /** Runs a plugin and returns all that it did. The names of files are short. */
 async function run(plugin, folder, { css, from, imports }) {
@@ -74,6 +75,38 @@ async function run(plugin, folder, { css, from, imports }) {
   out.globs = list('dir-dependency', ({ dir, glob }) => `${short(dir)}: ${glob}`)
   out.warnings = list('warning', ({ text }) => text)
   return out
+}
+
+/** Saves the edits of a case one after the other, and builds it each time in both plugins. */
+async function compareEdits(go4wind, { name, files, edits, options }) {
+  const folder = write(files)
+  process.chdir(folder)
+  const from = path.join(folder, 'src/app.css')
+  const steps = async (plugin) => {
+    const steps = []
+    for (const [i, edit] of [{}, ...edits].entries()) {
+      saveEdit(folder, edit, i)
+      const step = await run(plugin, folder, { css: fs.readFileSync(from, 'utf8'), from })
+      steps.push(step)
+    }
+    undoEdits(folder, files, edits)
+    return steps
+  }
+  const want = await steps(tailwindcss(options))
+  const got = await steps(go4wind(options))
+  for (const [i, step] of want.entries()) {
+    // A mistake that an edit makes is a warning. go4wind says where it is
+    got[i].warnings = got[i].warnings.map((text) => shortMessage(text, folder).replace(/^DIR\/\S+:\d+:\d+: /, ''))
+    step.warnings = step.warnings.map((text) => shortMessage(text, folder))
+    if (step.warnings.length) {
+      step.files = got[i].files // npm's can be those of the build before
+      step.nodes = got[i].nodes
+    }
+    if (step.error) step.at = got[i].at
+    check(`${name} ${JSON.stringify(options)}, edit ${i}`, step, got[i])
+  }
+  process.chdir(top)
+  fs.rmSync(folder, { recursive: true })
 }
 
 /** Does what Turbopack, the bundler of Next.js 16, does to a stylesheet in a production build. */
@@ -135,6 +168,17 @@ if (parts) {
     }
     if (built[0]) pipelines.push({ project: c.name, postcss: built[0], next: next(built[1]) })
   }
+  const parts = '@import "tailwindcss/utilities";\n@import "./theme.css";\n@import "./parts.css";'
+  const files = { 'index.html': '<p class="flex">', 'src/app.css': parts, 'src/theme.css': '@theme { --color-brand: red; }', 'src/parts.css': '.a { @apply text-brand; }' }
+  const nope = { 'src/parts.css': '.a { @apply text-brand nope; }' }
+  const mended = { 'src/theme.css': '@theme { --color-brand: red; }\n@utility nope { top: 0; }' }
+  const EDITS = [
+    ...VITE_CASES.filter(({ edits }) => edits),
+    { name: 'a mistake that is mended in another file', files, edits: [nope, { 'index.html': '<p class="flex p-[1px]">' }, mended] },
+    { name: 'a mistake from the start', files: { ...files, ...nope }, edits: [{ 'index.html': '<p class="flex p-[1px]">' }, mended, { 'src/theme.css': '' }] },
+  ]
+  for (const c of EDITS) for (const options of OPTIONS) await compareEdits(go4wind, { ...c, options })
+
   const cases = []
   for (const c of CASES) cases.push((await compare(go4wind, c)).test)
 

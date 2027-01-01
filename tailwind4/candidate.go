@@ -128,11 +128,20 @@ func (ds *designSystem) parseCandidate(input string) []*candidate {
 		if len(base) < 3 || base[len(base)-1] != ']' || base[1] != '-' && !isLower(base[1]) {
 			return found
 		}
+		// And what is behind the `-` has to be the start of a name: `[-:T]` comes
+		// from code such as `new RegExp('[-:T]')`
+		if c := base[2]; base[1] == '-' && c != '\\' && (!isIdentByte(c) || isDigit(c)) {
+			return found
+		}
 		property, value, ok := strings.Cut(base[1:len(base)-1], ":")
 		if !ok || property == "" || value == "" {
 			return found
 		}
-		value, ok = f.decodeValidArbitraryValue(value)
+		// The property is written as it is, so what is true of the value is of it too
+		if !f.isValidArbitrary(property, false) {
+			return found
+		}
+		value, ok = f.decodeValidArbitraryValue(value, true)
 		if !ok {
 			return found
 		}
@@ -178,7 +187,7 @@ func (ds *designSystem) parseCandidate(input string) []*candidate {
 		if parts := segment(value, ':'); len(parts) == 2 {
 			dataType, value = parts[0]+":", parts[1]
 		}
-		if value = f.functionNames(value); !strings.HasPrefix(value, "--") || !f.isValidArbitrary(value) {
+		if value = f.functionNames(value); !strings.HasPrefix(value, "--") || !f.isValidArbitrary(value, false) {
 			return found
 		}
 		roots = []root{{name, "[" + dataType + "var(" + value + ")]", true}}
@@ -208,7 +217,7 @@ func (ds *designSystem) parseCandidate(input string) []*candidate {
 			if value[len(value)-1] != ']' {
 				return found
 			}
-			arbitrary, ok := f.decodeValidArbitraryValue(slice(value, start+1, len(value)-1))
+			arbitrary, ok := f.decodeValidArbitraryValue(slice(value, start+1, len(value)-1), true)
 			if !ok {
 				continue
 			}
@@ -248,9 +257,9 @@ func (ds *designSystem) parseCandidate(input string) []*candidate {
 // decodeValidArbitraryValue decodes a value, unless it has a `;` or `}` that
 // would end the declaration. That is checked before decoding, because decoding
 // can hide unbalanced parentheses.
-func (f fixes) decodeValidArbitraryValue(raw string) (string, bool) {
+func (f fixes) decodeValidArbitraryValue(raw string, isDeclarationValue bool) (string, bool) {
 	raw = f.functionNames(raw)
-	if !f.isValidArbitrary(raw) || isTooDeep(raw, maxClassNesting) {
+	if !f.isValidArbitrary(raw, isDeclarationValue) || isTooDeep(raw, maxClassNesting) {
 		return "", false
 	}
 	return f.decodeArbitraryValue(raw), true
@@ -258,7 +267,7 @@ func (f fixes) decodeValidArbitraryValue(raw string) (string, bool) {
 
 func (f fixes) parseModifier(value string) *modifier {
 	if len(value) > 1 && value[0] == '[' && value[len(value)-1] == ']' {
-		arbitrary, ok := f.decodeValidArbitraryValue(value[1 : len(value)-1])
+		arbitrary, ok := f.decodeValidArbitraryValue(value[1:len(value)-1], false)
 		if !ok || trim(arbitrary) == "" {
 			return nil
 		}
@@ -266,7 +275,7 @@ func (f fixes) parseModifier(value string) *modifier {
 	}
 	if len(value) > 1 && value[0] == '(' && value[len(value)-1] == ')' {
 		value = f.functionNames(value[1 : len(value)-1])
-		if !strings.HasPrefix(value, "--") || !f.isValidArbitrary(value) || isTooDeep(value, maxClassNesting) {
+		if !strings.HasPrefix(value, "--") || !f.isValidArbitrary(value, false) || isTooDeep(value, maxClassNesting) {
 			return nil
 		}
 		return &modifier{arbitrary: true, value: f.decodeArbitraryValue("var(" + value + ")")}
@@ -343,7 +352,7 @@ func (ds *designSystem) readVariant(raw string) *variant {
 		if raw[1] == '@' && strings.Contains(raw, "&") {
 			return nil
 		}
-		selector, ok := f.decodeValidArbitraryValue(raw[1 : len(raw)-1])
+		selector, ok := f.decodeValidArbitraryValue(raw[1:len(raw)-1], false)
 		if !ok || trim(selector) == "" {
 			return nil
 		}
@@ -400,7 +409,7 @@ func (ds *designSystem) readVariant(raw string) *variant {
 			if isVariable && value[0] != '(' || !isVariable && value[0] != '[' {
 				continue
 			}
-			arbitrary, ok := f.decodeValidArbitraryValue(slice(value, 1, len(value)-1))
+			arbitrary, ok := f.decodeValidArbitraryValue(slice(value, 1, len(value)-1), false)
 			if !ok || trim(arbitrary) == "" {
 				return nil
 			}

@@ -34,6 +34,9 @@
 const { spawn } = require('child_process')
 const { resolve } = require('path')
 
+// The last builds with Tailwind 4 that had no mistake, for a tool that watches
+const builds = new Map()
+
 module.exports = (options = {}) => {
   if (typeof options === 'string') options = { config: options }
   const command = options.command ?? go4wind
@@ -78,31 +81,46 @@ module.exports = (options = {}) => {
       }
       if (answer.unchanged) return
 
-      const add = (message) => result.messages.push({ plugin: 'go4wind', parent: from, ...message })
-      for (const file of answer.files) add({ type: 'dependency', file })
-      for (const { dir, glob } of answer.globs) {
-        // rollup-plugin-postcss knows only files, but watches a folder like one.
-        if (process.env.ROLLUP_WATCH === 'true') add({ type: 'dependency', file: dir })
-        else add({ type: 'dir-dependency', dir, glob })
+      const watch = ({ files, globs, missing = [] }) => {
+        const add = (message) => result.messages.push({ plugin: 'go4wind', parent: from, ...message })
+        for (const file of files) add({ type: 'dependency', file })
+        for (const { dir, glob } of globs) {
+          // rollup-plugin-postcss knows only files, but watches a folder like one.
+          if (process.env.ROLLUP_WATCH === 'true') add({ type: 'dependency', file: dir })
+          else add({ type: 'dir-dependency', dir, glob })
+        }
+        // For webpack and Rspack: when one of these comes, it can have classes. Turbopack stops with
+        // an error if it is not in its root
+        if (!process.env.TURBOPACK) for (const file of missing) add({ type: 'missing-dependency', file })
       }
-      // For webpack and Rspack: when one of these comes, it can have classes. Turbopack stops with
-      // an error if it is not in its root
-      const missing = process.env.TURBOPACK ? [] : answer.missing ?? []
-      for (const file of missing) add({ type: 'missing-dependency', file })
+      watch(answer)
       // These are about the config. But Angular needs a node of the stylesheet, and
       // webpack shows its text, so it is the first directive and not the root.
       const directive = root.nodes.find(({ type }) => type === 'atrule') || root.first || root
       const { warnings } = answer
       if (isConfig && !isTailwind4) warnings.push(leftOut)
       for (const warning of warnings) result.warn(warning, { node: directive })
+      const key = from && JSON.stringify([from, dir, optimize, transformAssetUrls])
+      const last = builds.get(key)
       if (answer.error) {
-        const { reason, offset, place } = answer.error
+        const error = toError(answer.error)
+        if (!isTailwind4 || !last) throw error
+        // As in @tailwindcss/postcss, a mistake that an edit makes is a warning, and the
+        // CSS stays what it was. After an error, postcss-loader would not say which files
+        // to watch, and so webpack would not see that one of them is mended.
+        console.error(String(error))
+        result.warn(error.message.replace('go4wind: ', ''), { plugin: 'go4wind' })
+        watch(last.answer)
+        show(last)
+        return
+      }
+      function toError({ reason, offset, place }) {
         if (place) {
           const { input, start } = toSource(place, inputs)
-          throw input.error(reason, start.line, start.column, { plugin: 'go4wind' })
+          return input.error(reason, start.line, start.column, { plugin: 'go4wind' })
         }
         const node = isTailwind4 || (offset === 0 && !nodes.has(0)) ? root : nodes.get(offset)
-        throw node ? node.error(reason, { plugin: 'go4wind' }) : new Error(reason)
+        return node ? node.error(reason, { plugin: 'go4wind' }) : new Error(reason)
       }
 
       if (!isTailwind4) {
@@ -123,17 +141,26 @@ module.exports = (options = {}) => {
         return
       }
 
-      let built
-      if (answer.tree) {
-        built = postcss.root()
-        append(built, answer.tree.nodes, inputs, postcss)
-      } else {
-        built = postcss.parse(answer.css, { from })
+      if (key) {
+        builds.delete(key) // so that it gets to the end
+        builds.set(key, { answer, inputs })
+        if (builds.size > 50) builds.delete(builds.keys().next().value)
       }
-      root.rawCache = rawCache // or PostCSS would indent the new nodes like the old ones
-      root.raws.indent = '  '
-      root.removeAll()
-      root.append(built.nodes)
+      show({ answer, inputs })
+
+      function show({ answer, inputs }) {
+        let built
+        if (answer.tree) {
+          built = postcss.root()
+          append(built, answer.tree.nodes, inputs, postcss)
+        } else {
+          built = postcss.parse(answer.css, { from })
+        }
+        root.rawCache = rawCache // or PostCSS would indent the new nodes like the old ones
+        root.raws.indent = '  '
+        root.removeAll()
+        root.append(built.nodes)
+      }
     },
   }
 }

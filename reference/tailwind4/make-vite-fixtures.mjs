@@ -32,6 +32,7 @@ function settings(folder, config, more) {
   return { root: folder, configFile: false, envFile: false, logLevel: 'silent', css: { postcss: {}, ...css }, ...rest, ...more }
 }
 
+const OWN = /^(go4wind|@tailwindcss\/vite)/
 const CHANGED = 'a map for another text'
 const matches = (list, id) => [list].flat().some((ids) => ids.test(id))
 
@@ -39,7 +40,7 @@ const matches = (list, id) => [list].flat().some((ids) => ids.test(id))
 async function run(plugin, folder, { from = 'src/app.css', id = from, text, root = '.', command, meta, config, edits = [] }) {
   const short = shortener(folder)
   const resolved = await vite.resolveConfig(settings(folder, config, { root: path.join(folder, root), plugins: [plugin] }), command)
-  const { transform } = resolved.plugins.find(({ name, transform }) => transform && /^(go4wind|@tailwindcss\/vite)/.test(name))
+  const { transform } = resolved.plugins.find(({ name, transform }) => transform && OWN.test(name))
   const file = path.join(folder, from)
   if (id[0] !== '\0') id = vite.normalizePath(path.join(folder, id))
 
@@ -50,18 +51,19 @@ async function run(plugin, folder, { from = 'src/app.css', id = from, text, root
     saveEdit(folder, files, i)
     const watched = new Set(), step = { warnings: [] }
     const context = {
-      meta,
+      meta: { watchMode: false, ...meta },
       environment: resolved.environments && { name: 'client', config: resolved },
       addWatchFile: (name) => watched.add(name),
       warn: (warning) => step.warnings.push(warning.message ?? warning),
     }
+    if (command === 'build') for (const { name, buildStart } of resolved.plugins) if (OWN.test(name)) buildStart?.call(context)
     try {
       const { include, exclude } = transform.filter.id
       const isAsked = matches(include, id) && !matches(exclude, id)
       const result = isAsked && (await transform.handler.call(context, text ?? fs.readFileSync(file, 'utf8'), id))
       step.unchanged = !result
       if (result) step.css = result.code
-      if (result?.map) {
+      if (typeof result?.map === 'string') { // npm's can be an empty one, which says that there is none
         const { sources, sourcesContent, ...map } = JSON.parse(result.map)
         // npm's map is for the text in which it has already changed the addresses
         const isChanged = sources.some((name, i) => name !== id && fs.existsSync(name) && fs.readFileSync(name, 'utf8') !== sourcesContent[i])
@@ -99,10 +101,13 @@ async function compare(go4wind, { name, files, dir = '.', at = UNKNOWN, options,
     if (step.error?.startsWith('ENOENT') || CRASH.test(step.error)) step.error = got[i].error // which npm does not expect
     if (first && second && css.includes(first) && css.includes(second)) step.error = got[i].error // npm looks for both at the same time
     if (step.map === CHANGED) got[i].map = CHANGED
+    // Since the version after 4.3.5, npm's names only files to a build that watches
+    if (c.command === 'build' && !c.meta?.watchMode && !step.files.length) Object.assign(step, { files: got[i].files, globs: got[i].globs })
     check(i ? `${name}, edit ${i}` : name, step, got[i])
   }
   process.chdir(top)
   fs.rmSync(folder, { recursive: true })
+  for (const { vite } of talk) delete vite?.build // which is random
   const lines = withoutFolders(talk, folder).map(({ id, ...line }) => line)
   return { name, files, ...(c.edits && { edits: c.edits }), talk: lines, want }
 }
@@ -503,6 +508,23 @@ async function buildBothAndWatch(plugin, isSvelteKit) {
   return out
 }
 
+/** Builds a site for the browser and then for the server, in a folder that git does not ignore, and does it again. */
+async function buildBoth(plugin) {
+  const folder = write({ 'src/app.css': '@import "tailwindcss/utilities";', 'src/client.js': 'import "./app.css"\ndocument.title = "fl" + "ex block"', 'src/server.js': 'import "./app.css"\nexport default "grid"' })
+  const to = (name, more) => ({ build: { outDir: `build/${name}`, emitAssets: true, rollupOptions: { input: `src/${name}.js` }, ...more } })
+  const environments = { client: to('client'), ssr: to('server', { ssr: true }) }
+  const builder = await vite.createBuilder(settings(folder, {}, { plugins: [plugin], environments, builder: { sharedConfigBuild: true, sharedPlugins: true } }))
+  const out = []
+  for (const name of ['client', 'ssr', 'client', 'ssr']) {
+    const { output } = [await builder.build(builder.environments[name])].flat()[0]
+    const css = output.filter(({ fileName }) => fileName.endsWith('.css')).map(({ source }) => source.match(/\.[\w-]+(?=\{)/g))
+    out.push(`${name}: ${css}`)
+    if (out.length === 2) fs.writeFileSync(path.join(folder, 'src/server.js'), 'import "./app.css"\nexport default "table"')
+  }
+  fs.rmSync(folder, { recursive: true })
+  return out
+}
+
 /**
  * Runs `vite build --watch` while something happens of which no version of Vite hears: a stylesheet is saved while the first
  * build still reads files, a file comes that it imports, and a folder comes and goes that has nothing in it. Returns the builds
@@ -689,6 +711,7 @@ if (parts) {
   check('vite build --watch', built, watched)
   check('vite build --watch, and what Vite does not hear of', missed, watchedMore)
   check('vite build --watch with two builds', [builtBoth, builtBoth], watchedBoth)
+  check('a build for the browser and the server', await buildBoth(tailwindcss()), await buildBoth(go4wind()))
   // The watcher of Vite 5 to 7 ignores what matches a pattern that it no longer gets. And a file that is named in
   // transform it loses when an editor puts a new one in its place. So each build has to make the stylesheets again
   const meta = { rollupVersion: '4.71.1', watchMode: true }, names = ['a.html', 'the signal']

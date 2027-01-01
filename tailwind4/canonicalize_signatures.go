@@ -465,3 +465,12 @@ func trimParams(params string, canHaveSelectors bool) string {
 	}
 	return string(result)
 }
+
+// splitSpace is split(/\s+/): a string without words is one empty word.
+func splitSpace(s string) []string {
+	words := strings.FieldsFunc(s, isJSSpace)
+	if len(words) == 0 {
+		return []string{""}
+	}
+	return words
+}

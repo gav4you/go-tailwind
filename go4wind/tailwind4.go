@@ -105,6 +105,9 @@ func (b *Builder) compile() error {
 		return err
 	}
 	b.loaded, b.names, b.scan, b.noRoot = nil, nil, nil, ""
+	if b.sheet != nil && b.sheet.isScanned {
+		b.o.Candidates, b.sheet.isScanned = nil, false
+	}
 	type name struct{ id, base string }
 	imported := map[name]tailwind4.Stylesheet{}
 	b.lost = nil
@@ -165,7 +168,9 @@ func (b *Builder) compile() error {
 		return m.Module, nil
 	}
 	options.BeforeModules = func(root *tailwind4.Root, rules []tailwind4.Source) {
-		b.readAhead(b.sourcesIn(root, rules, options.Base))
+		if sources := b.sourcesIn(root, rules, options.Base); b.scanOf(sources) == nil {
+			b.readAhead(sources)
+		}
 	}
 	engine := &tailwind4Engine{
 		compile:  func() (*tailwind4.Compiler, error) { return compile(options) },
@@ -206,7 +211,9 @@ func (b *Builder) compile() error {
 	if b.sheet != nil && !c.HasUtilities() {
 		return nil // there is no use for class names
 	}
-	b.find = b.findIn(b.sourcesIn(c.Root(), c.Sources(), options.Base))
+	sources := b.sourcesIn(c.Root(), c.Sources(), options.Base)
+	b.takeScan(sources)
+	b.find = b.findIn(sources)
 	if b.sheet != nil && b.sheet.tool == bundler {
 		b.find = b.sheet.withLoaded(b.find, c.Root())
 	}

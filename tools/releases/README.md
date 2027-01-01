@@ -25,6 +25,14 @@ You need Node for this. The issue about the release says which files of Tailwind
 
 The stylesheets made from Postiz in `testdata/ref/` cannot be recorded without its source, which is not in the repository. `update` only changes the version in their first line. When Tailwind builds one of their class names in a new way, a test fails, and [NOTES.md](../../NOTES.md) says how to make them.
 
+## Changes that Tailwind has not released yet
+
+An engine can have changes of Tailwind's main branch before they are released, in a branch of this repository that waits for the release. For version 4:
+
+- [testdata/tailwind4/next](../../testdata/tailwind4/next) has a file with examples for each pull request of Tailwind. `node reference/tailwind4/next.mjs <folder>` writes what the npm packages in that folder make of them, installed with `npm install tailwindcss@insiders @tailwindcss/node@insiders @tailwindcss/oxide@insiders`. It also names the examples that are the same in the release. `TestNext` compares.
+- The recordings name the last release, but where such a change makes another result, they have that one. So `go test ./...` passes, and `compare 4` and the workflow for Node builds fail until the release is out.
+- Then `update <version>` records everything with the release. If a test fails after it, Tailwind has left a change out or made another one. The files in `next` can stay: they are examples like the others.
+
 ## Commands
 
     go run ./tools/releases check

@@ -1,0 +1,82 @@
+{
+  "what": "Text in quotes gets no spaces around math signs",
+  "version": "0.0.0-insiders.Xe4b450a",
+  "cases": [
+    {
+      "test": "quotes",
+      "css": "@tailwind utilities;",
+      "base": "/base",
+      "builds": [
+        {
+          "candidates": [
+            "content-['(min(1,2))']",
+            "w-['(min(1,2))']",
+            "text-['(min(1,2))']",
+            "content-[\"(calc(1px+2px))\"]",
+            "w-[\"(calc(1px+2px))\"]",
+            "text-[\"(calc(1px+2px))\"]",
+            "content-[calc(1+2)_'min(1,2)']",
+            "w-[calc(1+2)_'min(1,2)']",
+            "text-[calc(1+2)_'min(1,2)']",
+            "content-[calc(var(--a\\'b)+1px)]",
+            "w-[calc(var(--a\\'b)+1px)]",
+            "text-[calc(var(--a\\'b)+1px)]",
+            "content-['it\\'s_min(1,2)']",
+            "w-['it\\'s_min(1,2)']",
+            "text-['it\\'s_min(1,2)']",
+            "content-[\"a\\\"b_calc(1px+2px)\"]",
+            "w-[\"a\\\"b_calc(1px+2px)\"]",
+            "text-[\"a\\\"b_calc(1px+2px)\"]",
+            "content-[calc(var(--a\\+b)+1px)]",
+            "w-[calc(var(--a\\+b)+1px)]",
+            "text-[calc(var(--a\\+b)+1px)]",
+            "content-[calc(1px\\+2px)]",
+            "w-[calc(1px\\+2px)]",
+            "text-[calc(1px\\+2px)]",
+            "content-[calc(1px+2px\\))]",
+            "w-[calc(1px+2px\\))]",
+            "text-[calc(1px+2px\\))]",
+            "content-[calc(1px+var(--x,'a+b')+2px)]",
+            "w-[calc(1px+var(--x,'a+b')+2px)]",
+            "text-[calc(1px+var(--x,'a+b')+2px)]",
+            "content-[calc(1px\\(1+2)]",
+            "w-[calc(1px\\(1+2)]",
+            "text-[calc(1px\\(1+2)]",
+            "content-[min\\(1,2)]",
+            "w-[min\\(1,2)]",
+            "text-[min\\(1,2)]",
+            "content-[calc('a'+1px)]",
+            "w-[calc('a'+1px)]",
+            "text-[calc('a'+1px)]",
+            "content-[calc(1px+'a')]",
+            "w-[calc(1px+'a')]",
+            "text-[calc(1px+'a')]"
+          ],
+          "css": "/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */\n@layer properties;\n.w-\\[\\\"\\(calc\\(1px\\+2px\\)\\)\\\"\\] {\n  width: \"(calc(1px+2px))\";\n}\n.w-\\[\\\"a\\\\\\\"b_calc\\(1px\\+2px\\)\\\"\\] {\n  width: \"a\\\"b calc(1px+2px)\";\n}\n.w-\\[\\'\\(min\\(1\\,2\\)\\)\\'\\] {\n  width: '(min(1,2))';\n}\n.w-\\[\\'it\\\\\\'s_min\\(1\\,2\\)\\'\\] {\n  width: 'it\\'s min(1,2)';\n}\n.w-\\[calc\\(\\'a\\'\\+1px\\)\\] {\n  width: calc('a' + 1px);\n}\n.w-\\[calc\\(1\\+2\\)_\\'min\\(1\\,2\\)\\'\\] {\n  width: calc(1 + 2) 'min(1,2)';\n}\n.w-\\[calc\\(1px\\+\\'a\\'\\)\\] {\n  width: calc(1px + 'a');\n}\n.w-\\[calc\\(1px\\+2px\\\\\\)\\)\\] {\n  width: calc(1px + 2px\\));\n}\n.w-\\[calc\\(1px\\+var\\(--x\\,\\'a\\+b\\'\\)\\+2px\\)\\] {\n  width: calc(1px + var(--x,'a+b') + 2px);\n}\n.w-\\[calc\\(1px\\\\\\(1\\+2\\)\\] {\n  width: calc(1px\\(1 + 2);\n}\n.w-\\[calc\\(1px\\\\\\+2px\\)\\] {\n  width: calc(1px\\+2px);\n}\n.w-\\[calc\\(var\\(--a\\\\\\'b\\)\\+1px\\)\\] {\n  width: calc(var(--a\\'b) + 1px);\n}\n.w-\\[calc\\(var\\(--a\\\\\\+b\\)\\+1px\\)\\] {\n  width: calc(var(--a\\+b) + 1px);\n}\n.text-\\[\\\"\\(calc\\(1px\\+2px\\)\\)\\\"\\] {\n  font-size: \"(calc(1px+2px))\";\n}\n.text-\\[\\\"a\\\\\\\"b_calc\\(1px\\+2px\\)\\\"\\] {\n  font-size: \"a\\\"b calc(1px+2px)\";\n}\n.text-\\[\\'\\(min\\(1\\,2\\)\\)\\'\\] {\n  font-size: '(min(1,2))';\n}\n.text-\\[\\'it\\\\\\'s_min\\(1\\,2\\)\\'\\] {\n  font-size: 'it\\'s min(1,2)';\n}\n.text-\\[calc\\(\\'a\\'\\+1px\\)\\] {\n  font-size: calc('a' + 1px);\n}\n.text-\\[calc\\(1\\+2\\)_\\'min\\(1\\,2\\)\\'\\] {\n  font-size: calc(1 + 2) 'min(1,2)';\n}\n.text-\\[calc\\(1px\\+\\'a\\'\\)\\] {\n  font-size: calc(1px + 'a');\n}\n.text-\\[calc\\(1px\\+2px\\\\\\)\\)\\] {\n  font-size: calc(1px + 2px\\));\n}\n.text-\\[calc\\(1px\\+var\\(--x\\,\\'a\\+b\\'\\)\\+2px\\)\\] {\n  font-size: calc(1px + var(--x,'a+b') + 2px);\n}\n.text-\\[calc\\(1px\\\\\\(1\\+2\\)\\] {\n  font-size: calc(1px\\(1 + 2);\n}\n.text-\\[calc\\(1px\\\\\\+2px\\)\\] {\n  font-size: calc(1px\\+2px);\n}\n.text-\\[calc\\(var\\(--a\\\\\\'b\\)\\+1px\\)\\] {\n  font-size: calc(var(--a\\'b) + 1px);\n}\n.text-\\[calc\\(var\\(--a\\\\\\+b\\)\\+1px\\)\\] {\n  font-size: calc(var(--a\\+b) + 1px);\n}\n.content-\\[\\\"\\(calc\\(1px\\+2px\\)\\)\\\"\\] {\n  --tw-content: \"(calc(1px+2px))\";\n  content: var(--tw-content);\n}\n.content-\\[\\\"a\\\\\\\"b_calc\\(1px\\+2px\\)\\\"\\] {\n  --tw-content: \"a\\\"b calc(1px+2px)\";\n  content: var(--tw-content);\n}\n.content-\\[\\'\\(min\\(1\\,2\\)\\)\\'\\] {\n  --tw-content: '(min(1,2))';\n  content: var(--tw-content);\n}\n.content-\\[\\'it\\\\\\'s_min\\(1\\,2\\)\\'\\] {\n  --tw-content: 'it\\'s min(1,2)';\n  content: var(--tw-content);\n}\n.content-\\[calc\\(\\'a\\'\\+1px\\)\\] {\n  --tw-content: calc('a' + 1px);\n  content: var(--tw-content);\n}\n.content-\\[calc\\(1\\+2\\)_\\'min\\(1\\,2\\)\\'\\] {\n  --tw-content: calc(1 + 2) 'min(1,2)';\n  content: var(--tw-content);\n}\n.content-\\[calc\\(1px\\+\\'a\\'\\)\\] {\n  --tw-content: calc(1px + 'a');\n  content: var(--tw-content);\n}\n.content-\\[calc\\(1px\\+2px\\\\\\)\\)\\] {\n  --tw-content: calc(1px + 2px\\));\n  content: var(--tw-content);\n}\n.content-\\[calc\\(1px\\+var\\(--x\\,\\'a\\+b\\'\\)\\+2px\\)\\] {\n  --tw-content: calc(1px + var(--x,'a+b') + 2px);\n  content: var(--tw-content);\n}\n.content-\\[calc\\(1px\\\\\\(1\\+2\\)\\] {\n  --tw-content: calc(1px\\(1 + 2);\n  content: var(--tw-content);\n}\n.content-\\[calc\\(1px\\\\\\+2px\\)\\] {\n  --tw-content: calc(1px\\+2px);\n  content: var(--tw-content);\n}\n.content-\\[calc\\(var\\(--a\\\\\\'b\\)\\+1px\\)\\] {\n  --tw-content: calc(var(--a\\'b) + 1px);\n  content: var(--tw-content);\n}\n.content-\\[calc\\(var\\(--a\\\\\\+b\\)\\+1px\\)\\] {\n  --tw-content: calc(var(--a\\+b) + 1px);\n  content: var(--tw-content);\n}\n@property --tw-content {\n  syntax: \"*\";\n  inherits: false;\n  initial-value: \"\";\n}\n@layer properties {\n  @supports ((-webkit-hyphens: none) and (not (margin-trim: block))) or ((-moz-orient: inline) and (not (color:rgb(from red r g b)))) {\n    *, ::before, ::after, ::backdrop {\n      --tw-content: \"\";\n    }\n  }\n}\n"
+        }
+      ],
+      "features": 16,
+      "root": null,
+      "sources": []
+    },
+    {
+      "test": "quotes in variants",
+      "css": "@tailwind utilities;",
+      "base": "/base",
+      "builds": [
+        {
+          "candidates": [
+            "data-[x='min(1,2)']:flex",
+            "[&[data-x=\"calc(1+2)\"]]:flex",
+            "supports-[width:calc(1px+2px)]:flex",
+            "bg-red/[calc(1+'2+3')]"
+          ],
+          "css": "/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */\n.data-\\[x\\=\\'min\\(1\\,2\\)\\'\\]\\:flex[data-x='min(1,2)'] {\n  display: flex;\n}\n@supports (width:calc(1px + 2px)) {\n  .supports-\\[width\\:calc\\(1px\\+2px\\)\\]\\:flex {\n    display: flex;\n  }\n}\n.\\[\\&\\[data-x\\=\\\"calc\\(1\\+2\\)\\\"\\]\\]\\:flex[data-x=\"calc(1+2)\"] {\n  display: flex;\n}\n"
+        }
+      ],
+      "features": 16,
+      "root": null,
+      "sources": []
+    }
+  ]
+}

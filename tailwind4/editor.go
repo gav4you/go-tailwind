@@ -54,7 +54,7 @@ func (e *Editor) CSS(class string) (rules []*TreeNode) {
 			ast = append(ast, r.node)
 		}
 		if valid {
-			rules = treeOf(e.ds.optimizeAST(ast, withoutTracking, e.ds.budget), nil)
+			rules = treeOf(e.ds.optimizeAST(ast, nil, withoutTracking, e.ds.budget), nil)
 		}
 	})
 	return rules

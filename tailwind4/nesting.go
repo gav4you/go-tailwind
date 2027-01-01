@@ -38,7 +38,8 @@ type openAtRule struct {
 func (a openAtRule) isAnonymousLayer() bool { return a.name == "@layer" && a.params == "" }
 
 type flattener struct {
-	result []*node
+	result    []*node
+	utilities *[]*node // the list in the result that has the utilities, once they are there
 
 	rules   []openRule
 	atRules []openAtRule
@@ -61,6 +62,25 @@ type flattener struct {
 	budget *budget
 	fixes
 	layers map[*node]*node // for the layers without a name in result: the one in the stylesheet
+}
+
+// endOfUtilities comes after the last rule for a class name.
+var endOfUtilities = context(contextValues{})
+
+// isInAtRules reports whether a node, which is the place for the utilities, has at most
+// at-rules around it that can go around a style rule. Then Tailwind makes the rules for
+// new class names alone and puts them between the others (incremental.ts).
+func isInAtRules(nodes []*node, place *node) bool {
+	return slices.ContainsFunc(nodes, func(n *node) bool {
+		switch {
+		case n == place:
+			return true
+		case n.kind == atRuleNode && (!hoistableAtRules[n.name] || n.name == "@scope" || strings.Contains(n.params, "color-mix(")),
+			n.kind == contextNode && (n.context.theme || n.context.reference || n.context.source != ""):
+			return false
+		}
+		return (n.kind == atRuleNode || n.kind == contextNode) && isInAtRules(n.nodes, place)
+	})
 }
 
 func (f fixes) flattenNesting(ast []*node, b *budget) []*node {
@@ -204,11 +224,33 @@ func (f *flattener) enter(n *node, _ *visit[*node]) nodeAction {
 		}
 
 	case contextNode:
+		if n == endOfUtilities {
+			f.utilities = f.current()
+			f.nodes = nil
+			return done()
+		}
 		if n.context.source != "" {
 			f.sources = append(f.sources, n.context.source)
 		}
 	}
 	return nodeAction{}
+}
+
+// current returns the list in the result that the at-rules around the walk lead to, or
+// nil when there is none yet.
+func (f *flattener) current() *[]*node {
+	list := &f.result
+	for _, a := range f.atRules {
+		if len(*list) == 0 {
+			return nil
+		}
+		l := (*list)[len(*list)-1]
+		if l.kind != atRuleNode || l.name != a.name || l.params != a.params {
+			return nil
+		}
+		list = &l.nodes
+	}
+	return list
 }
 
 func (f *flattener) exit(n *node, _ *visit[*node]) nodeAction {
@@ -238,26 +280,61 @@ func (f *flattener) exit(n *node, _ *visit[*node]) nodeAction {
 // outermost is the selector of a rule that is not in another one: a `&` in it
 // is the root of the document, or that of a `@scope`.
 func (f *flattener) outermost(selector string) string {
-	if !strings.Contains(selector, "&") {
+	inScope := slices.ContainsFunc(f.atRules, func(a openAtRule) bool { return a.name == "@scope" })
+	usesRoot := strings.Contains(selector, "&")
+	if !usesRoot && !(inScope && hasLeadingCombinator(selector)) {
 		return selector
-	}
-	root := ":scope"
-	if slices.ContainsFunc(f.atRules, func(a openAtRule) bool { return a.name == "@scope" }) {
-		root = ":where(:scope)"
 	}
 	ast := f.parseSelector(selector)
 	changed := false
-	walk(&ast, func(n *selectorNode, _ *visit[*selectorNode]) selectorAction {
-		if n.kind == simpleSelector && n.value == "&" {
-			n.value = root
-			changed = true
+	if usesRoot {
+		root := ":scope"
+		if inScope {
+			root = ":where(:scope)"
 		}
-		return selectorAction{}
-	}, nil)
+		walk(&ast, func(n *selectorNode, _ *visit[*selectorNode]) selectorAction {
+			if n.kind == simpleSelector && n.value == "&" {
+				n.value = root
+				changed = true
+			}
+			return selectorAction{}
+		}, nil)
+	}
+	if inScope && prefixRelativeSelectors(ast) {
+		changed = true
+	}
 	if !changed {
 		return selector
 	}
 	return selectorToCSS(ast)
+}
+
+// hasLeadingCombinator reports whether one of the selectors is relative, such as
+// `> .item`.
+func hasLeadingCombinator(selector string) bool {
+	return slices.ContainsFunc(segment(selector, ','), func(part string) bool {
+		part = trimStart(part)
+		return part != "" && (part[0] == '>' || part[0] == '+' || part[0] == '~')
+	})
+}
+
+// prefixRelativeSelectors writes the root of the scope in front of the relative
+// selectors, because Lightning CSS drops them in a `@scope`. It reports whether there
+// are any.
+func prefixRelativeSelectors(ast []*selectorNode) (changed bool) {
+	for _, n := range ast {
+		selectors := []*selectorNode{n}
+		if n.kind == listSelector {
+			selectors = n.nodes
+		}
+		for _, s := range selectors {
+			if s.kind == complexSelector && len(s.nodes) > 0 && s.nodes[0].kind == combinatorSelector {
+				s.nodes = append([]*selectorNode{{value: ":where(:scope)"}}, s.nodes...)
+				changed = true
+			}
+		}
+	}
+	return changed
 }
 
 // nested combines the selector of a rule with that of the rule around it, and
@@ -425,6 +502,14 @@ func (f *flattener) emit(n *node) {
 		if l.kind != atRuleNode || l.name != atRules[0].name || l.params != atRules[0].params ||
 			f.corrected && atRules[0].isAnonymousLayer() && f.layers[l] != atRules[0].node { // #20828
 			break
+		}
+		// `@layer foo;` gets what is in the next `@layer foo`. After the utilities both go
+		// into one that comes before them
+		if i := len(*target) - 2; target == f.utilities && len(l.nodes) == 0 && i >= 0 {
+			if b := (*target)[i]; b.kind == atRuleNode && len(b.nodes) > 0 && b.name == l.name && b.params == l.params {
+				*target = (*target)[:i+1]
+				l = b
+			}
 		}
 		target = &l.nodes
 		atRules = atRules[1:]
