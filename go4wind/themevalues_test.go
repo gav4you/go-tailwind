@@ -6,6 +6,7 @@ import (
 	"math/rand/v2"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -100,6 +101,31 @@ func TestThemeErrors(t *testing.T) {
 		}
 		if _, err := themeOf(t, files, o); err == nil || !strings.HasPrefix(err.Error(), want) {
 			t.Errorf("%v: %v, want %q", files, err, want)
+		}
+	}
+}
+
+// TestThemeErrorsBehindLink has a project in a folder that is a link, where the path of the real
+// folder ends with that of the link. On a Mac this is so in /tmp and /var, which are in /private.
+func TestThemeErrorsBehindLink(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("no path ends with another one, because each starts with a drive")
+	}
+	link := filepath.Join(t.TempDir(), "app")
+	folder := filepath.Join(t.TempDir(), "private", link)
+	if err := os.MkdirAll(folder, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(folder, "in.css"), []byte(`@import "tailwindcss"; @import "./nowhere.css";`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(folder, link); err != nil {
+		t.Fatal(err)
+	}
+	const want = "go4wind can't load in.css: in.css:1:24: Can't resolve './nowhere.css'"
+	for _, dir := range []string{link, folder} {
+		if _, err := Theme(Options{Dir: dir}); err == nil || !strings.HasPrefix(err.Error(), want) {
+			t.Errorf("in %s: %v, want %q", dir, err, want)
 		}
 	}
 }
