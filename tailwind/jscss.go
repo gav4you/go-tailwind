@@ -20,7 +20,8 @@ import (
 //	}))
 //
 // The nodes are those of the build itself. What they have in raws and source needs an
-// engine. How PostCSS runs its plugins is in jspostcss.go.
+// engine. A config can put properties of its own on them, such as rule.done = true. How
+// PostCSS runs its plugins is in jspostcss.go.
 
 // jsCSS is a node as JavaScript sees it: the Object of the node.
 type jsCSS struct {
@@ -29,8 +30,9 @@ type jsCSS struct {
 	// nodes is the list of its nodes, always the same one, once a config has asked for
 	// it. A config can't change that list, only have the node do it.
 	nodes   *jsList
-	proxies bool    // some in that list are proxies
-	proxy   *jsHost // see cssProxy
+	proxies bool           // some in that list are proxies
+	proxy   *jsHost        // see cssProxy
+	marks   map[string]any // see mark
 }
 
 var cssTypes = map[NodeType]string{RootNode: "root", RuleNode: "rule", AtRuleNode: "atrule", DeclNode: "decl", CommentNode: "comment"}
@@ -113,6 +115,53 @@ func (x *jsCSS) setNodes(m *jsModule, at jsread.Stmt, v any) {
 	x.nodes, x.proxies, l.css = l, proxies, true
 }
 
+// mark sets a property that PostCSS doesn't know, such as rule.done = true. That can also be one
+// that only other types of nodes have, such as rule.prop.
+func (x *jsCSS) mark(m *jsModule, at jsread.Stmt, name string, v any) {
+	text, isText := v.(string)
+	switch {
+	case isSymbol(name):
+	case isAnyObject(v) && !isFunction(v):
+		m.unsupported(at, "this change to a CSS node") // each clone gets a copy of the object
+	case !slices.Contains(cssNames, name):
+	case x.n.Type == AtRuleNode && name == "selector" && isText:
+		x.n.Selector = text // Tailwind compares it with that of the next rule
+	case x.n.Type != RuleNode && name == "selector", x.n.Type != DeclNode && slices.Contains([]string{"important", "prop", "value"}, name), x.n.Type != CommentNode && name == "text":
+	default:
+		m.unsupported(at, "this change to a CSS node")
+	}
+	m.grow(at, len(name), entrySize)
+	if x.marks == nil {
+		x.marks = map[string]any{}
+	}
+	x.marks[name] = v
+}
+
+// CloneFor gives a clone of the node the same marks. As in PostCSS those with a symbol for a
+// name are left out.
+func (x *jsCSS) CloneFor(n *Node) {
+	for name, v := range x.marks {
+		if !isSymbol(name) {
+			c := cssOf(n)
+			if c.marks == nil {
+				c.marks = map[string]any{}
+			}
+			c.marks[name] = v
+		}
+	}
+}
+
+// marked is the node of a stylesheet that an object is, or nil. It can have marks.
+func marked(h *jsHost) (x *jsCSS) {
+	switch n := h.node.(type) {
+	case *jsCSS:
+		return n
+	case *cssProxy:
+		return n.jsCSS
+	}
+	return nil
+}
+
 // noProxies stops for a node whose list has proxies, because PostCSS does not find a node
 // there any more.
 func (c *jsCall) noProxies(parent *Node) {
@@ -127,10 +176,18 @@ var (
 	// containerMethods are what a declaration and a comment have not.
 	containerMethods = strings.Fields(`append each every index insertAfter insertBefore normalize prepend push removeAll removeChild
 		replaceValues some walk walkAtRules walkComments walkDecls walkRules`)
+	// cssNames is all that nodes of any type have, in every version of PostCSS from 8.0 on.
+	cssNames = slices.Concat(cssProperties, containerMethods, strings.Fields(`addToError after assign before cleanRaws clone cloneAfter cloneBefore error
+		getIterator getProxyProcessor indexes lastEach markClean markDirty next parent positionBy positionInside prev proxyCache proxyOf rangeBy raw raws remove
+		replaceWith root source toJSON toProxy toResult toString type warn constructor hasOwnProperty isPrototypeOf propertyIsEnumerable toLocaleString valueOf
+		__proto__ __defineGetter__ __defineSetter__ __lookupGetter__ __lookupSetter__`))
 )
 
 func (x *jsCSS) get(m *jsModule, at jsread.Stmt, name string) (v any, ok bool) {
 	n := x.n
+	if v, ok := x.marks[name]; ok {
+		return v, true
+	}
 	switch name {
 	case "type":
 		return cssTypes[n.Type], true
@@ -160,7 +217,7 @@ func (x *jsCSS) get(m *jsModule, at jsread.Stmt, name string) (v any, ok bool) {
 		case "selectors":
 			m.grow(at, len(n.Selector), 32*len(n.Selector))
 			list := &jsList{}
-			for _, s := range n.Selectors() {
+			for _, s := range n.selectors(m.postcssVersion()) {
 				list.items = append(list.items, s)
 			}
 			return list, true
@@ -195,7 +252,8 @@ func (x *jsCSS) get(m *jsModule, at jsread.Stmt, name string) (v any, ok bool) {
 			return jsTrim(n.Text), true
 		}
 	}
-	return nil, slices.Contains(cssProperties, name) || (n.Type == DeclNode || n.Type == CommentNode) && slices.Contains(containerMethods, name)
+	return nil, slices.Contains(cssProperties, name) || (n.Type == DeclNode || n.Type == CommentNode) && slices.Contains(containerMethods, name) ||
+		!slices.Contains(cssNames, name)
 }
 
 func (x *jsCSS) set(m *jsModule, at jsread.Stmt, name string, v any) {
@@ -228,7 +286,7 @@ func (x *jsCSS) set(m *jsModule, at jsread.Stmt, name string, v any) {
 	case name == "nodes":
 		x.setNodes(m, at, v)
 	default:
-		m.unsupported(at, "this change to a CSS node")
+		x.mark(m, at, name, v)
 	}
 }
 
@@ -258,6 +316,13 @@ func cssMethod(name string) func(c *jsCall) any {
 				parent.InsertAfter(n, c.nodesFor(parent, n, nil, v)...)
 			}
 			return result
+		})
+	case "assign":
+		return ofCSS(func(c *jsCall, _ *Node) any {
+			for k, v := range c.options() {
+				c.this.(*jsHost).node.set(c.m, c.at, k, v)
+			}
+			return c.this
 		})
 	case "clone":
 		return ofCSS(func(c *jsCall, n *Node) any { return cssNode(c.cloneCSS(n)) })
@@ -692,7 +757,7 @@ func bundledCSS(o *Obj, typ string) bool {
 // parseCSS reads styles.
 func (c *jsCall) parseCSS(s string) (root *Node) {
 	c.m.grow(c.at, len(s), 64*len(s))
-	if throws(func() { root = ParseCSS(s) }) {
+	if throws(func() { root = c.m.postcssVersion().parse(s, "") }) {
 		c.m.fail(c.at, "%s() of styles that are not valid", c.name)
 	}
 	if c.m.postcssBefore(4, 7) {
@@ -719,6 +784,9 @@ var (
 type postcssVersion int
 
 func parsePostCSSVersion(version string) postcssVersion {
+	if version == "" {
+		return 0
+	}
 	numbers := postcssNumbers.FindStringSubmatch(version)
 	if numbers == nil {
 		return 0
@@ -799,15 +867,15 @@ func (r *jsRun) postcssModule() *jsNative {
 		return r.postcss
 	}
 	postcss := &jsNative{name: "postcss", names: strictFunction, call: func(c *jsCall) any { return c.newProcessor(c.args...).host }}
-	list := func(name string, split func(s string) []string) *jsNative {
+	list := func(name string, split func(v postcssVersion, s string) []string) *jsNative {
 		return &jsNative{name: name, partly: true, call: func(c *jsCall) any {
 			s, ok := c.arg(0).(string)
-			if !ok || strings.Contains(s, "/*") || strings.ContainsAny(s, "\r\f") { // versions differ
+			if !ok {
 				c.m.unsupported(c.at, "postcss.list."+name+"() of this value")
 			}
 			c.m.grow(c.at, len(s), 32*len(s))
 			out := &jsList{}
-			for _, s := range split(s) {
+			for _, s := range split(c.m.postcssVersion(), s) {
 				out.items = append(out.items, s)
 			}
 			return out
@@ -822,7 +890,7 @@ func (r *jsRun) postcssModule() *jsNative {
 			return cssNode(c.parseCSS(s))
 		}},
 		"fromJSON", notHere("postcss.fromJSON"),
-		"list", NewObj("comma", list("comma", listComma), "space", list("space", listSpace), "split", notHere("postcss.list.split")))
+		"list", NewObj("comma", list("comma", postcssVersion.comma), "space", list("space", postcssVersion.space), "split", notHere("postcss.list.split")))
 	for _, kind := range [][2]string{{"comment", "comment"}, {"atRule", "atrule"}, {"decl", "decl"}, {"rule", "rule"}, {"root", "root"}} {
 		postcss.props.Set(kind[0], &jsNative{name: kind[0], partly: true, call: func(c *jsCall) any { return cssNode(c.newCSS(kind[1], c.arg(0))) }})
 	}

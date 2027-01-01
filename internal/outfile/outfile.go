@@ -61,7 +61,27 @@ func replace(path, text string) (old string, wrote bool, err error) {
 	if err := checkLink(path); err != nil {
 		return old, false, err
 	}
-	return old, true, os.WriteFile(path, []byte(text), 0o644)
+	return old, true, overwrite(path, text)
+}
+
+// overwrite is os.WriteFile for a file that others read at the same time, such as a server or
+// what reloads the browser. That empties the file first, and then a page can get a stylesheet
+// without any rules. Here the new text goes over the old one, and what is left of that is cut
+// off after it. A second file that is renamed would be whole at any time, but a link, a file
+// that is mounted into a container and what watches the file would all keep the old one.
+func overwrite(path, text string) error {
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE, 0o644)
+	if err != nil {
+		return err
+	}
+	_, err = f.WriteString(text)
+	if err == nil {
+		// Only a file has a rest to cut off. A pipe or a terminal, such as /dev/stdout, can't
+		if info, e := f.Stat(); e == nil && info.Mode().IsRegular() && info.Size() > int64(len(text)) {
+			err = f.Truncate(int64(len(text)))
+		}
+	}
+	return errors.Join(err, f.Close())
 }
 
 // checkLink keeps a project from choosing another file to write to. With a

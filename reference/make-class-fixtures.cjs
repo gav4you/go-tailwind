@@ -48,7 +48,7 @@ const SIZES = words(`[600px] [40rem] [10.5rem] [0] [600] [-1px] [calc(1px+2px)] 
 
 // Signs that end a rule, a string or the class early, or that would if nothing checked them
 const SIGNS = words(String.raw`\ \\ red\ red\\ \65 re\d \] \]red {} {red} {a:b} { } red} }red ; ;; red;blue red;top:0 ' 'a 'a' a'b 'a\' 'a\\' " "a\" "a\\" ( ) (a a) () \( \)
-  url( url(a url(a) url(a\) url('a url('a') url(a'b) url(a(b) url(a{b) /* */ /**/ a/*b*/c /*b //a @a a@b @media{} # #a #{a} ! !a a!b : :: a: :a a:b a:b:c , ,, a, < > a<b & a&b = a=b % $a ~a ^a |a * ? + -
+  url( url(a url(a) url(a\) url('a url('a') url(a'b) url(a(b) url(a{b) url(a),url(/*) url(a),url(b;c) ,URL(a;b) -url(a;b) url(_a;b) /* */ /**/ a/*b*/c /*b //a @a a@b @media{} # #a #{a} ! !a a!b : :: a: :a a:b a:b:c , ,, a, < > a<b & a&b = a=b % $a ~a ^a |a * ? + -
   http://a https://a:80/b https://a:b http://[::1] ftp://a.b mailto:a@b data:a,b 1:2 --a:b a.b:c é ☃ 🙂 \☃ a\_b`);
 
 // Left out, for the engine does not do the same: Tailwind makes [data-] of data-[+], and .group, of group-[()]

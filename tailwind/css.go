@@ -175,7 +175,7 @@ func (n *Node) last() *Node {
 	return n.Nodes[len(n.Nodes)-1]
 }
 
-// normalize is postcss 8.5.26 Container#normalize (and Root#normalize for
+// normalize is postcss 8.5.35 Container#normalize (and Root#normalize for
 // a root): detach the nodes, give a node without a before raw the sample's
 // (non-space characters removed), and at the root apply Root's rules.
 func (n *Node) normalize(nodes []*Node, sample *Node, prepend bool) []*Node {
@@ -541,9 +541,10 @@ func (n *Node) WalkAtRules(fn func(*Node)) {
 }
 
 // Selectors splits a rule selector at top-level commas (like postcss rule.selectors).
-func (n *Node) Selectors() []string {
-	return listComma(n.Selector)
-}
+func (n *Node) Selectors() []string { return n.selectors(0) }
+
+// selectors is Selectors as the version of PostCSS has it.
+func (n *Node) selectors(version postcssVersion) []string { return version.comma(n.Selector) }
 
 // SetSelectors sets the selector to a list the way postcss does: with what the
 // selector had between its first two, or else a comma and what the rule has
