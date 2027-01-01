@@ -147,7 +147,7 @@
 					"have": 100,
 					"of": 109,
 					"full": "Each builds without the add-on, with the same CSS",
-					"missing": "Seven do more than can be read without an engine, and two bring another Tailwind along. The add-on builds them",
+					"missing": "Seven do more than can be read without an engine, and two bring another Tailwind along. The add-on builds them. [The kinds](../../STATUS.md#configs-and-plugins-that-go-cant-read), the most common first",
 					"work": "large",
 					"how": "[NOTES.md](../../NOTES.md#config-without-node)",
 					"measured": "2026-12-27"
@@ -174,7 +174,7 @@
 					"have": 1335,
 					"of": 1344,
 					"full": "Every project builds without the add-on",
-					"missing": "Nine have a config or a plugin that needs an engine for JavaScript",
+					"missing": "Nine have a config or a plugin that needs an engine for JavaScript, see [the pain points](../../STATUS.md#configs-and-plugins-that-go-cant-read)",
 					"work": "large",
 					"how": "[data/progress.md](../data/progress.md)",
 					"measured": "2026-12-26"
@@ -526,17 +526,16 @@
 						{"name": "tailwindcss-animate", "has": "yes"},
 						{"name": "tailwind-merge", "has": "yes"},
 						{"name": "browserslist", "has": "yes"},
-						{"name": "PostCSS", "has": "no"},
+						{"name": "PostCSS", "has": "yes"},
 						{"name": "tailwind-scrollbar", "has": "no"},
 						{"name": "tailwindcss-rtl", "has": "no"},
 						{"name": "Flowbite", "has": "no"}
 					],
 					"full": "Each is at the newest version, or a note says why not",
-					"missing": "PostCSS, tailwind-scrollbar, tailwindcss-rtl and Flowbite. Projects with a newer one get theirs",
+					"missing": "tailwind-scrollbar, tailwindcss-rtl and Flowbite. Projects with a newer one get theirs",
 					"work": "small",
 					"how": "[CREDITS.md](../../CREDITS.md)",
-					"measured": "2026-12-27",
-					"waiting": {"have": 14, "pulls": [244]}
+					"measured": "2027-01-01"
 				}
 			]
 		},

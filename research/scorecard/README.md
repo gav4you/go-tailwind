@@ -13,7 +13,7 @@ An area is something to work on for a while and then leave behind at 100%, or as
 
 <!-- scores -->
 
-### Matching Tailwind: 81.5%
+### Matching Tailwind: 81.6%
 
 | Area | Score | Before | With what waits | Weakest section |
 |---|---:|---:|---:|---|
@@ -25,14 +25,14 @@ An area is something to work on for a while and then leave behind at 100%, or as
 | [Command and watch mode](matching.md#command-and-watch-mode) | 84.4% | 84.4% |  | Options and commands, 79.3% |
 | [Builds with Node](matching.md#builds-with-node) | 95.3% | 99.7% |  | Programs next to Tailwind, 91.6% |
 | [Tailwind's other tools](matching.md#tailwinds-other-tools) | 27.5% | 27.5% |  | Upgrade from version 3 to 4, 0% |
-| [Keeping up](matching.md#keeping-up) | 60% | 60% | 87.2% | Corrections that wait for a release, 46% |
+| [Keeping up](matching.md#keeping-up) | 61% | 60% | 87.2% | Corrections that wait for a release, 46% |
 | [Tests](matching.md#tests) | 94.1% | 94.1% |  | Code of the add-on go4windjs, 92.1% |
 | [Getting and using it](matching.md#getting-and-using-it) | 32.6% | 32.6% |  | Installing, 0% |
 | [Speed and memory](matching.md#speed-and-memory) | 92.4% | 92.1% |  | In Node builds and with icon sets, 88.2% |
 
-### Beating Tailwind: 60.6%
+### Beating Tailwind: 60.7%
 
-228 gaps are on the list, made on 2026-12-28. go4wind fills 166 of them. The list can never be complete.
+228 gaps are on the list, made on 2026-12-28. go4wind fills 167 of them. The list can never be complete.
 
 | Area | Score | Before | With what waits | Weakest section |
 |---|---:|---:|---:|---|
@@ -40,7 +40,7 @@ An area is something to work on for a while and then leave behind at 100%, or as
 | [Tailwind's known mistakes](gaps.md#tailwinds-known-mistakes) | 100% | 100% |  | none |
 | [Finding class names](gaps.md#finding-class-names) | 62.5% | 62.5% | 73.6% | Files that should not be read, 50% |
 | [Telling you what is wrong](gaps.md#telling-you-what-is-wrong) | 79.2% | 79.2% |  | Pages that some people cannot use, 71% |
-| [Building and watching](gaps.md#building-and-watching) | 44.2% | 44.2% | 45.4% | What a build can write, 16.6% |
+| [Building and watching](gaps.md#building-and-watching) | 45.4% | 44.2% |  | What a build can write, 16.6% |
 | [Writing and sharing classes](gaps.md#writing-and-sharing-classes) | 42.3% | 42.3% |  | Shorter to write, 27.2% |
 | [Themes and design](gaps.md#themes-and-design) | 73.6% | 73.6% |  | Colors and tokens, 66.6% |
 | [Where the CSS is used](gaps.md#where-the-css-is-used) | 33.3% | 33.3% |  | Mails, pictures and terminals, 0% |

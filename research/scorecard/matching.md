@@ -56,7 +56,7 @@ How much of what Tailwind has go4wind has too. [How the scores are made](README.
 |---|---:|---|---|---|
 | Tailwind's own plugins | 100% | 5 of 5 plugins written in Go |  |  |
 | Configs | 100% | 4,324 of 4,324 configs and projects with imports that give the same CSS |  |  |
-| Plugins from npm, version 3 | 91.7% | 100 of 109 plugins that go4wind builds without the add-on | Seven do more than can be read without an engine, and two bring another Tailwind along. The add-on builds them | large |
+| Plugins from npm, version 3 | 91.7% | 100 of 109 plugins that go4wind builds without the add-on | Seven do more than can be read without an engine, and two bring another Tailwind along. The add-on builds them. [The kinds](../../STATUS.md#configs-and-plugins-that-go-cant-read), the most common first | large |
 
 - **Tailwind's own plugins** is at 100% when: each of them is part of go4wind. Measured on 2026-12-27. How: [docs/config.md](../../docs/config.md#plugins).
   - There: typography, forms, aspect-ratio, container-queries, line-clamp
@@ -70,7 +70,7 @@ How much of what Tailwind has go4wind has too. [How the scores are made](README.
 | Section | Score | Counted | What is missing | Work |
 |---|---:|---|---|---|
 | The same stylesheet, every night | 100% | 950 of 950 stylesheets of 896 public Go projects |  |  |
-| Without the add-on | 99.3% | 1,335 of 1,344 stylesheets of public Go projects | Nine have a config or a plugin that needs an engine for JavaScript | large |
+| Without the add-on | 99.3% | 1,335 of 1,344 stylesheets of public Go projects | Nine have a config or a plugin that needs an engine for JavaScript, see [the pain points](../../STATUS.md#configs-and-plugins-that-go-cant-read) | large |
 | Without a change in the command | 96.8% | 653 of 674 projects whose own build command gives the same with go4wind in it | Fifteen need the add-on, five had a daisyUI of their own that go4wind reads since then, and one was taken for the wrong version | small |
 | Popular projects outside Go | 98.9% | 732 of 740 stylesheets | Three configs ask another program for their folders, one plugin in TypeScript could not be read then, and four are no real cases | small |
 
@@ -152,20 +152,20 @@ How much of what Tailwind has go4wind has too. [How the scores are made](README.
 
 ## Keeping up
 
-**60%.** Tailwind's releases and corrections, and those of the packages that are part of go4wind.
+**61%.** Tailwind's releases and corrections, and those of the packages that are part of go4wind.
 
 | Section | Score | Counted | What is missing | Work |
 |---|---:|---|---|---|
 | Newest releases | 100% | 2 of 2 versions |  |  |
 | Corrections that wait for a release | 46% | 23 of 50 corrections on its main branches | Three belong to the upgrade, which is missing. 94% with [#248](https://github.com/gav4you/go-tailwind/pull/248) and [#249](https://github.com/gav4you/go-tailwind/pull/249), not merged yet | large |
-| Packages that are part of go4wind | 76.4% | 13 of 17 packages at their newest version | PostCSS, tailwind-scrollbar, tailwindcss-rtl and Flowbite. Projects with a newer one get theirs. 82.3% with [#244](https://github.com/gav4you/go-tailwind/pull/244), not merged yet | small |
+| Packages that are part of go4wind | 82.3% | 14 of 17 packages at their newest version | tailwind-scrollbar, tailwindcss-rtl and Flowbite. Projects with a newer one get theirs | small |
 
 - **Newest releases** is at 100% when: both follow the newest release. Measured on 2026-12-28. How: `tailwind-releases.yml`, every day.
   - There: 4.3.5, 3.4.19
 - **Corrections that wait for a release** is at 100% when: each is right in go4wind, or built. Measured on 2026-12-29. How: The unreleased notes of both branches, each tried. Three more need nothing.
-- **Packages that are part of go4wind** is at 100% when: each is at the newest version, or a note says why not. Measured on 2026-12-27. How: [CREDITS.md](../../CREDITS.md).
-  - There: tailwindcss, @tailwindcss/typography, @tailwindcss/forms, @tailwindcss/aspect-ratio, @tailwindcss/container-queries, @tailwindcss/line-clamp, daisyUI, lightningcss, tw-animate-css, shadcn, tailwindcss-animate, tailwind-merge, browserslist
-  - Missing: PostCSS, tailwind-scrollbar, tailwindcss-rtl, Flowbite
+- **Packages that are part of go4wind** is at 100% when: each is at the newest version, or a note says why not. Measured on 2027-01-01. How: [CREDITS.md](../../CREDITS.md).
+  - There: tailwindcss, @tailwindcss/typography, @tailwindcss/forms, @tailwindcss/aspect-ratio, @tailwindcss/container-queries, @tailwindcss/line-clamp, daisyUI, lightningcss, tw-animate-css, shadcn, tailwindcss-animate, tailwind-merge, browserslist, PostCSS
+  - Missing: tailwind-scrollbar, tailwindcss-rtl, Flowbite
 
 ## Tests
 

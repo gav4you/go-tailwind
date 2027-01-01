@@ -261,7 +261,7 @@ What people need and Tailwind doesn't give them, and whether go4wind does. Made 
 
 ## Building and watching
 
-**44.2%.** What a build can write, and whether each save arrives.
+**45.4%.** What a build can write, and whether each save arrives.
 
 ### What a build can write: 16.6%
 
@@ -280,11 +280,10 @@ What people need and Tailwind doesn't give them, and whether go4wind does. Made 
 | See what makes a stylesheet large | No | partly | The check names a file that asks for a large part of it. No list by class or theme | 1 | small | [Q24](../questions/024-how-many-projects-scan-minified-or-generated.md), [windicss-analysis](https://github.com/windicss/windicss-analysis), 128 stars |
 | The same input always gives the same file | Its minifier loses a rule in one of 128 runs | yes | Every run gives the same bytes | 1 |  | [run.sh](https://github.com/gav4you/go-tailwind/blob/main/research/bench/run.sh) |
 
-### Watching: 90.9%
+### Watching: 100%
 
 | What people need | Tailwind | go4wind | How | Counts | Work | Source |
 |---|---|---|---|---:|---|---|
-| A page that loads during a save finds no styles | The stylesheet is empty for a moment while it is written | no | Same as Tailwind. Built in [#245](https://github.com/gav4you/go-tailwind/pull/245), not merged yet | 1 | small | [utils.ts](https://github.com/tailwindlabs/tailwindcss/blob/v4.3.5/packages/%40tailwindcss-cli/src/commands/build/utils.ts) |
 | A stylesheet or config outside of the folder is saved | The command misses it | yes | Arrives | 1 |  | [pull 20876](https://github.com/tailwindlabs/tailwindcss/pull/20876) |
 | A missing import is there again | Stays an error for seconds | yes | Arrives | 1 |  | [issue 20638](https://github.com/tailwindlabs/tailwindcss/issues/20638), [pull 20639](https://github.com/tailwindlabs/tailwindcss/pull/20639), 2 votes |
 | A class that is gone from the pages | Stays in the stylesheet until a new build | yes | Goes at once | 1 |  | [14730](https://github.com/tailwindlabs/tailwindcss/issues/14730) |
@@ -294,6 +293,7 @@ What people need and Tailwind doesn't give them, and whether go4wind does. Made 
 | vite build --watch notices saves after a change of the branch | With Vite 5 to 7 it never hears of a file again that git has changed | yes | Arrives | 1 |  | [NOTES.md](https://github.com/gav4you/go-tailwind/blob/main/NOTES.md) |
 | A build of webpack or Rspack goes on when a missing stylesheet comes | Waits until another file is saved | yes | Arrives | 1 |  | [NOTES.md](https://github.com/gav4you/go-tailwind/blob/main/NOTES.md) |
 | Folders on a network or in a container | Needs an option | yes | Finds saves by itself where the system does not report them | 1 |  | [command.md](https://github.com/gav4you/go-tailwind/blob/main/docs/command.md#watch-mode) |
+| A page that loads during a save finds no styles | The stylesheet is empty for a moment while it is written | yes | The new text goes over the old one, so the file is never empty | 1 |  | [command.md](https://github.com/gav4you/go-tailwind/blob/main/docs/command.md#watch-mode), [utils.ts](https://github.com/tailwindlabs/tailwindcss/blob/v4.3.5/packages/%40tailwindcss-cli/src/commands/build/utils.ts) |
 | Memory that grows until the computer stops | Reported for the native module | yes | No native module | 1 |  | [issue 20464](https://github.com/tailwindlabs/tailwindcss/issues/20464) |
 
 ### With other tools: 80%
